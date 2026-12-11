@@ -22,6 +22,7 @@ import {
   aiChatTables,
   isAiChatTable,
 } from "./ai-chat-tables.ts";
+import { aiChatUpgradeFrom7 } from "./ai-chat-upgrades.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 const PROJECTS = {
@@ -120,6 +121,8 @@ const APPROVALS = {
   signature: "signature",
   decidedBy: "decided_by",
   decidedAt: "decided_at",
+  request: "request_id",
+  consumedAt: "consumed_at",
   createdAt: "created_at",
 } as const;
 
@@ -316,6 +319,8 @@ const NAMES: BlockSqlNames = {
     "tenant",
     "messages",
     "teamMembership",
+    "approvals",
+    "approvalSubject",
   ],
   tables: {
     projects: {
@@ -394,6 +399,8 @@ const NAMES: BlockSqlNames = {
         "reason",
         "signature",
         "decidedBy",
+        "request",
+        "consumedAt",
       ],
       typed: ["decision"],
       name: "ai_tool_approvals",
@@ -953,6 +960,7 @@ function contract(): readonly BlockSqlContractFunction[] {
     fn("set_ai_run_cost", ["text", "bigint", "jsonb"], "boolean"),
     fn("record_ai_tool_approval", ["uuid", "jsonb"]),
     fn("decide_ai_tool_approval", ["text", "boolean", "text"]),
+    fn("consume_ai_tool_approval", ["text", "jsonb"]),
     fn("get_ai_tool_approvals", ["uuid", "text[]"]),
     fn("set_ai_tool_policy", ["{id}", "text", "text"]),
     fn("ai_tool_policies_for", ["{id}"]),
@@ -1013,10 +1021,16 @@ export const AI_CHAT: BlockSqlDefinition = {
   ],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 7,
+  version: 8,
   names: NAMES,
   contract,
   upgrades: [
+    {
+      from: 7,
+      description:
+        'options.approvals: "block" files each waiting tool call as an approval request (subject type options.approvalSubject, default ai_tool_approval, subject id the approval id, action the tool name) under the tenant\'s approval rules, and set_ai_tool_policy keeps an ask rule per tool there. ai_tool_approvals gains request_id, the request it was filed as, and consumed_at: consume_ai_tool_approval uses an approved call once, against the fingerprint of the tool input, in either mode.',
+      sql: (ctx) => aiChatUpgradeFrom7(ctx),
+    },
     {
       from: 6,
       description:

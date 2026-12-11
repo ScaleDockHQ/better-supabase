@@ -168,6 +168,8 @@ export function approvalOf(value: unknown): AiToolApproval {
     signature: optionalText(row["signature"]),
     decidedBy: optionalText(row["decided_by"]),
     decidedAt: optionalInstant(row["decided_at"]),
+    requestId: optionalText(row["request_id"]),
+    consumedAt: optionalInstant(row["consumed_at"]),
     createdAt: instantOf(row["created_at"]),
   };
 }

@@ -266,6 +266,10 @@
     "message": "the mandate was already used or revoked"
   },
   {
+    "code": "AI_APPROVAL_CONSUMED",
+    "message": "This approval was already used"
+  },
+  {
     "code": "AI_CHAT_INVALID",
     "message": "projectId is a uuid"
   },

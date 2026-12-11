@@ -109,6 +109,8 @@ function approval(over: Partial<AiToolApproval> = {}): AiToolApproval {
     signature: undefined,
     decidedBy: "user",
     decidedAt: NOW,
+    requestId: undefined,
+    consumedAt: undefined,
     createdAt: NOW,
     ...over,
   };

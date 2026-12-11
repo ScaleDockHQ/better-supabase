@@ -197,6 +197,13 @@ export interface AiToolApproval {
   readonly signature: string | undefined;
   readonly decidedBy: string | undefined;
   readonly decidedAt: Temporal.Instant | undefined;
+  /**
+   * The approval request the call was filed as, with `options.approvals:
+   * "block"`.
+   */
+  readonly requestId: string | undefined;
+  /** When `approvals.consume` used the approval; it covers one call only. */
+  readonly consumedAt: Temporal.Instant | undefined;
   readonly createdAt: Temporal.Instant;
 }
 

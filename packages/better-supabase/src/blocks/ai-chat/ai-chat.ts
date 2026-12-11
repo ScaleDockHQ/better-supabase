@@ -398,6 +398,16 @@ export interface AiChat<
       chatId: string;
       approvalIds?: readonly string[] | undefined;
     }): AsyncResult<readonly AiToolApproval[]>;
+    /**
+     * Uses an approved call once, right before the tool runs (service role).
+     * `input` is what the tool runs with; it must match the approved input,
+     * else `AI_APPROVAL_INPUT_CHANGED`. A second use is
+     * `AI_APPROVAL_CONSUMED`.
+     */
+    consume(input: {
+      approvalId: string;
+      input: unknown;
+    }): AsyncResult<AiToolApproval>;
     /** Sets a tool's policy for a tenant (`ai_chat.manage`); `null` removes it. */
     setPolicy(input: {
       organizationId: string;
@@ -864,6 +874,12 @@ export function createAiChat<
           "get_ai_tool_approvals",
           { chat: chatId, ids: approvalIds },
           (value) => recordsOf(value, "get_ai_tool_approvals").map(approvalOf),
+        ),
+      consume: ({ approvalId, input }) =>
+        service(
+          "consume_ai_tool_approval",
+          { approval_id: approvalId, input: input ?? null },
+          approvalOf,
         ),
       setPolicy: ({ organizationId, tool, policy }) =>
         call(

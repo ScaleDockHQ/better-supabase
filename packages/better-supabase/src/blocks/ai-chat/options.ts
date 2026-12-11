@@ -31,6 +31,18 @@ export type AiChatSqlOptions = {
    * `public.is_team_member`.
    */
   readonly teamMembership?: string;
+  /**
+   * Where tool approvals are decided. `"table"` (the default) keeps them on
+   * `ai_tool_approvals`; `"block"` files each waiting tool call on the
+   * approvals block under the tenant's approval rules and consumes it once
+   * against the tool input's fingerprint.
+   */
+  readonly approvals?: "table" | "block";
+  /**
+   * The subject type of the approval requests `approvals: "block"` files.
+   * Default `ai_tool_approval`.
+   */
+  readonly approvalSubject?: string;
 };
 
 export const aiChatSqlOptions: BlockOptionsSchema<AiChatSqlOptions> =
@@ -48,4 +60,6 @@ export const aiChatSqlOptions: BlockOptionsSchema<AiChatSqlOptions> =
     tenant: option.boolean({ default: true }),
     messages: option.unknown<AiChatMessageStorage>({ client: true }),
     teamMembership: option.string(),
+    approvals: option.string<"table" | "block">({ default: "table" }),
+    approvalSubject: option.string({ default: "ai_tool_approval" }),
   });

@@ -9,7 +9,6 @@ import {
   pageSize,
 } from "../shared.ts";
 import { moderationPurge, usageCount } from "./ai-chat-evidence.ts";
-import { approvalJson } from "./ai-chat-extras.ts";
 import { harnessSandbox, harnessSandboxSave } from "./ai-chat-sandboxes.ts";
 import {
   asText,
@@ -18,6 +17,7 @@ import {
   variableConflict,
   writtenPairs,
 } from "./ai-chat-tables.ts";
+import { approvalJson } from "./ai-chat-tool-approvals.ts";
 
 function runJson(ctx: BlockSqlContext, row: string): string {
   return rowJson(ctx, "runs", row, [

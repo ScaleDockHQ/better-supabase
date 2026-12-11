@@ -5467,6 +5467,14 @@
               "messages": {},
               "teamMembership": {
                 "type": "string"
+              },
+              "approvals": {
+                "type": "string",
+                "default": "table"
+              },
+              "approvalSubject": {
+                "type": "string",
+                "default": "ai_tool_approval"
               }
             }
           }

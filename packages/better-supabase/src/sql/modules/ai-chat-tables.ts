@@ -528,13 +528,13 @@ create table if not exists ${t.approvals} (
   ${a.run} uuid references ${t.runs} (${r.id}) on delete set null,${aOpt("message", () => mode.idType)}
   ${a.tool} text not null check (length(${a.tool}) between 1 and 200),
   ${a.toolCall} text not null,${aOpt("input", () => "jsonb")}
-  ${a.decision} text check (${a.decision} in ('approved', 'denied')),${aOpt("reason", (name) => `text check (length(${name}) <= 2000)`)}${aOpt("signature", () => "text")}${aOpt("decidedBy", () => "uuid")}
+  ${a.decision} text check (${a.decision} in ('approved', 'denied')),${aOpt("reason", (name) => `text check (length(${name}) <= 2000)`)}${aOpt("signature", () => "text")}${aOpt("decidedBy", () => "uuid")}${aOpt("request", () => "uuid")}${aOpt("consumedAt", () => "timestamptz")}
   ${a.decidedAt} timestamptz,
   ${a.createdAt} timestamptz not null default now()
 );
 create index if not exists ai_tool_approvals_chat_idx on ${t.approvals} (${a.chat});
 create index if not exists ai_tool_approvals_run_idx on ${t.approvals} (${a.run});
-create index if not exists ai_tool_approvals_owner_idx on ${t.approvals} (${a.owner});${ctx.has("approvals", "tenant") ? `\ncreate index if not exists ai_tool_approvals_tenant_idx on ${t.approvals} (${a.tenant}, ${a.createdAt} desc);` : ""}${appKey(ctx, "approvals", "id", ["id"])}
+create index if not exists ai_tool_approvals_owner_idx on ${t.approvals} (${a.owner});${ctx.has("approvals", "request") ? `\ncreate index if not exists ai_tool_approvals_request_idx on ${t.approvals} (${a.request}) where ${a.request} is not null;` : ""}${ctx.has("approvals", "tenant") ? `\ncreate index if not exists ai_tool_approvals_tenant_idx on ${t.approvals} (${a.tenant}, ${a.createdAt} desc);` : ""}${appKey(ctx, "approvals", "id", ["id"])}
 ${lockTable(t.approvals)}
 grant select on ${t.approvals} to authenticated;
 ${renderPolicy(makePolicy({ table: t.approvals, name: "ai_tool_approvals_owner_read", command: "select", roles: ["authenticated"], using: `${a.owner} = (select auth.uid())` }), { target: t.approvals })}${chatTenantTrigger(ctx, names, "approvals")}

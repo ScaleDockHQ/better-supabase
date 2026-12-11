@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
--- @bsb-block ai-chat@7 managed
--- @bsb-hash sha256:10a49518b734790c25ab78aea4ec27d88f0e043eea3870a38cc82395679c0429
+-- @bsb-block ai-chat@8 managed
+-- @bsb-hash sha256:0a5efd215c901998744c73a910bcc9084d10551bf86e78f76fbf4dbd432c3749
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -223,12 +223,15 @@ create table "better_supabase"."ai_tool_approvals" (
   "reason" text constraint bsb_ai_tool_approvals_reason_check check (length("reason") <= 2000),
   "signature" text,
   "decided_by" uuid,
+  "request_id" uuid,
+  "consumed_at" timestamptz,
   "decided_at" timestamptz,
   "created_at" timestamptz not null default now()
 );
 create index ai_tool_approvals_chat_idx on "better_supabase"."ai_tool_approvals" ("chat_id");
 create index ai_tool_approvals_run_idx on "better_supabase"."ai_tool_approvals" ("run_id");
 create index ai_tool_approvals_owner_idx on "better_supabase"."ai_tool_approvals" ("owner_id");
+create index ai_tool_approvals_request_idx on "better_supabase"."ai_tool_approvals" ("request_id") where "request_id" is not null;
 create index ai_tool_approvals_tenant_idx on "better_supabase"."ai_tool_approvals" ("tenant_id", "created_at" desc);
 alter table "better_supabase"."ai_tool_approvals" enable row level security;
 revoke all on "better_supabase"."ai_tool_approvals" from public, anon, authenticated;
@@ -2240,7 +2243,7 @@ begin
     raise exception 'Approval % belongs to another chat', v_row."approval_id" using errcode = '23505', hint = 'AI_APPROVAL_EXISTS';
   end if;
   perform "better_supabase"."ai_chat_notify"(v_chat."id", null, 'approval.requested', jsonb_build_object('approvalId', v_row."approval_id"), false);
-  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'created_at', v_row."created_at");
+  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."record_ai_tool_approval"(uuid, jsonb) from public, anon, authenticated;
@@ -2268,7 +2271,7 @@ begin
   end if;
   if v_row."decision" is not null then
     if v_row."decision" = v_decision then
-      return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'created_at', v_row."created_at");
+      return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
     end if;
     raise exception 'Approval % was already %', v_row."approval_id", v_row."decision" using errcode = 'P0001', hint = 'AI_APPROVAL_DECIDED';
   end if;
@@ -2281,7 +2284,7 @@ begin
   returning * into v_row;
   perform "better_supabase"."ai_chat_notify"(v_row."chat_id", null, 'approval.decided', jsonb_build_object('approvalId', v_row."approval_id", 'decision', v_decision), false);
   null;
-  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'created_at', v_row."created_at");
+  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."apply_ai_tool_approval"(text, boolean, text) from public, anon, authenticated;
@@ -2343,7 +2346,7 @@ begin
     raise exception 'No chat %', get_ai_tool_approvals.chat using errcode = 'P0002', hint = 'AI_CHAT_NOT_FOUND';
   end if;
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('approval_id', x."approval_id", 'chat_id', x."chat_id", 'run_id', x."run_id", 'message_id', x."message_id", 'tool', x."tool", 'tool_call_id', x."tool_call_id", 'input', x."input", 'decision', x."decision", 'reason', x."reason", 'signature', x."signature", 'decided_by', x."decided_by", 'decided_at', x."decided_at", 'created_at', x."created_at") order by x."created_at"), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('approval_id', x."approval_id", 'chat_id', x."chat_id", 'run_id', x."run_id", 'message_id', x."message_id", 'tool', x."tool", 'tool_call_id', x."tool_call_id", 'input', x."input", 'decision', x."decision", 'reason', x."reason", 'signature', x."signature", 'decided_by', x."decided_by", 'decided_at', x."decided_at", 'request_id', x."request_id", 'consumed_at', x."consumed_at", 'created_at', x."created_at") order by x."created_at"), '[]'::jsonb)
     from "better_supabase"."ai_tool_approvals" x
     where x."chat_id" = get_ai_tool_approvals.chat
       and (get_ai_tool_approvals.ids is null or x."approval_id" = any (get_ai_tool_approvals.ids))
@@ -2352,6 +2355,46 @@ end;
 $$;
 revoke execute on function "better_supabase"."get_ai_tool_approvals"(uuid, text[]) from public, anon;
 grant execute on function "better_supabase"."get_ai_tool_approvals"(uuid, text[]) to authenticated, service_role;
+
+-- Uses an approved tool call once, right before the tool runs (the service
+-- role only). input is the input the tool is about to run with: its
+-- fingerprint must match the approved one, so an approval never covers a call
+-- whose input changed.
+create or replace function "better_supabase"."consume_ai_tool_approval"(approval_id text, input jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."ai_tool_approvals";
+  v_fingerprint text;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."ai_tool_approvals" x where x."approval_id" = consume_ai_tool_approval.approval_id for update;
+  if not found then
+    raise exception 'No approval %', consume_ai_tool_approval.approval_id using errcode = 'P0002', hint = 'AI_APPROVAL_NOT_FOUND';
+  end if;
+  if v_row."decision" is distinct from 'approved' then
+    raise exception 'Approval % is not approved', v_row."approval_id" using errcode = '22023', hint = 'AI_APPROVAL_NOT_APPROVED';
+  end if;
+  if v_row."consumed_at" is not null then
+    raise exception 'This approval was already used' using errcode = 'PT409', hint = 'AI_APPROVAL_CONSUMED';
+  end if;
+  v_fingerprint := encode(sha256(convert_to(jsonb_build_object('tool', v_row."tool", 'input', coalesce(consume_ai_tool_approval.input, 'null'::jsonb))::text, 'utf8')), 'hex');
+  if v_fingerprint is distinct from encode(sha256(convert_to(jsonb_build_object('tool', v_row."tool", 'input', coalesce(v_row."input", 'null'::jsonb))::text, 'utf8')), 'hex') then
+    raise exception 'The tool input changed after it was approved; ask for approval again' using errcode = '22023', hint = 'AI_APPROVAL_INPUT_CHANGED';
+  end if;
+  update "better_supabase"."ai_tool_approvals" x set "consumed_at" = now() where x."approval_id" = v_row."approval_id"
+  returning * into v_row;
+  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."consume_ai_tool_approval"(text, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."consume_ai_tool_approval"(text, jsonb) to service_role;
 
 -- Sets whether a tool runs (auto), asks (ask) or never runs (deny) in a
 -- tenant ('ai_chat.manage'); policy null removes the rule. Only the user sets it,
@@ -2373,10 +2416,11 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_ai_tool_policy.tenant, 'ai_chat.manage'), false)) then
     raise exception 'You may not change tool policies here' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
   end if;
+
   if set_ai_tool_policy.policy is null then
     delete from "better_supabase"."ai_tool_policies" x where x."tenant_id" = set_ai_tool_policy.tenant and x."tool" = set_ai_tool_policy.tool;
     null;
-    return jsonb_build_object('tool', set_ai_tool_policy.tool, 'policy', null);
+    return jsonb_build_object('tool', set_ai_tool_policy.tool, 'policy', set_ai_tool_policy.policy);
   end if;
   insert into "better_supabase"."ai_tool_policies" ("tenant_id", "tool", "policy")
   values (set_ai_tool_policy.tenant, set_ai_tool_policy.tool, set_ai_tool_policy.policy)
@@ -3148,7 +3192,7 @@ set search_path = ''
 as $$
   select coalesce(jsonb_agg(y.approval order by y.created desc), '[]'::jsonb)
   from (
-    select jsonb_build_object('approval_id', x."approval_id", 'chat_id', x."chat_id", 'run_id', x."run_id", 'message_id', x."message_id", 'tool', x."tool", 'tool_call_id', x."tool_call_id", 'input', x."input", 'decision', x."decision", 'reason', x."reason", 'signature', x."signature", 'decided_by', x."decided_by", 'decided_at', x."decided_at", 'created_at', x."created_at") || jsonb_build_object('chat_title', c."title") as approval, x."created_at" as created
+    select jsonb_build_object('approval_id', x."approval_id", 'chat_id', x."chat_id", 'run_id', x."run_id", 'message_id', x."message_id", 'tool', x."tool", 'tool_call_id', x."tool_call_id", 'input', x."input", 'decision', x."decision", 'reason', x."reason", 'signature', x."signature", 'decided_by', x."decided_by", 'decided_at', x."decided_at", 'request_id', x."request_id", 'consumed_at', x."consumed_at", 'created_at', x."created_at") || jsonb_build_object('chat_title', c."title") as approval, x."created_at" as created
     from "better_supabase"."ai_tool_approvals" x
     join "better_supabase"."ai_chats" c on c."id" = x."chat_id"
     where x."owner_id" = (select auth.uid()) and x."decision" is null
@@ -3596,21 +3640,21 @@ create trigger bsb_updated_at before update on "better_supabase"."ai_harness_ses
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
--- @bsb-hash sha256:ed38c7263d2a02b5ef697fb91d20bee9d8186083c32f5a2938862bf66a6b9dbb
+-- @bsb-hash sha256:3f9a8cfff38e824a4e474d8f0a26743af427c1a5b3182c075fb283bc9fd683bc
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-chat', 7, 'managed')
+values ('ai-chat', 8, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
--- @bsb-block ai-chat@7 managed
--- @bsb-hash sha256:01e3850ef08255fd0ba5a334b82ee9aa8d79b7605dac81a8c25334ae7586e331
+-- @bsb-block ai-chat@8 managed
+-- @bsb-hash sha256:8362fc0a47bb1028123646185115e56405b6fc56975fc912ba8f9391f8e49010
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3832,12 +3876,15 @@ create table "better_supabase"."ai_tool_approvals" (
   "reason" text constraint bsb_ai_tool_approvals_reason_check check (length("reason") <= 2000),
   "signature" text,
   "decided_by" uuid,
+  "request_id" uuid,
+  "consumed_at" timestamptz,
   "decided_at" timestamptz,
   "created_at" timestamptz not null default now()
 );
 create index ai_tool_approvals_chat_idx on "better_supabase"."ai_tool_approvals" ("chat_id");
 create index ai_tool_approvals_run_idx on "better_supabase"."ai_tool_approvals" ("run_id");
 create index ai_tool_approvals_owner_idx on "better_supabase"."ai_tool_approvals" ("owner_id");
+create index ai_tool_approvals_request_idx on "better_supabase"."ai_tool_approvals" ("request_id") where "request_id" is not null;
 create index ai_tool_approvals_tenant_idx on "better_supabase"."ai_tool_approvals" ("tenant_id", "created_at" desc);
 alter table "better_supabase"."ai_tool_approvals" enable row level security;
 revoke all on "better_supabase"."ai_tool_approvals" from public, anon, authenticated;
@@ -5877,7 +5924,7 @@ begin
       jsonb_build_object('chatId', v_chat."id", 'tool', v_row."tool", 'toolCallId', v_row."tool_call_id", 'input', v_row."input")
     );
   end if;
-  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'created_at', v_row."created_at");
+  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."record_ai_tool_approval"(uuid, jsonb) from public, anon, authenticated;
@@ -5905,7 +5952,7 @@ begin
   end if;
   if v_row."decision" is not null then
     if v_row."decision" = v_decision then
-      return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'created_at', v_row."created_at");
+      return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
     end if;
     raise exception 'Approval % was already %', v_row."approval_id", v_row."decision" using errcode = 'P0001', hint = 'AI_APPROVAL_DECIDED';
   end if;
@@ -5930,7 +5977,7 @@ begin
   );
   perform "better_supabase"."approval_settle"('ai_tool_approval', v_row."approval_id", 'run',
     case when apply_ai_tool_approval.approved then 'approved' else 'rejected' end, auth.uid(), apply_ai_tool_approval.reason);
-  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'created_at', v_row."created_at");
+  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."apply_ai_tool_approval"(text, boolean, text) from public, anon, authenticated;
@@ -5992,7 +6039,7 @@ begin
     raise exception 'No chat %', get_ai_tool_approvals.chat using errcode = 'P0002', hint = 'AI_CHAT_NOT_FOUND';
   end if;
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('approval_id', x."approval_id", 'chat_id', x."chat_id", 'run_id', x."run_id", 'message_id', x."message_id", 'tool', x."tool", 'tool_call_id', x."tool_call_id", 'input', x."input", 'decision', x."decision", 'reason', x."reason", 'signature', x."signature", 'decided_by', x."decided_by", 'decided_at', x."decided_at", 'created_at', x."created_at") order by x."created_at"), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('approval_id', x."approval_id", 'chat_id', x."chat_id", 'run_id', x."run_id", 'message_id', x."message_id", 'tool', x."tool", 'tool_call_id', x."tool_call_id", 'input', x."input", 'decision', x."decision", 'reason', x."reason", 'signature', x."signature", 'decided_by', x."decided_by", 'decided_at', x."decided_at", 'request_id', x."request_id", 'consumed_at', x."consumed_at", 'created_at', x."created_at") order by x."created_at"), '[]'::jsonb)
     from "better_supabase"."ai_tool_approvals" x
     where x."chat_id" = get_ai_tool_approvals.chat
       and (get_ai_tool_approvals.ids is null or x."approval_id" = any (get_ai_tool_approvals.ids))
@@ -6001,6 +6048,46 @@ end;
 $$;
 revoke execute on function "better_supabase"."get_ai_tool_approvals"(uuid, text[]) from public, anon;
 grant execute on function "better_supabase"."get_ai_tool_approvals"(uuid, text[]) to authenticated, service_role;
+
+-- Uses an approved tool call once, right before the tool runs (the service
+-- role only). input is the input the tool is about to run with: its
+-- fingerprint must match the approved one, so an approval never covers a call
+-- whose input changed.
+create or replace function "better_supabase"."consume_ai_tool_approval"(approval_id text, input jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."ai_tool_approvals";
+  v_fingerprint text;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."ai_tool_approvals" x where x."approval_id" = consume_ai_tool_approval.approval_id for update;
+  if not found then
+    raise exception 'No approval %', consume_ai_tool_approval.approval_id using errcode = 'P0002', hint = 'AI_APPROVAL_NOT_FOUND';
+  end if;
+  if v_row."decision" is distinct from 'approved' then
+    raise exception 'Approval % is not approved', v_row."approval_id" using errcode = '22023', hint = 'AI_APPROVAL_NOT_APPROVED';
+  end if;
+  if v_row."consumed_at" is not null then
+    raise exception 'This approval was already used' using errcode = 'PT409', hint = 'AI_APPROVAL_CONSUMED';
+  end if;
+  v_fingerprint := encode(sha256(convert_to(jsonb_build_object('tool', v_row."tool", 'input', coalesce(consume_ai_tool_approval.input, 'null'::jsonb))::text, 'utf8')), 'hex');
+  if v_fingerprint is distinct from encode(sha256(convert_to(jsonb_build_object('tool', v_row."tool", 'input', coalesce(v_row."input", 'null'::jsonb))::text, 'utf8')), 'hex') then
+    raise exception 'The tool input changed after it was approved; ask for approval again' using errcode = '22023', hint = 'AI_APPROVAL_INPUT_CHANGED';
+  end if;
+  update "better_supabase"."ai_tool_approvals" x set "consumed_at" = now() where x."approval_id" = v_row."approval_id"
+  returning * into v_row;
+  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."consume_ai_tool_approval"(text, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."consume_ai_tool_approval"(text, jsonb) to service_role;
 
 -- Sets whether a tool runs (auto), asks (ask) or never runs (deny) in a
 -- tenant ('ai_chat.manage'); policy null removes the rule. Only the user sets it,
@@ -6022,6 +6109,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_ai_tool_policy.tenant, 'ai_chat.manage'), false)) then
     raise exception 'You may not change tool policies here' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
   end if;
+
   if set_ai_tool_policy.policy is null then
     delete from "better_supabase"."ai_tool_policies" x where x."tenant_id" = set_ai_tool_policy.tenant and x."tool" = set_ai_tool_policy.tool;
     perform "better_supabase".emit_event('ai_tool_policy.updated', jsonb_build_object('organizationId', set_ai_tool_policy.tenant::text, 'tool', set_ai_tool_policy.tool, 'policy', set_ai_tool_policy.policy), 'organizations/' || set_ai_tool_policy.tenant::text || '/ai-tool-policies/' || set_ai_tool_policy.tool, (set_ai_tool_policy.tenant)::text, null, 'better-supabase/ai-chat');
@@ -6033,7 +6121,7 @@ begin
     tenant => (set_ai_tool_policy.tenant)::uuid,
     metadata => jsonb_build_object('organizationId', set_ai_tool_policy.tenant::text, 'tool', set_ai_tool_policy.tool, 'policy', set_ai_tool_policy.policy)
   );
-    return jsonb_build_object('tool', set_ai_tool_policy.tool, 'policy', null);
+    return jsonb_build_object('tool', set_ai_tool_policy.tool, 'policy', set_ai_tool_policy.policy);
   end if;
   insert into "better_supabase"."ai_tool_policies" ("tenant_id", "tool", "policy")
   values (set_ai_tool_policy.tenant, set_ai_tool_policy.tool, set_ai_tool_policy.policy)
@@ -6687,7 +6775,7 @@ set search_path = ''
 as $$
   select coalesce(jsonb_agg(y.approval order by y.created desc), '[]'::jsonb)
   from (
-    select jsonb_build_object('approval_id', x."approval_id", 'chat_id', x."chat_id", 'run_id', x."run_id", 'message_id', x."message_id", 'tool', x."tool", 'tool_call_id', x."tool_call_id", 'input', x."input", 'decision', x."decision", 'reason', x."reason", 'signature', x."signature", 'decided_by', x."decided_by", 'decided_at', x."decided_at", 'created_at', x."created_at") || jsonb_build_object('chat_title', c."title") as approval, x."created_at" as created
+    select jsonb_build_object('approval_id', x."approval_id", 'chat_id', x."chat_id", 'run_id', x."run_id", 'message_id', x."message_id", 'tool', x."tool", 'tool_call_id', x."tool_call_id", 'input', x."input", 'decision', x."decision", 'reason', x."reason", 'signature', x."signature", 'decided_by', x."decided_by", 'decided_at', x."decided_at", 'request_id', x."request_id", 'consumed_at', x."consumed_at", 'created_at', x."created_at") || jsonb_build_object('chat_title', c."title") as approval, x."created_at" as created
     from "better_supabase"."ai_tool_approvals" x
     join "better_supabase"."ai_chats" c on c."id" = x."chat_id"
     where x."owner_id" = (select auth.uid()) and x."decision" is null
@@ -7139,21 +7227,21 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
--- @bsb-hash sha256:ed38c7263d2a02b5ef697fb91d20bee9d8186083c32f5a2938862bf66a6b9dbb
+-- @bsb-hash sha256:3f9a8cfff38e824a4e474d8f0a26743af427c1a5b3182c075fb283bc9fd683bc
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-chat', 7, 'managed')
+values ('ai-chat', 8, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
--- @bsb-block ai-chat@7 managed
--- @bsb-hash sha256:4ce517348d8efdaaab99dfe5a900d709560aa190174b6fcccb249fde61055862
+-- @bsb-block ai-chat@8 managed
+-- @bsb-hash sha256:36e59cbcdaf2ba46484c6c08b93788739a16da9976eda0782a1af36b15cd1b9b
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7380,12 +7468,15 @@ create table "app_private"."ai_tool_approvals" (
   "reason" text constraint bsb_ai_tool_approvals_reason_check check (length("reason") <= 2000),
   "signature" text,
   "decided_by" uuid,
+  "request_id" uuid,
+  "consumed_at" timestamptz,
   "decided_at" timestamptz,
   "created_at" timestamptz not null default now()
 );
 create index ai_tool_approvals_chat_idx on "app_private"."ai_tool_approvals" ("chat_id");
 create index ai_tool_approvals_run_idx on "app_private"."ai_tool_approvals" ("run_id");
 create index ai_tool_approvals_owner_idx on "app_private"."ai_tool_approvals" ("owner_id");
+create index ai_tool_approvals_request_idx on "app_private"."ai_tool_approvals" ("request_id") where "request_id" is not null;
 create index ai_tool_approvals_tenant_idx on "app_private"."ai_tool_approvals" ("tenant_id", "created_at" desc);
 alter table "app_private"."ai_tool_approvals" enable row level security;
 revoke all on "app_private"."ai_tool_approvals" from public, anon, authenticated;
@@ -9397,7 +9488,7 @@ begin
     raise exception 'Approval % belongs to another chat', v_row."approval_id" using errcode = '23505', hint = 'AI_APPROVAL_EXISTS';
   end if;
   perform "app_private"."ai_chat_notify"(v_chat."id", null, 'approval.requested', jsonb_build_object('approvalId', v_row."approval_id"), false);
-  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'created_at', v_row."created_at");
+  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
 end;
 $$;
 revoke execute on function "app_private"."record_ai_tool_approval"(uuid, jsonb) from public, anon, authenticated;
@@ -9425,7 +9516,7 @@ begin
   end if;
   if v_row."decision" is not null then
     if v_row."decision" = v_decision then
-      return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'created_at', v_row."created_at");
+      return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
     end if;
     raise exception 'Approval % was already %', v_row."approval_id", v_row."decision" using errcode = 'P0001', hint = 'AI_APPROVAL_DECIDED';
   end if;
@@ -9438,7 +9529,7 @@ begin
   returning * into v_row;
   perform "app_private"."ai_chat_notify"(v_row."chat_id", null, 'approval.decided', jsonb_build_object('approvalId', v_row."approval_id", 'decision', v_decision), false);
   null;
-  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'created_at', v_row."created_at");
+  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
 end;
 $$;
 revoke execute on function "app_private"."apply_ai_tool_approval"(text, boolean, text) from public, anon, authenticated;
@@ -9500,7 +9591,7 @@ begin
     raise exception 'No chat %', get_ai_tool_approvals.chat using errcode = 'P0002', hint = 'AI_CHAT_NOT_FOUND';
   end if;
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('approval_id', x."approval_id", 'chat_id', x."chat_id", 'run_id', x."run_id", 'message_id', x."message_id", 'tool', x."tool", 'tool_call_id', x."tool_call_id", 'input', x."input", 'decision', x."decision", 'reason', x."reason", 'signature', x."signature", 'decided_by', x."decided_by", 'decided_at', x."decided_at", 'created_at', x."created_at") order by x."created_at"), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('approval_id', x."approval_id", 'chat_id', x."chat_id", 'run_id', x."run_id", 'message_id', x."message_id", 'tool', x."tool", 'tool_call_id', x."tool_call_id", 'input', x."input", 'decision', x."decision", 'reason', x."reason", 'signature', x."signature", 'decided_by', x."decided_by", 'decided_at', x."decided_at", 'request_id', x."request_id", 'consumed_at', x."consumed_at", 'created_at', x."created_at") order by x."created_at"), '[]'::jsonb)
     from "app_private"."ai_tool_approvals" x
     where x."chat_id" = get_ai_tool_approvals.chat
       and (get_ai_tool_approvals.ids is null or x."approval_id" = any (get_ai_tool_approvals.ids))
@@ -9509,6 +9600,46 @@ end;
 $$;
 revoke execute on function "app_private"."get_ai_tool_approvals"(uuid, text[]) from public, anon;
 grant execute on function "app_private"."get_ai_tool_approvals"(uuid, text[]) to authenticated, service_role;
+
+-- Uses an approved tool call once, right before the tool runs (the service
+-- role only). input is the input the tool is about to run with: its
+-- fingerprint must match the approved one, so an approval never covers a call
+-- whose input changed.
+create or replace function "app_private"."consume_ai_tool_approval"(approval_id text, input jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "app_private"."ai_tool_approvals";
+  v_fingerprint text;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  select * into v_row from "app_private"."ai_tool_approvals" x where x."approval_id" = consume_ai_tool_approval.approval_id for update;
+  if not found then
+    raise exception 'No approval %', consume_ai_tool_approval.approval_id using errcode = 'P0002', hint = 'AI_APPROVAL_NOT_FOUND';
+  end if;
+  if v_row."decision" is distinct from 'approved' then
+    raise exception 'Approval % is not approved', v_row."approval_id" using errcode = '22023', hint = 'AI_APPROVAL_NOT_APPROVED';
+  end if;
+  if v_row."consumed_at" is not null then
+    raise exception 'This approval was already used' using errcode = 'PT409', hint = 'AI_APPROVAL_CONSUMED';
+  end if;
+  v_fingerprint := encode(sha256(convert_to(jsonb_build_object('tool', v_row."tool", 'input', coalesce(consume_ai_tool_approval.input, 'null'::jsonb))::text, 'utf8')), 'hex');
+  if v_fingerprint is distinct from encode(sha256(convert_to(jsonb_build_object('tool', v_row."tool", 'input', coalesce(v_row."input", 'null'::jsonb))::text, 'utf8')), 'hex') then
+    raise exception 'The tool input changed after it was approved; ask for approval again' using errcode = '22023', hint = 'AI_APPROVAL_INPUT_CHANGED';
+  end if;
+  update "app_private"."ai_tool_approvals" x set "consumed_at" = now() where x."approval_id" = v_row."approval_id"
+  returning * into v_row;
+  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "app_private"."consume_ai_tool_approval"(text, jsonb) from public, anon, authenticated;
+grant execute on function "app_private"."consume_ai_tool_approval"(text, jsonb) to service_role;
 
 -- Sets whether a tool runs (auto), asks (ask) or never runs (deny) in a
 -- tenant ('ai_chat.manage'); policy null removes the rule. Only the user sets it,
@@ -9530,10 +9661,11 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_ai_tool_policy.tenant, 'ai_chat.manage'), false)) then
     raise exception 'You may not change tool policies here' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
   end if;
+
   if set_ai_tool_policy.policy is null then
     delete from "app_private"."ai_tool_policies" x where x."tenant_id" = set_ai_tool_policy.tenant and x."tool" = set_ai_tool_policy.tool;
     null;
-    return jsonb_build_object('tool', set_ai_tool_policy.tool, 'policy', null);
+    return jsonb_build_object('tool', set_ai_tool_policy.tool, 'policy', set_ai_tool_policy.policy);
   end if;
   insert into "app_private"."ai_tool_policies" ("tenant_id", "tool", "policy")
   values (set_ai_tool_policy.tenant, set_ai_tool_policy.tool, set_ai_tool_policy.policy)
@@ -10305,7 +10437,7 @@ set search_path = ''
 as $$
   select coalesce(jsonb_agg(y.approval order by y.created desc), '[]'::jsonb)
   from (
-    select jsonb_build_object('approval_id', x."approval_id", 'chat_id', x."chat_id", 'run_id', x."run_id", 'message_id', x."message_id", 'tool', x."tool", 'tool_call_id', x."tool_call_id", 'input', x."input", 'decision', x."decision", 'reason', x."reason", 'signature', x."signature", 'decided_by', x."decided_by", 'decided_at', x."decided_at", 'created_at', x."created_at") || jsonb_build_object('chat_title', c."title") as approval, x."created_at" as created
+    select jsonb_build_object('approval_id', x."approval_id", 'chat_id', x."chat_id", 'run_id', x."run_id", 'message_id', x."message_id", 'tool', x."tool", 'tool_call_id', x."tool_call_id", 'input', x."input", 'decision', x."decision", 'reason', x."reason", 'signature', x."signature", 'decided_by', x."decided_by", 'decided_at', x."decided_at", 'request_id', x."request_id", 'consumed_at', x."consumed_at", 'created_at', x."created_at") || jsonb_build_object('chat_title', c."title") as approval, x."created_at" as created
     from "app_private"."ai_tool_approvals" x
     join "app_private"."ai_chats" c on c."id" = x."chat_id"
     where x."owner_id" = (select auth.uid()) and x."decision" is null
@@ -10753,21 +10885,21 @@ create trigger bsb_updated_at before update on "app_private"."ai_harness_session
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
--- @bsb-hash sha256:ed38c7263d2a02b5ef697fb91d20bee9d8186083c32f5a2938862bf66a6b9dbb
+-- @bsb-hash sha256:3f9a8cfff38e824a4e474d8f0a26743af427c1a5b3182c075fb283bc9fd683bc
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-chat', 7, 'managed')
+values ('ai-chat', 8, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
--- @bsb-block ai-chat@7 managed
--- @bsb-hash sha256:60a2ac0d7907c378e0dd1d125a0a4d73e4ec1292df10af14622f79a103e7f1aa
+-- @bsb-block ai-chat@8 managed
+-- @bsb-hash sha256:06078cda240b5d6df3fe4c3308df8217ce8fc1dd17d64567fd69d0c0922eea20
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10989,12 +11121,15 @@ create table "better_supabase"."ai_tool_approvals" (
   "reason" text constraint bsb_ai_tool_approvals_reason_check check (length("reason") <= 2000),
   "signature" text,
   "decided_by" uuid,
+  "request_id" uuid,
+  "consumed_at" timestamptz,
   "decided_at" timestamptz,
   "created_at" timestamptz not null default now()
 );
 create index ai_tool_approvals_chat_idx on "better_supabase"."ai_tool_approvals" ("chat_id");
 create index ai_tool_approvals_run_idx on "better_supabase"."ai_tool_approvals" ("run_id");
 create index ai_tool_approvals_owner_idx on "better_supabase"."ai_tool_approvals" ("owner_id");
+create index ai_tool_approvals_request_idx on "better_supabase"."ai_tool_approvals" ("request_id") where "request_id" is not null;
 create index ai_tool_approvals_tenant_idx on "better_supabase"."ai_tool_approvals" ("tenant_id", "created_at" desc);
 alter table "better_supabase"."ai_tool_approvals" enable row level security;
 revoke all on "better_supabase"."ai_tool_approvals" from public, anon, authenticated;
@@ -13006,7 +13141,7 @@ begin
     raise exception 'Approval % belongs to another chat', v_row."approval_id" using errcode = '23505', hint = 'AI_APPROVAL_EXISTS';
   end if;
   perform "better_supabase"."ai_chat_notify"(v_chat."id", null, 'approval.requested', jsonb_build_object('approvalId', v_row."approval_id"), false);
-  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'created_at', v_row."created_at");
+  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."record_ai_tool_approval"(uuid, jsonb) from public, anon, authenticated;
@@ -13034,7 +13169,7 @@ begin
   end if;
   if v_row."decision" is not null then
     if v_row."decision" = v_decision then
-      return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'created_at', v_row."created_at");
+      return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
     end if;
     raise exception 'Approval % was already %', v_row."approval_id", v_row."decision" using errcode = 'P0001', hint = 'AI_APPROVAL_DECIDED';
   end if;
@@ -13047,7 +13182,7 @@ begin
   returning * into v_row;
   perform "better_supabase"."ai_chat_notify"(v_row."chat_id", null, 'approval.decided', jsonb_build_object('approvalId', v_row."approval_id", 'decision', v_decision), false);
   null;
-  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'created_at', v_row."created_at");
+  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."apply_ai_tool_approval"(text, boolean, text) from public, anon, authenticated;
@@ -13109,7 +13244,7 @@ begin
     raise exception 'No chat %', get_ai_tool_approvals.chat using errcode = 'P0002', hint = 'AI_CHAT_NOT_FOUND';
   end if;
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('approval_id', x."approval_id", 'chat_id', x."chat_id", 'run_id', x."run_id", 'message_id', x."message_id", 'tool', x."tool", 'tool_call_id', x."tool_call_id", 'input', x."input", 'decision', x."decision", 'reason', x."reason", 'signature', x."signature", 'decided_by', x."decided_by", 'decided_at', x."decided_at", 'created_at', x."created_at") order by x."created_at"), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('approval_id', x."approval_id", 'chat_id', x."chat_id", 'run_id', x."run_id", 'message_id', x."message_id", 'tool', x."tool", 'tool_call_id', x."tool_call_id", 'input', x."input", 'decision', x."decision", 'reason', x."reason", 'signature', x."signature", 'decided_by', x."decided_by", 'decided_at', x."decided_at", 'request_id', x."request_id", 'consumed_at', x."consumed_at", 'created_at', x."created_at") order by x."created_at"), '[]'::jsonb)
     from "better_supabase"."ai_tool_approvals" x
     where x."chat_id" = get_ai_tool_approvals.chat
       and (get_ai_tool_approvals.ids is null or x."approval_id" = any (get_ai_tool_approvals.ids))
@@ -13118,6 +13253,46 @@ end;
 $$;
 revoke execute on function "better_supabase"."get_ai_tool_approvals"(uuid, text[]) from public, anon;
 grant execute on function "better_supabase"."get_ai_tool_approvals"(uuid, text[]) to authenticated, service_role;
+
+-- Uses an approved tool call once, right before the tool runs (the service
+-- role only). input is the input the tool is about to run with: its
+-- fingerprint must match the approved one, so an approval never covers a call
+-- whose input changed.
+create or replace function "better_supabase"."consume_ai_tool_approval"(approval_id text, input jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."ai_tool_approvals";
+  v_fingerprint text;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."ai_tool_approvals" x where x."approval_id" = consume_ai_tool_approval.approval_id for update;
+  if not found then
+    raise exception 'No approval %', consume_ai_tool_approval.approval_id using errcode = 'P0002', hint = 'AI_APPROVAL_NOT_FOUND';
+  end if;
+  if v_row."decision" is distinct from 'approved' then
+    raise exception 'Approval % is not approved', v_row."approval_id" using errcode = '22023', hint = 'AI_APPROVAL_NOT_APPROVED';
+  end if;
+  if v_row."consumed_at" is not null then
+    raise exception 'This approval was already used' using errcode = 'PT409', hint = 'AI_APPROVAL_CONSUMED';
+  end if;
+  v_fingerprint := encode(sha256(convert_to(jsonb_build_object('tool', v_row."tool", 'input', coalesce(consume_ai_tool_approval.input, 'null'::jsonb))::text, 'utf8')), 'hex');
+  if v_fingerprint is distinct from encode(sha256(convert_to(jsonb_build_object('tool', v_row."tool", 'input', coalesce(v_row."input", 'null'::jsonb))::text, 'utf8')), 'hex') then
+    raise exception 'The tool input changed after it was approved; ask for approval again' using errcode = '22023', hint = 'AI_APPROVAL_INPUT_CHANGED';
+  end if;
+  update "better_supabase"."ai_tool_approvals" x set "consumed_at" = now() where x."approval_id" = v_row."approval_id"
+  returning * into v_row;
+  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."consume_ai_tool_approval"(text, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."consume_ai_tool_approval"(text, jsonb) to service_role;
 
 -- Sets whether a tool runs (auto), asks (ask) or never runs (deny) in a
 -- tenant ('ai_chat.manage'); policy null removes the rule. Only the user sets it,
@@ -13139,10 +13314,11 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_ai_tool_policy.tenant, 'ai_chat.manage'), false)) then
     raise exception 'You may not change tool policies here' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
   end if;
+
   if set_ai_tool_policy.policy is null then
     delete from "better_supabase"."ai_tool_policies" x where x."tenant_id" = set_ai_tool_policy.tenant and x."tool" = set_ai_tool_policy.tool;
     null;
-    return jsonb_build_object('tool', set_ai_tool_policy.tool, 'policy', null);
+    return jsonb_build_object('tool', set_ai_tool_policy.tool, 'policy', set_ai_tool_policy.policy);
   end if;
   insert into "better_supabase"."ai_tool_policies" ("tenant_id", "tool", "policy")
   values (set_ai_tool_policy.tenant, set_ai_tool_policy.tool, set_ai_tool_policy.policy)
@@ -13914,7 +14090,7 @@ set search_path = ''
 as $$
   select coalesce(jsonb_agg(y.approval order by y.created desc), '[]'::jsonb)
   from (
-    select jsonb_build_object('approval_id', x."approval_id", 'chat_id', x."chat_id", 'run_id', x."run_id", 'message_id', x."message_id", 'tool', x."tool", 'tool_call_id', x."tool_call_id", 'input', x."input", 'decision', x."decision", 'reason', x."reason", 'signature', x."signature", 'decided_by', x."decided_by", 'decided_at', x."decided_at", 'created_at', x."created_at") || jsonb_build_object('chat_title', c."title") as approval, x."created_at" as created
+    select jsonb_build_object('approval_id', x."approval_id", 'chat_id', x."chat_id", 'run_id', x."run_id", 'message_id', x."message_id", 'tool', x."tool", 'tool_call_id', x."tool_call_id", 'input', x."input", 'decision', x."decision", 'reason', x."reason", 'signature', x."signature", 'decided_by', x."decided_by", 'decided_at', x."decided_at", 'request_id', x."request_id", 'consumed_at', x."consumed_at", 'created_at', x."created_at") || jsonb_build_object('chat_title', c."title") as approval, x."created_at" as created
     from "better_supabase"."ai_tool_approvals" x
     join "better_supabase"."ai_chats" c on c."id" = x."chat_id"
     where x."owner_id" = (select auth.uid()) and x."decision" is null
@@ -14682,6 +14858,15 @@ as $$ select "better_supabase"."get_ai_tool_approvals"($1, $2) $$;
 revoke execute on function "api"."get_ai_tool_approvals"(uuid, text[]) from public, anon;
 grant execute on function "api"."get_ai_tool_approvals"(uuid, text[]) to authenticated, service_role;
 
+create or replace function "api"."consume_ai_tool_approval"(approval_id text, input jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."consume_ai_tool_approval"($1, $2) $$;
+revoke execute on function "api"."consume_ai_tool_approval"(text, jsonb) from public, anon, authenticated;
+grant execute on function "api"."consume_ai_tool_approval"(text, jsonb) to service_role;
+
 create or replace function "api"."set_ai_tool_policy"(tenant uuid, tool text, policy text)
 returns jsonb
 language sql
@@ -14996,21 +15181,21 @@ grant execute on function "api"."unlock_ai_harness_session"(uuid, text, text) to
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
--- @bsb-hash sha256:ed38c7263d2a02b5ef697fb91d20bee9d8186083c32f5a2938862bf66a6b9dbb
+-- @bsb-hash sha256:3f9a8cfff38e824a4e474d8f0a26743af427c1a5b3182c075fb283bc9fd683bc
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-chat', 7, 'managed')
+values ('ai-chat', 8, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
--- @bsb-block ai-chat@7 managed
--- @bsb-hash sha256:77a0054092b18bf76adced56d822e1f420a20cbd261e2b026065e3fe2a47a87d
+-- @bsb-block ai-chat@8 managed
+-- @bsb-hash sha256:9fa345a198d7baa907dec69990194a98d2f501a10f3b21b9c2e095763b3fd105
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15211,11 +15396,14 @@ alter table "better_supabase"."ai_tool_approvals" add column if not exists "deci
 alter table "better_supabase"."ai_tool_approvals" add column if not exists "reason" text constraint bsb_ai_tool_approvals_reason_check check (length("reason") <= 2000);
 alter table "better_supabase"."ai_tool_approvals" add column if not exists "signature" text;
 alter table "better_supabase"."ai_tool_approvals" add column if not exists "decided_by" uuid;
+alter table "better_supabase"."ai_tool_approvals" add column if not exists "request_id" uuid;
+alter table "better_supabase"."ai_tool_approvals" add column if not exists "consumed_at" timestamptz;
 alter table "better_supabase"."ai_tool_approvals" add column if not exists "decided_at" timestamptz;
 alter table "better_supabase"."ai_tool_approvals" add column if not exists "created_at" timestamptz not null default now();
 create index if not exists ai_tool_approvals_chat_idx on "better_supabase"."ai_tool_approvals" ("chat_id");
 create index if not exists ai_tool_approvals_run_idx on "better_supabase"."ai_tool_approvals" ("run_id");
 create index if not exists ai_tool_approvals_owner_idx on "better_supabase"."ai_tool_approvals" ("owner_id");
+create index if not exists ai_tool_approvals_request_idx on "better_supabase"."ai_tool_approvals" ("request_id") where "request_id" is not null;
 create index if not exists ai_tool_approvals_tenant_idx on "better_supabase"."ai_tool_approvals" ("tenant_id", "created_at" desc);
 create unique index if not exists "bsb_ai_tool_approvals_id_key" on "better_supabase"."ai_tool_approvals" ("approval_id");
 alter table "better_supabase"."ai_tool_approvals" enable row level security;
@@ -17206,7 +17394,7 @@ begin
     raise exception 'Approval % belongs to another chat', v_row."approval_id" using errcode = '23505', hint = 'AI_APPROVAL_EXISTS';
   end if;
   perform "better_supabase"."ai_chat_notify"(v_chat."id", null, 'approval.requested', jsonb_build_object('approvalId', v_row."approval_id"), false);
-  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'created_at', v_row."created_at");
+  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."record_ai_tool_approval"(uuid, jsonb) from public, anon, authenticated;
@@ -17234,7 +17422,7 @@ begin
   end if;
   if v_row."decision" is not null then
     if v_row."decision"::text = v_decision then
-      return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'created_at', v_row."created_at");
+      return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
     end if;
     raise exception 'Approval % was already %', v_row."approval_id", v_row."decision" using errcode = 'P0001', hint = 'AI_APPROVAL_DECIDED';
   end if;
@@ -17247,7 +17435,7 @@ begin
   returning * into v_row;
   perform "better_supabase"."ai_chat_notify"(v_row."chat_id", null, 'approval.decided', jsonb_build_object('approvalId', v_row."approval_id", 'decision', v_decision), false);
   null;
-  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'created_at', v_row."created_at");
+  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."apply_ai_tool_approval"(text, boolean, text) from public, anon, authenticated;
@@ -17309,7 +17497,7 @@ begin
     raise exception 'No chat %', get_ai_tool_approvals.chat using errcode = 'P0002', hint = 'AI_CHAT_NOT_FOUND';
   end if;
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('approval_id', x."approval_id", 'chat_id', x."chat_id", 'run_id', x."run_id", 'message_id', x."message_id", 'tool', x."tool", 'tool_call_id', x."tool_call_id", 'input', x."input", 'decision', x."decision", 'reason', x."reason", 'signature', x."signature", 'decided_by', x."decided_by", 'decided_at', x."decided_at", 'created_at', x."created_at") order by x."created_at"), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('approval_id', x."approval_id", 'chat_id', x."chat_id", 'run_id', x."run_id", 'message_id', x."message_id", 'tool', x."tool", 'tool_call_id', x."tool_call_id", 'input', x."input", 'decision', x."decision", 'reason', x."reason", 'signature', x."signature", 'decided_by', x."decided_by", 'decided_at', x."decided_at", 'request_id', x."request_id", 'consumed_at', x."consumed_at", 'created_at', x."created_at") order by x."created_at"), '[]'::jsonb)
     from "better_supabase"."ai_tool_approvals" x
     where x."chat_id" = get_ai_tool_approvals.chat
       and (get_ai_tool_approvals.ids is null or x."approval_id" = any (get_ai_tool_approvals.ids))
@@ -17318,6 +17506,46 @@ end;
 $$;
 revoke execute on function "better_supabase"."get_ai_tool_approvals"(uuid, text[]) from public, anon;
 grant execute on function "better_supabase"."get_ai_tool_approvals"(uuid, text[]) to authenticated, service_role;
+
+-- Uses an approved tool call once, right before the tool runs (the service
+-- role only). input is the input the tool is about to run with: its
+-- fingerprint must match the approved one, so an approval never covers a call
+-- whose input changed.
+create or replace function "better_supabase"."consume_ai_tool_approval"(approval_id text, input jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."ai_tool_approvals";
+  v_fingerprint text;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."ai_tool_approvals" x where x."approval_id" = consume_ai_tool_approval.approval_id for update;
+  if not found then
+    raise exception 'No approval %', consume_ai_tool_approval.approval_id using errcode = 'P0002', hint = 'AI_APPROVAL_NOT_FOUND';
+  end if;
+  if v_row."decision"::text is distinct from 'approved' then
+    raise exception 'Approval % is not approved', v_row."approval_id" using errcode = '22023', hint = 'AI_APPROVAL_NOT_APPROVED';
+  end if;
+  if v_row."consumed_at" is not null then
+    raise exception 'This approval was already used' using errcode = 'PT409', hint = 'AI_APPROVAL_CONSUMED';
+  end if;
+  v_fingerprint := encode(sha256(convert_to(jsonb_build_object('tool', v_row."tool", 'input', coalesce(consume_ai_tool_approval.input, 'null'::jsonb))::text, 'utf8')), 'hex');
+  if v_fingerprint is distinct from encode(sha256(convert_to(jsonb_build_object('tool', v_row."tool", 'input', coalesce(v_row."input", 'null'::jsonb))::text, 'utf8')), 'hex') then
+    raise exception 'The tool input changed after it was approved; ask for approval again' using errcode = '22023', hint = 'AI_APPROVAL_INPUT_CHANGED';
+  end if;
+  update "better_supabase"."ai_tool_approvals" x set "consumed_at" = now() where x."approval_id" = v_row."approval_id"
+  returning * into v_row;
+  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."consume_ai_tool_approval"(text, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."consume_ai_tool_approval"(text, jsonb) to service_role;
 
 -- Sets whether a tool runs (auto), asks (ask) or never runs (deny) in a
 -- tenant ('ai_chat.manage'); policy null removes the rule. Only the user sets it,
@@ -17339,10 +17567,11 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_ai_tool_policy.tenant, 'ai_chat.manage'), false)) then
     raise exception 'You may not change tool policies here' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
   end if;
+
   if set_ai_tool_policy.policy is null then
     delete from "better_supabase"."ai_tool_policies" x where x."tenant_id" = set_ai_tool_policy.tenant and x."tool" = set_ai_tool_policy.tool;
     null;
-    return jsonb_build_object('tool', set_ai_tool_policy.tool, 'policy', null);
+    return jsonb_build_object('tool', set_ai_tool_policy.tool, 'policy', set_ai_tool_policy.policy);
   end if;
   insert into "better_supabase"."ai_tool_policies" ("tenant_id", "tool", "policy")
   values (set_ai_tool_policy.tenant, set_ai_tool_policy.tool, better_supabase.as_column_type(set_ai_tool_policy.policy, (null::"better_supabase"."ai_tool_policies")."policy"))
@@ -18112,7 +18341,7 @@ set search_path = ''
 as $$
   select coalesce(jsonb_agg(y.approval order by y.created desc), '[]'::jsonb)
   from (
-    select jsonb_build_object('approval_id', x."approval_id", 'chat_id', x."chat_id", 'run_id', x."run_id", 'message_id', x."message_id", 'tool', x."tool", 'tool_call_id', x."tool_call_id", 'input', x."input", 'decision', x."decision", 'reason', x."reason", 'signature', x."signature", 'decided_by', x."decided_by", 'decided_at', x."decided_at", 'created_at', x."created_at") || jsonb_build_object('chat_title', c."title") as approval, x."created_at" as created
+    select jsonb_build_object('approval_id', x."approval_id", 'chat_id', x."chat_id", 'run_id', x."run_id", 'message_id', x."message_id", 'tool', x."tool", 'tool_call_id', x."tool_call_id", 'input', x."input", 'decision', x."decision", 'reason', x."reason", 'signature', x."signature", 'decided_by', x."decided_by", 'decided_at', x."decided_at", 'request_id', x."request_id", 'consumed_at', x."consumed_at", 'created_at', x."created_at") || jsonb_build_object('chat_title', c."title") as approval, x."created_at" as created
     from "better_supabase"."ai_tool_approvals" x
     join "better_supabase"."ai_chats" c on c."id" = x."chat_id"
     where x."owner_id" = (select auth.uid()) and x."decision" is null
@@ -18560,21 +18789,21 @@ create trigger bsb_updated_at before update on "better_supabase"."ai_harness_ses
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
--- @bsb-hash sha256:ed38c7263d2a02b5ef697fb91d20bee9d8186083c32f5a2938862bf66a6b9dbb
+-- @bsb-hash sha256:3f9a8cfff38e824a4e474d8f0a26743af427c1a5b3182c075fb283bc9fd683bc
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-chat', 7, 'managed')
+values ('ai-chat', 8, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
--- @bsb-block ai-chat@7 managed
--- @bsb-hash sha256:1c117a3f012067ce7d6555fe0adb636acd2d3949b3626e5995df577f075887c7
+-- @bsb-block ai-chat@8 managed
+-- @bsb-hash sha256:7cd8c51d5283ea2d650b21d7309f0d6ac6b75a1a987e5138df790dfa40a5bf3d
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -18796,12 +19025,15 @@ create table "better_supabase"."ai_tool_approvals" (
   "reason" text constraint bsb_ai_tool_approvals_reason_check check (length("reason") <= 2000),
   "signature" text,
   "decided_by" uuid,
+  "request_id" uuid,
+  "consumed_at" timestamptz,
   "decided_at" timestamptz,
   "created_at" timestamptz not null default now()
 );
 create index ai_tool_approvals_chat_idx on "better_supabase"."ai_tool_approvals" ("chat_id");
 create index ai_tool_approvals_run_idx on "better_supabase"."ai_tool_approvals" ("run_id");
 create index ai_tool_approvals_owner_idx on "better_supabase"."ai_tool_approvals" ("owner_id");
+create index ai_tool_approvals_request_idx on "better_supabase"."ai_tool_approvals" ("request_id") where "request_id" is not null;
 create index ai_tool_approvals_tenant_idx on "better_supabase"."ai_tool_approvals" ("org_id", "created_at" desc);
 alter table "better_supabase"."ai_tool_approvals" enable row level security;
 revoke all on "better_supabase"."ai_tool_approvals" from public, anon, authenticated;
@@ -20813,7 +21045,7 @@ begin
     raise exception 'Approval % belongs to another chat', v_row."approval_id" using errcode = '23505', hint = 'AI_APPROVAL_EXISTS';
   end if;
   perform "better_supabase"."ai_chat_notify"(v_chat."id", null, 'approval.requested', jsonb_build_object('approvalId', v_row."approval_id"), false);
-  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'created_at', v_row."created_at");
+  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."record_ai_tool_approval"(uuid, jsonb) from public, anon, authenticated;
@@ -20841,7 +21073,7 @@ begin
   end if;
   if v_row."decision" is not null then
     if v_row."decision" = v_decision then
-      return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'created_at', v_row."created_at");
+      return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
     end if;
     raise exception 'Approval % was already %', v_row."approval_id", v_row."decision" using errcode = 'P0001', hint = 'AI_APPROVAL_DECIDED';
   end if;
@@ -20854,7 +21086,7 @@ begin
   returning * into v_row;
   perform "better_supabase"."ai_chat_notify"(v_row."chat_id", null, 'approval.decided', jsonb_build_object('approvalId', v_row."approval_id", 'decision', v_decision), false);
   null;
-  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'created_at', v_row."created_at");
+  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."apply_ai_tool_approval"(text, boolean, text) from public, anon, authenticated;
@@ -20916,7 +21148,7 @@ begin
     raise exception 'No chat %', get_ai_tool_approvals.chat using errcode = 'P0002', hint = 'AI_CHAT_NOT_FOUND';
   end if;
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('approval_id', x."approval_id", 'chat_id', x."chat_id", 'run_id', x."run_id", 'message_id', x."message_id", 'tool', x."tool", 'tool_call_id', x."tool_call_id", 'input', x."input", 'decision', x."decision", 'reason', x."reason", 'signature', x."signature", 'decided_by', x."decided_by", 'decided_at', x."decided_at", 'created_at', x."created_at") order by x."created_at"), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('approval_id', x."approval_id", 'chat_id', x."chat_id", 'run_id', x."run_id", 'message_id', x."message_id", 'tool', x."tool", 'tool_call_id', x."tool_call_id", 'input', x."input", 'decision', x."decision", 'reason', x."reason", 'signature', x."signature", 'decided_by', x."decided_by", 'decided_at', x."decided_at", 'request_id', x."request_id", 'consumed_at', x."consumed_at", 'created_at', x."created_at") order by x."created_at"), '[]'::jsonb)
     from "better_supabase"."ai_tool_approvals" x
     where x."chat_id" = get_ai_tool_approvals.chat
       and (get_ai_tool_approvals.ids is null or x."approval_id" = any (get_ai_tool_approvals.ids))
@@ -20925,6 +21157,46 @@ end;
 $$;
 revoke execute on function "better_supabase"."get_ai_tool_approvals"(uuid, text[]) from public, anon;
 grant execute on function "better_supabase"."get_ai_tool_approvals"(uuid, text[]) to authenticated, service_role;
+
+-- Uses an approved tool call once, right before the tool runs (the service
+-- role only). input is the input the tool is about to run with: its
+-- fingerprint must match the approved one, so an approval never covers a call
+-- whose input changed.
+create or replace function "better_supabase"."consume_ai_tool_approval"(approval_id text, input jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_row "better_supabase"."ai_tool_approvals";
+  v_fingerprint text;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  select * into v_row from "better_supabase"."ai_tool_approvals" x where x."approval_id" = consume_ai_tool_approval.approval_id for update;
+  if not found then
+    raise exception 'No approval %', consume_ai_tool_approval.approval_id using errcode = 'P0002', hint = 'AI_APPROVAL_NOT_FOUND';
+  end if;
+  if v_row."decision" is distinct from 'approved' then
+    raise exception 'Approval % is not approved', v_row."approval_id" using errcode = '22023', hint = 'AI_APPROVAL_NOT_APPROVED';
+  end if;
+  if v_row."consumed_at" is not null then
+    raise exception 'This approval was already used' using errcode = 'PT409', hint = 'AI_APPROVAL_CONSUMED';
+  end if;
+  v_fingerprint := encode(sha256(convert_to(jsonb_build_object('tool', v_row."tool", 'input', coalesce(consume_ai_tool_approval.input, 'null'::jsonb))::text, 'utf8')), 'hex');
+  if v_fingerprint is distinct from encode(sha256(convert_to(jsonb_build_object('tool', v_row."tool", 'input', coalesce(v_row."input", 'null'::jsonb))::text, 'utf8')), 'hex') then
+    raise exception 'The tool input changed after it was approved; ask for approval again' using errcode = '22023', hint = 'AI_APPROVAL_INPUT_CHANGED';
+  end if;
+  update "better_supabase"."ai_tool_approvals" x set "consumed_at" = now() where x."approval_id" = v_row."approval_id"
+  returning * into v_row;
+  return jsonb_build_object('approval_id', v_row."approval_id", 'chat_id', v_row."chat_id", 'run_id', v_row."run_id", 'message_id', v_row."message_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'input', v_row."input", 'decision', v_row."decision", 'reason', v_row."reason", 'signature', v_row."signature", 'decided_by', v_row."decided_by", 'decided_at', v_row."decided_at", 'request_id', v_row."request_id", 'consumed_at', v_row."consumed_at", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."consume_ai_tool_approval"(text, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."consume_ai_tool_approval"(text, jsonb) to service_role;
 
 -- Sets whether a tool runs (auto), asks (ask) or never runs (deny) in a
 -- tenant ('ai_chat.manage'); policy null removes the rule. Only the user sets it,
@@ -20946,10 +21218,11 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_ai_tool_policy.tenant, 'ai_chat.manage'), false)) then
     raise exception 'You may not change tool policies here' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
   end if;
+
   if set_ai_tool_policy.policy is null then
     delete from "better_supabase"."ai_tool_policies" x where x."org_id" = set_ai_tool_policy.tenant and x."tool" = set_ai_tool_policy.tool;
     null;
-    return jsonb_build_object('tool', set_ai_tool_policy.tool, 'policy', null);
+    return jsonb_build_object('tool', set_ai_tool_policy.tool, 'policy', set_ai_tool_policy.policy);
   end if;
   insert into "better_supabase"."ai_tool_policies" ("org_id", "tool", "policy")
   values (set_ai_tool_policy.tenant, set_ai_tool_policy.tool, set_ai_tool_policy.policy)
@@ -21721,7 +21994,7 @@ set search_path = ''
 as $$
   select coalesce(jsonb_agg(y.approval order by y.created desc), '[]'::jsonb)
   from (
-    select jsonb_build_object('approval_id', x."approval_id", 'chat_id', x."chat_id", 'run_id', x."run_id", 'message_id', x."message_id", 'tool', x."tool", 'tool_call_id', x."tool_call_id", 'input', x."input", 'decision', x."decision", 'reason', x."reason", 'signature', x."signature", 'decided_by', x."decided_by", 'decided_at', x."decided_at", 'created_at', x."created_at") || jsonb_build_object('chat_title', c."title") as approval, x."created_at" as created
+    select jsonb_build_object('approval_id', x."approval_id", 'chat_id', x."chat_id", 'run_id', x."run_id", 'message_id', x."message_id", 'tool', x."tool", 'tool_call_id', x."tool_call_id", 'input', x."input", 'decision', x."decision", 'reason', x."reason", 'signature', x."signature", 'decided_by', x."decided_by", 'decided_at', x."decided_at", 'request_id', x."request_id", 'consumed_at', x."consumed_at", 'created_at', x."created_at") || jsonb_build_object('chat_title', c."title") as approval, x."created_at" as created
     from "better_supabase"."ai_tool_approvals" x
     join "better_supabase"."ai_chats" c on c."id" = x."chat_id"
     where x."owner_id" = (select auth.uid()) and x."decision" is null
@@ -22169,13 +22442,13 @@ create trigger bsb_updated_at before update on "better_supabase"."ai_harness_ses
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
--- @bsb-hash sha256:ed38c7263d2a02b5ef697fb91d20bee9d8186083c32f5a2938862bf66a6b9dbb
+-- @bsb-hash sha256:3f9a8cfff38e824a4e474d8f0a26743af427c1a5b3182c075fb283bc9fd683bc
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-chat', 7, 'managed')
+values ('ai-chat', 8, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

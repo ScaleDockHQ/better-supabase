@@ -26,7 +26,7 @@ better-supabase add ai-chat   # adds tenant, access and streams as well
 | `ai_run_steps`         | The progress of a long run, one row per step key                                                                                           |
 | `ai_harness_sessions`  | What a coding-agent harness keeps per chat: resume state, continue state and a lock (experimental)                                         |
 | `ai_sandboxes`         | Every sandbox or container a chat or harness started: provider, id, status, idle seconds, last use                                         |
-| `ai_tool_approvals`    | Approval requests for tool calls, the tenant and the decision                                                                              |
+| `ai_tool_approvals`    | Approval requests for tool calls, the tenant, the decision, when it was used and its approval request                                      |
 | `ai_tool_policies`     | `auto`, `ask` or `deny` per tool and tenant                                                                                                |
 | `ai_pending_inputs`    | Questions a run asks the user, and the answer                                                                                              |
 | `ai_message_sources`   | Cited sources per message; only `http` and `https` URLs are kept                                                                           |
@@ -294,6 +294,74 @@ module installed, every waiting tool call also files an approval request
 `payload`), so the approvals inbox lists it. Approving or rejecting it there
 decides the tool call, and `decide_ai_tool_approval` closes the request. The
 approvers stay the ones above.
+
+### Using an approval once
+
+`approvals.consume({ approvalId, input })` uses an approved call right before
+the tool runs (service role). `input` is the input the tool is about to run
+with. Its fingerprint, the SHA-256 of the tool's name and the input as
+canonical `jsonb` text, must match the approved input's, so a key order or
+spacing change still matches but any other change raises
+`AI_APPROVAL_INPUT_CHANGED`. A second use raises `AI_APPROVAL_CONSUMED` and an
+undecided or denied call `AI_APPROVAL_NOT_APPROVED`. `consumed_at` records the
+use.
+
+```ts
+const approval = await db.aiChat.approvals
+  .consume({ approvalId, input: toolCall.input })
+  .orThrow();
+```
+
+### On the approvals block
+
+The `approvals: "block"` option moves the decision onto the
+[approvals](/docs/blocks/approvals) block. `ai_tool_approvals` keeps the tool
+call (tool, input, run and chat), and each waiting call is filed as an
+approval request:
+
+| Request field  | Value                                                                        |
+| -------------- | ---------------------------------------------------------------------------- |
+| `subject_type` | `approvalSubject`, default `ai_tool_approval` (CentraKit uses `chat-thread`) |
+| `subject_id`   | the approval id, so parallel calls of one tool in a chat each get a request  |
+| `action`       | the tool's name                                                              |
+| `requested_by` | the chat's owner                                                             |
+| `payload`      | `{ chatId, tool, toolCallId, runId, input }`                                 |
+| `fingerprint`  | the fingerprint of the tool's name and input                                 |
+
+`request_id` on the approval points at the request. The request follows the
+tenant's approval rules for the subject type and the tool: their steps decide
+who approves, and a rule's conditions can read the payload. When no rule asks
+for anything, the chat's owner confirms the call. `approvals.decide` (and the
+approvals inbox) decides through `decide_approval`, and the request's final
+decision sets the approval's `decision`. `approvals.consume` also consumes
+the request against the same fingerprint, so the approval covers exactly one
+call.
+
+Tool policies become approval rules. `approvals.setPolicy` with `ask` adds a
+rule for the tool (a confirmation by the requester, which an approvals
+manager can tighten with steps), and `auto`, `deny` or `null` deletes it.
+`deny` and `auto` stay in `ai_tool_policies`. `approvals.policies` returns
+both, with `ask` for each tool an enabled rule names. Setting a policy goes
+through the approvals block, so the caller also needs its manage permission.
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  {
+    block: "approvals",
+    options: {
+      tenantPolicies: true,
+      // The floor tenant rules tighten: nothing asked unless a rule asks.
+      policies: { ai_tool_approval: { "*": { steps: [] } } },
+    },
+  },
+  { block: "ai-chat", options: { approvals: "block" } },
+],
+```
+
+The option needs the approvals block in managed mode with `tenantPolicies`
+and the `policy`, `payload`, `fingerprint` and `consumed_at` request columns.
+The default, `"table"`, keeps the decision on `ai_tool_approvals`, so
+existing apps don't change.
 
 ## Durable runs
 
