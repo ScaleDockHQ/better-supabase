@@ -93,7 +93,7 @@ export function toolApprovalsBlock(
  * name and its input as canonical jsonb text, so the same input in another key
  * order or spacing has the same fingerprint.
  */
-export function toolInputFingerprint(tool: string, input: string): string {
+function toolInputFingerprint(tool: string, input: string): string {
   return `encode(sha256(convert_to(jsonb_build_object('tool', ${tool}, 'input', coalesce(${input}, 'null'::jsonb))::text, 'utf8')), 'hex')`;
 }
 

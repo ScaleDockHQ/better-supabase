@@ -16,7 +16,7 @@ import {
 } from "../subjects.ts";
 
 /** The record types a chat can be about: `blocks.ai-chat.on`, or the registry. */
-export function chatSubjects(
+function chatSubjects(
   ctx: BlockSqlContext,
 ): readonly (readonly [string, Subject])[] {
   return ctx.has("chats", "subjectType") ? subjectsOption(ctx) : [];

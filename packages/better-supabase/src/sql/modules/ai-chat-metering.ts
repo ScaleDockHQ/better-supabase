@@ -7,7 +7,7 @@ import { metersOf } from "./usage-meters.ts";
 const METER = /^[a-z][a-z0-9_.:-]{0,63}$/;
 
 /** Whether ai-chat meters runs into the usage block. */
-export function meters(ctx: BlockSqlContext): boolean {
+function meters(ctx: BlockSqlContext): boolean {
   return ctx.installed("usage") && ctx.flag("meterUsage", true);
 }
 
