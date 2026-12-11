@@ -129,6 +129,8 @@ ${userGrant(`${fn("list_ai_chats_for_subject")}(${ctx.idType}, text, text, integ
 ${subjectMergeHandler(
   ctx,
   bound ? subjects : [],
-  `${moveSubjectRows({ table: t.chats, type: ch.subjectType, id: ch.subjectId }, "v_type")}${contactMove}`,
+  bound
+    ? `${moveSubjectRows({ table: t.chats, type: ch.subjectType, id: ch.subjectId }, "v_type")}${contactMove}`
+    : contactMove,
 )}`;
 }

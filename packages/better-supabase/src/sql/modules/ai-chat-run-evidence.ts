@@ -140,10 +140,10 @@ export function runEvidenceTables(
     table: string,
     column: string,
     name: string,
-    columns: string,
+    columns: () => string,
   ): string =>
     ctx.has(table, column)
-      ? `\ncreate index if not exists ${name} on ${ctx.table(table)} (${columns});`
+      ? `\ncreate index if not exists ${name} on ${ctx.table(table)} (${columns()});`
       : "";
 
   return `-- What a run did, in order: tool calls, their results, errors, status
@@ -159,7 +159,7 @@ create table if not exists ${t.events} (
   ${e.createdAt} timestamptz not null default now(),
   unique (${e.run}, ${e.seq})
 );${ctx.has("events", "key") ? `\ncreate unique index if not exists ai_run_events_key_idx on ${t.events} (${e.run}, ${e.key}) where ${e.key} is not null;` : ""}
-create index if not exists ai_run_events_owner_idx on ${t.events} (${e.owner});${index("events", "tenant", "ai_run_events_tenant_idx", `${e.tenant}, ${e.createdAt} desc`)}${index("events", "chat", "ai_run_events_chat_idx", e.chat)}${index("events", "toolCall", "ai_run_events_tool_call_idx", `${e.run}, ${e.toolCall}`)}
+create index if not exists ai_run_events_owner_idx on ${t.events} (${e.owner});${index("events", "tenant", "ai_run_events_tenant_idx", () => `${e.tenant}, ${e.createdAt} desc`)}${index("events", "chat", "ai_run_events_chat_idx", () => e.chat)}${index("events", "toolCall", "ai_run_events_tool_call_idx", () => `${e.run}, ${e.toolCall}`)}
 ${lockTable(t.events)}
 grant select on ${t.events} to authenticated;
 ${renderPolicy(makePolicy({ table: t.events, name: ctx.naming.rename("ai_run_events_owner_read"), command: "select", roles: ["authenticated"], using: `${e.owner} = (select auth.uid())` }), { target: t.events })}
@@ -174,7 +174,7 @@ create table if not exists ${t.handoffs} (
   ${h.createdAt} timestamptz not null default now()
 );
 create index if not exists ai_run_handoffs_run_idx on ${t.handoffs} (${h.run}, ${h.createdAt});
-create index if not exists ai_run_handoffs_owner_idx on ${t.handoffs} (${h.owner});${index("handoffs", "tenant", "ai_run_handoffs_tenant_idx", `${h.tenant}, ${h.createdAt} desc`)}
+create index if not exists ai_run_handoffs_owner_idx on ${t.handoffs} (${h.owner});${index("handoffs", "tenant", "ai_run_handoffs_tenant_idx", () => `${h.tenant}, ${h.createdAt} desc`)}
 ${lockTable(t.handoffs)}
 grant select on ${t.handoffs} to authenticated;
 ${renderPolicy(makePolicy({ table: t.handoffs, name: ctx.naming.rename("ai_run_handoffs_owner_read"), command: "select", roles: ["authenticated"], using: `${h.owner} = (select auth.uid())` }), { target: t.handoffs })}`;
