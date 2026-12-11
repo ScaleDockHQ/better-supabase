@@ -1862,8 +1862,9 @@ export default defineConfig({
   recordTypes: {
     order: { table: "public.orders", idType: "bigint", cascade: true },
   },
-  blocks: {
-    shipments: {
+  blocks: [
+    {
+      block: "shipments",
       subjectColumns: {
         shipments: {
           order: "order_id",
@@ -1877,7 +1878,7 @@ export default defineConfig({
         },
       },
     },
-  },
+  ],
 });
 ```
 
