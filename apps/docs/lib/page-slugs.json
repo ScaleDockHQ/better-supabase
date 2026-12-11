@@ -84,6 +84,7 @@
   "blocks/commissions",
   "blocks/compliance",
   "blocks/composing-blocks",
+  "blocks/connections",
   "blocks/connectors",
   "blocks/consents",
   "blocks/contacts",
