@@ -52,3 +52,6 @@ An app brings its renderer and its storage and writes one callback for each.
 Equal HTML hashes are guaranteed by the engine, equal PDF bytes only by a
 renderer that is deterministic. Moving a document between legal entities
 does not move its earlier PDFs.
+
+The Next.js example lists the print engine as planned in its block coverage until
+its letterhead editor and Print PDF button exist.

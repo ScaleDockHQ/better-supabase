@@ -1,3 +1,4 @@
+/** Letterheads, print formats and the printer, behind the `PdfRenderer` port. */
 export {
   createPrintFormats,
   type Letterhead,
