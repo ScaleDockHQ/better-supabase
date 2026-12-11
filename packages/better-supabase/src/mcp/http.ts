@@ -116,6 +116,29 @@ export interface Discovery {
 }
 
 /**
+ * Whether a request's `Origin` may call the endpoint: no `Origin` (a client
+ * outside a browser), the endpoint's own origin, or a listed one. Anything else
+ * is a page on another site, or a DNS rebinding attack.
+ */
+export function originAllowed(
+  request: Request,
+  resource: string,
+  allowedOrigins: readonly string[],
+): boolean {
+  const origin = request.headers.get("origin");
+
+  if (origin === null || allowedOrigins.includes(origin)) {
+    return true;
+  }
+
+  try {
+    return new URL(resource).origin === origin;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * The public URLs of an MCP endpoint. On Supabase Edge Functions they come from
  * the gateway (the request URL is internal there, without `/functions/v1`), and
  * the metadata is advertised at the suffix route. Workaround for
@@ -189,7 +212,7 @@ export function metadataPreflight(): Response {
 /** The `OPTIONS` answer for the MCP endpoint. */
 export function endpointPreflight(
   request: Request,
-  allowedOrigins?: readonly string[],
+  allowedOrigins: readonly string[],
 ): Response {
   return withCors(
     new Response(null, {
@@ -206,30 +229,25 @@ export function endpointPreflight(
 }
 
 /**
- * Adds CORS headers to an endpoint response, keeping any the handler set. With
- * `allowedOrigins` a listed origin is echoed; otherwise any origin may call,
- * which is safe because the token travels in a header, not a cookie.
+ * Adds CORS headers to an endpoint response, keeping any the handler set. A
+ * listed origin is echoed; no other origin gets `Access-Control-Allow-Origin`,
+ * so a page on another site can't read the answer.
  */
 export function withCors(
   response: Response,
   request: Request,
-  allowedOrigins?: readonly string[],
+  allowedOrigins: readonly string[],
 ): Response {
   const origin = request.headers.get("origin");
-
-  const allow = allowedOrigins
-    ? origin && allowedOrigins.includes(origin)
-      ? origin
-      : null
-    : "*";
+  const allow = origin && allowedOrigins.includes(origin) ? origin : null;
 
   const apply = (headers: Headers): void => {
     if (allow && !headers.has("access-control-allow-origin")) {
       headers.set("access-control-allow-origin", allow);
+    }
 
-      if (allow !== "*") {
-        headers.append("vary", "Origin");
-      }
+    if (!(headers.get("vary") ?? "").includes("Origin")) {
+      headers.append("vary", "Origin");
     }
 
     if (!headers.has("access-control-expose-headers")) {

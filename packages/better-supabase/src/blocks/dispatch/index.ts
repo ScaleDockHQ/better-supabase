@@ -110,3 +110,15 @@ export {
   type VisitShift,
   type VisitStop,
 } from "../../core/route-optimizer.ts";
+
+export {
+  checkGeoArea,
+  checkGeoPoint,
+  orientGeoArea,
+  toGeoJson,
+  type GeoJsonArea,
+  type GeoJsonFeature,
+  type GeoJsonFeatureCollection,
+  type GeoJsonPlace,
+  type GeoJsonPoint,
+} from "../../core/geojson.ts";

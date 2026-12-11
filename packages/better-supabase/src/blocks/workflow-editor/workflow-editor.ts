@@ -33,6 +33,11 @@ import {
   tenantOrOption,
 } from "../../core/entity-list.ts";
 import { dbError } from "../../core/errors.ts";
+import {
+  methodNotAllowed,
+  problemNotFound,
+  problemResponse,
+} from "../../core/problem.ts";
 import { AsyncResult, err, ok } from "../../core/result.ts";
 import {
   credentialRefInTenant,
@@ -570,17 +575,21 @@ export function createWorkflowEditor<
       rotateToken: (id) =>
         call("rotate_workflow_webhook_token", { trigger: id }, textOf),
       webhook: async (request) => {
+        const instance = new URL(request.url).pathname;
+
         if (request.method !== "POST") {
-          return Response.json(
-            { error: "Method not allowed" },
-            { status: 405, headers: { allow: "POST" } },
-          );
+          return methodNotAllowed(["POST"], { instance });
         }
 
         const token = webhookToken(request);
 
         if (token === undefined) {
-          return Response.json({ error: "Not found" }, { status: 404 });
+          return problemResponse(
+            dbError("unauthorized", "The webhook trigger token is missing", {
+              code: "MISSING_CREDENTIALS",
+            }),
+            { instance, realm: "workflows" },
+          );
         }
 
         const target = await serviceCall(
@@ -590,14 +599,14 @@ export function createWorkflowEditor<
         );
 
         if (!target.ok) {
-          return Response.json(
-            { error: target.error.message },
-            { status: 500 },
-          );
+          return problemResponse(target.error, { instance });
         }
 
         if (target.data === undefined) {
-          return Response.json({ error: "Not found" }, { status: 404 });
+          return problemNotFound({
+            instance,
+            detail: "No webhook trigger has this token.",
+          });
         }
 
         const trigger = triggerOf(recordOf(target.data["trigger"], "trigger"));
@@ -615,10 +624,7 @@ export function createWorkflowEditor<
 
         return started.ok
           ? Response.json({ runId: started.data }, { status: 202 })
-          : Response.json(
-              { error: started.error.message },
-              { status: started.error.status },
-            );
+          : problemResponse(started.error, { instance });
       },
       fire: (event) =>
         AsyncResult.from(async () => {

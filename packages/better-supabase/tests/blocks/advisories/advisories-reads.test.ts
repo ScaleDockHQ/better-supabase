@@ -20,6 +20,7 @@ const productRow = {
   name: "Acme",
   vendor: "Acme Inc",
   description: "The app",
+  vexVersion: 2,
   archivedAt: AT,
   createdAt: AT,
   updatedAt: AT,
@@ -449,15 +450,40 @@ describe("createAdvisories reads and writes", () => {
         role: "Vendor",
         purl: "pkg:generic/acme",
         id: "https://example.test/vex",
-        version: 2,
       })
       .orThrow();
 
     expect(document["version"]).toBe(2);
 
-    const plain = await advisories.openVex({ productId: "p1", author: "Acme" });
+    const plain = await advisories
+      .openVex({ productId: "p1", author: "Acme" })
+      .orThrow();
 
-    expect(plain.ok).toBe(true);
+    expect(plain).toMatchObject({
+      "@id": "urn:uuid:p1",
+      version: 2,
+      timestamp: AT,
+    });
+
+    const affected = fakeTransport({
+      list_vex_statements: [
+        {
+          ...statementRow,
+          status: "affected",
+          justification: null,
+          actionStatement: null,
+        },
+      ],
+      list_advisory_products: [productRow],
+    });
+
+    const refused = await createAdvisories({
+      transport: affected.transport,
+      tenant: "org",
+      feed: feedOf(),
+    }).openVex({ productId: "p1", author: "Acme" });
+
+    expect(!refused.ok && refused.error.kind).toBe("invalid_input");
 
     const missing = await advisories.openVex({
       productId: "other",

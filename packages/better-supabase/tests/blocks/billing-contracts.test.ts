@@ -8,21 +8,24 @@ import {
   contractSchedule,
   planBaseAmount,
 } from "../../src/blocks/billing/contracts.ts";
+import { money } from "../../src/commerce/money.ts";
 import { dbError } from "../../src/core/errors.ts";
 import { err, ok } from "../../src/core/result.ts";
 import { moduleBody, renderBlocks } from "../../src/sql/render.ts";
 
 describe("billing contracts", () => {
   it("builds one yearly phase and releases the schedule at the end", () => {
-    const schedule = contractSchedule({
-      contractId: "contract",
-      customer: "cus_1",
-      product: "prod_1",
-      currency: "eur",
-      unitAmount: 9000,
-      termYears: 3,
-      startDate: 1_700_000_000,
-    });
+    const schedule = contractSchedule(
+      {
+        contractId: "contract",
+        customer: "cus_1",
+        product: "prod_1",
+        unitAmount: money(9000n, "EUR"),
+        termYears: 3,
+        startDate: 1_700_000_000,
+      },
+      9000,
+    );
 
     expect(schedule).toMatchObject({
       customer: "cus_1",
@@ -67,7 +70,7 @@ describe("billing contracts", () => {
   });
 
   it("defaults the start and ignores lines that are not the plan price", () => {
-    const schedule = contractSchedule(contract);
+    const schedule = contractSchedule(contract, 100);
 
     expect(typeof schedule["start_date"]).toBe("number");
     expect(
@@ -337,8 +340,7 @@ const contract: AcceptContractInput = {
   contractId: "c1",
   customer: "cus",
   product: "prod",
-  currency: "eur",
-  unitAmount: 100,
+  unitAmount: money(100n, "EUR"),
   termYears: 1,
 };
 

@@ -63,7 +63,8 @@ const instant = (field: keyof typeof TC_FIELDS): string =>
  * A function that parses the core segment of an IAB TCF v2 TC string into JSON:
  * the header, the language, the policy version and the purposes and special
  * features as lists of ids. The vendor sections stay unread. It raises
- * `invalid_parameter_value` for a string that isn't a TCF v2 core segment.
+ * `invalid_parameter_value` for a string that isn't a TCF v2 core segment, or
+ * whose policy version is below 4 (before TCF v2.2).
  */
 function tcParserSql(name: string): string {
   const invalid = (message: string): string =>
@@ -91,6 +92,10 @@ begin
   end if;
   if ${bits("version")} <> 2 then
     ${invalid("only TCF v2 TC strings are supported")};
+  end if;
+  -- TCF v2.2 is policy version 4; the IAB stopped accepting earlier strings.
+  if ${bits("tcfPolicyVersion")} < ${TCF_V22_POLICY} then
+    ${invalid("the TC string is older than TCF v2.2 (policy version 4)")};
   end if;
   return jsonb_build_object(
     'version', ${bits("version")},

@@ -54,7 +54,7 @@ import {
   textOf,
 } from "../shared.ts";
 import { mailAccountListSurface, mailThreadListSurface } from "./lists.ts";
-import { mailProviderOf } from "./providers.ts";
+import { mailHeadersProblem, mailProviderOf } from "./providers.ts";
 import {
   pixelResponse,
   trackHtml,
@@ -179,10 +179,36 @@ export interface MailSendDraft extends MailDraft {
    */
   readonly templateVersionId?: string;
   /**
-   * Tracks opens and clicks of the HTML body. Default: on when `createMailSync`
-   * has `tracking`; `true` without it is an error.
+   * Tracks opens and clicks of the HTML body. Default: off. `true` needs
+   * `createMailSync({ tracking })`, and the message is tracked only when every
+   * recipient has consent in force for `tracking.consentPurpose`; otherwise it
+   * goes out untracked.
    */
   readonly track?: boolean;
+}
+
+/**
+ * Open and click tracking. A pixel or a rewritten link reads the recipient's
+ * device, so it runs only under consent (ePrivacy Directive Article 5(3)).
+ */
+export interface MailTrackingOptions {
+  /**
+   * The public route that calls `track`, such as
+   * `https://app.example.com/api/mail/t`.
+   */
+  readonly url: string;
+  /** The consent purpose tracking runs under, such as `email_tracking`. */
+  readonly consentPurpose: string;
+  /**
+   * Whether the recipient at `address` has consent in force for `purpose`, such
+   * as the `consents` block's `isActive` for the record the address belongs to.
+   * Asked for every recipient of a message with `track: true`.
+   */
+  readonly consented: (input: {
+    readonly organizationId: string;
+    readonly address: string;
+    readonly purpose: string;
+  }) => AsyncResult<boolean>;
 }
 
 export interface MailSync {
@@ -246,10 +272,14 @@ export interface MailSync {
   threadCount(options: CountOptions & RequiredTenantOption): AsyncResult<Count>;
   /** A thread with its messages, or a `not_found` error. */
   getThread(threadId: string): AsyncResult<MailThreadDetail>;
-  /** A record's threads the caller can see, the latest first. */
+  /**
+   * A record's threads the caller can see, the latest first. `before` and
+   * `beforeId` (the last thread's `lastMessageAt` and `id`) page back.
+   */
   threadsOf(
     input: { subject: MailSubject } & {
       readonly before?: Temporal.Instant;
+      readonly beforeId?: string;
       readonly limit?: number;
     },
   ): AsyncResult<MailThread[]>;
@@ -313,16 +343,46 @@ export interface MailSyncOptions extends BlockTemporalOptions {
   /** The mail providers, such as `gmailMail()` and `outlookMail()`. */
   readonly providers?: readonly MailProvider[];
   /**
-   * Tracks opens and clicks: `url` is the public route that calls `track`, such
-   * as `https://app.example.com/api/mail/t`.
+   * Tracks opens and clicks of the messages sent with `track: true` to
+   * recipients who consented. Without it no message is tracked.
    */
-  readonly tracking?: { readonly url: string };
+  readonly tracking?: MailTrackingOptions;
   readonly hooks?: NoInfer<BlockHooks<MailSync>>;
   readonly logger?: Logger;
   readonly mappers?: readonly ErrorMapper[];
 }
 
 const SHARES = new Set(["records", "private"]);
+
+/**
+ * Whether every recipient of `draft` consented to tracking; stops at the first
+ * no.
+ */
+async function everyConsented(
+  tracking: MailTrackingOptions,
+  organizationId: string,
+  draft: MailDraft,
+): Promise<Result<boolean>> {
+  const addresses = new Set(
+    [...draft.to, ...(draft.cc ?? []), ...(draft.bcc ?? [])].map((entry) =>
+      entry.address.toLowerCase(),
+    ),
+  );
+
+  for (const address of addresses) {
+    const answer = await tracking.consented({
+      organizationId,
+      address,
+      purpose: tracking.consentPurpose,
+    });
+
+    if (!answer.ok || !answer.data) {
+      return answer;
+    }
+  }
+
+  return ok(addresses.size > 0);
+}
 
 const RECONNECT_HINTS = [
   "CREDENTIAL_AUTHORIZATION_REQUIRED",
@@ -559,12 +619,21 @@ export function createMailSync(options: MailSyncOptions): MailSync {
             );
           }
 
+          // The thread's earlier messages stand in for the parent's own
+          // References, which the store doesn't keep.
+          const references = found.messages
+            .slice(0, -1)
+            .flatMap((message) =>
+              message.messageId === undefined ? [] : [message.messageId],
+            );
+
           return AsyncResult.ok({
             threadId: found.externalId,
             externalId: last.externalId,
             ...(last.messageId === undefined
               ? {}
               : { messageId: last.messageId }),
+            ...(references.length === 0 ? {} : { references }),
           });
         });
 
@@ -657,12 +726,27 @@ export function createMailSync(options: MailSyncOptions): MailSync {
       const from = { address: account.address };
       const { threadId: _thread, templateVersionId, track, ...message } = draft;
 
-      const tracked =
+      const consented =
         options.tracking === undefined ||
-        track === false ||
+        track !== true ||
         draft.html === undefined
-          ? undefined
-          : await trackHtml(draft.html, options.tracking.url);
+          ? ok(false)
+          : await everyConsented(
+              options.tracking,
+              account.organizationId,
+              message,
+            );
+
+      if (!consented.ok) {
+        return consented;
+      }
+
+      const tracked =
+        consented.data &&
+        options.tracking !== undefined &&
+        draft.html !== undefined
+          ? await trackHtml(draft.html, options.tracking.url)
+          : undefined;
 
       const sent = await provider.data.send({
         token: token.data,
@@ -777,6 +861,7 @@ export function createMailSync(options: MailSyncOptions): MailSync {
           subject_id: subject.id,
           before: instantArg(list.before) ?? null,
           page_size: list.limit ?? null,
+          before_id: list.beforeId ?? null,
         },
         (value) => recordsOf(value, "mail_threads_of").map(threadOf),
       ),
@@ -802,15 +887,26 @@ export function createMailSync(options: MailSyncOptions): MailSync {
         },
         (value) => value === true,
       ),
-    send: ({ accountId, draft }) =>
-      draft.track === true && options.tracking === undefined
-        ? AsyncResult.err(
-            missing(
-              "createMailSync needs tracking to track a message",
-              "MAIL_TRACKING_MISSING",
-            ),
-          )
-        : sendMail(accountId, draft),
+    send: ({ accountId, draft }) => {
+      if (draft.track === true && options.tracking === undefined) {
+        return AsyncResult.err(
+          missing(
+            "createMailSync needs tracking to track a message",
+            "MAIL_TRACKING_MISSING",
+          ),
+        );
+      }
+
+      const problem = mailHeadersProblem(draft.headers);
+
+      return problem === undefined
+        ? sendMail(accountId, draft)
+        : AsyncResult.err(
+            dbError("invalid_request", problem, {
+              hint: "MAIL_HEADER_INVALID",
+            }),
+          );
+    },
     sync,
     track: (request) =>
       AsyncResult.from(async () => {

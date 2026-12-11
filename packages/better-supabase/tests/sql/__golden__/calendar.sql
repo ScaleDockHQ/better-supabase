@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_072_calendar.sql
 -- better-supabase module: calendar
--- @bsb-block calendar@1 managed
--- @bsb-hash sha256:1b72354fc5a4a6f4a23b2ed14010e04e92e8bfd992683a51aa99431ac7ac21ed
+-- @bsb-block calendar@2 managed
+-- @bsb-hash sha256:8120e66195c598c8246b9fbd35c9807afa4805a41079034885e0886219e63f46
 -- Calendars, events with RFC 5545 recurrence (RRULE, EXDATE and per-occurrence overrides) and attendees, working hours, out-of-office and focus-time blocks, and a free/busy query that counts approved leave. Series expand in TypeScript with the reminders block's expandRule and in SQL for free/busy; a share link serves an iCal feed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -87,7 +87,8 @@ alter table "better_supabase"."calendar_attendees" add constraint bsb_calendar_a
 create policy bsb_calendar_attendees_read on "better_supabase"."calendar_attendees"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('calendar.read'))) or "user_id" = (select auth.uid()));
-
+alter table "better_supabase"."calendar_attendees" add constraint "bsb_calendar_attendees_email_lower"
+  check ("email" = lower("email")) not valid;
 create table "better_supabase"."calendar_event_alarms" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
@@ -559,7 +560,7 @@ grant execute on function "better_supabase"."list_calendars"(uuid) to authentica
 -- status, subjectType, subjectId (each a value or a list), from, to (the first
 -- value counts: events that overlap the window), search (title, location),
 -- sort (startsAt, title, updatedAt), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function "better_supabase"."page_calendar_events"(filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -573,7 +574,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -587,8 +587,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CALENDAR_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CALENDAR_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'calendarId') then
@@ -655,7 +655,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."starts_at", e."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by e."starts_at" asc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -679,7 +679,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."starts_at" <= (v_after ->> 0)::timestamptz and ((e."starts_at" < (v_after ->> 0)::timestamptz) or (e."starts_at" = (v_after ->> 0)::timestamptz and e."id" > (v_after ->> 1)::uuid))))
       order by e."starts_at" desc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'asc') = 'asc' then
@@ -703,7 +703,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."starts_at", e."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by e."starts_at" asc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'asc') = 'desc' then
@@ -727,7 +727,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."starts_at" <= (v_after ->> 0)::timestamptz and ((e."starts_at" < (v_after ->> 0)::timestamptz) or (e."starts_at" = (v_after ->> 0)::timestamptz and e."id" > (v_after ->> 1)::uuid))))
       order by e."starts_at" desc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -751,7 +751,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (lower(e."title"), e."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(e."title") asc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -775,7 +775,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (lower(e."title") <= (v_after ->> 0)::text and ((lower(e."title") < (v_after ->> 0)::text) or (lower(e."title") = (v_after ->> 0)::text and e."id" > (v_after ->> 1)::uuid))))
       order by lower(e."title") desc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -799,7 +799,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."updated_at", e."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by e."updated_at" asc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -823,7 +823,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."updated_at" <= (v_after ->> 0)::timestamptz and ((e."updated_at" < (v_after ->> 0)::timestamptz) or (e."updated_at" = (v_after ->> 0)::timestamptz and e."id" > (v_after ->> 1)::uuid))))
       order by e."updated_at" desc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   end if;
@@ -878,7 +878,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -892,8 +891,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CALENDAR_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CALENDAR_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('ownerType') then
@@ -948,7 +947,7 @@ begin
         and (v_search is null or k."name" ilike v_search)
         and (v_after is null or (lower(k."name"), k."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(k."name") asc, k."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) k
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -968,7 +967,7 @@ begin
         and (v_search is null or k."name" ilike v_search)
         and (v_after is null or (lower(k."name") <= (v_after ->> 0)::text and ((lower(k."name") < (v_after ->> 0)::text) or (lower(k."name") = (v_after ->> 0)::text and k."id" > (v_after ->> 1)::uuid))))
       order by lower(k."name") desc, k."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) k
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -988,7 +987,7 @@ begin
         and (v_search is null or k."name" ilike v_search)
         and (v_after is null or (lower(k."name"), k."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(k."name") asc, k."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) k
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1008,7 +1007,7 @@ begin
         and (v_search is null or k."name" ilike v_search)
         and (v_after is null or (lower(k."name") <= (v_after ->> 0)::text and ((lower(k."name") < (v_after ->> 0)::text) or (lower(k."name") = (v_after ->> 0)::text and k."id" > (v_after ->> 1)::uuid))))
       order by lower(k."name") desc, k."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) k
   ) p;
   end if;
@@ -2321,24 +2320,28 @@ create index "calendar_events_tenant_idx" on "better_supabase"."calendar_events"
 create index "calendar_attendees_tenant_idx" on "better_supabase"."calendar_attendees" ("tenant_id");
 create index "calendar_event_alarms_tenant_idx" on "better_supabase"."calendar_event_alarms" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."calendar_events"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_072_calendar.sql
 -- better-supabase module: calendar
 -- @bsb-block-data calendar
--- @bsb-hash sha256:d394b8cd042344b4f2cc937a4b1a75f47403ab3daa823c307e6f4711cc462311
+-- @bsb-hash sha256:2b8b4b7b130bd484d1a456e3797fb0da0872ac7b87f9c2db347e1a3ce99578b1
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('calendar', 1, 'managed')
+values ('calendar', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_072_calendar.sql
 -- better-supabase module: calendar
--- @bsb-block calendar@1 managed
--- @bsb-hash sha256:2e89342714c30c2c2d8e2f8f9853cb8cbf31a7c75a28f5b087f1cfb8e6d20650
+-- @bsb-block calendar@2 managed
+-- @bsb-hash sha256:6d692956b44fd2b562c634dfd363c75c21f423d074d2fad1199656a6755952db
 -- Calendars, events with RFC 5545 recurrence (RRULE, EXDATE and per-occurrence overrides) and attendees, working hours, out-of-office and focus-time blocks, and a free/busy query that counts approved leave. Series expand in TypeScript with the reminders block's expandRule and in SQL for free/busy; a share link serves an iCal feed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2424,7 +2427,8 @@ alter table "better_supabase"."calendar_attendees" add constraint bsb_calendar_a
 create policy bsb_calendar_attendees_read on "better_supabase"."calendar_attendees"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('calendar.read'))) or "user_id" = (select auth.uid()));
-
+alter table "better_supabase"."calendar_attendees" add constraint "bsb_calendar_attendees_email_lower"
+  check ("email" = lower("email")) not valid;
 create table "better_supabase"."calendar_event_alarms" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
@@ -2904,7 +2908,7 @@ grant execute on function "better_supabase"."list_calendars"(uuid) to authentica
 -- status, subjectType, subjectId (each a value or a list), from, to (the first
 -- value counts: events that overlap the window), search (title, location),
 -- sort (startsAt, title, updatedAt), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function "better_supabase"."page_calendar_events"(filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -2918,7 +2922,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2932,8 +2935,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CALENDAR_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CALENDAR_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'calendarId') then
@@ -3000,7 +3003,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."starts_at", e."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by e."starts_at" asc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -3024,7 +3027,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."starts_at" <= (v_after ->> 0)::timestamptz and ((e."starts_at" < (v_after ->> 0)::timestamptz) or (e."starts_at" = (v_after ->> 0)::timestamptz and e."id" > (v_after ->> 1)::uuid))))
       order by e."starts_at" desc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'asc') = 'asc' then
@@ -3048,7 +3051,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."starts_at", e."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by e."starts_at" asc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3072,7 +3075,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."starts_at" <= (v_after ->> 0)::timestamptz and ((e."starts_at" < (v_after ->> 0)::timestamptz) or (e."starts_at" = (v_after ->> 0)::timestamptz and e."id" > (v_after ->> 1)::uuid))))
       order by e."starts_at" desc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -3096,7 +3099,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (lower(e."title"), e."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(e."title") asc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3120,7 +3123,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (lower(e."title") <= (v_after ->> 0)::text and ((lower(e."title") < (v_after ->> 0)::text) or (lower(e."title") = (v_after ->> 0)::text and e."id" > (v_after ->> 1)::uuid))))
       order by lower(e."title") desc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3144,7 +3147,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."updated_at", e."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by e."updated_at" asc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3168,7 +3171,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."updated_at" <= (v_after ->> 0)::timestamptz and ((e."updated_at" < (v_after ->> 0)::timestamptz) or (e."updated_at" = (v_after ->> 0)::timestamptz and e."id" > (v_after ->> 1)::uuid))))
       order by e."updated_at" desc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   end if;
@@ -3223,7 +3226,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -3237,8 +3239,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CALENDAR_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CALENDAR_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('ownerType') then
@@ -3293,7 +3295,7 @@ begin
         and (v_search is null or k."name" ilike v_search)
         and (v_after is null or (lower(k."name"), k."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(k."name") asc, k."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) k
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -3313,7 +3315,7 @@ begin
         and (v_search is null or k."name" ilike v_search)
         and (v_after is null or (lower(k."name") <= (v_after ->> 0)::text and ((lower(k."name") < (v_after ->> 0)::text) or (lower(k."name") = (v_after ->> 0)::text and k."id" > (v_after ->> 1)::uuid))))
       order by lower(k."name") desc, k."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) k
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -3333,7 +3335,7 @@ begin
         and (v_search is null or k."name" ilike v_search)
         and (v_after is null or (lower(k."name"), k."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(k."name") asc, k."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) k
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3353,7 +3355,7 @@ begin
         and (v_search is null or k."name" ilike v_search)
         and (v_after is null or (lower(k."name") <= (v_after ->> 0)::text and ((lower(k."name") < (v_after ->> 0)::text) or (lower(k."name") = (v_after ->> 0)::text and k."id" > (v_after ->> 1)::uuid))))
       order by lower(k."name") desc, k."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) k
   ) p;
   end if;
@@ -4757,6 +4759,10 @@ create index "calendar_events_tenant_idx" on "better_supabase"."calendar_events"
 create index "calendar_attendees_tenant_idx" on "better_supabase"."calendar_attendees" ("tenant_id");
 create index "calendar_event_alarms_tenant_idx" on "better_supabase"."calendar_event_alarms" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."calendar_events"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.calendar_events deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"calendar_event","event_prefix":"calendar_event"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.calendars deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"calendar","event_prefix":"calendar"}');
@@ -4764,21 +4770,21 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_072_calendar.sql
 -- better-supabase module: calendar
 -- @bsb-block-data calendar
--- @bsb-hash sha256:d394b8cd042344b4f2cc937a4b1a75f47403ab3daa823c307e6f4711cc462311
+-- @bsb-hash sha256:2b8b4b7b130bd484d1a456e3797fb0da0872ac7b87f9c2db347e1a3ce99578b1
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('calendar', 1, 'managed')
+values ('calendar', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_072_calendar.sql
 -- better-supabase module: calendar
--- @bsb-block calendar@1 managed
--- @bsb-hash sha256:623833cd7cc24c0f7d0e17f7075fa367846780f7e9d50cc730d6be156e5bd2fa
+-- @bsb-block calendar@2 managed
+-- @bsb-hash sha256:895611d48d246545e11d751ab6bec91c197ec16b8da7db4def70a8640124492f
 -- Calendars, events with RFC 5545 recurrence (RRULE, EXDATE and per-occurrence overrides) and attendees, working hours, out-of-office and focus-time blocks, and a free/busy query that counts approved leave. Series expand in TypeScript with the reminders block's expandRule and in SQL for free/busy; a share link serves an iCal feed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4869,7 +4875,8 @@ alter table "app_private"."calendar_attendees" add constraint bsb_calendar_atten
 create policy bsb_calendar_attendees_read on "app_private"."calendar_attendees"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('calendar.read'))) or "user_id" = (select auth.uid()));
-
+alter table "app_private"."calendar_attendees" add constraint "bsb_calendar_attendees_email_lower"
+  check ("email" = lower("email")) not valid;
 create table "app_private"."calendar_event_alarms" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
@@ -5341,7 +5348,7 @@ grant execute on function "app_private"."list_calendars"(uuid) to authenticated,
 -- status, subjectType, subjectId (each a value or a list), from, to (the first
 -- value counts: events that overlap the window), search (title, location),
 -- sort (startsAt, title, updatedAt), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function "app_private"."page_calendar_events"(filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -5355,7 +5362,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -5369,8 +5375,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CALENDAR_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CALENDAR_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'calendarId') then
@@ -5437,7 +5443,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."starts_at", e."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by e."starts_at" asc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -5461,7 +5467,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."starts_at" <= (v_after ->> 0)::timestamptz and ((e."starts_at" < (v_after ->> 0)::timestamptz) or (e."starts_at" = (v_after ->> 0)::timestamptz and e."id" > (v_after ->> 1)::uuid))))
       order by e."starts_at" desc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'asc') = 'asc' then
@@ -5485,7 +5491,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."starts_at", e."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by e."starts_at" asc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'asc') = 'desc' then
@@ -5509,7 +5515,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."starts_at" <= (v_after ->> 0)::timestamptz and ((e."starts_at" < (v_after ->> 0)::timestamptz) or (e."starts_at" = (v_after ->> 0)::timestamptz and e."id" > (v_after ->> 1)::uuid))))
       order by e."starts_at" desc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -5533,7 +5539,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (lower(e."title"), e."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(e."title") asc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -5557,7 +5563,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (lower(e."title") <= (v_after ->> 0)::text and ((lower(e."title") < (v_after ->> 0)::text) or (lower(e."title") = (v_after ->> 0)::text and e."id" > (v_after ->> 1)::uuid))))
       order by lower(e."title") desc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -5581,7 +5587,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."updated_at", e."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by e."updated_at" asc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -5605,7 +5611,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."updated_at" <= (v_after ->> 0)::timestamptz and ((e."updated_at" < (v_after ->> 0)::timestamptz) or (e."updated_at" = (v_after ->> 0)::timestamptz and e."id" > (v_after ->> 1)::uuid))))
       order by e."updated_at" desc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   end if;
@@ -5660,7 +5666,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -5674,8 +5679,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CALENDAR_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CALENDAR_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('ownerType') then
@@ -5730,7 +5735,7 @@ begin
         and (v_search is null or k."name" ilike v_search)
         and (v_after is null or (lower(k."name"), k."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(k."name") asc, k."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) k
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -5750,7 +5755,7 @@ begin
         and (v_search is null or k."name" ilike v_search)
         and (v_after is null or (lower(k."name") <= (v_after ->> 0)::text and ((lower(k."name") < (v_after ->> 0)::text) or (lower(k."name") = (v_after ->> 0)::text and k."id" > (v_after ->> 1)::uuid))))
       order by lower(k."name") desc, k."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) k
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -5770,7 +5775,7 @@ begin
         and (v_search is null or k."name" ilike v_search)
         and (v_after is null or (lower(k."name"), k."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(k."name") asc, k."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) k
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -5790,7 +5795,7 @@ begin
         and (v_search is null or k."name" ilike v_search)
         and (v_after is null or (lower(k."name") <= (v_after ->> 0)::text and ((lower(k."name") < (v_after ->> 0)::text) or (lower(k."name") = (v_after ->> 0)::text and k."id" > (v_after ->> 1)::uuid))))
       order by lower(k."name") desc, k."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) k
   ) p;
   end if;
@@ -7103,24 +7108,28 @@ create index "calendar_events_tenant_idx" on "app_private"."calendar_events" ("t
 create index "calendar_attendees_tenant_idx" on "app_private"."calendar_attendees" ("tenant_id");
 create index "calendar_event_alarms_tenant_idx" on "app_private"."calendar_event_alarms" ("tenant_id");
 
+create trigger bsb_updated_at before update on "app_private"."calendar_events"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_072_calendar.sql
 -- better-supabase module: calendar
 -- @bsb-block-data calendar
--- @bsb-hash sha256:d394b8cd042344b4f2cc937a4b1a75f47403ab3daa823c307e6f4711cc462311
+-- @bsb-hash sha256:2b8b4b7b130bd484d1a456e3797fb0da0872ac7b87f9c2db347e1a3ce99578b1
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('calendar', 1, 'managed')
+values ('calendar', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_072_calendar.sql
 -- better-supabase module: calendar
--- @bsb-block calendar@1 managed
--- @bsb-hash sha256:1f6baa8b01430ba6e00db6088ddc0a82ef26b82a9bc71acf85c19f6e215e7377
+-- @bsb-block calendar@2 managed
+-- @bsb-hash sha256:ae7892cbf26a3c0691ea1904fa13f887f7cd294b55f4bc4f7ed33ee18fafcf77
 -- Calendars, events with RFC 5545 recurrence (RRULE, EXDATE and per-occurrence overrides) and attendees, working hours, out-of-office and focus-time blocks, and a free/busy query that counts approved leave. Series expand in TypeScript with the reminders block's expandRule and in SQL for free/busy; a share link serves an iCal feed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7206,7 +7215,8 @@ alter table "better_supabase"."calendar_attendees" add constraint bsb_calendar_a
 create policy bsb_calendar_attendees_read on "better_supabase"."calendar_attendees"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('calendar.read'))) or "user_id" = (select auth.uid()));
-
+alter table "better_supabase"."calendar_attendees" add constraint "bsb_calendar_attendees_email_lower"
+  check ("email" = lower("email")) not valid;
 create table "better_supabase"."calendar_event_alarms" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
@@ -7678,7 +7688,7 @@ grant execute on function "better_supabase"."list_calendars"(uuid) to authentica
 -- status, subjectType, subjectId (each a value or a list), from, to (the first
 -- value counts: events that overlap the window), search (title, location),
 -- sort (startsAt, title, updatedAt), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function "better_supabase"."page_calendar_events"(filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -7692,7 +7702,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -7706,8 +7715,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CALENDAR_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CALENDAR_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'calendarId') then
@@ -7774,7 +7783,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."starts_at", e."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by e."starts_at" asc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -7798,7 +7807,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."starts_at" <= (v_after ->> 0)::timestamptz and ((e."starts_at" < (v_after ->> 0)::timestamptz) or (e."starts_at" = (v_after ->> 0)::timestamptz and e."id" > (v_after ->> 1)::uuid))))
       order by e."starts_at" desc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'asc') = 'asc' then
@@ -7822,7 +7831,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."starts_at", e."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by e."starts_at" asc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'asc') = 'desc' then
@@ -7846,7 +7855,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."starts_at" <= (v_after ->> 0)::timestamptz and ((e."starts_at" < (v_after ->> 0)::timestamptz) or (e."starts_at" = (v_after ->> 0)::timestamptz and e."id" > (v_after ->> 1)::uuid))))
       order by e."starts_at" desc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -7870,7 +7879,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (lower(e."title"), e."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(e."title") asc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -7894,7 +7903,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (lower(e."title") <= (v_after ->> 0)::text and ((lower(e."title") < (v_after ->> 0)::text) or (lower(e."title") = (v_after ->> 0)::text and e."id" > (v_after ->> 1)::uuid))))
       order by lower(e."title") desc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -7918,7 +7927,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."updated_at", e."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by e."updated_at" asc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -7942,7 +7951,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."updated_at" <= (v_after ->> 0)::timestamptz and ((e."updated_at" < (v_after ->> 0)::timestamptz) or (e."updated_at" = (v_after ->> 0)::timestamptz and e."id" > (v_after ->> 1)::uuid))))
       order by e."updated_at" desc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   end if;
@@ -7997,7 +8006,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -8011,8 +8019,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CALENDAR_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CALENDAR_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('ownerType') then
@@ -8067,7 +8075,7 @@ begin
         and (v_search is null or k."name" ilike v_search)
         and (v_after is null or (lower(k."name"), k."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(k."name") asc, k."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) k
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -8087,7 +8095,7 @@ begin
         and (v_search is null or k."name" ilike v_search)
         and (v_after is null or (lower(k."name") <= (v_after ->> 0)::text and ((lower(k."name") < (v_after ->> 0)::text) or (lower(k."name") = (v_after ->> 0)::text and k."id" > (v_after ->> 1)::uuid))))
       order by lower(k."name") desc, k."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) k
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -8107,7 +8115,7 @@ begin
         and (v_search is null or k."name" ilike v_search)
         and (v_after is null or (lower(k."name"), k."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(k."name") asc, k."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) k
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -8127,7 +8135,7 @@ begin
         and (v_search is null or k."name" ilike v_search)
         and (v_after is null or (lower(k."name") <= (v_after ->> 0)::text and ((lower(k."name") < (v_after ->> 0)::text) or (lower(k."name") = (v_after ->> 0)::text and k."id" > (v_after ->> 1)::uuid))))
       order by lower(k."name") desc, k."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) k
   ) p;
   end if;
@@ -9440,6 +9448,10 @@ create index "calendar_events_tenant_idx" on "better_supabase"."calendar_events"
 create index "calendar_attendees_tenant_idx" on "better_supabase"."calendar_attendees" ("tenant_id");
 create index "calendar_event_alarms_tenant_idx" on "better_supabase"."calendar_event_alarms" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."calendar_events"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.calendar.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -9665,21 +9677,21 @@ grant execute on function "api"."seed_calendar_defaults"(uuid, text, text) to se
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_072_calendar.sql
 -- better-supabase module: calendar
 -- @bsb-block-data calendar
--- @bsb-hash sha256:d394b8cd042344b4f2cc937a4b1a75f47403ab3daa823c307e6f4711cc462311
+-- @bsb-hash sha256:2b8b4b7b130bd484d1a456e3797fb0da0872ac7b87f9c2db347e1a3ce99578b1
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('calendar', 1, 'managed')
+values ('calendar', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_072_calendar.sql
 -- better-supabase module: calendar
--- @bsb-block calendar@1 managed
--- @bsb-hash sha256:9de6f8b5b0880b5e746c73f0201d329e5bedee35b1a737ed08043bdb21d4d34a
+-- @bsb-block calendar@2 managed
+-- @bsb-hash sha256:f8e48a7db11d2fd3c3a5615f56a60a4c1f4a185e094544a0743a74a66e48eabe
 -- Calendars, events with RFC 5545 recurrence (RRULE, EXDATE and per-occurrence overrides) and attendees, working hours, out-of-office and focus-time blocks, and a free/busy query that counts approved leave. Series expand in TypeScript with the reminders block's expandRule and in SQL for free/busy; a share link serves an iCal feed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10209,7 +10221,7 @@ grant execute on function "better_supabase"."list_calendars"(uuid) to authentica
 -- status, subjectType, subjectId (each a value or a list), from, to (the first
 -- value counts: events that overlap the window), search (title, location),
 -- sort (startsAt, title, updatedAt), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function "better_supabase"."page_calendar_events"(filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -10223,7 +10235,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -10237,8 +10248,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CALENDAR_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CALENDAR_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'calendarId') then
@@ -10305,7 +10316,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."starts_at", e."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by e."starts_at" asc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -10329,7 +10340,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."starts_at" <= (v_after ->> 0)::timestamptz and ((e."starts_at" < (v_after ->> 0)::timestamptz) or (e."starts_at" = (v_after ->> 0)::timestamptz and e."id" > (v_after ->> 1)::uuid))))
       order by e."starts_at" desc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'asc') = 'asc' then
@@ -10353,7 +10364,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."starts_at", e."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by e."starts_at" asc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'asc') = 'desc' then
@@ -10377,7 +10388,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."starts_at" <= (v_after ->> 0)::timestamptz and ((e."starts_at" < (v_after ->> 0)::timestamptz) or (e."starts_at" = (v_after ->> 0)::timestamptz and e."id" > (v_after ->> 1)::uuid))))
       order by e."starts_at" desc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -10401,7 +10412,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (lower(e."title"), e."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(e."title") asc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -10425,7 +10436,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (lower(e."title") <= (v_after ->> 0)::text and ((lower(e."title") < (v_after ->> 0)::text) or (lower(e."title") = (v_after ->> 0)::text and e."id" > (v_after ->> 1)::uuid))))
       order by lower(e."title") desc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -10449,7 +10460,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."updated_at", e."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by e."updated_at" asc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -10473,7 +10484,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."updated_at" <= (v_after ->> 0)::timestamptz and ((e."updated_at" < (v_after ->> 0)::timestamptz) or (e."updated_at" = (v_after ->> 0)::timestamptz and e."id" > (v_after ->> 1)::uuid))))
       order by e."updated_at" desc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   end if;
@@ -10528,7 +10539,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -10542,8 +10552,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CALENDAR_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CALENDAR_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('ownerType') then
@@ -10598,7 +10608,7 @@ begin
         and (v_search is null or k."name" ilike v_search)
         and (v_after is null or (lower(k."name"), k."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(k."name") asc, k."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) k
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -10618,7 +10628,7 @@ begin
         and (v_search is null or k."name" ilike v_search)
         and (v_after is null or (lower(k."name") <= (v_after ->> 0)::text and ((lower(k."name") < (v_after ->> 0)::text) or (lower(k."name") = (v_after ->> 0)::text and k."id" > (v_after ->> 1)::uuid))))
       order by lower(k."name") desc, k."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) k
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -10638,7 +10648,7 @@ begin
         and (v_search is null or k."name" ilike v_search)
         and (v_after is null or (lower(k."name"), k."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(k."name") asc, k."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) k
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -10658,7 +10668,7 @@ begin
         and (v_search is null or k."name" ilike v_search)
         and (v_after is null or (lower(k."name") <= (v_after ->> 0)::text and ((lower(k."name") < (v_after ->> 0)::text) or (lower(k."name") = (v_after ->> 0)::text and k."id" > (v_after ->> 1)::uuid))))
       order by lower(k."name") desc, k."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) k
   ) p;
   end if;
@@ -11971,24 +11981,28 @@ create index if not exists "calendar_events_tenant_idx" on "better_supabase"."ca
 create index if not exists "calendar_attendees_tenant_idx" on "better_supabase"."calendar_attendees" ("tenant_id");
 create index if not exists "calendar_event_alarms_tenant_idx" on "better_supabase"."calendar_event_alarms" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."calendar_events"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_072_calendar.sql
 -- better-supabase module: calendar
 -- @bsb-block-data calendar
--- @bsb-hash sha256:d394b8cd042344b4f2cc937a4b1a75f47403ab3daa823c307e6f4711cc462311
+-- @bsb-hash sha256:2b8b4b7b130bd484d1a456e3797fb0da0872ac7b87f9c2db347e1a3ce99578b1
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('calendar', 1, 'managed')
+values ('calendar', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_072_calendar.sql
 -- better-supabase module: calendar
--- @bsb-block calendar@1 managed
--- @bsb-hash sha256:9e78f58ed3ee622e3c50ddd7627e73f3b0d72b88613e2e77c908d63f218bd7c2
+-- @bsb-block calendar@2 managed
+-- @bsb-hash sha256:51df089652c67d3572dff56274cc318fe41f1909da4c1141da68376d47e19493
 -- Calendars, events with RFC 5545 recurrence (RRULE, EXDATE and per-occurrence overrides) and attendees, working hours, out-of-office and focus-time blocks, and a free/busy query that counts approved leave. Series expand in TypeScript with the reminders block's expandRule and in SQL for free/busy; a share link serves an iCal feed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12074,7 +12088,8 @@ alter table "better_supabase"."calendar_attendees" add constraint bsb_calendar_a
 create policy bsb_calendar_attendees_read on "better_supabase"."calendar_attendees"
   for select to authenticated
   using ("org_id" = any(array(select better_supabase.tenant_ids_with('calendar.read'))) or "user_id" = (select auth.uid()));
-
+alter table "better_supabase"."calendar_attendees" add constraint "bsb_calendar_attendees_email_lower"
+  check ("email" = lower("email")) not valid;
 create table "better_supabase"."calendar_event_alarms" (
   "id" uuid primary key default gen_random_uuid(),
   "org_id" uuid not null,
@@ -12546,7 +12561,7 @@ grant execute on function "better_supabase"."list_calendars"(uuid) to authentica
 -- status, subjectType, subjectId (each a value or a list), from, to (the first
 -- value counts: events that overlap the window), search (title, location),
 -- sort (startsAt, title, updatedAt), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function "better_supabase"."page_calendar_events"(filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -12560,7 +12575,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -12574,8 +12588,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CALENDAR_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CALENDAR_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'calendarId') then
@@ -12642,7 +12656,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."starts_at", e."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by e."starts_at" asc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -12666,7 +12680,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."starts_at" <= (v_after ->> 0)::timestamptz and ((e."starts_at" < (v_after ->> 0)::timestamptz) or (e."starts_at" = (v_after ->> 0)::timestamptz and e."id" > (v_after ->> 1)::uuid))))
       order by e."starts_at" desc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'asc') = 'asc' then
@@ -12690,7 +12704,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."starts_at", e."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by e."starts_at" asc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'asc') = 'desc' then
@@ -12714,7 +12728,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."starts_at" <= (v_after ->> 0)::timestamptz and ((e."starts_at" < (v_after ->> 0)::timestamptz) or (e."starts_at" = (v_after ->> 0)::timestamptz and e."id" > (v_after ->> 1)::uuid))))
       order by e."starts_at" desc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -12738,7 +12752,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (lower(e."title"), e."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(e."title") asc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -12762,7 +12776,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (lower(e."title") <= (v_after ->> 0)::text and ((lower(e."title") < (v_after ->> 0)::text) or (lower(e."title") = (v_after ->> 0)::text and e."id" > (v_after ->> 1)::uuid))))
       order by lower(e."title") desc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -12786,7 +12800,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."updated_at", e."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by e."updated_at" asc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -12810,7 +12824,7 @@ begin
         and (v_search is null or e."title" ilike v_search or e."location" ilike v_search)
         and (v_after is null or (e."updated_at" <= (v_after ->> 0)::timestamptz and ((e."updated_at" < (v_after ->> 0)::timestamptz) or (e."updated_at" = (v_after ->> 0)::timestamptz and e."id" > (v_after ->> 1)::uuid))))
       order by e."updated_at" desc, e."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) e
   ) p;
   end if;
@@ -12865,7 +12879,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -12879,8 +12892,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CALENDAR_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CALENDAR_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('ownerType') then
@@ -12935,7 +12948,7 @@ begin
         and (v_search is null or k."name" ilike v_search)
         and (v_after is null or (lower(k."name"), k."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(k."name") asc, k."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) k
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -12955,7 +12968,7 @@ begin
         and (v_search is null or k."name" ilike v_search)
         and (v_after is null or (lower(k."name") <= (v_after ->> 0)::text and ((lower(k."name") < (v_after ->> 0)::text) or (lower(k."name") = (v_after ->> 0)::text and k."id" > (v_after ->> 1)::uuid))))
       order by lower(k."name") desc, k."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) k
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -12975,7 +12988,7 @@ begin
         and (v_search is null or k."name" ilike v_search)
         and (v_after is null or (lower(k."name"), k."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(k."name") asc, k."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) k
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -12995,7 +13008,7 @@ begin
         and (v_search is null or k."name" ilike v_search)
         and (v_after is null or (lower(k."name") <= (v_after ->> 0)::text and ((lower(k."name") < (v_after ->> 0)::text) or (lower(k."name") = (v_after ->> 0)::text and k."id" > (v_after ->> 1)::uuid))))
       order by lower(k."name") desc, k."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) k
   ) p;
   end if;
@@ -14308,16 +14321,20 @@ create index "calendar_events_tenant_idx" on "better_supabase"."calendar_events"
 create index "calendar_attendees_tenant_idx" on "better_supabase"."calendar_attendees" ("org_id");
 create index "calendar_event_alarms_tenant_idx" on "better_supabase"."calendar_event_alarms" ("org_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."calendar_events"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_072_calendar.sql
 -- better-supabase module: calendar
 -- @bsb-block-data calendar
--- @bsb-hash sha256:d394b8cd042344b4f2cc937a4b1a75f47403ab3daa823c307e6f4711cc462311
+-- @bsb-hash sha256:2b8b4b7b130bd484d1a456e3797fb0da0872ac7b87f9c2db347e1a3ce99578b1
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('calendar', 1, 'managed')
+values ('calendar', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

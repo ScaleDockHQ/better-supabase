@@ -29,6 +29,7 @@ import {
   INCIDENT_STATUSES,
   optionalField,
 } from "./incidents-shared.ts";
+import { keysetBefore } from "./keyset.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 const list = (values: readonly string[]): string =>
@@ -603,8 +604,10 @@ $$;
 ${userGrant(`${fn("get_incident")}(uuid)`)}
 
 -- The incidents, newest first. status: open, resolved or null for both;
--- before: the startedAt of the last row of the previous page.
-create or replace function ${fn("list_incidents")}(tenant ${idType}, status text default null, severity text default null, component_id uuid default null, before timestamptz default null, page_size integer default 50)
+-- before and before_id: the startedAt and id of the last row of the previous
+-- page.
+drop function if exists ${fn("list_incidents")}(${idType}, text, text, uuid, timestamptz, integer);
+create or replace function ${fn("list_incidents")}(tenant ${idType}, status text default null, severity text default null, component_id uuid default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language sql
 stable
@@ -623,16 +626,16 @@ as $$
       and (list_incidents.component_id is null or exists (
         select 1 from ${impacts} y where y.${m("incident")} = x.${i("id")} and y.${m("component")} = list_incidents.component_id
       ))
-      and (list_incidents.before is null or x.${i("startedAt")} < list_incidents.before)
+      and ${keysetBefore(`x.${i("startedAt")}`, `x.${i("id")}`, "list_incidents.before", "list_incidents.before_id")}
     order by x.${i("startedAt")} desc, x.${i("id")} desc
     limit ${pageSize("list_incidents.page_size", 50, 200)}
   ) page
 $$;
-${userGrant(`${fn("list_incidents")}(${idType}, text, text, uuid, timestamptz, integer)`)}
+${userGrant(`${fn("list_incidents")}(${idType}, text, text, uuid, timestamptz, uuid, integer)`)}
 
 -- The incidents as a keyset page (ADR 0749, 0949), newest first. filters is {
 -- status, severity, componentId (each a value or a list of them), search
--- (title), sort, direction, facet, count, limit, after, offset, paged, total,
+-- (title), sort, direction, facet, count, limit, after, paged, total,
 -- totalCap }. Runs with the caller's rights, as list_incidents does.
 create or replace function ${fn("page_incidents")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb

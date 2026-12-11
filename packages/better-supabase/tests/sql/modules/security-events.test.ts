@@ -68,4 +68,19 @@ describe("security-events module", () => {
 
     expect(sql).toContain("'1 day''; drop table x; --'::interval");
   });
+
+  it("needs a tenant per stream unless appWideStreams is set", () => {
+    const strict = body();
+    expect(strict).toContain("hint = 'SSF_TENANT_REQUIRED'");
+    expect(strict).toMatch(/and s\."tenant" = ssf_streams_for_event\.tenant/);
+    expect(strict).not.toContain('s."tenant" is null or');
+
+    const open = body({
+      "security-events": { options: { appWideStreams: true } },
+    });
+
+    expect(open).toContain(
+      '(s."tenant" is null or s."tenant" = ssf_streams_for_event.tenant)',
+    );
+  });
 });

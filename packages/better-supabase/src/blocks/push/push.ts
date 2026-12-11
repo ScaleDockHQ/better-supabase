@@ -10,7 +10,6 @@ import type { ErrorMapper } from "../../core/errors.ts";
 import type { EventHub } from "../../core/events.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { RequestContext } from "../../core/plugin.ts";
-import type { AsyncResult } from "../../core/result.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { RecordedDeliveryEvent } from "../notifications/api-types.ts";
 import type {
@@ -30,6 +29,8 @@ import {
   writeFields,
 } from "../../core/block-fields.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
+import { dbError } from "../../core/errors.ts";
+import { AsyncResult } from "../../core/result.ts";
 import { temporal } from "../../core/temporal-required.ts";
 import {
   emitDeliveryEvent,
@@ -44,6 +45,7 @@ import {
   run,
   textOf,
 } from "../shared.ts";
+import { webPushSubscriptionOf } from "./web-push.ts";
 
 export type { ExpoNotificationsLike } from "../../client/native/push-token.ts";
 
@@ -118,6 +120,13 @@ export interface PushDevicesOptions<
   readonly events?: EventHub;
   readonly actorId?: string;
   readonly context?: RequestContext;
+  /**
+   * The providers the app sends through. `register` refuses a token for any
+   * other, so no device waits on a push that never comes. Default `expo` and
+   * `webpush`, which `expoPush` and `webPush` send; add `fcm` or `apns` when
+   * the app passes its own sender for them.
+   */
+  readonly providers?: readonly PushProvider[];
 }
 
 /** The `push` SQL module as typed calls. */
@@ -173,6 +182,9 @@ const PROVIDERS: ReadonlySet<string> = new Set([
   "apns",
   "webpush",
 ]);
+
+/** The providers the library has a sender for. */
+const DEFAULT_PROVIDERS: readonly PushProvider[] = ["expo", "webpush"];
 
 function isProvider(value: string): value is PushProvider {
   return PROVIDERS.has(value);
@@ -267,22 +279,50 @@ export function createPush<S extends StandardSchemaV1 | undefined = undefined>(
     "push device fields",
   );
 
+  const providers = new Set(options.providers ?? DEFAULT_PROVIDERS);
+
   const client: PushDevices<F> = {
-    register: (device) =>
-      writeFields(fields, device.fields, (checked) =>
+    register: (device) => {
+      const provider = device.provider ?? "expo";
+
+      if (!providers.has(provider)) {
+        return AsyncResult.err(
+          dbError(
+            "invalid_request",
+            `No sender for push provider ${provider}: pass createPush({ providers }) with the app's own sender`,
+            { hint: "PUSH_PROVIDER_UNSUPPORTED" },
+          ),
+        );
+      }
+
+      if (
+        provider === "webpush" &&
+        webPushSubscriptionOf(device.token) === undefined
+      ) {
+        return AsyncResult.err(
+          dbError(
+            "invalid_request",
+            "A webpush token is the JSON of a push subscription with an https endpoint and its keys",
+            { hint: "PUSH_TOKEN_INVALID" },
+          ),
+        );
+      }
+
+      return writeFields(fields, device.fields, (checked) =>
         call(
           "register_push_device",
           {
             token: device.token,
             platform: device.platform,
-            provider: device.provider ?? "expo",
+            provider,
             device_name: device.deviceName,
             app_version: device.appVersion,
             fields: checked,
           },
           textOf,
         ),
-      ),
+      );
+    },
     unregister: (token) =>
       call("unregister_push_device", { token }, (value) => value === true),
     tokensFor: (userIds) =>

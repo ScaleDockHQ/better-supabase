@@ -44,7 +44,7 @@ describe("STALE_WRITE", () => {
     );
     expect(problem.status).toBe(409);
     expect(problem.kind).toBe("conflict");
-    expect(problem.hint).toBe(STALE_WRITE);
+    expect(problem.code).toBe(STALE_WRITE);
   });
 
   it("keeps the generic type for other conflicts", () => {

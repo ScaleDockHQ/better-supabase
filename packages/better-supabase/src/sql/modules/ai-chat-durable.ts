@@ -8,6 +8,7 @@ import {
   userGrant,
   pageSize,
 } from "../shared.ts";
+import { moderationPurge, usageCount } from "./ai-chat-evidence.ts";
 import { approvalJson } from "./ai-chat-extras.ts";
 import { harnessSandbox, harnessSandboxSave } from "./ai-chat-sandboxes.ts";
 import {
@@ -27,9 +28,18 @@ function runJson(ctx: BlockSqlContext, row: string): string {
     ["stream_id", "stream"],
     ["engine", "engine"],
     ["external_run_id", "externalRun"],
+    ["organization_id", "tenant"],
     ["model", "model"],
     ["status", "status"],
     ["usage", "usage"],
+    ["provider", "provider"],
+    ["response_model", "responseModel"],
+    ["finish_reason", "finishReason"],
+    ["input_tokens", "inputTokens"],
+    ["output_tokens", "outputTokens"],
+    ["cache_read_tokens", "cacheReadTokens"],
+    ["cache_write_tokens", "cacheWriteTokens"],
+    ["reasoning_tokens", "reasoningTokens"],
     ["cost_micro_usd", "cost"],
     ["error", "error"],
     ["started_at", "startedAt"],
@@ -89,8 +99,34 @@ function runs(ctx: BlockSqlContext, names: AiChatNames): string {
   const a = names.c.approvals;
   const s = names.c.steps;
 
-  const tokens = (column: string, key: string): string =>
-    `case when jsonb_typeof(x.${column} -> '${key}') = 'number' then (x.${column} ->> '${key}')::numeric end`;
+  const usage = `x.${r.usage}`;
+
+  /** A token column, or the usage key of an older run that lacks it. */
+  const tokens = (column: string, ...keys: readonly string[]): string => {
+    const fallback = keys.map((key) => usageCount(usage, key)).join(", ");
+
+    return ctx.has("runs", column)
+      ? `coalesce(x.${ctx.col("runs", column)}, ${fallback})`
+      : `coalesce(${fallback})`;
+  };
+
+  /** The runs of a tenant: by the run's own tenant, else through its chat. */
+  const tenantRuns = ctx.has("runs", "tenant")
+    ? `from ${t.runs} x
+      where x.${r.tenant} = ai_usage_by_user.tenant`
+    : `from ${t.runs} x
+      join ${t.chats} c on c.${ch.id} = x.${r.chat}
+      where c.${ch.tenant} = ai_usage_by_user.tenant`;
+
+  /**
+   * The caller may read a run: its chat, or the run itself once the chat is
+   * gone.
+   */
+  const readable = (row: string): string => `(
+    ${SERVICE_CALLER}
+    or ${row}.${r.owner} = (select auth.uid())
+    or (${row}.${r.chat} is not null and ${fn("ai_chat_can_read")}(${row}.${r.chat}))
+  )`;
 
   const noRun = (arg: string): string =>
     raise("No run %", "P0002", "AI_RUN_NOT_FOUND", arg);
@@ -109,7 +145,8 @@ function runs(ctx: BlockSqlContext, names: AiChatNames): string {
     ["endedAt", "case when v_status <> 'running' then now() end"],
   ]);
 
-  return `-- One run, when the caller may read its chat.
+  return `-- One run, when the caller may read its chat or owns the run (a run
+-- outlives its chat).
 create or replace function ${fn("get_ai_run")}(run uuid)
 returns jsonb
 language plpgsql
@@ -121,7 +158,7 @@ declare
   v_run ${t.runs};
 begin
   select * into v_run from ${t.runs} x where x.${r.id} = get_ai_run.run;
-  if not found or not ${fn("ai_chat_can_read")}(v_run.${r.chat}) then
+  if not found or not ${readable("v_run")} then
     ${noRun("get_ai_run.run")}
   end if;
   return ${runJson(ctx, "v_run")};
@@ -163,9 +200,11 @@ $$;
 ${userGrant(`${fn("list_ai_runs")}(uuid, boolean, integer)`)}
 
 -- What each user of a tenant spent on runs, most expensive first, for the
--- runs that started in since (inclusive) to until (exclusive). ai_runs is
--- readable by its owner only, so this is the one read across a tenant
--- (${names.perm.admin}). Usage keys that are not numbers count as zero.
+-- runs that started in since (inclusive) to until (exclusive), runs of
+-- deleted chats included. ai_runs is readable by its owner only, so this is
+-- the one read across a tenant (${names.perm.admin}). Token counts come from
+-- the typed columns, or the usage keys of a run recorded before them; a key
+-- that is not a number counts as zero.
 create or replace function ${fn("ai_usage_by_user")}(tenant ${ctx.idType}, since timestamptz default null, until timestamptz default null, size integer default 50)
 returns jsonb
 language plpgsql
@@ -184,7 +223,9 @@ begin
       'failed', u.failed,
       'input_tokens', u.input_tokens,
       'output_tokens', u.output_tokens,
-      'cached_input_tokens', u.cached_input_tokens,
+      'cache_read_tokens', u.cache_read_tokens,
+      'cache_write_tokens', u.cache_write_tokens,
+      'reasoning_tokens', u.reasoning_tokens,
       'cost_micro_usd', u.cost_micro_usd,
       'last_run_at', u.last_run_at
     ) order by u.cost_micro_usd desc, u.runs desc, u.user_id), '[]'::jsonb)
@@ -193,14 +234,14 @@ begin
         x.${r.owner} as user_id,
         count(*) as runs,
         count(*) filter (where ${asText(ctx, "runs", `x.${r.status}`)} = 'failed') as failed,
-        coalesce(sum(${tokens(r.usage, "inputTokens")}), 0)::bigint as input_tokens,
-        coalesce(sum(${tokens(r.usage, "outputTokens")}), 0)::bigint as output_tokens,
-        coalesce(sum(${tokens(r.usage, "cachedInputTokens")}), 0)::bigint as cached_input_tokens,
+        coalesce(sum(${tokens("inputTokens", "inputTokens")}), 0)::bigint as input_tokens,
+        coalesce(sum(${tokens("outputTokens", "outputTokens")}), 0)::bigint as output_tokens,
+        coalesce(sum(${tokens("cacheReadTokens", "cacheReadTokens", "cachedInputTokens")}), 0)::bigint as cache_read_tokens,
+        coalesce(sum(${tokens("cacheWriteTokens", "cacheWriteTokens")}), 0)::bigint as cache_write_tokens,
+        coalesce(sum(${tokens("reasoningTokens", "reasoningTokens")}), 0)::bigint as reasoning_tokens,
         ${ctx.has("runs", "cost") ? `coalesce(sum(x.${r.cost}), 0)::bigint` : "0::bigint"} as cost_micro_usd,
         max(x.${r.startedAt}) as last_run_at
-      from ${t.runs} x
-      join ${t.chats} c on c.${ch.id} = x.${r.chat}
-      where c.${ch.tenant} = ai_usage_by_user.tenant
+      ${tenantRuns}
         and (ai_usage_by_user.since is null or x.${r.startedAt} >= ai_usage_by_user.since)
         and (ai_usage_by_user.until is null or x.${r.startedAt} < ai_usage_by_user.until)
       group by x.${r.owner}
@@ -294,7 +335,9 @@ begin
     ])}
     ${s.endedAt} = case when ${asText(ctx, "steps", `excluded.${s.status}`)} <> 'running' then coalesce(${t.steps}.${s.endedAt}, now()) end
   returning * into v_row;
-  perform ${fn("ai_chat_notify")}(v_run.${r.chat}, null, 'run.step', jsonb_build_object('runId', v_run.${r.id}, 'key', v_row.${s.key}, 'status', v_row.${s.status}), false);
+  if v_run.${r.chat} is not null then
+    perform ${fn("ai_chat_notify")}(v_run.${r.chat}, null, 'run.step', jsonb_build_object('runId', v_run.${r.id}, 'key', v_row.${s.key}, 'status', v_row.${s.status}), false);
+  end if;
   return ${stepJson(ctx, "v_row")};
 end;
 $$;
@@ -312,7 +355,7 @@ declare
   v_run ${t.runs};
 begin
   select * into v_run from ${t.runs} x where x.${r.id} = list_ai_run_steps.run;
-  if not found or not ${fn("ai_chat_can_read")}(v_run.${r.chat}) then
+  if not found or not ${readable("v_run")} then
     ${noRun("list_ai_run_steps.run")}
   end if;
   return (
@@ -518,6 +561,8 @@ export function aiChatDurable(
   names: AiChatNames,
 ): string {
   return `${runs(ctx, names)}
+
+${moderationPurge(ctx, names)}
 
 ${harness(ctx, names)}`;
 }

@@ -17,6 +17,7 @@ import type { Logger } from "../../core/logger.ts";
 import type { AsyncResult } from "../../core/result.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { AiMessage } from "../ai-chat/message.ts";
+import type { C2paReader, C2paStatus } from "../dam/c2pa.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
 import type { UploadClaimStorage } from "../upload-claim.ts";
 
@@ -79,11 +80,26 @@ export interface AiFilesOptions<
   readonly downloadTtl?: number;
   /** The most bytes `read` returns before it fails. Default 50 MB. */
   readonly maxBytes?: number;
+  /**
+   * Reads the C2PA manifest of each upload `confirm` marks ready, through the
+   * service transport, and records `aiGenerated`, `digitalSourceType` and
+   * `c2paStatus`. A reader that fails fails `confirm`, which reads again on the
+   * next call. Without one, uploads keep `c2paStatus` undefined.
+   */
+  readonly c2pa?: C2paReader;
 }
 
 export type AiFileStatus = "pending" | "ready" | "failed";
 
 export type AiFileSource = "upload" | "generated" | "provider";
+
+/**
+ * What reading the file's C2PA manifest found: none (`absent`), one that failed
+ * validation and is not to be trusted (`invalid`), a valid one whose signer is
+ * on no trust list the reader checked (`valid`), or a valid one from a trusted
+ * signer (`trusted`).
+ */
+export type AiFileC2paStatus = C2paStatus;
 
 export interface AiFile {
   readonly id: string;
@@ -100,6 +116,12 @@ export interface AiFile {
   readonly sha256: string | undefined;
   readonly status: AiFileStatus;
   readonly source: AiFileSource;
+  /** A model made or composited the file (EU AI Act Article 50 marking). */
+  readonly aiGenerated: boolean;
+  /** The IPTC digital source type URI, such as `trainedAlgorithmicMedia`. */
+  readonly digitalSourceType: string | undefined;
+  /** Undefined until a C2PA reader read the file. */
+  readonly c2paStatus: AiFileC2paStatus | undefined;
   readonly createdAt: Temporal.Instant;
   readonly uploadedAt: Temporal.Instant | undefined;
   readonly expiresAt: Temporal.Instant | undefined;
@@ -258,7 +280,20 @@ export interface AiFiles<F extends object = Record<never, never>> {
     ): AsyncResult<{ readonly file: AiFile & F; readonly data: Uint8Array }>;
     /** Deletes the object and the record. */
     remove(fileId: string): AsyncResult<boolean>;
-    /** Writes a ready file for `ownerId` from the server (service role). */
+    /**
+     * Marks a file as made by a model (service role): `aiGenerated` and the
+     * IPTC digital source type, `trainedAlgorithmicMedia` unless given. `store`
+     * already marks a `generated` file this way.
+     */
+    markGenerated(input: {
+      fileId: string;
+      digitalSourceType?: string;
+    }): AsyncResult<AiFile & F>;
+    /**
+     * Writes a ready file for `ownerId` from the server (service role). A
+     * `generated` file, the default source, is marked `aiGenerated` with the
+     * `trainedAlgorithmicMedia` source type.
+     */
     store(input: {
       organizationId: string;
       file: StoredAiFile & Partial<F>;

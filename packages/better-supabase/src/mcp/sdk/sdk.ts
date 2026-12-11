@@ -37,6 +37,7 @@ import {
   endpointPreflight,
   isMetadataRequest,
   metadataPreflight,
+  originAllowed,
   withCors,
 } from "../http.ts";
 import { resourceMetadata } from "../resource-metadata.ts";
@@ -58,10 +59,17 @@ export interface McpAuthOptions
   /** Defaults to the project's Supabase Auth issuer. */
   readonly authorizationServers?: readonly string[];
   /**
-   * Answers CORS preflights in `serve` and adds `Access-Control-*` headers (any
-   * origin), so browser MCP clients can call the server. Defaults to true.
+   * Answers CORS preflights in `serve` and adds `Access-Control-*` headers for
+   * the origins in `allowedOrigins`, so those browser MCP clients can call the
+   * server. Defaults to true.
    */
   readonly cors?: boolean;
+  /**
+   * Origins besides the server's own that may call `serve`. A request with an
+   * `Origin` that is neither answers 403 (DNS rebinding protection); one
+   * without `Origin` passes.
+   */
+  readonly allowedOrigins?: readonly string[];
   /** Scopes published as `scopes_supported`; `offline_access` is never listed. */
   readonly advertisedScopes?: readonly string[];
   /**
@@ -280,6 +288,7 @@ export function createMcpAuth<
   const urls = discovery(options, () => server.env.url);
   const { metadataUrl } = urls;
   const cors = options.cors ?? true;
+  const allowedOrigins = options.allowedOrigins ?? [];
 
   const metadata = (request: Request): Response =>
     resourceMetadata(request, {
@@ -377,14 +386,18 @@ export function createMcpAuth<
           : metadata(request);
       }
 
+      if (!originAllowed(request, urls.resource(request), allowedOrigins)) {
+        return new Response("Origin not allowed", { status: 403 });
+      }
+
       if (cors && request.method === "OPTIONS") {
-        return endpointPreflight(request);
+        return endpointPreflight(request, allowedOrigins);
       }
 
       const response = await answer(handler, request);
       flushEvents(server, options.waitUntil);
 
-      return cors ? withCors(response, request) : response;
+      return cors ? withCors(response, request, allowedOrigins) : response;
     };
 
   const answer = async (

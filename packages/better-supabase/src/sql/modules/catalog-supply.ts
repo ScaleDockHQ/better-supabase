@@ -5,9 +5,7 @@ import type { Names } from "./catalog-names.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { fail, lockTable, serviceGrant, userGrant } from "../shared.ts";
 import { guard } from "./catalog-functions.ts";
-
-/** The identifier types `product_identifiers.type` accepts. */
-const IDENTIFIER_TYPES = ["ean", "supplier", "manufacturer", "other"] as const;
+import { checks, IDENTIFIER_TYPES } from "./catalog-identifiers.ts";
 
 /** The relation kinds `product_relations.kind` accepts. */
 const RELATION_KINDS = ["alternative", "superseded_by", "accessory"] as const;
@@ -175,20 +173,6 @@ ${readPolicy(ctx, names, "supplierItemMappings")}`);
   return parts.join("\n");
 }
 
-/** The type and value validation shared by the function and the import. */
-const checks = (
-  value: string,
-  type: string,
-): string => `if ${type} is null or ${type} not in (${list(IDENTIFIER_TYPES)}) then
-    ${fail("CATALOG_IDENTIFIER_TYPE_INVALID", `the type must be one of ${IDENTIFIER_TYPES.join(", ")}`, "22023")}
-  end if;
-  if ${value} is null or length(${value}) not between 1 and 100 then
-    ${fail("CATALOG_IDENTIFIER_INVALID", "the value must be 1 to 100 characters", "22023")}
-  end if;
-  if ${type} = 'ean' and ${value} !~ '^([0-9]{8}|[0-9]{12,14})$' then
-    ${fail("CATALOG_IDENTIFIER_INVALID", "an EAN has 8, 12, 13 or 14 digits", "22023")}
-  end if;`;
-
 function identifierFunctions(ctx: BlockSqlContext, names: Names): string {
   const { fn } = names;
   const identifiers = ctx.table("identifiers");
@@ -268,7 +252,8 @@ set search_path = ''
 as $$
   select coalesce(jsonb_agg(jsonb_build_object('identifierId', x.${i("id")}, 'variantId', y.${v("id")}, 'productId', y.${v("product")}, 'sku', y.${v("sku")}, 'type', x.${i("type")}, 'value', x.${i("value")}, 'partyId', x.${i("party")}) order by y.${v("sku")}, x.${i("type")}), '[]'::jsonb)
   from ${identifiers} x join ${variants} y on y.${v("id")} = x.${i("variant")}
-  where x.${i("tenant")} = $1 and x.${i("value")} = btrim($2)
+  where x.${i("tenant")} = $1
+    and (x.${i("value")} = btrim($2) or (x.${i("type")} = 'gtin' and btrim($2) ~ '^[0-9]{8,14}$' and x.${i("value")} = lpad(btrim($2), 14, '0')))
     and ($3 is null or x.${i("type")} = $3)
     and ($4 is null or x.${i("party")} = $4)
 $$;

@@ -20,12 +20,30 @@ export type {
   FhirUserReference,
 } from "./shared.ts";
 
+export { isUcumUnit } from "./shared.ts";
+
 export {
+  toFhirDetectedIssue,
+  type FhirDetectedIssue,
+  type FhirDetectedIssueMitigation,
+  type FhirDetectedIssueOptions,
+  type FhirDetectedIssueSource,
+} from "./detected-issues.ts";
+
+export {
+  cdsAlertFeedback,
   cdsCardOfAlert,
   cdsServiceOf,
   createCdsHooksServer,
+  type CdsAlertDecider,
   type CdsAlertLike,
+  type CdsCaller,
   type CdsCard,
+  type CdsCardOptions,
+  type CdsCoding,
+  type CdsFeedback,
+  type CdsIssuer,
+  type CdsJwks,
   type CdsHooksServerOptions,
   type CdsIndicator,
   type CdsLink,

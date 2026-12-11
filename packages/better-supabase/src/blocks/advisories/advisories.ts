@@ -31,6 +31,7 @@ import { requireTenant } from "../../core/block-tenant.ts";
 import { entityList, tenantOrOption } from "../../core/entity-list.ts";
 import { dbError } from "../../core/errors.ts";
 import { AsyncResult, err, ok } from "../../core/result.ts";
+import { temporal } from "../../core/temporal-required.ts";
 import {
   applyTemporal,
   blockCall,
@@ -61,6 +62,11 @@ export interface AdvisoryProduct {
   readonly name: string;
   readonly vendor: string | undefined;
   readonly description: string | undefined;
+  /**
+   * The version of the product's OpenVEX document: one more each time one of
+   * its statements changes, 0 before the first.
+   */
+  readonly vexVersion: number;
   readonly archivedAt: Temporal.Instant | undefined;
   readonly createdAt: Temporal.Instant;
   readonly updatedAt: Temporal.Instant;
@@ -184,9 +190,11 @@ export interface OpenVexOptions {
   readonly role?: string;
   /** The product's package URL, when it has one. */
   readonly purl?: string;
+  /**
+   * The document's `@id`, an IRI that stays the same across versions. Default
+   * `urn:uuid:<product id>`.
+   */
   readonly id?: string;
-  /** The document's version, 1 for the first. */
-  readonly version?: number;
 }
 
 export interface Advisories {
@@ -262,7 +270,13 @@ export interface Advisories {
     productId: string;
     versionId?: string | undefined;
   }): AsyncResult<StoredVexStatement[]>;
-  /** An OpenVEX 0.2.0 document with the product's statements. */
+  /**
+   * An OpenVEX 0.2.0 document with the product's statements. Its `@id` stays
+   * the same for the product, its `version` is the product's `vexVersion`, and
+   * its `timestamp` is when a statement last changed, so the same statements
+   * give the same document. An `affected` statement without an action statement
+   * fails as `invalid_input`.
+   */
   openVex(
     input: { productId: string } & OpenVexOptions,
   ): AsyncResult<Readonly<Record<string, unknown>>>;
@@ -351,6 +365,7 @@ function productOf(value: unknown): AdvisoryProduct {
     name: textOf(row["name"]),
     vendor: optionalText(row["vendor"]),
     description: optionalText(row["description"]),
+    vexVersion: Number(row["vexVersion"] ?? 0),
     archivedAt: optionalInstant(row["archivedAt"]),
     createdAt: requiredInstant(row["createdAt"], "createdAt"),
     updatedAt: requiredInstant(row["updatedAt"], "updatedAt"),
@@ -987,27 +1002,50 @@ export function createAdvisories(options: AdvisoriesOptions): Advisories {
           return err(dbError("not_found", "advisory product not found"));
         }
 
-        return ok(
-          renderOpenVex({
-            author: vex.author,
-            ...(vex.role === undefined ? {} : { role: vex.role }),
-            ...(vex.id === undefined ? {} : { id: vex.id }),
-            ...(vex.version === undefined ? {} : { version: vex.version }),
-            product: {
-              key: product.key,
-              ...(vex.purl === undefined ? {} : { purl: vex.purl }),
-            },
-            statements: list.data.map((statement) => ({
-              vulnId: statement.vulnId,
-              version: statement.version,
-              status: statement.status,
-              justification: statement.justification,
-              impactStatement: statement.impactStatement,
-              actionStatement: statement.actionStatement,
-              timestamp: statement.updatedAt,
-            })),
-          }),
-        );
+        const latest = list.data
+          .map((statement) => statement.updatedAt)
+          .reduce<Temporal.Instant | undefined>(
+            (last, at) =>
+              last === undefined || temporal().Instant.compare(at, last) > 0
+                ? at
+                : last,
+            undefined,
+          );
+
+        try {
+          return ok(
+            renderOpenVex({
+              author: vex.author,
+              ...(vex.role === undefined ? {} : { role: vex.role }),
+              id: vex.id ?? `urn:uuid:${product.id}`,
+              version: Math.max(product.vexVersion, 1),
+              timestamp: latest ?? product.updatedAt,
+              product: {
+                key: product.key,
+                ...(vex.purl === undefined ? {} : { purl: vex.purl }),
+              },
+              statements: list.data.map((statement) => ({
+                vulnId: statement.vulnId,
+                version: statement.version,
+                status: statement.status,
+                justification: statement.justification,
+                impactStatement: statement.impactStatement,
+                actionStatement: statement.actionStatement,
+                timestamp: statement.updatedAt,
+              })),
+            }),
+          );
+        } catch (error) {
+          if (!(error instanceof TypeError)) {
+            throw error;
+          }
+
+          return err(
+            dbError("invalid_input", error.message, {
+              hint: "ADVISORY_INVALID",
+            }),
+          );
+        }
       }),
     saveAdvisory: (input) =>
       withTenant((organizationId) =>

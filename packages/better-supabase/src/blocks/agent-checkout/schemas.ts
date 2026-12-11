@@ -5,8 +5,8 @@ import { entitySchema } from "../entity-schema.ts";
 
 /** What `createSession` takes, as a plain-JSON entity schema. */
 export const checkoutSessionInputSchema: EntitySchema<
-  Omit<CreateCheckoutSessionInput, "expiresAt">
-> = entitySchema<Omit<CreateCheckoutSessionInput, "expiresAt">>({
+  Omit<CreateCheckoutSessionInput, "expiresAt" | "body">
+> = entitySchema<Omit<CreateCheckoutSessionInput, "expiresAt" | "body">>({
   title: "CheckoutSessionInput",
   fields: {
     cartId: { kind: "string", minLength: 1 },

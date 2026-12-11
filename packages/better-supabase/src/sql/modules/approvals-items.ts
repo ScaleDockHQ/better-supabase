@@ -4,6 +4,7 @@ import type { ApprovalSqlKit } from "./approvals-steps.ts";
 import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
+  actorApprovalForbidden,
   extraFieldsJson,
   fail,
   insertExtraColumns,
@@ -264,7 +265,8 @@ ${userGrant(`${fn("request_approval_items")}(${ctx.idType}, text, text, text, js
 -- and rejecting an item rejects the pending items that depend on it. The
 -- request settles when no item is pending: approved when any item was
 -- approved, rejected otherwise. The service role decides for the user in
--- decided_by, who is recorded on the items.
+-- decided_by, who is recorded on the items. An agent or OAuth client acting for
+-- the user may not decide (ACTOR_APPROVAL_FORBIDDEN).
 create or replace function ${fn("decide_approval_items")}(request_id uuid, decisions jsonb, decided_by uuid default null)
 returns jsonb
 language plpgsql
@@ -283,6 +285,7 @@ declare
   v_approved integer;
   v_outcome text;
 begin
+  ${actorApprovalForbidden("v_service")}
   if jsonb_typeof(decide_approval_items.decisions) is distinct from 'array' or jsonb_array_length(decide_approval_items.decisions) = 0 then
     ${fail("APPROVAL_DECISION_INVALID", "decisions must be a non-empty array", "22023")}
   end if;

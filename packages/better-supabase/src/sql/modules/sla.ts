@@ -108,6 +108,7 @@ const NAMES: BlockSqlNames = {
         tenant: "tenant_id",
         name: "name",
         holidays: "holidays",
+        timeZone: "time_zone",
         createdAt: "created_at",
         updatedAt: "updated_at",
       },
@@ -365,9 +366,13 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
   const holidays = (row: string): string =>
     `${fn("sla_holidays")}(${policy(row, "calendar", "null::uuid")})`;
 
+  // The time zone of a policy row's calendar, or null for the configured one.
+  const zone = (row: string): string =>
+    `${fn("sla_time_zone")}(${policy(row, "calendar", "null::uuid")})`;
+
   // The due time of a clock of `minutes` working minutes from `start` under a policy row.
   const due = (row: string, start: string, minutes: string): string =>
-    `${fn("sla_due_at")}(${start}, ${minutes}, ${business(row)}, ${holidays(row)})`;
+    `${fn("sla_due_at")}(${start}, ${minutes}, ${business(row)}, ${holidays(row)}, ${zone(row)})`;
 
   // The minutes a policy sets for `metric`: its per-priority target, else its own.
   const target = (row: string, metric: string, priority: string): string => {
@@ -479,10 +484,14 @@ create table if not exists ${t("calendars")} (
   ${c("tenant")} ${ctx.idType} not null,
   ${c("name")} text not null check (length(${c("name")}) between 1 and 200),
   ${c("holidays")} jsonb not null default '[]'::jsonb check (jsonb_typeof(${c("holidays")}) = 'array'),
+  -- The IANA zone its business hours and holidays are in; null uses
+  -- blocks.sla.options.businessHours.timeZone.
+  ${c("timeZone")} text check (${c("timeZone")} is null or length(${c("timeZone")}) between 1 and 64),
   ${c("createdAt")} timestamptz not null default now(),
   ${c("updatedAt")} timestamptz not null default now(),
   unique (${c("tenant")}, ${c("name")})
 );
+alter table ${t("calendars")} add column if not exists ${c("timeZone")} text check (${c("timeZone")} is null or length(${c("timeZone")}) between 1 and 64);
 ${lockModuleTable(ctx, "calendars", { read: true })}
 ${renderPolicy(makePolicy({ table: t("calendars"), name: ctx.naming.rename("sla_calendars_read"), command: "select", roles: ["authenticated"], using: ctx.scope.check(c("tenant"), read) }), { target: t("calendars") })}
 
@@ -539,17 +548,19 @@ ${slaReadable.sql}${renderPolicy(makePolicy({ table: t("clocks"), name: "sla_clo
     : ""
 }
 -- The time minutes of working time after start: business hours on the
--- configured weekdays in the configured time zone, skipping the holidays
--- (dates in that zone), or plain minutes.
-create or replace function ${fn("sla_due_at")}(start timestamptz, minutes integer, business boolean, holidays date[] default null)
+-- configured weekdays in time_zone (a calendar's zone, else the configured
+-- one), skipping the holidays (dates in that zone), or plain minutes.
+drop function if exists ${fn("sla_due_at")}(timestamptz, integer, boolean, date[]);
+create or replace function ${fn("sla_due_at")}(start timestamptz, minutes integer, business boolean, holidays date[] default null, time_zone text default null)
 returns timestamptz
 language plpgsql
 stable
 set search_path = ''
 as $$
 declare
+  v_zone text := coalesce(sla_due_at.time_zone, ${sqlString(hours.timeZone)});
   v_left integer := sla_due_at.minutes;
-  v_local timestamp := sla_due_at.start at time zone ${sqlString(hours.timeZone)};
+  v_local timestamp := sla_due_at.start at time zone v_zone;
   v_open timestamp;
   v_close timestamp;
   v_take integer;
@@ -568,7 +579,7 @@ begin
       v_local := v_local + make_interval(mins => v_take);
       v_left := v_left - v_take;
       if v_left <= 0 then
-        return v_local at time zone ${sqlString(hours.timeZone)};
+        return v_local at time zone v_zone;
       end if;
     end if;
     v_local := date_trunc('day', v_local) + interval '1 day';
@@ -576,8 +587,8 @@ begin
   ${fail("SLA_HOURS_INVALID", "no business hours within 400 days", "22023")}
 end;
 $$;
-revoke execute on function ${fn("sla_due_at")}(timestamptz, integer, boolean, date[]) from public, anon;
-grant execute on function ${fn("sla_due_at")}(timestamptz, integer, boolean, date[]) to authenticated, service_role;
+revoke execute on function ${fn("sla_due_at")}(timestamptz, integer, boolean, date[], text) from public, anon;
+grant execute on function ${fn("sla_due_at")}(timestamptz, integer, boolean, date[], text) to authenticated, service_role;
 
 ${holidaysSql(ctx)}
 
@@ -921,7 +932,7 @@ function contract(): readonly BlockSqlContractFunction[] {
   return [
     {
       name: "sla_due_at",
-      args: ["timestamptz", "integer", "boolean", "date[]"],
+      args: ["timestamptz", "integer", "boolean", "date[]", "text"],
       returns: "timestamptz",
     },
     {
@@ -990,7 +1001,12 @@ export const SLA: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   version: 1,
-  internal: ["sla_subject_readable", "sla_holidays", "sla_subject_row"],
+  internal: [
+    "sla_subject_readable",
+    "sla_holidays",
+    "sla_time_zone",
+    "sla_subject_row",
+  ],
   names: NAMES,
   contract,
   build,

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:5c3b30042dcf1da4de989aed48d171edc733dcf27d2e3c023d7f226ad715d386
+-- @bsb-hash sha256:f230f77baeaef2a04f80c42e3fef0ae6f47014935c9bf95d818c88cb37c5cc25
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -414,7 +414,7 @@ grant execute on function "better_supabase"."list_collections"(uuid, text, boole
 -- The collections the caller sees as a keyset page, by name (ADR 1077). filters
 -- is { subjectType, scope (each a value or a list), includeArchived (true),
 -- search, sort (name, createdAt), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }. Row security decides what is visible.
+-- paged, total, totalCap }. Row security decides what is visible.
 create or replace function "better_supabase"."page_collections"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -428,7 +428,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -442,8 +441,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'COLLECTION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'COLLECTION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('subjectType', 'scope') then
@@ -516,7 +515,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -550,7 +549,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -584,7 +583,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -618,7 +617,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -652,7 +651,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -686,7 +685,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1386,6 +1385,10 @@ create index "subject_collection_entries_tenant_idx" on "better_supabase"."subje
 create index "collection_favorites_tenant_idx" on "better_supabase"."collection_favorites" ("tenant_id");
 create index "saved_items_tenant_idx" on "better_supabase"."saved_items" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."subject_collections"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block-data collections
@@ -1403,7 +1406,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:504048c198e6d656d84cc50455d0d7e7b492dce387556ee43cebe1679440e4a9
+-- @bsb-hash sha256:1214c99f23d1a418b005085d20d97e3dc68ff6ca4afd7e3c4f5463b8f8bbbb69
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1816,7 +1819,7 @@ grant execute on function "better_supabase"."list_collections"(uuid, text, boole
 -- The collections the caller sees as a keyset page, by name (ADR 1077). filters
 -- is { subjectType, scope (each a value or a list), includeArchived (true),
 -- search, sort (name, createdAt), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }. Row security decides what is visible.
+-- paged, total, totalCap }. Row security decides what is visible.
 create or replace function "better_supabase"."page_collections"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -1830,7 +1833,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1844,8 +1846,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'COLLECTION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'COLLECTION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('subjectType', 'scope') then
@@ -1918,7 +1920,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -1952,7 +1954,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1986,7 +1988,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2020,7 +2022,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2054,7 +2056,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2088,7 +2090,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2788,6 +2790,10 @@ create index "subject_collection_entries_tenant_idx" on "better_supabase"."subje
 create index "collection_favorites_tenant_idx" on "better_supabase"."collection_favorites" ("tenant_id");
 create index "saved_items_tenant_idx" on "better_supabase"."saved_items" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."subject_collections"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.subject_collections deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"subject_collection","event_prefix":"subject_collection","archive_column":"archived_at"}');
 
@@ -2808,7 +2814,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:8d481ad89f497f7eb4ebfde71142ac9af8b7bf2625f09f0dae4299dba35e5b50
+-- @bsb-hash sha256:6b3813238e910fc478e714298ce07e9590bf5c37208813689e10eea2cf01ccdf
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3226,7 +3232,7 @@ grant execute on function "app_private"."list_collections"(uuid, text, boolean) 
 -- The collections the caller sees as a keyset page, by name (ADR 1077). filters
 -- is { subjectType, scope (each a value or a list), includeArchived (true),
 -- search, sort (name, createdAt), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }. Row security decides what is visible.
+-- paged, total, totalCap }. Row security decides what is visible.
 create or replace function "app_private"."page_collections"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -3240,7 +3246,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -3254,8 +3259,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'COLLECTION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'COLLECTION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('subjectType', 'scope') then
@@ -3328,7 +3333,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -3362,7 +3367,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -3396,7 +3401,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3430,7 +3435,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3464,7 +3469,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3498,7 +3503,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -4198,6 +4203,10 @@ create index "subject_collection_entries_tenant_idx" on "app_private"."subject_c
 create index "collection_favorites_tenant_idx" on "app_private"."collection_favorites" ("tenant_id");
 create index "saved_items_tenant_idx" on "app_private"."saved_items" ("tenant_id");
 
+create trigger bsb_updated_at before update on "app_private"."subject_collections"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block-data collections
@@ -4215,7 +4224,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:89e748b41bf9e843132090665218a575961b2205e7bf64cd6cb1b9ed22859fc3
+-- @bsb-hash sha256:7214ade75108530b32e6d198ae23d57361406fd2aebfb2dcf678ed623b04de57
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4628,7 +4637,7 @@ grant execute on function "better_supabase"."list_collections"(uuid, text, boole
 -- The collections the caller sees as a keyset page, by name (ADR 1077). filters
 -- is { subjectType, scope (each a value or a list), includeArchived (true),
 -- search, sort (name, createdAt), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }. Row security decides what is visible.
+-- paged, total, totalCap }. Row security decides what is visible.
 create or replace function "better_supabase"."page_collections"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -4642,7 +4651,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -4656,8 +4664,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'COLLECTION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'COLLECTION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('subjectType', 'scope') then
@@ -4730,7 +4738,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -4764,7 +4772,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -4798,7 +4806,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -4832,7 +4840,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4866,7 +4874,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4900,7 +4908,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -5600,6 +5608,10 @@ create index "subject_collection_entries_tenant_idx" on "better_supabase"."subje
 create index "collection_favorites_tenant_idx" on "better_supabase"."collection_favorites" ("tenant_id");
 create index "saved_items_tenant_idx" on "better_supabase"."saved_items" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."subject_collections"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.collections.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5845,7 +5857,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:bc2cc96bfba63c84c78f3286bd188ea4a3311793632ec53d8e841ee04f8595f1
+-- @bsb-hash sha256:a48690a87659606cf8e458fb6c7db07a365307354a50479e86da7ff5559d8eba
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6247,7 +6259,7 @@ grant execute on function "better_supabase"."list_collections"(uuid, text, boole
 -- The collections the caller sees as a keyset page, by name (ADR 1077). filters
 -- is { subjectType, scope (each a value or a list), includeArchived (true),
 -- search, sort (name, createdAt), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }. Row security decides what is visible.
+-- paged, total, totalCap }. Row security decides what is visible.
 create or replace function "better_supabase"."page_collections"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -6261,7 +6273,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -6275,8 +6286,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'COLLECTION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'COLLECTION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('subjectType', 'scope') then
@@ -6349,7 +6360,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -6383,7 +6394,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -6417,7 +6428,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -6451,7 +6462,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -6485,7 +6496,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -6519,7 +6530,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -7219,6 +7230,10 @@ create index if not exists "subject_collection_entries_tenant_idx" on "better_su
 create index if not exists "collection_favorites_tenant_idx" on "better_supabase"."collection_favorites" ("tenant_id");
 create index if not exists "saved_items_tenant_idx" on "better_supabase"."saved_items" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."subject_collections"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block-data collections
@@ -7236,7 +7251,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_103_collections.sql
 -- better-supabase module: collections
 -- @bsb-block collections@3 managed
--- @bsb-hash sha256:13c5fc5a61087954ae47cf30ddafd1aab39cb6322fa45fd70a01c875557997ab
+-- @bsb-hash sha256:1640d0737b845bf74f8fc3cfa05e13b702253ae5d1afdc79e440a6ce325aef13
 -- Favorites (a member's ranked stars on any registered record), lists (named, static collections of one subject type owned by a user, a team or the organization) and saved items (a member's records to come back to, with a note and a reminder), with entries hidden unless the caller can read their record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7649,7 +7664,7 @@ grant execute on function "better_supabase"."list_collections"(uuid, text, boole
 -- The collections the caller sees as a keyset page, by name (ADR 1077). filters
 -- is { subjectType, scope (each a value or a list), includeArchived (true),
 -- search, sort (name, createdAt), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }. Row security decides what is visible.
+-- paged, total, totalCap }. Row security decides what is visible.
 create or replace function "better_supabase"."page_collections"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -7663,7 +7678,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -7677,8 +7691,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'COLLECTION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'COLLECTION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('subjectType', 'scope') then
@@ -7751,7 +7765,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -7785,7 +7799,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -7819,7 +7833,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -7853,7 +7867,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -7887,7 +7901,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -7921,7 +7935,7 @@ begin
         and (v_search is null or x."name" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -8620,6 +8634,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."saved_items" as rest
 create index "subject_collection_entries_tenant_idx" on "better_supabase"."subject_collection_entries" ("org_id");
 create index "collection_favorites_tenant_idx" on "better_supabase"."collection_favorites" ("org_id");
 create index "saved_items_tenant_idx" on "better_supabase"."saved_items" ("org_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."subject_collections"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_103_collections.sql
 -- better-supabase module: collections

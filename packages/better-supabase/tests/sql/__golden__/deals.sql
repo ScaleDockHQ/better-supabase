@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:4baeb5964fa526c5f241c86d041110292afdd7fb7f2feab2db16b8c0bab477e5
+-- @bsb-hash sha256:7aa0922cdbe779b0decadf6ad94a962cd9a471d3c7db6c6f9eedc804c4da15cc
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -951,7 +951,7 @@ grant execute on function "better_supabase"."list_deals_for_subject"(uuid, text,
 -- fields ({ <field key>: value or list }, with the custom-fields block),
 -- search (name, identifier), sort (createdAt, closeOn, amount, name, field,
 -- fieldNumber; the last two order by the custom field sortField),
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_deals"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -965,7 +965,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -979,8 +978,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DEAL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DEAL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('outcome', 'stageId', 'ownerId', 'priority', 'motion', 'forecast') then
@@ -1064,7 +1063,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -1095,7 +1094,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1126,7 +1125,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1157,7 +1156,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'closeOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1188,7 +1187,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."expected_close_on", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."expected_close_on" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'closeOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1219,7 +1218,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."expected_close_on" <= (v_after ->> 0)::date and ((x."expected_close_on" < (v_after ->> 0)::date) or (x."expected_close_on" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by x."expected_close_on" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'amount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1250,7 +1249,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."amount", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."amount" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'amount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1281,7 +1280,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."amount" <= (v_after ->> 0)::bigint and ((x."amount" < (v_after ->> 0)::bigint) or (x."amount" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
       order by x."amount" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1312,7 +1311,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1343,7 +1342,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1533,6 +1532,10 @@ create index "deal_contacts_tenant_idx" on "better_supabase"."deal_contacts" ("t
 create index "deal_members_tenant_idx" on "better_supabase"."deal_members" ("tenant_id");
 create index "deal_lines_tenant_idx" on "better_supabase"."deal_lines" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."deals"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block-data deals
@@ -1550,7 +1553,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:caf34860099e059d02f24ca9500f114744b3f8b12223cdf5e2aeed8cb49b930c
+-- @bsb-hash sha256:d61d642e0c0fe156ba76fcfcfee2d933e2d59b0c00a9aaae6f0045fc67b7f04d
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2530,7 +2533,7 @@ grant execute on function "better_supabase"."list_deals_for_subject"(uuid, text,
 -- fields ({ <field key>: value or list }, with the custom-fields block),
 -- search (name, identifier), sort (createdAt, closeOn, amount, name, field,
 -- fieldNumber; the last two order by the custom field sortField),
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_deals"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -2544,7 +2547,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2568,8 +2570,8 @@ begin
       raise exception 'sortField is the key of a field of deal that is neither sensitive nor encrypted' using errcode = '22023', hint = 'DEAL_INVALID';
     end if;
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DEAL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DEAL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('outcome', 'stageId', 'ownerId', 'priority', 'motion', 'forecast') then
@@ -2656,7 +2658,7 @@ begin
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -2688,7 +2690,7 @@ begin
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2720,7 +2722,7 @@ begin
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2752,7 +2754,7 @@ begin
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'closeOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2784,7 +2786,7 @@ begin
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (x."expected_close_on", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."expected_close_on" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'closeOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2816,7 +2818,7 @@ begin
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (x."expected_close_on" <= (v_after ->> 0)::date and ((x."expected_close_on" < (v_after ->> 0)::date) or (x."expected_close_on" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by x."expected_close_on" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'amount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2848,7 +2850,7 @@ begin
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (x."amount", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."amount" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'amount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2880,7 +2882,7 @@ begin
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (x."amount" <= (v_after ->> 0)::bigint and ((x."amount" < (v_after ->> 0)::bigint) or (x."amount" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
       order by x."amount" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2912,7 +2914,7 @@ begin
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2944,7 +2946,7 @@ begin
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'field' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2976,7 +2978,7 @@ begin
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (coalesce(lower("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort)), ''), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by coalesce(lower("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort)), '') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'field' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3008,7 +3010,7 @@ begin
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (coalesce(lower("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort)), '') <= (v_after ->> 0)::text and ((coalesce(lower("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort)), '') < (v_after ->> 0)::text) or (coalesce(lower("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort)), '') = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(lower("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort)), '') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'fieldNumber' and coalesce(v_dir, 'asc') = 'asc' then
@@ -3040,7 +3042,7 @@ begin
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (coalesce(case when "better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort) ~ '^-?[0-9]+(\.[0-9]+)?$' then ("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort))::numeric end, '-Infinity'::numeric), x."id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid))
       order by coalesce(case when "better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort) ~ '^-?[0-9]+(\.[0-9]+)?$' then ("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort))::numeric end, '-Infinity'::numeric) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'fieldNumber' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3072,7 +3074,7 @@ begin
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (coalesce(case when "better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort) ~ '^-?[0-9]+(\.[0-9]+)?$' then ("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort))::numeric end, '-Infinity'::numeric) <= (v_after ->> 0)::numeric and ((coalesce(case when "better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort) ~ '^-?[0-9]+(\.[0-9]+)?$' then ("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort))::numeric end, '-Infinity'::numeric) < (v_after ->> 0)::numeric) or (coalesce(case when "better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort) ~ '^-?[0-9]+(\.[0-9]+)?$' then ("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort))::numeric end, '-Infinity'::numeric) = (v_after ->> 0)::numeric and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(case when "better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort) ~ '^-?[0-9]+(\.[0-9]+)?$' then ("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort))::numeric end, '-Infinity'::numeric) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -3263,6 +3265,10 @@ create index "deal_contacts_tenant_idx" on "better_supabase"."deal_contacts" ("t
 create index "deal_members_tenant_idx" on "better_supabase"."deal_members" ("tenant_id");
 create index "deal_lines_tenant_idx" on "better_supabase"."deal_lines" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."deals"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.deals deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"deal","event_prefix":"deal","archive_column":"archived_at"}');
 
@@ -3283,7 +3289,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:a0beca7b82d6f1b1c8abe62ee4188143bc31bcb973a3ac9beeead45eeb6909d5
+-- @bsb-hash sha256:44b32c33f97e15d24039395e38fea4f11b5f5535168103a0beb073f4e65d1398
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4238,7 +4244,7 @@ grant execute on function "app_private"."list_deals_for_subject"(uuid, text, tex
 -- fields ({ <field key>: value or list }, with the custom-fields block),
 -- search (name, identifier), sort (createdAt, closeOn, amount, name, field,
 -- fieldNumber; the last two order by the custom field sortField),
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "app_private"."page_deals"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -4252,7 +4258,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -4266,8 +4271,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DEAL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DEAL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('outcome', 'stageId', 'ownerId', 'priority', 'motion', 'forecast') then
@@ -4351,7 +4356,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -4382,7 +4387,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4413,7 +4418,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4444,7 +4449,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'closeOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -4475,7 +4480,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."expected_close_on", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."expected_close_on" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'closeOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -4506,7 +4511,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."expected_close_on" <= (v_after ->> 0)::date and ((x."expected_close_on" < (v_after ->> 0)::date) or (x."expected_close_on" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by x."expected_close_on" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'amount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4537,7 +4542,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."amount", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."amount" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'amount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4568,7 +4573,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."amount" <= (v_after ->> 0)::bigint and ((x."amount" < (v_after ->> 0)::bigint) or (x."amount" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
       order by x."amount" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -4599,7 +4604,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -4630,7 +4635,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -4820,6 +4825,10 @@ create index "deal_contacts_tenant_idx" on "app_private"."deal_contacts" ("tenan
 create index "deal_members_tenant_idx" on "app_private"."deal_members" ("tenant_id");
 create index "deal_lines_tenant_idx" on "app_private"."deal_lines" ("tenant_id");
 
+create trigger bsb_updated_at before update on "app_private"."deals"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block-data deals
@@ -4837,7 +4846,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:2038906cbe6550e2c953d16173dc6aaf55ef0378ee76af4a86c60fd9d8db30e1
+-- @bsb-hash sha256:f48d3ca7ade712970a9f1f86ea7ec7df28af5aef37a62f6e536efcd71856ff4f
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5787,7 +5796,7 @@ grant execute on function "better_supabase"."list_deals_for_subject"(uuid, text,
 -- fields ({ <field key>: value or list }, with the custom-fields block),
 -- search (name, identifier), sort (createdAt, closeOn, amount, name, field,
 -- fieldNumber; the last two order by the custom field sortField),
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_deals"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -5801,7 +5810,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -5815,8 +5823,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DEAL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DEAL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('outcome', 'stageId', 'ownerId', 'priority', 'motion', 'forecast') then
@@ -5900,7 +5908,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -5931,7 +5939,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -5962,7 +5970,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -5993,7 +6001,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'closeOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -6024,7 +6032,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."expected_close_on", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."expected_close_on" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'closeOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -6055,7 +6063,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."expected_close_on" <= (v_after ->> 0)::date and ((x."expected_close_on" < (v_after ->> 0)::date) or (x."expected_close_on" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by x."expected_close_on" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'amount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -6086,7 +6094,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."amount", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."amount" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'amount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -6117,7 +6125,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."amount" <= (v_after ->> 0)::bigint and ((x."amount" < (v_after ->> 0)::bigint) or (x."amount" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
       order by x."amount" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -6148,7 +6156,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -6179,7 +6187,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -6369,6 +6377,10 @@ create index "deal_contacts_tenant_idx" on "better_supabase"."deal_contacts" ("t
 create index "deal_members_tenant_idx" on "better_supabase"."deal_members" ("tenant_id");
 create index "deal_lines_tenant_idx" on "better_supabase"."deal_lines" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."deals"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.deals.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -6531,7 +6543,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:2d9330213acb781b3f468fd7ec3b0d2525d877fa7b5a260243c90761296f2f8a
+-- @bsb-hash sha256:d3a70fdb72628562a5da391fd82a228cde43b10bec3a76f7c7fe9b1b1d1bd7d0
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7472,7 +7484,7 @@ grant execute on function "better_supabase"."list_deals_for_subject"(uuid, text,
 -- fields ({ <field key>: value or list }, with the custom-fields block),
 -- search (name, identifier), sort (createdAt, closeOn, amount, name, field,
 -- fieldNumber; the last two order by the custom field sortField),
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_deals"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -7486,7 +7498,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -7500,8 +7511,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DEAL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DEAL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('outcome', 'stageId', 'ownerId', 'priority', 'motion', 'forecast') then
@@ -7585,7 +7596,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -7616,7 +7627,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -7647,7 +7658,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -7678,7 +7689,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'closeOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -7709,7 +7720,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."expected_close_on", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."expected_close_on" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'closeOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -7740,7 +7751,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."expected_close_on" <= (v_after ->> 0)::date and ((x."expected_close_on" < (v_after ->> 0)::date) or (x."expected_close_on" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by x."expected_close_on" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'amount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -7771,7 +7782,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."amount", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."amount" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'amount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -7802,7 +7813,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."amount" <= (v_after ->> 0)::bigint and ((x."amount" < (v_after ->> 0)::bigint) or (x."amount" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
       order by x."amount" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -7833,7 +7844,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -7864,7 +7875,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -8054,6 +8065,10 @@ create index if not exists "deal_contacts_tenant_idx" on "better_supabase"."deal
 create index if not exists "deal_members_tenant_idx" on "better_supabase"."deal_members" ("tenant_id");
 create index if not exists "deal_lines_tenant_idx" on "better_supabase"."deal_lines" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."deals"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block-data deals
@@ -8071,7 +8086,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_091_deals.sql
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:003d77d0d199943b4219071c2bb480737eb5ad1b30e4b5039d859abf76851994
+-- @bsb-hash sha256:d07b9c47739dab5cd1d9b36187151dab90d75d8df9102c48bf59343617f214b2
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9021,7 +9036,7 @@ grant execute on function "better_supabase"."list_deals_for_subject"(uuid, text,
 -- fields ({ <field key>: value or list }, with the custom-fields block),
 -- search (name, identifier), sort (createdAt, closeOn, amount, name, field,
 -- fieldNumber; the last two order by the custom field sortField),
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_deals"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -9035,7 +9050,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -9049,8 +9063,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DEAL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DEAL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('outcome', 'stageId', 'ownerId', 'priority', 'motion', 'forecast') then
@@ -9134,7 +9148,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -9165,7 +9179,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -9196,7 +9210,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -9227,7 +9241,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'closeOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -9258,7 +9272,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."expected_close_on", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."expected_close_on" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'closeOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -9289,7 +9303,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."expected_close_on" <= (v_after ->> 0)::date and ((x."expected_close_on" < (v_after ->> 0)::date) or (x."expected_close_on" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by x."expected_close_on" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'amount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -9320,7 +9334,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."amount", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."amount" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'amount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -9351,7 +9365,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."amount" <= (v_after ->> 0)::bigint and ((x."amount" < (v_after ->> 0)::bigint) or (x."amount" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
       order by x."amount" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -9382,7 +9396,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -9413,7 +9427,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -9602,6 +9616,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."deal_lines" as restr
 create index "deal_contacts_tenant_idx" on "better_supabase"."deal_contacts" ("org_id");
 create index "deal_members_tenant_idx" on "better_supabase"."deal_members" ("org_id");
 create index "deal_lines_tenant_idx" on "better_supabase"."deal_lines" ("org_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."deals"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_091_deals.sql
 -- better-supabase module: deals

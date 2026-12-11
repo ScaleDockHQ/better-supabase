@@ -108,14 +108,14 @@ describe("the emitters on other entity shapes", () => {
     expect(createOnly[0]?.contents).not.toContain("notes.list");
   });
 
-  it("documents a delete and a list without search, as valid OpenAPI 3.1", async () => {
+  it("documents a delete and a list without search, as valid OpenAPI 3.2", async () => {
     const document = entityApiOpenApi({
       entities: [notes],
       basePath: "/v2",
       info: { title: "Notes", version: "2.0.0" },
     });
 
-    expect(await validateDocument("openapi", "3.1", document)).toStrictEqual(
+    expect(await validateDocument("openapi", "3.2", document)).toStrictEqual(
       [],
     );
 

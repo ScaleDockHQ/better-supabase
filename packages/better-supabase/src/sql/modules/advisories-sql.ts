@@ -47,6 +47,7 @@ export interface AdvisoriesSql {
   readonly s: (column: string) => string;
   readonly a: (column: string) => string;
   readonly l: (column: string) => string;
+  readonly r: (column: string) => string;
   readonly products: string;
   readonly versions: string;
   readonly components: string;
@@ -54,6 +55,7 @@ export interface AdvisoriesSql {
   readonly vex: string;
   readonly advisories: string;
   readonly links: string;
+  readonly revisions: string;
   readonly read: string;
   readonly write: string;
   readonly publish: string;
@@ -75,6 +77,7 @@ export function advisoriesSql(ctx: BlockSqlContext): AdvisoriesSql {
   const s = (column: string): string => ctx.col("vex", column);
   const a = (column: string): string => ctx.col("advisories", column);
   const l = (column: string): string => ctx.col("links", column);
+  const r = (column: string): string => ctx.col("revisions", column);
 
   return {
     ctx,
@@ -86,6 +89,7 @@ export function advisoriesSql(ctx: BlockSqlContext): AdvisoriesSql {
     s,
     a,
     l,
+    r,
     products: ctx.table("products"),
     versions: ctx.table("versions"),
     components: ctx.table("components"),
@@ -93,6 +97,7 @@ export function advisoriesSql(ctx: BlockSqlContext): AdvisoriesSql {
     vex: ctx.table("vex"),
     advisories: ctx.table("advisories"),
     links: ctx.table("links"),
+    revisions: ctx.table("revisions"),
     read: ctx.permission("read", OPERATIONS["advisories.read"]),
     write: ctx.permission("write", OPERATIONS["advisories.write"]),
     publish: ctx.permission("publish", OPERATIONS["advisories.publish"]),
@@ -107,7 +112,7 @@ export function advisoriesSql(ctx: BlockSqlContext): AdvisoriesSql {
         "P0002",
       ),
     productJson: (row) =>
-      `jsonb_build_object('id', ${row}.${p("id")}, 'organizationId', ${row}.${p("tenant")}, 'key', ${row}.${p("key")}, 'name', ${row}.${p("name")}, 'vendor', ${row}.${p("vendor")}, 'description', ${row}.${p("description")}, 'archivedAt', ${row}.${p("archivedAt")}, 'createdBy', ${row}.${p("createdBy")}, 'createdAt', ${row}.${p("createdAt")}, 'updatedAt', ${row}.${p("updatedAt")})`,
+      `jsonb_build_object('id', ${row}.${p("id")}, 'organizationId', ${row}.${p("tenant")}, 'key', ${row}.${p("key")}, 'name', ${row}.${p("name")}, 'vendor', ${row}.${p("vendor")}, 'description', ${row}.${p("description")}, 'vexVersion', ${row}.${p("vexVersion")}, 'archivedAt', ${row}.${p("archivedAt")}, 'createdBy', ${row}.${p("createdBy")}, 'createdAt', ${row}.${p("createdAt")}, 'updatedAt', ${row}.${p("updatedAt")})`,
     versionJson: (row) =>
       `jsonb_build_object('id', ${row}.${v("id")}, 'organizationId', ${row}.${v("tenant")}, 'productId', ${row}.${v("product")}, 'version', ${row}.${v("version")}, 'releasedAt', ${row}.${v("releasedAt")}, 'endOfSupportAt', ${row}.${v("endOfSupportAt")}, 'sbomSerial', ${row}.${v("sbomSerial")}, 'sbomSpec', ${row}.${v("sbomSpec")}, 'sbomComponents', ${row}.${v("sbomComponents")}, 'sbomImportedAt', ${row}.${v("sbomImportedAt")}, 'createdAt', ${row}.${v("createdAt")})`,
     vulnerabilityJson: (row) =>

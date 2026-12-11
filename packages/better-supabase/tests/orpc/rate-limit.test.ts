@@ -157,7 +157,7 @@ describe("createOrpc().rateLimit with hits", () => {
       },
       { plugins: [new ResponseHeadersHandlerPlugin()] },
     ),
-    { prefix: "/rpc" },
+    { prefix: "/rpc", errors: "orpc" },
   );
 
   const post = (procedure: string, user?: string) =>

@@ -84,9 +84,16 @@ export interface ActivityEntry {
   readonly occurredAt: Temporal.Instant;
 }
 
-export interface ActivityListOptions extends CursorPageOptions<Temporal.Instant> {
-  /** Entries before this instant, for paging back. */
-  readonly cursor?: Temporal.Instant;
+/**
+ * Where the next page starts: the previous page's last entry, or any value with
+ * its `occurredAt` and `id`. The feed orders by time, then by id, so entries
+ * that share a time are neither skipped nor repeated.
+ */
+export type ActivityCursor = Pick<ActivityEntry, "occurredAt" | "id">;
+
+export interface ActivityListOptions extends CursorPageOptions<ActivityCursor> {
+  /** The entries after this one in the feed's order, for paging back. */
+  readonly cursor?: ActivityCursor;
   /** Default 50, at most 500. */
   readonly limit?: number;
   /** The kinds of entry to return; all of them when left out. */
@@ -147,21 +154,25 @@ export function createTimeline(options: TimelineOptions): Timeline {
   const tenant = (): AsyncResult<string> => requireTenant(options.tenant);
 
   const client: Timeline = {
-    list: ({ subject, ...history } = {}) =>
-      tenant().andThen((organizationId) =>
+    list: ({ subject, ...history } = {}) => {
+      const { cursor } = pageOf(history);
+
+      return tenant().andThen((organizationId) =>
         call(
           "list_activity",
           {
             tenant: organizationId,
             subject_type: subject?.type,
             subject_id: subject?.id,
-            before: instantArg(pageOf(history).cursor),
+            before: instantArg(cursor?.occurredAt),
+            before_id: cursor?.id,
             max_rows: history.limit,
             sources: history.sources ? [...history.sources] : undefined,
           },
           (value) => recordsOf(value, "list_activity").map(activityOf),
         ),
-      ),
+      );
+    },
   };
 
   return withBlockHooks(client, options.hooks, {

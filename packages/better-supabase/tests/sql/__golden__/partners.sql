@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
--- @bsb-hash sha256:f11282d57f47dbbcb2bc772df0410c15419c3a599af0e76e3e354b232af3a355
+-- @bsb-hash sha256:1150d511ffa7d3c7c92ae19641b9eb3761f3a114758c100a21338f7ddd03fdf1
 -- Partner companies that manage tenants. Assigning a tenant, the partner permission check, and ending support sessions when a partner is disabled.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15,7 +15,7 @@ create table "better_supabase"."partners" (
 );
 
 create table "better_supabase"."partner_members" (
-  "partner_id" uuid not null references "better_supabase"."partners" ("id"),
+  "partner_id" uuid not null references "better_supabase"."partners" ("id") on delete cascade,
   "user_id" uuid not null,
   "role" text not null,
   "disabled_at" timestamptz,
@@ -23,14 +23,14 @@ create table "better_supabase"."partner_members" (
 );
 
 create table "better_supabase"."partner_scopes" (
-  "partner_id" uuid not null references "better_supabase"."partners" ("id"),
+  "partner_id" uuid not null references "better_supabase"."partners" ("id") on delete cascade,
   "scope" text not null,
   "value" text not null,
   primary key ("partner_id", "scope", "value")
 );
 
 alter table "better_supabase"."organizations"
-  add column partner_id uuid references "better_supabase"."partners" ("id");
+  add column partner_id uuid references "better_supabase"."partners" ("id") on delete set null;
 
 create index organizations_partner_id_idx on "better_supabase"."organizations" (partner_id);
 
@@ -547,7 +547,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
--- @bsb-hash sha256:ffcbdeb8d3508e4764e1145ad7cbdb115685fdcefe052553ee6a8bb4fc8c0e9b
+-- @bsb-hash sha256:e444380b853a51743677f1ea2900bd110dbf453f230def5a71407a6c3373af41
 -- Partner companies that manage tenants. Assigning a tenant, the partner permission check, and ending support sessions when a partner is disabled.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -561,7 +561,7 @@ create table "better_supabase"."partners" (
 );
 
 create table "better_supabase"."partner_members" (
-  "partner_id" uuid not null references "better_supabase"."partners" ("id"),
+  "partner_id" uuid not null references "better_supabase"."partners" ("id") on delete cascade,
   "user_id" uuid not null,
   "role" text not null,
   "disabled_at" timestamptz,
@@ -569,14 +569,14 @@ create table "better_supabase"."partner_members" (
 );
 
 create table "better_supabase"."partner_scopes" (
-  "partner_id" uuid not null references "better_supabase"."partners" ("id"),
+  "partner_id" uuid not null references "better_supabase"."partners" ("id") on delete cascade,
   "scope" text not null,
   "value" text not null,
   primary key ("partner_id", "scope", "value")
 );
 
 alter table "better_supabase"."organizations"
-  add column partner_id uuid references "better_supabase"."partners" ("id");
+  add column partner_id uuid references "better_supabase"."partners" ("id") on delete set null;
 
 create index organizations_partner_id_idx on "better_supabase"."organizations" (partner_id);
 
@@ -1131,14 +1131,14 @@ $$;
 
 revoke execute on function "better_supabase"."partner_tenants"(text) from public, anon;
 grant execute on function "better_supabase"."partner_tenants"(text) to authenticated, service_role;
-
 create or replace function "better_supabase"."partner_audit"(
   partner uuid,
   before timestamptz default null,
-  page_limit integer default 50
+  page_limit integer default 50,
+  before_id bigint default null
 )
 returns table (
-  id uuid,
+  id bigint,
   occurred_at timestamptz,
   event_type text,
   support_kind text,
@@ -1166,14 +1166,14 @@ begin
       l."actor_id"
     from "better_supabase"."audit_events" l
     where l."grant_ref" = 'partners/' || partner_audit.partner::text
-      and (partner_audit.before is null or l."occurred_at" < partner_audit.before)
-    order by 2 desc
+      and (partner_audit.before is null or (l."occurred_at", l."id") < (partner_audit.before, coalesce(partner_audit.before_id, 0)))
+    order by 2 desc, 1 desc
     limit page_limit;
 end;
 $$;
 
-revoke execute on function "better_supabase"."partner_audit"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."partner_audit"(uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."partner_audit"(uuid, timestamptz, integer, bigint) from public, anon;
+grant execute on function "better_supabase"."partner_audit"(uuid, timestamptz, integer, bigint) to authenticated, service_role;
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
@@ -1192,7 +1192,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
--- @bsb-hash sha256:fc59743f54a1fbe7f9fa3b13f27ebdb716f21529a9ff6e44d670d736f6db9aee
+-- @bsb-hash sha256:a894392ac67537f73c7506d5b7850053ba9f607fe57a22ec2eb2bc8d611ba2bb
 -- Partner companies that manage tenants. Assigning a tenant, the partner permission check, and ending support sessions when a partner is disabled.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1206,7 +1206,7 @@ create table "app_private"."partners" (
 );
 
 create table "app_private"."partner_members" (
-  "partner_id" uuid not null references "app_private"."partners" ("id"),
+  "partner_id" uuid not null references "app_private"."partners" ("id") on delete cascade,
   "user_id" uuid not null,
   "role" text not null,
   "disabled_at" timestamptz,
@@ -1214,14 +1214,14 @@ create table "app_private"."partner_members" (
 );
 
 create table "app_private"."partner_scopes" (
-  "partner_id" uuid not null references "app_private"."partners" ("id"),
+  "partner_id" uuid not null references "app_private"."partners" ("id") on delete cascade,
   "scope" text not null,
   "value" text not null,
   primary key ("partner_id", "scope", "value")
 );
 
 alter table "better_supabase"."organizations"
-  add column partner_id uuid references "app_private"."partners" ("id");
+  add column partner_id uuid references "app_private"."partners" ("id") on delete set null;
 
 create index organizations_partner_id_idx on "better_supabase"."organizations" (partner_id);
 
@@ -1738,7 +1738,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
--- @bsb-hash sha256:ca14deaec577f797108366fa0b661b80a1e26f22a54ac4906a92ffa3dc7dbd51
+-- @bsb-hash sha256:d8ba8fa029ebeca511bd57728b8d729db6a7aa4dfca60b82b112dcace71bc796
 -- Partner companies that manage tenants. Assigning a tenant, the partner permission check, and ending support sessions when a partner is disabled.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1752,7 +1752,7 @@ create table "better_supabase"."partners" (
 );
 
 create table "better_supabase"."partner_members" (
-  "partner_id" uuid not null references "better_supabase"."partners" ("id"),
+  "partner_id" uuid not null references "better_supabase"."partners" ("id") on delete cascade,
   "user_id" uuid not null,
   "role" text not null,
   "disabled_at" timestamptz,
@@ -1760,14 +1760,14 @@ create table "better_supabase"."partner_members" (
 );
 
 create table "better_supabase"."partner_scopes" (
-  "partner_id" uuid not null references "better_supabase"."partners" ("id"),
+  "partner_id" uuid not null references "better_supabase"."partners" ("id") on delete cascade,
   "scope" text not null,
   "value" text not null,
   primary key ("partner_id", "scope", "value")
 );
 
 alter table "better_supabase"."organizations"
-  add column partner_id uuid references "better_supabase"."partners" ("id");
+  add column partner_id uuid references "better_supabase"."partners" ("id") on delete set null;
 
 create index organizations_partner_id_idx on "better_supabase"."organizations" (partner_id);
 
@@ -2407,7 +2407,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_185_partners.sql
 -- better-supabase module: partners
 -- @bsb-block partners@1 managed
--- @bsb-hash sha256:0c384044f6f8991dd10fefdfba0e640f02fdb0b1a1726dbb4b14883610349d1a
+-- @bsb-hash sha256:ed6f3fd587cbe041a8e317eb9dc9a11f2efc92a30bc411d2625d7408ea674e72
 -- Partner companies that manage tenants. Assigning a tenant, the partner permission check, and ending support sessions when a partner is disabled.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2420,18 +2420,18 @@ alter table "better_supabase"."partners" add column if not exists "slug" text;
 alter table "better_supabase"."partners" add column if not exists "disabled_at" timestamptz;
 
 -- better_supabase.partner_members is the app's table: this block adds only the columns it needs.
-alter table "better_supabase"."partner_members" add column if not exists "partner_id" uuid references "better_supabase"."partners" ("id");
+alter table "better_supabase"."partner_members" add column if not exists "partner_id" uuid references "better_supabase"."partners" ("id") on delete cascade;
 alter table "better_supabase"."partner_members" add column if not exists "user_id" uuid;
 alter table "better_supabase"."partner_members" add column if not exists "role" text;
 alter table "better_supabase"."partner_members" add column if not exists "disabled_at" timestamptz;
 
 -- better_supabase.partner_scopes is the app's table: this block adds only the columns it needs.
-alter table "better_supabase"."partner_scopes" add column if not exists "partner_id" uuid references "better_supabase"."partners" ("id");
+alter table "better_supabase"."partner_scopes" add column if not exists "partner_id" uuid references "better_supabase"."partners" ("id") on delete cascade;
 alter table "better_supabase"."partner_scopes" add column if not exists "scope" text;
 alter table "better_supabase"."partner_scopes" add column if not exists "value" text;
 
 alter table "better_supabase"."organizations"
-  add column partner_id uuid references "better_supabase"."partners" ("id");
+  add column partner_id uuid references "better_supabase"."partners" ("id") on delete set null;
 
 create index organizations_partner_id_idx on "better_supabase"."organizations" (partner_id);
 

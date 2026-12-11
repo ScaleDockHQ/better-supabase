@@ -283,6 +283,11 @@ export interface Automations {
   evaluations(
     input: { id: string } & {
       readonly before?: Temporal.Instant;
+      /**
+       * The previous page's last id, with `before`, so evaluations that share
+       * its time are neither skipped nor repeated.
+       */
+      readonly beforeId?: string;
       readonly pageSize?: number;
     },
   ): AsyncResult<readonly RuleEvaluationEntry[]>;
@@ -642,6 +647,7 @@ export function createAutomations(options: AutomationsOptions): Automations {
         {
           rule: id,
           before: instantArg(page.before) ?? null,
+          before_id: page.beforeId ?? null,
           page_size: page.pageSize ?? 50,
         },
         (value) => recordsOf(value, "rule_evaluations_list").map(evaluationOf),

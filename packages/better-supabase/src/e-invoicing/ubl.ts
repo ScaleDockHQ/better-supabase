@@ -1,11 +1,23 @@
 import type { Invoice, Line } from "../blocks/invoices/invoices.ts";
+import type { TaxCodeType } from "../blocks/tax/tax.ts";
 import type { Child } from "../core/xml.ts";
 import type { EInvoiceDocument } from "./channel.ts";
-import type { EInvoiceParty } from "./party.ts";
+import type { EInvoiceAddress, EInvoiceParty } from "./party.ts";
+import type {
+  TaxCategoryCode,
+  VatCategory,
+  VatExemption,
+} from "./vat-categories.ts";
 
-import { money, toDecimal } from "../commerce/money.ts";
+import { minorUnits, money, toDecimal } from "../commerce/money.ts";
+import { unitCodeOf } from "../commerce/units.ts";
+import { toBase64 } from "../core/base64.ts";
 import { roundDiv } from "../core/round-div.ts";
+import { temporal } from "../core/temporal-required.ts";
 import { el } from "../core/xml.ts";
+import { isTaxCategoryCode, vatCategoryOf } from "./vat-categories.ts";
+
+export type { TaxCategoryCode } from "./vat-categories.ts";
 
 /** The EN 16931 specification identifier of Peppol BIS Billing 3.0 (BT-24). */
 export const PEPPOL_BIS_CUSTOMIZATION =
@@ -21,34 +33,11 @@ const NAMESPACE = {
   cbc: "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2",
 } as const;
 
-/** UNCL 5305 VAT category codes that EN 16931 allows (BT-118, BT-151). */
-export type TaxCategoryCode =
-  | "S"
-  | "Z"
-  | "E"
-  | "AE"
-  | "K"
-  | "G"
-  | "O"
-  | "L"
-  | "M";
-
-const CATEGORIES: ReadonlySet<string> = new Set([
-  "S",
-  "Z",
-  "E",
-  "AE",
-  "K",
-  "G",
-  "O",
-  "L",
-  "M",
-]);
+/** The categories that charge a rate; the others count 0%. */
+const RATED: ReadonlySet<TaxCategoryCode> = new Set(["S", "L", "M"]);
 
 /** The categories EN 16931 requires an exemption reason for (BR-E-10 and on). */
-const EXEMPTIONS: Readonly<
-  Partial<Record<TaxCategoryCode, { code?: string; reason: string }>>
-> = {
+const EXEMPTIONS: Readonly<Partial<Record<TaxCategoryCode, VatExemption>>> = {
   E: { reason: "Exempt from VAT" },
   AE: { code: "VATEX-EU-AE", reason: "Reverse charge" },
   K: { code: "VATEX-EU-IC", reason: "Intra-Community supply" },
@@ -69,17 +58,73 @@ export type UblSource = Pick<
   | "termsDays"
   | "pricesIncludeTax"
 > &
-  Partial<Pick<Invoice, "note" | "charges" | "chargedTotal">>;
+  Partial<
+    Pick<
+      Invoice,
+      | "note"
+      | "charges"
+      | "chargedTotal"
+      | "buyerReference"
+      | "orderReference"
+      | "suppliedOn"
+    >
+  >;
+
+/** A tax code and its type, as the tax block's `TaxCode` carries them. */
+export interface UblTaxCode {
+  readonly code: string;
+  readonly type: TaxCodeType;
+}
+
+/** The MIME types Peppol BIS Billing 3.0 accepts for an attachment. */
+export type UblAttachmentMimeCode =
+  | "application/pdf"
+  | "image/png"
+  | "image/jpeg"
+  | "text/csv"
+  | "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+  | "application/vnd.oasis.opendocument.spreadsheet";
+
+/**
+ * A supporting document (BG-24), such as the invoice as a PDF: embedded with
+ * its bytes, or as a link.
+ */
+export type UblAttachment = {
+  /** The document's own reference (BT-122). */
+  readonly id: string;
+  /** What it is, such as `Invoice as PDF` (BT-123). */
+  readonly description?: string;
+} & (
+  | {
+      readonly content: Uint8Array;
+      readonly mimeCode: UblAttachmentMimeCode;
+      readonly filename: string;
+    }
+  | { readonly uri: string }
+);
+
+/** Who receives the payment when it is not the seller (BG-10). */
+export interface UblPayee {
+  /** The payee's name (BT-59). */
+  readonly name: string;
+  /** The payee's identifier (BT-60), with its ISO 6523 scheme. */
+  readonly id?: { readonly id: string; readonly scheme?: string };
+  /** The payee's legal registration (BT-61). */
+  readonly legalId?: { readonly id: string; readonly scheme?: string };
+}
 
 export interface UblOptions {
   readonly seller: EInvoiceParty;
   readonly buyer: EInvoiceParty;
   /**
-   * The buyer's reference (BT-10). Peppol needs it or `orderReference`;
-   * defaults to the invoice identifier.
+   * The buyer's reference (BT-10); defaults to the invoice's `buyerReference`.
+   * Peppol needs it or an order reference (PEPPOL-EN16931-R003).
    */
   readonly buyerReference?: string;
-  /** The buyer's purchase order number (BT-13). */
+  /**
+   * The buyer's purchase order number (BT-13); defaults to the invoice's
+   * `orderReference`.
+   */
   readonly orderReference?: string;
   /** For a credit note: the identifier of the invoice it credits (BT-25). */
   readonly billingReference?: string;
@@ -94,17 +139,43 @@ export interface UblOptions {
   };
   /** Payment terms text (BT-20); defaults to the invoice's terms in days. */
   readonly paymentTerms?: string;
-  /** The UN/ECE Recommendation 20 unit of every line. Default `C62` (one). */
+  /**
+   * The UN/ECE Recommendation 20 unit of a line without its own `unit`. Default
+   * `C62` (one).
+   */
   readonly unitCode?: string;
   /**
-   * The VAT category of a line. Defaults to the line's `taxCode` when it is a
-   * UNCL 5305 code, then `S` for a rate above 0 and `Z` for 0.
+   * The tax codes the lines name, such as the tax block's `TaxCode` rows: a
+   * line's VAT category follows from its code's type (`vatCategoryOf`).
    */
-  readonly taxCategory?: (line: Line) => TaxCategoryCode;
-  /** Exemption reasons per category, over the defaults. */
-  readonly exemptions?: Partial<
-    Record<TaxCategoryCode, { readonly code?: string; readonly reason: string }>
-  >;
+  readonly taxCodes?: readonly UblTaxCode[];
+  /**
+   * The VAT category of a line, before `taxCodes`. Return `undefined` to fall
+   * through to them.
+   */
+  readonly taxCategory?: (line: Line) => TaxCategoryCode | undefined;
+  /** Exemption reasons per category, over the ones the tax codes give. */
+  readonly exemptions?: Partial<Record<TaxCategoryCode, VatExemption>>;
+  /**
+   * Where and when the goods or services were supplied (BG-13). The date
+   * (BT-72) defaults to the invoice's `suppliedOn`; an intra-community supply
+   * needs it or a `period`, and the country of `location` (BT-80).
+   */
+  readonly delivery?: {
+    readonly date?: Temporal.PlainDate;
+    readonly location?: EInvoiceAddress;
+    /** The name of the party delivered to (BT-70). */
+    readonly name?: string;
+  };
+  /** The period the invoice bills (BG-14). */
+  readonly period?: {
+    readonly start?: Temporal.PlainDate;
+    readonly end?: Temporal.PlainDate;
+  };
+  /** Who receives the payment when it is not the seller (BG-10). */
+  readonly payee?: UblPayee;
+  /** Supporting documents (BG-24), such as the invoice as a PDF. */
+  readonly attachments?: readonly UblAttachment[];
 }
 
 /** Halves round away from zero, as Postgres rounds `numeric`. */
@@ -144,6 +215,8 @@ const percentText = (bps: number): string =>
 interface Counted {
   readonly line: Line;
   readonly category: TaxCategoryCode;
+  readonly exemption: VatExemption | undefined;
+  readonly unitCode: string;
   readonly list: bigint;
   readonly discount: bigint;
   readonly net: bigint;
@@ -155,6 +228,7 @@ interface Counted {
 interface Share {
   readonly code: string | undefined;
   readonly category: TaxCategoryCode;
+  readonly exemption: VatExemption | undefined;
   readonly rateBps: number;
   readonly net: bigint;
   readonly tax: bigint;
@@ -162,38 +236,110 @@ interface Share {
 
 interface Group {
   readonly category: TaxCategoryCode;
+  readonly exemption: VatExemption | undefined;
   readonly rateBps: number;
   readonly net: bigint;
   readonly allowance: bigint;
   readonly tax: bigint;
 }
 
-function categoryOf(line: Line, options: UblOptions): TaxCategoryCode {
+/** The tax codes by code; a code given twice with two types is refused. */
+function taxCodeTypes(
+  codes: readonly UblTaxCode[],
+): ReadonlyMap<string, TaxCodeType> {
+  const types = new Map<string, TaxCodeType>();
+
+  for (const { code, type } of codes) {
+    const known = types.get(code);
+
+    if (known !== undefined && known !== type) {
+      throw new TypeError(
+        `toUbl: tax code ${code} is given as both ${known} and ${type}`,
+      );
+    }
+
+    types.set(code, type);
+  }
+
+  return types;
+}
+
+/**
+ * The VAT category of a line: `taxCategory`, then the type of its tax code in
+ * `taxCodes`, then a tax code that is itself a UNCL 5305 code, then `S` for a
+ * line without a tax code and a rate above 0. Anything else is refused, since a
+ * 0% line can be zero rated, exempt, reverse charged or exported, and a wrong
+ * guess states the wrong VAT treatment.
+ */
+function categoryOf(
+  line: Line,
+  options: UblOptions,
+  types: ReadonlyMap<string, TaxCodeType>,
+): VatCategory {
   const given = options.taxCategory?.(line);
 
   if (given !== undefined) {
-    return given;
+    return { code: given };
   }
 
-  const code = line.taxCode?.toUpperCase();
+  const code = line.taxCode;
+  const type = code === undefined ? undefined : types.get(code);
 
-  if (code !== undefined && CATEGORIES.has(code)) {
-    // SAFETY: CATEGORIES holds exactly the TaxCategoryCode members.
-    return code as TaxCategoryCode;
+  if (type !== undefined) {
+    return vatCategoryOf(type);
   }
 
-  return line.taxRateBps > 0 ? "S" : "Z";
+  const upper = code?.toUpperCase();
+
+  if (upper !== undefined && isTaxCategoryCode(upper)) {
+    return { code: upper };
+  }
+
+  if (code === undefined && line.taxRateBps > 0) {
+    return { code: "S" };
+  }
+
+  throw new TypeError(
+    code === undefined
+      ? `toUbl: line "${line.description}" has no tax code and a 0 rate, so its VAT category (Z, E, AE, K, G or O) is unknown; give it a tax code and pass taxCodes, or pass taxCategory`
+      : `toUbl: line "${line.description}" has tax code ${code}, which taxCodes doesn't list and which is no UNCL 5305 category; pass the tax codes or taxCategory`,
+  );
 }
 
-function countLine(line: Line, options: UblOptions): Counted {
+/** A line's Recommendation 20 unit code, refusing a unit it can't read. */
+function unitOf(line: Line, options: UblOptions): string {
+  const unit = line.unit ?? options.unitCode ?? "C62";
+  const code = unitCodeOf(unit);
+
+  if (code === undefined) {
+    throw new TypeError(
+      `toUbl: line "${line.description}" has the unit "${unit}", which is no UN/ECE Recommendation 20 code (such as C62, HUR, DAY or KGM)`,
+    );
+  }
+
+  return code;
+}
+
+function countLine(
+  line: Line,
+  options: UblOptions,
+  types: ReadonlyMap<string, TaxCodeType>,
+): Counted {
   const { digits, scale } = decimalOf(line.quantity);
   const list = roundDiv(digits * line.unitAmount.amount, scale);
   const discount = roundDiv(list * BigInt(line.discountBps), 10_000n);
-  const category = categoryOf(line, options);
+  const { code: category, exemption } = categoryOf(line, options, types);
 
-  if (EXEMPTIONS[category] !== undefined && line.taxRateBps !== 0) {
+  // BR-S-05, BR-Z-05, BR-E-05, BR-AE-05, BR-IC-05, BR-G-05 and BR-O-05.
+  if (
+    category === "S"
+      ? line.taxRateBps <= 0
+      : !RATED.has(category) && line.taxRateBps !== 0
+  ) {
     throw new TypeError(
-      `toUbl: VAT category ${category} needs a 0 rate, and line "${line.description}" has ${line.taxRateBps} basis points`,
+      category === "S"
+        ? `toUbl: VAT category S needs a rate above 0, and line "${line.description}" has 0`
+        : `toUbl: VAT category ${category} needs a 0 rate, and line "${line.description}" has ${line.taxRateBps} basis points`,
     );
   }
 
@@ -202,11 +348,35 @@ function countLine(line: Line, options: UblOptions): Counted {
   return {
     line,
     category,
+    exemption,
+    unitCode: unitOf(line, options),
     list,
     discount,
     net,
     tax: roundDiv(net * BigInt(line.taxRateBps), 10_000n),
   };
+}
+
+/**
+ * One exemption reason for a VAT group: a breakdown states one (BT-120,
+ * BT-121), so lines of one category and rate with two reasons are refused.
+ */
+function sameExemption(
+  category: TaxCategoryCode,
+  a: VatExemption | undefined,
+  b: VatExemption | undefined,
+): VatExemption | undefined {
+  if (a === undefined || b === undefined) {
+    return a ?? b;
+  }
+
+  if (a.code !== b.code || a.reason !== b.reason) {
+    throw new TypeError(
+      `toUbl: lines of VAT category ${category} give two exemption reasons (${a.code ?? a.reason} and ${b.code ?? b.reason}), and one breakdown states one; put them on separate invoices or set exemptions.${category}`,
+    );
+  }
+
+  return a;
 }
 
 /** The lines summed per tax code, category and rate, in the block's order. */
@@ -221,6 +391,11 @@ function sharesOf(lines: readonly Counted[]): Share[] {
     shares.set(key, {
       code,
       category: counted.category,
+      exemption: sameExemption(
+        counted.category,
+        found?.exemption,
+        counted.exemption,
+      ),
       rateBps: counted.line.taxRateBps,
       net: (found?.net ?? 0n) + counted.net,
       tax: (found?.tax ?? 0n) + counted.tax,
@@ -272,6 +447,7 @@ function groupsOf(lines: readonly Counted[], discount: bigint): Group[] {
     if (!groups.has(key)) {
       groups.set(key, {
         category,
+        exemption: undefined,
         rateBps: line.taxRateBps,
         net: 0n,
         allowance: 0n,
@@ -296,6 +472,11 @@ function groupsOf(lines: readonly Counted[], discount: bigint): Group[] {
 
     groups.set(key, {
       category: share.category,
+      exemption: sameExemption(
+        share.category,
+        found?.exemption,
+        share.exemption,
+      ),
       rateBps: share.rateBps,
       net: (found?.net ?? 0n) + share.net,
       allowance: (found?.allowance ?? 0n) + allowance,
@@ -309,22 +490,23 @@ function groupsOf(lines: readonly Counted[], discount: bigint): Group[] {
   return [...groups.values()];
 }
 
-function party(value: EInvoiceParty): string {
-  const a = value.address;
+/** An address's elements, for `cac:PostalAddress` and `cac:Address`. */
+const addressOf = (a: EInvoiceAddress): Child[] => [
+  el("cbc:StreetName", a.street),
+  el("cbc:AdditionalStreetName", a.additionalStreet),
+  el("cbc:CityName", a.city),
+  el("cbc:PostalZone", a.postalCode),
+  el("cbc:CountrySubentity", a.region),
+  el("cac:Country", [el("cbc:IdentificationCode", a.country)]),
+];
 
+function party(value: EInvoiceParty): string {
   return el("cac:Party", [
     el("cbc:EndpointID", value.endpoint.id, {
       schemeID: value.endpoint.scheme,
     }),
     el("cac:PartyName", [el("cbc:Name", value.name)]),
-    el("cac:PostalAddress", [
-      el("cbc:StreetName", a.street),
-      el("cbc:AdditionalStreetName", a.additionalStreet),
-      el("cbc:CityName", a.city),
-      el("cbc:PostalZone", a.postalCode),
-      el("cbc:CountrySubentity", a.region),
-      el("cac:Country", [el("cbc:IdentificationCode", a.country)]),
-    ]),
+    el("cac:PostalAddress", addressOf(value.address)),
     value.vatId === undefined
       ? undefined
       : el("cac:PartyTaxScheme", [
@@ -347,6 +529,41 @@ function party(value: EInvoiceParty): string {
   ]);
 }
 
+function payeeParty(payee: UblPayee | undefined): Child {
+  return payee === undefined
+    ? undefined
+    : el("cac:PayeeParty", [
+        payee.id === undefined
+          ? undefined
+          : el("cac:PartyIdentification", [
+              el("cbc:ID", payee.id.id, { schemeID: payee.id.scheme }),
+            ]),
+        el("cac:PartyName", [el("cbc:Name", payee.name)]),
+        payee.legalId === undefined
+          ? undefined
+          : el("cac:PartyLegalEntity", [
+              el("cbc:CompanyID", payee.legalId.id, {
+                schemeID: payee.legalId.scheme,
+              }),
+            ]),
+      ]);
+}
+
+function attachment(value: UblAttachment): string {
+  return el("cac:AdditionalDocumentReference", [
+    el("cbc:ID", value.id),
+    el("cbc:DocumentDescription", value.description),
+    el("cac:Attachment", [
+      "content" in value
+        ? el("cbc:EmbeddedDocumentBinaryObject", toBase64(value.content), {
+            mimeCode: value.mimeCode,
+            filename: value.filename,
+          })
+        : el("cac:ExternalReference", [el("cbc:URI", value.uri)]),
+    ]),
+  ]);
+}
+
 /**
  * Writes an issued invoice or credit note as a UBL 2.1 document that follows EN
  * 16931 and Peppol BIS Billing 3.0. Validate it with the official Peppol
@@ -358,8 +575,10 @@ function party(value: EInvoiceParty): string {
  * amount (BR-CO-17), so the document states the invoice's own subtotal and tax
  * to the cent. A total that differs from them by a few cents goes into the
  * rounding amount (BT-114). It throws when the prices include tax, when the
- * stored totals don't follow from the lines, and when the invoice has charges
- * added after issue, such as reminder fees.
+ * stored totals don't follow from the lines, when the invoice has charges added
+ * after issue, such as reminder fees, when the currency has more than two
+ * decimals, when it has neither a buyer reference nor an order reference, and
+ * when a line's VAT category or unit is unknown.
  */
 export function toUbl(
   invoice: UblSource,
@@ -391,15 +610,44 @@ export function toUbl(
     );
   }
 
+  const currency = invoice.currency;
+
+  if (minorUnits(currency) > 2) {
+    throw new TypeError(
+      `toUbl: Peppol states amounts with at most two decimals, and ${currency} has ${minorUnits(currency)}`,
+    );
+  }
+
+  const buyerReference = options.buyerReference ?? invoice.buyerReference;
+  const orderReference = options.orderReference ?? invoice.orderReference;
+
+  if (buyerReference === undefined && orderReference === undefined) {
+    throw new TypeError(
+      "toUbl: Peppol needs a buyer reference (BT-10) or an order reference (BT-13), PEPPOL-EN16931-R003; set the invoice's buyerReference or orderReference",
+    );
+  }
+
+  const period = options.period;
+
+  if (
+    period?.start !== undefined &&
+    period.end !== undefined &&
+    temporal().PlainDate.compare(period.end, period.start) < 0
+  ) {
+    throw new TypeError(
+      "toUbl: the invoice period ends before it starts (BR-29)",
+    );
+  }
+
   const credit = invoice.kind === "credit_note";
   const root = credit ? "CreditNote" : "Invoice";
-  const currency = invoice.currency;
   const amount = (value: bigint): string => toDecimal(money(value, currency));
 
   const amountEl = (name: string, value: bigint): string =>
     el(name, amount(value), { currencyID: currency });
 
-  const counted = invoice.lines.map((line) => countLine(line, options));
+  const types = taxCodeTypes(options.taxCodes ?? []);
+  const counted = invoice.lines.map((line) => countLine(line, options, types));
   const lineTotal = counted.reduce((sum, line) => sum + line.net, 0n);
 
   const lineDiscounts = counted.reduce((sum, line) => sum + line.discount, 0n);
@@ -438,22 +686,28 @@ export function toUbl(
     differs("total", payable, inclusive);
   }
 
-  const exemption = (category: TaxCategoryCode) =>
-    options.exemptions?.[category] ?? EXEMPTIONS[category];
+  const exemption = (
+    category: TaxCategoryCode,
+    own: VatExemption | undefined,
+  ): VatExemption | undefined =>
+    options.exemptions?.[category] ?? own ?? EXEMPTIONS[category];
 
   const category = (
     name: string,
     code: TaxCategoryCode,
     rateBps: number,
-    withReason: boolean,
+    reason?: VatExemption,
   ): string =>
     el(name, [
       el("cbc:ID", code),
       code === "O" ? undefined : el("cbc:Percent", percentText(rateBps)),
-      withReason ? el("cbc:TaxExemptionReasonCode", exemption(code)?.code) : "",
-      withReason ? el("cbc:TaxExemptionReason", exemption(code)?.reason) : "",
+      el("cbc:TaxExemptionReasonCode", reason?.code),
+      el("cbc:TaxExemptionReason", reason?.reason),
       el("cac:TaxScheme", [el("cbc:ID", "VAT")]),
     ]);
+
+  const delivery = options.delivery;
+  const deliveredOn = delivery?.date ?? invoice.suppliedOn;
 
   const payment = options.payment;
   const paymentCode = payment?.code ?? (payment?.iban ? "58" : undefined);
@@ -470,7 +724,7 @@ export function toUbl(
       el(
         credit ? "cbc:CreditedQuantity" : "cbc:InvoicedQuantity",
         quantityText(item.line.quantity),
-        { unitCode: options.unitCode ?? "C62" },
+        { unitCode: item.unitCode },
       ),
       amountEl("cbc:LineExtensionAmount", item.net),
       item.discount === 0n
@@ -492,7 +746,6 @@ export function toUbl(
           "cac:ClassifiedTaxCategory",
           item.category,
           item.line.taxRateBps,
-          false,
         ),
       ]),
       el("cac:Price", [
@@ -515,10 +768,14 @@ export function toUbl(
     ),
     el("cbc:Note", invoice.note),
     el("cbc:DocumentCurrencyCode", currency),
-    el("cbc:BuyerReference", options.buyerReference ?? id),
-    options.orderReference === undefined
+    el("cbc:BuyerReference", buyerReference),
+    el("cac:InvoicePeriod", [
+      el("cbc:StartDate", period?.start?.toString()),
+      el("cbc:EndDate", period?.end?.toString()),
+    ]),
+    orderReference === undefined
       ? undefined
-      : el("cac:OrderReference", [el("cbc:ID", options.orderReference)]),
+      : el("cac:OrderReference", [el("cbc:ID", orderReference)]),
     options.billingReference === undefined
       ? undefined
       : el("cac:BillingReference", [
@@ -526,8 +783,23 @@ export function toUbl(
             el("cbc:ID", options.billingReference),
           ]),
         ]),
+    ...(options.attachments ?? []).map(attachment),
     el("cac:AccountingSupplierParty", [party(options.seller)]),
     el("cac:AccountingCustomerParty", [party(options.buyer)]),
+    payeeParty(options.payee),
+    el("cac:Delivery", [
+      el("cbc:ActualDeliveryDate", deliveredOn?.toString()),
+      delivery?.location === undefined
+        ? undefined
+        : el("cac:DeliveryLocation", [
+            el("cac:Address", addressOf(delivery.location)),
+          ]),
+      delivery?.name === undefined
+        ? undefined
+        : el("cac:DeliveryParty", [
+            el("cac:PartyName", [el("cbc:Name", delivery.name)]),
+          ]),
+    ]),
     paymentCode === undefined
       ? undefined
       : el("cac:PaymentMeans", [
@@ -556,7 +828,7 @@ export function toUbl(
             el("cbc:AllowanceChargeReasonCode", "95"),
             el("cbc:AllowanceChargeReason", "Discount"),
             amountEl("cbc:Amount", group.allowance),
-            category("cac:TaxCategory", group.category, group.rateBps, false),
+            category("cac:TaxCategory", group.category, group.rateBps),
           ]),
     ),
     el("cac:TaxTotal", [
@@ -569,7 +841,7 @@ export function toUbl(
             "cac:TaxCategory",
             group.category,
             group.rateBps,
-            exemption(group.category) !== undefined,
+            exemption(group.category, group.exemption),
           ),
         ]),
       ),

@@ -5,6 +5,7 @@ import {
   periodInputSchema,
   periodsBlock,
 } from "../../../src/blocks/periods/index.ts";
+import { encodePageCursor } from "../../../src/core/cursor.ts";
 import { temporal } from "../../../src/core/temporal-required.ts";
 import { fieldsTransport } from "../fields-transport.ts";
 
@@ -153,7 +154,10 @@ describe("createPeriods", () => {
     const count = await block.periodCount().orThrow();
 
     expect(page.items).toHaveLength(1);
-    expect(page).toMatchObject({ hasMore: true, nextCursor: ["a", "b"] });
+    expect(page).toMatchObject({
+      hasMore: true,
+      nextCursor: encodePageCursor(["a", "b"]),
+    });
     expect(t.calls[0]?.[1]).toMatchObject({
       tenant: "org-1",
       filters: { limit: 1, sort: "startsOn", direction: "asc", paged: true },

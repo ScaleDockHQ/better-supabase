@@ -20,7 +20,7 @@ export function importContract(
     { name: "list_import_runs", args: ["{id}", "jsonb"], returns: "jsonb" },
     {
       name: "list_import_issues",
-      args: ["uuid", "text", "integer", "integer", "text"],
+      args: ["uuid", "text", "integer", "text"],
       returns: "jsonb",
     },
     {
@@ -37,7 +37,7 @@ export function importContract(
     },
     {
       name: "list_import_diff",
-      args: ["uuid", "text", "integer", "integer", "text"],
+      args: ["uuid", "text", "integer", "text"],
       returns: "jsonb",
     },
     {

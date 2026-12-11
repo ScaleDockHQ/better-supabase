@@ -22,22 +22,42 @@ type StreamPart =
 /** The call `cacheMiddleware` derives a key from. */
 export type CacheCall = Parameters<WrapGenerate>[0];
 
-export interface CacheMiddlewareOptions {
+/**
+ * Whose entries the middleware reads and writes: one tenant's, or, only when
+ * `shared: true` says so, one cache for every tenant.
+ */
+export type CacheScope =
+  | {
+      /**
+       * Keeps tenants' entries apart and lets `clear` and tenant deletion find
+       * them.
+       */
+      readonly organizationId: string;
+      readonly shared?: never;
+    }
+  | {
+      /**
+       * One cache across every tenant. Use it only for calls whose input holds
+       * no tenant data, such as a public document.
+       */
+      readonly shared: true;
+      readonly organizationId?: never;
+    };
+
+export type CacheMiddlewareOptions = CacheScope & {
   /** The AI cache block with a service transport. */
   readonly cache: Pick<AiCache, "get" | "upsert">;
   /** Seconds an entry lives, capped by the module's `maxTtl`. */
   readonly ttl: number;
   /**
-   * Keeps tenants' entries apart and lets `clear` and tenant deletion find
-   * them.
-   */
-  readonly organizationId?: string;
-  /**
    * What the key covers. Defaults to the provider, the model id and the call
    * options without the abort signal and headers.
    */
   readonly key?: (call: CacheCall) => unknown;
-  /** Skips the cache for a call, such as one with a high temperature. */
+  /**
+   * Whether a call uses the cache. Defaults to `deterministicCall`, which skips
+   * a call with a temperature above 0 and no seed.
+   */
   readonly when?: (call: CacheCall) => boolean;
   /** Pacing for replayed streams, in milliseconds; no delay by default. */
   readonly replay?: {
@@ -46,6 +66,16 @@ export interface CacheMiddlewareOptions {
   };
   /** Called when the cache can't be read or written; the call still runs. */
   readonly onError?: (error: DbError) => void;
+};
+
+/**
+ * The default `when` of `cacheMiddleware`: `false` for a call that samples, one
+ * with a temperature above 0 and no seed, since its answer is meant to vary.
+ */
+export function deterministicCall(call: CacheCall): boolean {
+  const { temperature, seed } = call.params;
+
+  return temperature === undefined || temperature <= 0 || seed !== undefined;
 }
 
 const BYTES = "$bytes";
@@ -135,11 +165,24 @@ const defaultKey = (call: CacheCall): unknown => {
  * A `wrapLanguageModel` middleware that answers repeated calls from the AI
  * cache block. A cached generation is returned as is, and a cached stream is
  * replayed through `simulateReadableStream`. Calls that end in an error are
- * never cached, and a cache that fails to answer only costs the lookup.
+ * never cached, and a cache that fails to answer only costs the lookup. It
+ * throws a `TypeError` when the options name neither a tenant nor `shared`.
  */
 export function cacheMiddleware(
   options: CacheMiddlewareOptions,
 ): LanguageModelMiddleware {
+  // Plain JavaScript callers can pass neither, which the types rule out.
+  const scope: { readonly organizationId?: string; readonly shared?: boolean } =
+    options;
+
+  if (scope.organizationId === undefined && !scope.shared) {
+    throw new TypeError(
+      "cacheMiddleware needs organizationId, or shared: true for one cache across tenants.",
+    );
+  }
+
+  const when = options.when ?? deterministicCall;
+
   const keyOf = async (
     call: CacheCall,
     type: "generate" | "stream",
@@ -189,7 +232,7 @@ export function cacheMiddleware(
   return {
     specificationVersion: "v4",
     wrapGenerate: async (call) => {
-      if (options.when?.(call) === false) {
+      if (!when(call)) {
         return call.doGenerate();
       }
 
@@ -217,7 +260,7 @@ export function cacheMiddleware(
       return result;
     },
     wrapStream: async (call) => {
-      if (options.when?.(call) === false) {
+      if (!when(call)) {
         return call.doStream();
       }
 

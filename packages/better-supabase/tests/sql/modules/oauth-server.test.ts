@@ -131,4 +131,16 @@ describe("oauth-server module", () => {
       body({ "oauth-server": { options: { clientIdPattern: "(" } } }),
     ).toThrow("clientIdPattern");
   });
+
+  it("accepts any port on a loopback IP redirect URI, never on localhost", () => {
+    const sql = body();
+
+    expect(sql).toContain(
+      String.raw`create_oauth_authorization_code.redirect_uri ~ '^http://(127\.0\.0\.1|\[::1\])(:[0-9]{1,5})?([/?]|$)'`,
+    );
+    expect(sql).toContain(
+      String.raw`regexp_replace(r, '^http://(127\.0\.0\.1|\[::1\]):[0-9]{1,5}([/?]|$)', 'http://\1\2')`,
+    );
+    expect(sql).not.toContain("localhost):");
+  });
 });

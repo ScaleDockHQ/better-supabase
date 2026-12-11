@@ -21,3 +21,5 @@ export {
   type ShareLinkInput,
   type ShareLinksWrites,
 } from "./record-binding.ts";
+
+export { shareLinkHeaders, withShareLinkHeaders } from "./headers.ts";

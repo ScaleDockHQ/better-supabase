@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_104_signing_keys.sql
 -- better-supabase module: signing-keys
 -- @bsb-block signing-keys@1 managed
--- @bsb-hash sha256:aeae2a4dbfdfe0d47faf0e2b8a75e7d90b46c569da4661b324595ba5a174a8ef
+-- @bsb-hash sha256:865acd24911a205bc77a2cb8bdd83abc59b1fd1d72bbafe86cdbb14fe4cc37d9
 -- Ed25519 or ES256 signing keys per owner: the private JWK in Supabase Vault, one active key per owner, rotation that keeps a retired kid in the JWKS until the latest exp a signer noted, and a purge. Only the service role calls it; createSigningKeys() in better-supabase/blocks/signing-keys generates keys and signs with WebCrypto.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,6 +9,8 @@
 -- Asymmetric signing keys per owner (a tenant, an app, a stream): the public
 -- JWK here, the private JWK in Vault. One key per owner is active; a retired
 -- key stays in the JWKS until publish_expires_at, the latest exp a signer noted.
+-- A revoked key (compromised, NIST SP 800-57 section 5.3.5) leaves the JWKS at
+-- once and its private JWK leaves Vault, so no token it signed verifies.
 create table "better_supabase"."signing_keys" (
   "id" uuid primary key default gen_random_uuid(),
   "owner_type" text not null constraint bsb_signing_keys_owner_type_check check ("owner_type" ~ '^[a-z][a-z0-9_-]{0,39}$'),
@@ -17,7 +19,7 @@ create table "better_supabase"."signing_keys" (
   "alg" text not null constraint bsb_signing_keys_alg_check check ("alg" in ('Ed25519', 'ES256')),
   "public_jwk" jsonb not null constraint bsb_signing_keys_public_jwk_check check (not ("public_jwk" ? 'd')),
   "vault_secret_id" uuid not null,
-  "state" text not null default 'active' constraint bsb_signing_keys_state_check check ("state" in ('active', 'retired')),
+  "state" text not null default 'active' constraint bsb_signing_keys_state_check check ("state" in ('active', 'retired', 'revoked')),
   "publish_expires_at" timestamptz,
   "created_at" timestamptz not null default now(),
   "retired_at" timestamptz
@@ -144,7 +146,37 @@ $$;
 revoke execute on function "better_supabase"."retire_signing_key"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."retire_signing_key"(text) to service_role;
 
--- The owner's JWK Set: the active key and every retired key still in use.
+-- Revokes a key that is active or retired: it leaves the JWK Set at once, its
+-- private JWK is deleted from Vault, and the owner signs with a new key next
+-- time. False for an unknown or already revoked kid.
+create or replace function "better_supabase"."revoke_signing_key"(kid text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."signing_keys";
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'only the service role manages signing keys' using errcode = '42501', hint = 'SIGNING_KEYS_FORBIDDEN';
+  end if;
+  update "better_supabase"."signing_keys" k set "state" = 'revoked', "publish_expires_at" = null, "retired_at" = coalesce(k."retired_at", now())
+  where k."kid" = revoke_signing_key.kid and k."state" in ('active', 'retired')
+  returning k.* into v_row;
+  if v_row."kid" is null then
+    return false;
+  end if;
+  delete from vault.secrets vs where vs.id = v_row."vault_secret_id";
+  null;
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."revoke_signing_key"(text) from public, anon, authenticated;
+grant execute on function "better_supabase"."revoke_signing_key"(text) to service_role;
+
+-- The owner's JWK Set: the active key and every retired key still in use,
+-- never a revoked one.
 create or replace function "better_supabase"."signing_jwks"(owner_type text, owner_id text, grace interval default null)
 returns jsonb
 language plpgsql
@@ -162,7 +194,7 @@ begin
     from "better_supabase"."signing_keys" k
     where k."owner_type" = signing_jwks.owner_type
       and k."owner_id" = signing_jwks.owner_id
-      and (k."state" = 'active' or k."publish_expires_at" + coalesce(grace, '5 minutes'::interval) > now())
+      and (k."state" = 'active' or (k."state" = 'retired' and k."publish_expires_at" + coalesce(grace, '5 minutes'::interval) > now()))
   ), '[]'::jsonb));
 end;
 $$;
@@ -192,7 +224,7 @@ $$;
 revoke execute on function "better_supabase"."delete_signing_keys"(text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."delete_signing_keys"(text, text) to service_role;
 
--- Deletes retired keys no token can still need.
+-- Deletes retired keys no token can still need, and revoked keys.
 create or replace function "better_supabase"."purge_signing_keys"(grace interval default null)
 returns integer
 language plpgsql
@@ -206,7 +238,7 @@ begin
     raise exception 'only the service role manages signing keys' using errcode = '42501', hint = 'SIGNING_KEYS_FORBIDDEN';
   end if;
   delete from "better_supabase"."signing_keys" k
-  where k."state" = 'retired' and not (k."state" = 'active' or k."publish_expires_at" + coalesce(grace, '5 minutes'::interval) > now());
+  where k."state" = 'revoked' or (k."state" = 'retired' and not (k."state" = 'active' or (k."state" = 'retired' and k."publish_expires_at" + coalesce(grace, '5 minutes'::interval) > now())));
   get diagnostics v_count = row_count;
   return v_count;
 end;
@@ -247,7 +279,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_104_signing_keys.sql
 -- better-supabase module: signing-keys
 -- @bsb-block signing-keys@1 managed
--- @bsb-hash sha256:7a5008bda392ba35b456b1da8fcf9718678e91ceba14d0805459f024f25da4a2
+-- @bsb-hash sha256:97ded947471742f3a4e35ff069f781e285222ced36f6e90b29e54dbd25957e9e
 -- Ed25519 or ES256 signing keys per owner: the private JWK in Supabase Vault, one active key per owner, rotation that keeps a retired kid in the JWKS until the latest exp a signer noted, and a purge. Only the service role calls it; createSigningKeys() in better-supabase/blocks/signing-keys generates keys and signs with WebCrypto.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -255,6 +287,8 @@ on conflict (name) do update
 -- Asymmetric signing keys per owner (a tenant, an app, a stream): the public
 -- JWK here, the private JWK in Vault. One key per owner is active; a retired
 -- key stays in the JWKS until publish_expires_at, the latest exp a signer noted.
+-- A revoked key (compromised, NIST SP 800-57 section 5.3.5) leaves the JWKS at
+-- once and its private JWK leaves Vault, so no token it signed verifies.
 create table "better_supabase"."signing_keys" (
   "id" uuid primary key default gen_random_uuid(),
   "owner_type" text not null constraint bsb_signing_keys_owner_type_check check ("owner_type" ~ '^[a-z][a-z0-9_-]{0,39}$'),
@@ -263,7 +297,7 @@ create table "better_supabase"."signing_keys" (
   "alg" text not null constraint bsb_signing_keys_alg_check check ("alg" in ('Ed25519', 'ES256')),
   "public_jwk" jsonb not null constraint bsb_signing_keys_public_jwk_check check (not ("public_jwk" ? 'd')),
   "vault_secret_id" uuid not null,
-  "state" text not null default 'active' constraint bsb_signing_keys_state_check check ("state" in ('active', 'retired')),
+  "state" text not null default 'active' constraint bsb_signing_keys_state_check check ("state" in ('active', 'retired', 'revoked')),
   "publish_expires_at" timestamptz,
   "created_at" timestamptz not null default now(),
   "retired_at" timestamptz
@@ -411,7 +445,44 @@ $$;
 revoke execute on function "better_supabase"."retire_signing_key"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."retire_signing_key"(text) to service_role;
 
--- The owner's JWK Set: the active key and every retired key still in use.
+-- Revokes a key that is active or retired: it leaves the JWK Set at once, its
+-- private JWK is deleted from Vault, and the owner signs with a new key next
+-- time. False for an unknown or already revoked kid.
+create or replace function "better_supabase"."revoke_signing_key"(kid text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."signing_keys";
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'only the service role manages signing keys' using errcode = '42501', hint = 'SIGNING_KEYS_FORBIDDEN';
+  end if;
+  update "better_supabase"."signing_keys" k set "state" = 'revoked', "publish_expires_at" = null, "retired_at" = coalesce(k."retired_at", now())
+  where k."kid" = revoke_signing_key.kid and k."state" in ('active', 'retired')
+  returning k.* into v_row;
+  if v_row."kid" is null then
+    return false;
+  end if;
+  delete from vault.secrets vs where vs.id = v_row."vault_secret_id";
+  perform "better_supabase".emit_event('signing_key.revoked', jsonb_build_object('ownerType', v_row."owner_type", 'ownerId', v_row."owner_id", 'kid', v_row."kid"), 'signing-keys/' || v_row."kid", null, null, 'better-supabase/signing-keys');
+  perform better_supabase.audit_event(
+    event_type => 'signing_key.revoked',
+    category => 'security',
+    target_type => 'signing_key',
+    record_id => v_row."kid",
+    metadata => jsonb_build_object('ownerType', v_row."owner_type", 'ownerId', v_row."owner_id", 'kid', v_row."kid")
+  );
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."revoke_signing_key"(text) from public, anon, authenticated;
+grant execute on function "better_supabase"."revoke_signing_key"(text) to service_role;
+
+-- The owner's JWK Set: the active key and every retired key still in use,
+-- never a revoked one.
 create or replace function "better_supabase"."signing_jwks"(owner_type text, owner_id text, grace interval default null)
 returns jsonb
 language plpgsql
@@ -429,7 +500,7 @@ begin
     from "better_supabase"."signing_keys" k
     where k."owner_type" = signing_jwks.owner_type
       and k."owner_id" = signing_jwks.owner_id
-      and (k."state" = 'active' or k."publish_expires_at" + coalesce(grace, '5 minutes'::interval) > now())
+      and (k."state" = 'active' or (k."state" = 'retired' and k."publish_expires_at" + coalesce(grace, '5 minutes'::interval) > now()))
   ), '[]'::jsonb));
 end;
 $$;
@@ -459,7 +530,7 @@ $$;
 revoke execute on function "better_supabase"."delete_signing_keys"(text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."delete_signing_keys"(text, text) to service_role;
 
--- Deletes retired keys no token can still need.
+-- Deletes retired keys no token can still need, and revoked keys.
 create or replace function "better_supabase"."purge_signing_keys"(grace interval default null)
 returns integer
 language plpgsql
@@ -473,7 +544,7 @@ begin
     raise exception 'only the service role manages signing keys' using errcode = '42501', hint = 'SIGNING_KEYS_FORBIDDEN';
   end if;
   delete from "better_supabase"."signing_keys" k
-  where k."state" = 'retired' and not (k."state" = 'active' or k."publish_expires_at" + coalesce(grace, '5 minutes'::interval) > now());
+  where k."state" = 'revoked' or (k."state" = 'retired' and not (k."state" = 'active' or (k."state" = 'retired' and k."publish_expires_at" + coalesce(grace, '5 minutes'::interval) > now())));
   get diagnostics v_count = row_count;
   return v_count;
 end;
@@ -514,7 +585,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_104_signing_keys.sql
 -- better-supabase module: signing-keys
 -- @bsb-block signing-keys@1 managed
--- @bsb-hash sha256:d19d596574c255403fce45602927bb2742a10855b2c7d2c6cb7674211d7138ff
+-- @bsb-hash sha256:6a19ecaf748bab54eabd12568a7e6d73bd6f612c960630c17d8942dca4bd43ee
 -- Ed25519 or ES256 signing keys per owner: the private JWK in Supabase Vault, one active key per owner, rotation that keeps a retired kid in the JWKS until the latest exp a signer noted, and a purge. Only the service role calls it; createSigningKeys() in better-supabase/blocks/signing-keys generates keys and signs with WebCrypto.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -527,6 +598,8 @@ alter default privileges for role postgres in schema "app_private" revoke all on
 -- Asymmetric signing keys per owner (a tenant, an app, a stream): the public
 -- JWK here, the private JWK in Vault. One key per owner is active; a retired
 -- key stays in the JWKS until publish_expires_at, the latest exp a signer noted.
+-- A revoked key (compromised, NIST SP 800-57 section 5.3.5) leaves the JWKS at
+-- once and its private JWK leaves Vault, so no token it signed verifies.
 create table "app_private"."signing_keys" (
   "id" uuid primary key default gen_random_uuid(),
   "owner_type" text not null constraint bsb_signing_keys_owner_type_check check ("owner_type" ~ '^[a-z][a-z0-9_-]{0,39}$'),
@@ -535,7 +608,7 @@ create table "app_private"."signing_keys" (
   "alg" text not null constraint bsb_signing_keys_alg_check check ("alg" in ('Ed25519', 'ES256')),
   "public_jwk" jsonb not null constraint bsb_signing_keys_public_jwk_check check (not ("public_jwk" ? 'd')),
   "vault_secret_id" uuid not null,
-  "state" text not null default 'active' constraint bsb_signing_keys_state_check check ("state" in ('active', 'retired')),
+  "state" text not null default 'active' constraint bsb_signing_keys_state_check check ("state" in ('active', 'retired', 'revoked')),
   "publish_expires_at" timestamptz,
   "created_at" timestamptz not null default now(),
   "retired_at" timestamptz
@@ -662,7 +735,37 @@ $$;
 revoke execute on function "app_private"."retire_signing_key"(text) from public, anon, authenticated;
 grant execute on function "app_private"."retire_signing_key"(text) to service_role;
 
--- The owner's JWK Set: the active key and every retired key still in use.
+-- Revokes a key that is active or retired: it leaves the JWK Set at once, its
+-- private JWK is deleted from Vault, and the owner signs with a new key next
+-- time. False for an unknown or already revoked kid.
+create or replace function "app_private"."revoke_signing_key"(kid text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "app_private"."signing_keys";
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'only the service role manages signing keys' using errcode = '42501', hint = 'SIGNING_KEYS_FORBIDDEN';
+  end if;
+  update "app_private"."signing_keys" k set "state" = 'revoked', "publish_expires_at" = null, "retired_at" = coalesce(k."retired_at", now())
+  where k."kid" = revoke_signing_key.kid and k."state" in ('active', 'retired')
+  returning k.* into v_row;
+  if v_row."kid" is null then
+    return false;
+  end if;
+  delete from vault.secrets vs where vs.id = v_row."vault_secret_id";
+  null;
+  return true;
+end;
+$$;
+revoke execute on function "app_private"."revoke_signing_key"(text) from public, anon, authenticated;
+grant execute on function "app_private"."revoke_signing_key"(text) to service_role;
+
+-- The owner's JWK Set: the active key and every retired key still in use,
+-- never a revoked one.
 create or replace function "app_private"."signing_jwks"(owner_type text, owner_id text, grace interval default null)
 returns jsonb
 language plpgsql
@@ -680,7 +783,7 @@ begin
     from "app_private"."signing_keys" k
     where k."owner_type" = signing_jwks.owner_type
       and k."owner_id" = signing_jwks.owner_id
-      and (k."state" = 'active' or k."publish_expires_at" + coalesce(grace, '5 minutes'::interval) > now())
+      and (k."state" = 'active' or (k."state" = 'retired' and k."publish_expires_at" + coalesce(grace, '5 minutes'::interval) > now()))
   ), '[]'::jsonb));
 end;
 $$;
@@ -710,7 +813,7 @@ $$;
 revoke execute on function "app_private"."delete_signing_keys"(text, text) from public, anon, authenticated;
 grant execute on function "app_private"."delete_signing_keys"(text, text) to service_role;
 
--- Deletes retired keys no token can still need.
+-- Deletes retired keys no token can still need, and revoked keys.
 create or replace function "app_private"."purge_signing_keys"(grace interval default null)
 returns integer
 language plpgsql
@@ -724,7 +827,7 @@ begin
     raise exception 'only the service role manages signing keys' using errcode = '42501', hint = 'SIGNING_KEYS_FORBIDDEN';
   end if;
   delete from "app_private"."signing_keys" k
-  where k."state" = 'retired' and not (k."state" = 'active' or k."publish_expires_at" + coalesce(grace, '5 minutes'::interval) > now());
+  where k."state" = 'revoked' or (k."state" = 'retired' and not (k."state" = 'active' or (k."state" = 'retired' and k."publish_expires_at" + coalesce(grace, '5 minutes'::interval) > now())));
   get diagnostics v_count = row_count;
   return v_count;
 end;
@@ -765,7 +868,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_104_signing_keys.sql
 -- better-supabase module: signing-keys
 -- @bsb-block signing-keys@1 managed
--- @bsb-hash sha256:ee7d7d82bd7cf0b72602327f92e8587c20cb70edc0f93ede9e0f093f5f1f8344
+-- @bsb-hash sha256:9d041a79feb624d46614844385ab2d85de723b6844743dc8589f5bb4d87153c9
 -- Ed25519 or ES256 signing keys per owner: the private JWK in Supabase Vault, one active key per owner, rotation that keeps a retired kid in the JWKS until the latest exp a signer noted, and a purge. Only the service role calls it; createSigningKeys() in better-supabase/blocks/signing-keys generates keys and signs with WebCrypto.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -773,6 +876,8 @@ on conflict (name) do update
 -- Asymmetric signing keys per owner (a tenant, an app, a stream): the public
 -- JWK here, the private JWK in Vault. One key per owner is active; a retired
 -- key stays in the JWKS until publish_expires_at, the latest exp a signer noted.
+-- A revoked key (compromised, NIST SP 800-57 section 5.3.5) leaves the JWKS at
+-- once and its private JWK leaves Vault, so no token it signed verifies.
 create table "better_supabase"."signing_keys" (
   "id" uuid primary key default gen_random_uuid(),
   "owner_type" text not null constraint bsb_signing_keys_owner_type_check check ("owner_type" ~ '^[a-z][a-z0-9_-]{0,39}$'),
@@ -781,7 +886,7 @@ create table "better_supabase"."signing_keys" (
   "alg" text not null constraint bsb_signing_keys_alg_check check ("alg" in ('Ed25519', 'ES256')),
   "public_jwk" jsonb not null constraint bsb_signing_keys_public_jwk_check check (not ("public_jwk" ? 'd')),
   "vault_secret_id" uuid not null,
-  "state" text not null default 'active' constraint bsb_signing_keys_state_check check ("state" in ('active', 'retired')),
+  "state" text not null default 'active' constraint bsb_signing_keys_state_check check ("state" in ('active', 'retired', 'revoked')),
   "publish_expires_at" timestamptz,
   "created_at" timestamptz not null default now(),
   "retired_at" timestamptz
@@ -908,7 +1013,37 @@ $$;
 revoke execute on function "better_supabase"."retire_signing_key"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."retire_signing_key"(text) to service_role;
 
--- The owner's JWK Set: the active key and every retired key still in use.
+-- Revokes a key that is active or retired: it leaves the JWK Set at once, its
+-- private JWK is deleted from Vault, and the owner signs with a new key next
+-- time. False for an unknown or already revoked kid.
+create or replace function "better_supabase"."revoke_signing_key"(kid text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."signing_keys";
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'only the service role manages signing keys' using errcode = '42501', hint = 'SIGNING_KEYS_FORBIDDEN';
+  end if;
+  update "better_supabase"."signing_keys" k set "state" = 'revoked', "publish_expires_at" = null, "retired_at" = coalesce(k."retired_at", now())
+  where k."kid" = revoke_signing_key.kid and k."state" in ('active', 'retired')
+  returning k.* into v_row;
+  if v_row."kid" is null then
+    return false;
+  end if;
+  delete from vault.secrets vs where vs.id = v_row."vault_secret_id";
+  null;
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."revoke_signing_key"(text) from public, anon, authenticated;
+grant execute on function "better_supabase"."revoke_signing_key"(text) to service_role;
+
+-- The owner's JWK Set: the active key and every retired key still in use,
+-- never a revoked one.
 create or replace function "better_supabase"."signing_jwks"(owner_type text, owner_id text, grace interval default null)
 returns jsonb
 language plpgsql
@@ -926,7 +1061,7 @@ begin
     from "better_supabase"."signing_keys" k
     where k."owner_type" = signing_jwks.owner_type
       and k."owner_id" = signing_jwks.owner_id
-      and (k."state" = 'active' or k."publish_expires_at" + coalesce(grace, '5 minutes'::interval) > now())
+      and (k."state" = 'active' or (k."state" = 'retired' and k."publish_expires_at" + coalesce(grace, '5 minutes'::interval) > now()))
   ), '[]'::jsonb));
 end;
 $$;
@@ -956,7 +1091,7 @@ $$;
 revoke execute on function "better_supabase"."delete_signing_keys"(text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."delete_signing_keys"(text, text) to service_role;
 
--- Deletes retired keys no token can still need.
+-- Deletes retired keys no token can still need, and revoked keys.
 create or replace function "better_supabase"."purge_signing_keys"(grace interval default null)
 returns integer
 language plpgsql
@@ -970,7 +1105,7 @@ begin
     raise exception 'only the service role manages signing keys' using errcode = '42501', hint = 'SIGNING_KEYS_FORBIDDEN';
   end if;
   delete from "better_supabase"."signing_keys" k
-  where k."state" = 'retired' and not (k."state" = 'active' or k."publish_expires_at" + coalesce(grace, '5 minutes'::interval) > now());
+  where k."state" = 'revoked' or (k."state" = 'retired' and not (k."state" = 'active' or (k."state" = 'retired' and k."publish_expires_at" + coalesce(grace, '5 minutes'::interval) > now())));
   get diagnostics v_count = row_count;
   return v_count;
 end;
@@ -1035,6 +1170,15 @@ as $$ select "better_supabase"."retire_signing_key"($1) $$;
 revoke execute on function "api"."retire_signing_key"(text) from public, anon, authenticated;
 grant execute on function "api"."retire_signing_key"(text) to service_role;
 
+create or replace function "api"."revoke_signing_key"(kid text)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."revoke_signing_key"($1) $$;
+revoke execute on function "api"."revoke_signing_key"(text) from public, anon, authenticated;
+grant execute on function "api"."revoke_signing_key"(text) to service_role;
+
 create or replace function "api"."signing_jwks"(owner_type text, owner_id text, grace interval default null)
 returns jsonb
 language sql
@@ -1080,7 +1224,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_104_signing_keys.sql
 -- better-supabase module: signing-keys
 -- @bsb-block signing-keys@1 managed
--- @bsb-hash sha256:7f1d12d22662497a40bd01560782e91099a6e74dd43eddc82f6e4198d7b4c61a
+-- @bsb-hash sha256:b3a01317af10d740bfbbbef43305d7b6857a8d216c9819f04abf928352fb56b8
 -- Ed25519 or ES256 signing keys per owner: the private JWK in Supabase Vault, one active key per owner, rotation that keeps a retired kid in the JWKS until the latest exp a signer noted, and a purge. Only the service role calls it; createSigningKeys() in better-supabase/blocks/signing-keys generates keys and signs with WebCrypto.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1088,6 +1232,8 @@ on conflict (name) do update
 -- Asymmetric signing keys per owner (a tenant, an app, a stream): the public
 -- JWK here, the private JWK in Vault. One key per owner is active; a retired
 -- key stays in the JWKS until publish_expires_at, the latest exp a signer noted.
+-- A revoked key (compromised, NIST SP 800-57 section 5.3.5) leaves the JWKS at
+-- once and its private JWK leaves Vault, so no token it signed verifies.
 -- better_supabase.signing_keys is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."signing_keys" add column if not exists "id" uuid default gen_random_uuid();
 alter table "better_supabase"."signing_keys" add column if not exists "owner_type" text constraint bsb_signing_keys_owner_type_check check ("owner_type" ~ '^[a-z][a-z0-9_-]{0,39}$');
@@ -1096,7 +1242,7 @@ alter table "better_supabase"."signing_keys" add column if not exists "kid" text
 alter table "better_supabase"."signing_keys" add column if not exists "alg" text constraint bsb_signing_keys_alg_check check ("alg" in ('Ed25519', 'ES256'));
 alter table "better_supabase"."signing_keys" add column if not exists "public_jwk" jsonb constraint bsb_signing_keys_public_jwk_check check (not ("public_jwk" ? 'd'));
 alter table "better_supabase"."signing_keys" add column if not exists "vault_secret_id" uuid;
-alter table "better_supabase"."signing_keys" add column if not exists "state" text not null default 'active' constraint bsb_signing_keys_state_check check ("state" in ('active', 'retired'));
+alter table "better_supabase"."signing_keys" add column if not exists "state" text not null default 'active' constraint bsb_signing_keys_state_check check ("state" in ('active', 'retired', 'revoked'));
 alter table "better_supabase"."signing_keys" add column if not exists "publish_expires_at" timestamptz;
 alter table "better_supabase"."signing_keys" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."signing_keys" add column if not exists "retired_at" timestamptz;
@@ -1221,7 +1367,37 @@ $$;
 revoke execute on function "better_supabase"."retire_signing_key"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."retire_signing_key"(text) to service_role;
 
--- The owner's JWK Set: the active key and every retired key still in use.
+-- Revokes a key that is active or retired: it leaves the JWK Set at once, its
+-- private JWK is deleted from Vault, and the owner signs with a new key next
+-- time. False for an unknown or already revoked kid.
+create or replace function "better_supabase"."revoke_signing_key"(kid text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."signing_keys";
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'only the service role manages signing keys' using errcode = '42501', hint = 'SIGNING_KEYS_FORBIDDEN';
+  end if;
+  update "better_supabase"."signing_keys" k set "state" = better_supabase.as_column_type('revoked', (null::"better_supabase"."signing_keys")."state"), "publish_expires_at" = null, "retired_at" = coalesce(k."retired_at", now())
+  where k."kid" = revoke_signing_key.kid and k."state" in ('active', 'retired')
+  returning k.* into v_row;
+  if v_row."kid" is null then
+    return false;
+  end if;
+  delete from vault.secrets vs where vs.id = v_row."vault_secret_id";
+  null;
+  return true;
+end;
+$$;
+revoke execute on function "better_supabase"."revoke_signing_key"(text) from public, anon, authenticated;
+grant execute on function "better_supabase"."revoke_signing_key"(text) to service_role;
+
+-- The owner's JWK Set: the active key and every retired key still in use,
+-- never a revoked one.
 create or replace function "better_supabase"."signing_jwks"(owner_type text, owner_id text, grace interval default null)
 returns jsonb
 language plpgsql
@@ -1239,7 +1415,7 @@ begin
     from "better_supabase"."signing_keys" k
     where k."owner_type" = signing_jwks.owner_type
       and k."owner_id" = signing_jwks.owner_id
-      and (k."state" = 'active' or k."publish_expires_at" + coalesce(grace, '5 minutes'::interval) > now())
+      and (k."state" = 'active' or (k."state" = 'retired' and k."publish_expires_at" + coalesce(grace, '5 minutes'::interval) > now()))
   ), '[]'::jsonb));
 end;
 $$;
@@ -1269,7 +1445,7 @@ $$;
 revoke execute on function "better_supabase"."delete_signing_keys"(text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."delete_signing_keys"(text, text) to service_role;
 
--- Deletes retired keys no token can still need.
+-- Deletes retired keys no token can still need, and revoked keys.
 create or replace function "better_supabase"."purge_signing_keys"(grace interval default null)
 returns integer
 language plpgsql
@@ -1283,7 +1459,7 @@ begin
     raise exception 'only the service role manages signing keys' using errcode = '42501', hint = 'SIGNING_KEYS_FORBIDDEN';
   end if;
   delete from "better_supabase"."signing_keys" k
-  where k."state" = 'retired' and not (k."state" = 'active' or k."publish_expires_at" + coalesce(grace, '5 minutes'::interval) > now());
+  where k."state" = 'revoked' or (k."state" = 'retired' and not (k."state" = 'active' or (k."state" = 'retired' and k."publish_expires_at" + coalesce(grace, '5 minutes'::interval) > now())));
   get diagnostics v_count = row_count;
   return v_count;
 end;

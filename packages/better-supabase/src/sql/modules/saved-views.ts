@@ -437,7 +437,7 @@ ${userGrant(`${fn("list_views")}(${ctx.idType}, text)`)}
 -- The views the caller sees as a keyset page, in rank order (ADR 1077). It
 -- runs as invoker, so the read policy decides which views are visible.
 -- filters is { list, scope, kind (each a value or a list), search (name),
--- sort (rank, name, updatedAt), direction, facet, count, limit, after, offset,
+-- sort (rank, name, updatedAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }.
 create or replace function ${fn("page_saved_views")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb

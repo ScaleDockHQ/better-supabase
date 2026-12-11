@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createInventory } from "../../../src/blocks/inventory/index.ts";
+import { encodePageCursor } from "../../../src/core/cursor.ts";
 import { fieldsTransport } from "../fields-transport.ts";
 
 const level = {
@@ -116,7 +117,7 @@ describe("inventory pages", () => {
     expect(lots.items).toEqual([lot]);
   });
 
-  it("pages movements by offset and decodes the total", async () => {
+  it("pages movements after a cursor and decodes the total", async () => {
     const transport = fieldsTransport({
       page_inventory_movements: () => ({
         items: [movement],
@@ -128,14 +129,25 @@ describe("inventory pages", () => {
     });
 
     const page = await createInventory({ transport })
-      .movementPage({ organizationId: "org-1", offset: 50, total: true })
+      .movementPage({
+        organizationId: "org-1",
+        after: encodePageCursor(["2026-10-06T12:00:00Z", "m0"]),
+        total: true,
+      })
       .orThrow();
 
     expect(page.total).toBe(120);
     expect(page.totalCapped).toBe(false);
     expect(transport.calls[0]).toEqual([
       "page_inventory_movements",
-      { tenant: "org-1", filters: { paged: true, offset: 50, total: true } },
+      {
+        tenant: "org-1",
+        filters: {
+          paged: true,
+          after: ["2026-10-06T12:00:00Z", "m0"],
+          total: true,
+        },
+      },
     ]);
   });
 

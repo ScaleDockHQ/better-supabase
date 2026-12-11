@@ -9,6 +9,7 @@ import {
   coursesEvents,
   createCourses,
 } from "../../../src/blocks/courses/index.ts";
+import { encodePageCursor } from "../../../src/core/cursor.ts";
 
 const AT = "2026-10-22T10:00:00Z";
 
@@ -216,7 +217,7 @@ describe("createCourses", () => {
       .orThrow();
 
     expect(page.items[0]?.fields).toEqual({ level: "intro" });
-    expect(page.nextCursor).toEqual(["a", "c1"]);
+    expect(page.nextCursor).toEqual(encodePageCursor(["a", "c1"]));
     expect(await courses.count().orThrow()).toEqual({ value: 2, exact: true });
     expect((await courses.facets().orThrow())[0]?.facet).toBe("status");
     expect(seen[0]).toEqual({
@@ -531,11 +532,18 @@ describe("createCourses", () => {
           status: "completed",
           page_size: 10,
           before: "2026-10-22T10:00:00Z",
+          before_id: null,
         },
       ],
       [
         "list_course_learners",
-        { course_id: "c1", status: null, page_size: null, before: null },
+        {
+          course_id: "c1",
+          status: null,
+          page_size: null,
+          before: null,
+          before_id: null,
+        },
       ],
     ]);
   });

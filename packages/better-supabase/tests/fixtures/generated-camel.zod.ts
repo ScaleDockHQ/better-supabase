@@ -663,6 +663,6 @@ export const rsPipelineOverviewResult: z.ZodType<Json> = z.json();
 
 export const rsWorkspaceSummaryResult: z.ZodType<Json> = z.json();
 
-export const searchNotesScoresResult: z.ZodType<({ id: Json | null; score: number | null })[]> = z.array(z.object({ id: z.json().nullable(), score: z.number().nullable() }));
+export const searchNotesScoresResult: z.ZodType<({ id: Json | null; rank: number | null; score: number | null })[]> = z.array(z.object({ id: z.json().nullable(), rank: z.int().nullable(), score: z.number().nullable() }));
 
 export const shellBootstrapResult: z.ZodType<Json> = z.json();

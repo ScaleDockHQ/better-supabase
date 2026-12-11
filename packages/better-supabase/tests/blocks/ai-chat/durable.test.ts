@@ -83,7 +83,7 @@ const ANSWERS: Record<string, unknown> = {
       failed: 1,
       input_tokens: "120",
       output_tokens: 30,
-      cached_input_tokens: 0,
+      cache_read_tokens: 0,
       cost_micro_usd: "3500",
       last_run_at: AT,
     },

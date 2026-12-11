@@ -12,6 +12,44 @@ import { READ_ONLY_GUARD, UUID_TEXT } from "./drive-kit.ts";
 import { syncBatchSql } from "./drive-sync.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
+/**
+ * The raise for an `after` cursor of `drive_list` or `drive_list_drives` that
+ * is not an item of the list.
+ */
+const cursorInvalid = (message: string): string =>
+  fail("DRIVE_CURSOR_INVALID", message, "22023");
+
+/**
+ * The keyset paging of `drive_list` over its order (folders first, then rank,
+ * lower name and id): the variables, the lookup of the `after` node's sort
+ * values, and the predicate over `x` for the rows strictly after it.
+ */
+export function nodeListKeyset(kit: DriveKit): {
+  readonly declare: string;
+  readonly lookup: string;
+  readonly predicate: string;
+} {
+  const { n, T, ranked } = kit;
+  const rank = ranked ? `x.${n("rank")}, ` : "";
+
+  return {
+    declare: `declare
+  v_folder boolean;${ranked ? '\n  v_rank text collate "C";' : ""}
+  v_name text;`,
+    lookup: `if drive_list.after is not null then
+    select x.${n("kind")} = 'folder', ${rank}lower(x.${n("name")}) into v_folder, ${ranked ? "v_rank, " : ""}v_name
+    from ${T} x
+    where x.${n("id")} = drive_list.after and x.${n("tenant")} = drive_list.tenant;
+    if not found then
+      ${cursorInvalid("after is the id of the last item of the previous page")}
+    end if;
+  end if;`,
+    predicate: `(drive_list.after is null
+          or (x.${n("kind")} = 'folder') < v_folder
+          or ((x.${n("kind")} = 'folder') = v_folder and (${rank}lower(x.${n("name")}), x.${n("id")}) > (${ranked ? "v_rank, " : ""}v_name, drive_list.after)))`,
+  };
+}
+
 /** The drives, their sharing and their external connections. */
 export function driveDrivesSql(kit: DriveKit): string {
   const {
@@ -215,7 +253,12 @@ end;
 $$;
 ${userGrant(`${fn("drive_get_drive")}(uuid)`)}
 
-${archivable ? `drop function if exists ${fn("drive_list_drives")}(${ctx.idType}, integer, integer);\n` : ""}create or replace function ${fn("drive_list_drives")}(tenant ${ctx.idType}, page_size integer default 100, skip integer default 0${archivable ? ", include_archived boolean default false" : ""})
+-- The drives the caller can read, by name. after is the id of the last drive
+-- of the previous page, and the page continues strictly after it (keyset, no
+-- offset).
+drop function if exists ${fn("drive_list_drives")}(${ctx.idType}, integer, integer);
+drop function if exists ${fn("drive_list_drives")}(${ctx.idType}, integer, integer, boolean);
+${archivable ? `drop function if exists ${fn("drive_list_drives")}(${ctx.idType}, integer, uuid);\n` : ""}create or replace function ${fn("drive_list_drives")}(tenant ${ctx.idType}, page_size integer default 100, after uuid default null${archivable ? ", include_archived boolean default false" : ""})
 returns jsonb
 language plpgsql
 stable
@@ -223,25 +266,34 @@ security definer
 set search_path = ''
 as $$
 #variable_conflict use_column
+declare
+  v_name text;
 begin
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", "drive_list_drives.tenant", read)}) then
     ${forbidden("read this organization's drives")}
+  end if;
+  if drive_list_drives.after is not null then
+    select lower(dd.${d("name")}) into v_name from ${D} dd
+    where dd.${d("id")} = drive_list_drives.after and dd.${d("tenant")} = drive_list_drives.tenant;
+    if not found then
+      ${cursorInvalid("after is the id of the last drive of the previous page")}
+    end if;
   end if;
   return (
     with page as (
       select dd.* from ${D} dd
       where dd.${d("tenant")} = drive_list_drives.tenant
         and (${SERVICE_CALLER} or dd.${d("id")} in (select ${fn("drive_drive_readable_ids")}()))${archivable ? `\n        and (coalesce(drive_list_drives.include_archived, false) or dd.${d("archivedAt")} is null)` : ""}
+        and (drive_list_drives.after is null or (lower(dd.${d("name")}), dd.${d("id")}) > (v_name, drive_list_drives.after))
       order by lower(dd.${d("name")}), dd.${d("id")}
       limit ${pageSize("drive_list_drives.page_size", 100, 500)}
-      offset greatest(coalesce(drive_list_drives.skip, 0), 0)
     )
     select coalesce(jsonb_agg(${withDriveRole("d")} order by lower(d.${d("name")}), d.${d("id")}), '[]'::jsonb)
     from page d
   );
 end;
 $$;
-${userGrant(`${fn("drive_list_drives")}(${ctx.idType}, integer, integer${archivable ? ", boolean" : ""})`)}
+${userGrant(`${fn("drive_list_drives")}(${ctx.idType}, integer, uuid${archivable ? ", boolean" : ""})`)}
 
 create or replace function ${fn("drive_rename_drive")}(drive uuid, name text)
 returns jsonb

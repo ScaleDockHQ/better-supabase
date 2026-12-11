@@ -7,7 +7,9 @@ export type ContentSqlOptions = {
   /** The entry types, such as `page` and `post`. Default `["page", "post"]`. */
   readonly types?: readonly string[];
   /**
-   * The locales entries are written in; the first is the default. Default
+   * The locales entries are written in, as BCP 47 tags in canonical form
+   * (`Intl.getCanonicalLocales`, such as `en-US`); the first is the default.
+   * Writes match a locale without case and store this spelling. Default
    * `["en"]`.
    */
   readonly locales?: readonly string[];

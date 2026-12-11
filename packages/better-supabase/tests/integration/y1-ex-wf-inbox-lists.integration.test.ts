@@ -67,12 +67,15 @@ describe.skipIf(!live)(
         expect(draft.status).toBe("draft");
 
         // A transaction gives every row the same now(); the updatedAt and
-        // createdAt sorts need distinct values.
+        // createdAt sorts need distinct values. Replica mode skips the shared
+        // bsb_updated_at trigger, which would stamp now() again.
         await s.client.query("reset role");
+        await s.client.query("set local session_replication_role = replica");
 
         await s.client.query(
           `update better_supabase.workflow_definitions a set created_at = now() + (r.n || ' minutes')::interval, updated_at = now() + (r.n || ' minutes')::interval from (select id, row_number() over (order by random()) as n from better_supabase.workflow_definitions) r where r.id = a.id`,
         );
+        await s.client.query("set local session_replication_role = origin");
 
         await s.asRole(owner);
 

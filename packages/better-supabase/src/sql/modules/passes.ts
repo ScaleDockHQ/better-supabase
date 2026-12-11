@@ -26,6 +26,7 @@ import {
 import { subjectTenant } from "../subject-check-sql.ts";
 import { moveSubjectRows, subjectMergeHandler } from "../subject-merge-sql.ts";
 import { registeredSubjects } from "../subject-registry.ts";
+import { keysetBefore } from "./keyset.ts";
 import { asText, lockModuleTable } from "./over-app.ts";
 import { creditsContract, creditsOn, creditsSql } from "./passes-credits.ts";
 import { moduleOperations } from "./permissions-model.ts";
@@ -279,7 +280,7 @@ create table if not exists ${checkIns} (
   ${k("createdAt")} timestamptz not null default now(),
   check (${k("admitted")} = (${k("reason")} is null))
 );
-create index if not exists ${index("checkIns", "log_idx")} on ${checkIns} (${k("pass")}, ${k("createdAt")} desc);
+create index if not exists ${index("checkIns", "log_idx")} on ${checkIns} (${k("pass")}, ${k("createdAt")} desc, ${k("id")} desc);
 create index if not exists ${index("checkIns", "drop_in_idx")} on ${checkIns} (${k("resource")}, ${k("createdAt")}) where ${k("admitted")} and ${k("booking")} is null;
 ${lockModuleTable(ctx, "checkIns")}
 `;
@@ -716,7 +717,9 @@ $$;
 ${userGrant(`${fn("check_in_pass")}(uuid, text, text, text, uuid)`)}
 
 -- A tenant's passes, newest first, filtered by holder, record or status.
-create or replace function ${fn("list_passes")}(tenant ${idType}, holder_user uuid default null, subject_type text default null, subject_id text default null, status text default null, before timestamptz default null, page_size integer default 50)
+-- before and before_id (the last pass's createdAt and id) page back.
+drop function if exists ${fn("list_passes")}(${idType}, uuid, text, text, text, timestamptz, integer);
+create or replace function ${fn("list_passes")}(tenant ${idType}, holder_user uuid default null, subject_type text default null, subject_id text default null, status text default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -737,18 +740,18 @@ begin
         and (list_passes.holder_user is null or x.${p("holderUser")} = list_passes.holder_user)
         and (list_passes.subject_type is null${subject ? ` or (x.${p("subjectType")} = list_passes.subject_type and x.${p("subjectId")} = list_passes.subject_id)` : ""})
         and (list_passes.status is null or ${passStatus("x")} = list_passes.status)
-        and (list_passes.before is null or x.${p("createdAt")} < list_passes.before)
+        and ${keysetBefore(`x.${p("createdAt")}`, `x.${p("id")}`, "list_passes.before", "list_passes.before_id")}
       order by x.${p("createdAt")} desc, x.${p("id")} desc
       limit ${pageSize("list_passes.page_size", 50, 500)}
     ) z
   );
 end;
 $$;
-${userGrant(`${fn("list_passes")}(${idType}, uuid, text, text, text, timestamptz, integer)`)}
+${userGrant(`${fn("list_passes")}(${idType}, uuid, text, text, text, timestamptz, uuid, integer)`)}
 
 -- A tenant's passes as a keyset page, newest first (ADR 0749, 0779). filters is
 -- { holderUserId, status (each a value or a list of them), sort, direction,
--- facet, count, limit, after, offset, paged, total, totalCap }.
+-- facet, count, limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_passes")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -787,8 +790,10 @@ as $$
 $$;
 ${userGrant(`${fn("my_passes")}()`)}
 
--- A pass's scans, newest first.
-create or replace function ${fn("list_pass_check_ins")}(pass_id uuid, before timestamptz default null, page_size integer default 50)
+-- A pass's scans, newest first; before and before_id (the last scan's
+-- createdAt and id) page back.
+drop function if exists ${fn("list_pass_check_ins")}(uuid, timestamptz, integer);
+create or replace function ${fn("list_pass_check_ins")}(pass_id uuid, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -809,14 +814,14 @@ begin
       select ${checkInJson("y")} as item, y.${k("createdAt")} as created, y.${k("id")} as id
       from ${checkIns} y
       where y.${k("pass")} = v_pass.${p("id")}
-        and (list_pass_check_ins.before is null or y.${k("createdAt")} < list_pass_check_ins.before)
+        and ${keysetBefore(`y.${k("createdAt")}`, `y.${k("id")}`, "list_pass_check_ins.before", "list_pass_check_ins.before_id")}
       order by y.${k("createdAt")} desc, y.${k("id")} desc
       limit ${pageSize("list_pass_check_ins.page_size", 50, 500)}
     ) z
   );
 end;
 $$;
-${userGrant(`${fn("list_pass_check_ins")}(uuid, timestamptz, integer)`)}
+${userGrant(`${fn("list_pass_check_ins")}(uuid, timestamptz, uuid, integer)`)}
 ${occupancy}`;
 }
 
@@ -888,14 +893,23 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     },
     {
       name: "list_passes",
-      args: ["{id}", "uuid", "text", "text", "text", "timestamptz", "integer"],
+      args: [
+        "{id}",
+        "uuid",
+        "text",
+        "text",
+        "text",
+        "timestamptz",
+        "uuid",
+        "integer",
+      ],
       returns: "jsonb",
     },
     { name: "page_passes", args: ["{id}", "jsonb"], returns: "jsonb" },
     { name: "my_passes", args: [], returns: "jsonb" },
     {
       name: "list_pass_check_ins",
-      args: ["uuid", "timestamptz", "integer"],
+      args: ["uuid", "timestamptz", "uuid", "integer"],
       returns: "jsonb",
     },
     ...(ctx.installed("bookings")

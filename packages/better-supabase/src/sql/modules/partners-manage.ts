@@ -6,6 +6,7 @@ import { isRecord } from "../../core/guards.ts";
 import { sqlString } from "../../core/template.ts";
 import { columnRef, fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { subscriptionSourceOf } from "./billing-webhook.ts";
+import { keysetBefore } from "./keyset.ts";
 import { roleValue } from "./organizations-roles.ts";
 
 /** The tenant id column: `tenantKey`, or the organizations module's id. */
@@ -560,14 +561,21 @@ function partnerAuditSql(ctx: BlockSqlContext, auditKey: string): string {
   const column = (logical: string, fallback: string): string =>
     log.has("log", logical) ? `l.${log.col("log", logical)}` : fallback;
 
+  const at = column("occurredAt", "null::timestamptz");
+  const id = column("id", "null::bigint");
+
+  // Newest first; before and before_id (the last entry's occurred_at and id)
+  // page back. Audit log ids are bigints.
   return `
+drop function if exists ${ctx.fn("partner_audit")}(uuid, timestamptz, integer);
 create or replace function ${ctx.fn("partner_audit")}(
   partner uuid,
   before timestamptz default null,
-  page_limit integer default 50
+  page_limit integer default 50,
+  before_id bigint default null
 )
 returns table (
-  id uuid,
+  id bigint,
   occurred_at timestamptz,
   event_type text,
   support_kind text,
@@ -586,8 +594,8 @@ begin
   end if;
   return query
     select
-      ${column("id", "null::uuid")},
-      ${column("occurredAt", "null::timestamptz")},
+      ${id},
+      ${at},
       ${column("eventType", "null::text")},
       ${column("supportKind", "null::text")},
       ${column("grantRef", "null::text")},
@@ -595,11 +603,11 @@ begin
       ${column("actor", "null::uuid")}
     from ${table} l
     where l.${log.col("log", "grantRef")} = 'partners/' || partner_audit.partner::text
-      and (partner_audit.before is null or ${column("occurredAt", "null::timestamptz")} < partner_audit.before)
-    order by 2 desc
+      and ${keysetBefore(at, id, "partner_audit.before", "partner_audit.before_id", "0")}
+    order by 2 desc, 1 desc
     limit page_limit;
 end;
 $$;
 
-${userGrant(`${ctx.fn("partner_audit")}(uuid, timestamptz, integer)`)}`;
+${userGrant(`${ctx.fn("partner_audit")}(uuid, timestamptz, integer, bigint)`)}`;
 }

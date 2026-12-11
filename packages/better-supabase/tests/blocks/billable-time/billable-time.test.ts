@@ -492,7 +492,7 @@ describe("project costing", () => {
 
     const costs = await time.projectCosts("p1").orThrow();
 
-    expect(costs.budgetUsed).toEqual({ hours: 0.5, amount: 0 });
+    expect(costs.budgetUsed).toEqual({ hoursBps: 5000, amountBps: 0 });
   });
 
   it("sends a rate's cost and reads it back", async () => {
@@ -539,7 +539,7 @@ describe("project costing", () => {
       uncostedHours: 0.5,
       budget: money(50_000n, "EUR"),
       budgetHours: 10,
-      budgetUsed: { hours: 0.5, amount: 0.68 },
+      budgetUsed: { hoursBps: 5000, amountBps: 6800 },
     });
     expect(costs.totals[0]?.margin).toEqual(money(16_000n, "EUR"));
     expect(costs.totals[1]?.billed).toEqual(money(1000n, "USD"));
@@ -581,7 +581,7 @@ describe("project costing", () => {
     const time = createBillableTime({ transport: fake.transport });
 
     expect((await time.projectCosts("p1").orThrow()).budgetUsed).toEqual({
-      amount: 0,
+      amountBps: 0,
     });
   });
 });

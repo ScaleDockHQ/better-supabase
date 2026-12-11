@@ -11,11 +11,10 @@ import {
   X402_VERSION,
   x402Requirement,
 } from "../../src/blocks/agent-checkout/index.ts";
-import { money } from "../../src/commerce/index.ts";
 import { SPEC_PINS } from "../../src/core/spec-pins.ts";
 
 const requirement = x402Requirement({
-  price: money(10_000n, "USD"),
+  atomicAmount: 10_000n,
   network: "eip155:8453",
   asset: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
   payTo: "0xabc",
@@ -71,7 +70,7 @@ describe("x402 v2", () => {
   it("refuses a price that is not positive", () => {
     expect(() =>
       x402Requirement({
-        price: money(0n, "USD"),
+        atomicAmount: 0n,
         network: "eip155:8453",
         asset: "a",
         payTo: "b",

@@ -574,7 +574,7 @@ ${
   ${t("createdAt")} timestamptz not null default now(),
   unique (${t("tenant")}, ${tOwner}, ${t("week")})
 );
-${statusMode ? "" : `create index if not exists ${sqlIdent(`${ctx.tableName("timesheets").name}_approval_idx`)} on ${timesheets} (${t("approval")}) where ${t("approval")} is not null;\n`}create index if not exists ${sqlIdent(`${ctx.tableName("timesheets").name}_week_idx`)} on ${timesheets} (${t("tenant")}, ${t("week")} desc);
+${statusMode ? "" : `create index if not exists ${sqlIdent(`${ctx.tableName("timesheets").name}_approval_idx`)} on ${timesheets} (${t("approval")}) where ${t("approval")} is not null;\n`}create index if not exists ${sqlIdent(`${ctx.tableName("timesheets").name}_week_idx`)} on ${timesheets} (${t("tenant")}, ${t("week")} desc, ${t("id")} desc);
 ${lockTable(timesheets, { read: true })}
 ${renderPolicy(makePolicy({ table: timesheets, name: ctx.naming.rename("timesheets_read"), command: "select", roles: ["authenticated"], using: `${employeeMode ? `${sheetUser ? `${t("user")} = (select auth.uid()) or ` : ""}${fn("time_is_my_employee")}(${t("tenant")}, ${t("employee")})` : `${t("user")} = (select auth.uid())`} or ${ctx.scope.check(t("tenant"), read)}` }), { target: timesheets })}
 `

@@ -158,7 +158,7 @@ export interface ServerOptions<
    * The active tenant of a request when it doesn't come from a claim, e.g. from
    * a URL slug (`blocks.permissions.activeTenant: 'resolver'`). It becomes
    * `context.tenant` for `membershipsExtension()`, the `better_supabase.tenant`
-   * setting over Postgres and the `x-bsb-tenant` header over PostgREST, which
+   * setting over Postgres and the `bsb-tenant` header over PostgREST, which
    * `current_tenant_id()` reads only while the caller is a member. Async
    * resolvers need `context(request)`; `contextFromResolution` takes
    * `options.tenant` instead. Under `createNext`, Server Components and actions
@@ -295,7 +295,7 @@ export interface ForContextOptions {
 }
 
 /** The header `current_tenant_id()` reads over the Data API. */
-export const TENANT_HEADER = "x-bsb-tenant";
+export const TENANT_HEADER = "bsb-tenant";
 
 export interface ServerContext<
   M extends AnyModels,

@@ -127,7 +127,7 @@ export function evalPagesSql(ctx: BlockSqlContext, deps: EvalPageDeps): string {
   return `-- A tenant's datasets (the system's when tenant is null) as a keyset page (ADR
 -- 1077), by name, each with its item count, run count and latest run. filters
 -- is { id (a uuid or a list), search (name), sort (name, createdAt,
--- lastRunAt), direction, facet, count, limit, after, offset, paged, total,
+-- lastRunAt), direction, facet, count, limit, after, paged, total,
 -- totalCap }. It runs as invoker: only the service role calls it.
 create or replace function ${fn("page_eval_datasets")}(tenant ${id} default null, filters jsonb default '{}')
 returns jsonb
@@ -153,7 +153,7 @@ ${serviceGrant(`${fn("page_eval_datasets")}(${id}, jsonb)`)}
 -- A tenant's runs (the system's when tenant is null) as a keyset page (ADR
 -- 1077), newest first. filters is { datasetId (a uuid or a list), status,
 -- model, promptName (a value or a list), search (prompt name, model), sort
--- (createdAt, finishedAt), direction, facet, count, limit, after, offset,
+-- (createdAt, finishedAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }.
 create or replace function ${fn("page_eval_runs")}(tenant ${id} default null, filters jsonb default '{}')
 returns jsonb

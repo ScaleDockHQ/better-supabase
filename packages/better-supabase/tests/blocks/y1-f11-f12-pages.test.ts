@@ -238,7 +238,12 @@ describe("the F11 and F12 list reads", () => {
     expect((await evals.runs.getRun("r1")).ok).toBe(false);
     expect((await guardrails.policies.getPolicy("p1")).ok).toBe(false);
     expect(
-      (await createAiEvals({ transport }).datasets.getDataset("d1")).ok,
+      (
+        await createAiEvals({
+          access: "trusted",
+          transport,
+        }).datasets.getDataset("d1")
+      ).ok,
     ).toBe(false);
   });
 

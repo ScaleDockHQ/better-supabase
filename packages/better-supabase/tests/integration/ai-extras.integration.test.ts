@@ -155,6 +155,26 @@ describe.skipIf(!live)("ai-cache and ai-keys modules", () => {
           settings: { region: "eu" },
         }),
       ]);
+      expect(
+        (await providers.keys.get(saved.id).orThrow()).lastUsedAt,
+      ).toBeDefined();
+      expect(
+        await s.hint(
+          "better_supabase.upsert_ai_provider_key($1, $2, $3, 'secret', $4)",
+          [
+            tenant,
+            "anthropic",
+            ref,
+            { headers: { Authorization: "Bearer x" } },
+          ],
+        ),
+      ).toBe("AI_PROVIDER_KEY_SETTINGS_SECRET");
+      expect(
+        await s.hint(
+          "better_supabase.upsert_ai_provider_key($1, $2, $3, 'plain', $4)",
+          [tenant, "openai", ref, { baseURL: "http://10.0.0.1/v1" }],
+        ),
+      ).toBe("AI_PROVIDER_KEY_BASE_URL_UNSAFE");
 
       await providers.keys
         .upsert({

@@ -56,7 +56,24 @@ interface ReadBranch {
 const NO_BRANCH: ReadBranch = { sql: "", covers: "" };
 
 const DELIVERIES_SIGNATURE = (ctx: BlockSqlContext): string =>
+  `${ctx.fn("activity_subject_deliveries")}(${ctx.idType}, text, text, timestamptz, text, integer)`;
+
+/** The signature before the cursor carried the last entry's id. */
+const OLD_DELIVERIES_SIGNATURE = (ctx: BlockSqlContext): string =>
   `${ctx.fn("activity_subject_deliveries")}(${ctx.idType}, text, text, timestamptz, integer)`;
+
+/**
+ * The entries before the cursor (`before`, `before_id`) of `fn`, in the feed's
+ * order: time, then the id as text in byte order, which is also uuid order.
+ * Without `before_id`, the entries strictly before `before`.
+ */
+export function activityBefore(
+  at: string,
+  id: string,
+  fn = "list_activity",
+): string {
+  return `(${fn}.before is null or (${at}, ${id} collate "C") < (${fn}.before, coalesce(${fn}.before_id, '')))`;
+}
 
 /**
  * How the activity feed reads through the `subjects` registry and the audit
@@ -76,7 +93,7 @@ export function activityReads(ctx: BlockSqlContext): ActivityReads {
     auditBranch: "",
     sourceBranches: "",
     eventDedupe: "",
-    helpers: `\ndrop function if exists ${DELIVERIES_SIGNATURE(ctx)};`,
+    helpers: `\ndrop function if exists ${OLD_DELIVERIES_SIGNATURE(ctx)};\ndrop function if exists ${DELIVERIES_SIGNATURE(ctx)};`,
     sources: ["event"],
   };
 
@@ -163,7 +180,7 @@ ${registry.map((subject) => `      when ${sqlString(subject.type)} then ${sqlStr
         : `
     union all
     (select d.entry, d.at, d.id
-    from ${ctx.fn("activity_subject_deliveries")}(list_activity.tenant, list_activity.subject_type, list_activity.subject_id, list_activity.before, v_limit) d
+    from ${ctx.fn("activity_subject_deliveries")}(list_activity.tenant, list_activity.subject_type, list_activity.subject_id, list_activity.before, list_activity.before_id, v_limit) d
     where list_activity.subject_id is not null
       and (list_activity.sources is null or 'delivery' = any (list_activity.sources)))`
     }`,
@@ -173,7 +190,8 @@ ${registry.map((subject) => `      when ${sqlString(subject.type)} then ${sqlStr
         : `
       and not (${covered.join("\n        or ")})`,
     helpers:
-      deliveries ?? `\ndrop function if exists ${DELIVERIES_SIGNATURE(ctx)};`,
+      deliveries ??
+      `\ndrop function if exists ${OLD_DELIVERIES_SIGNATURE(ctx)};\ndrop function if exists ${DELIVERIES_SIGNATURE(ctx)};`,
     sources: [
       "event",
       ...(auditOn ? (["audit"] as const) : []),
@@ -266,8 +284,8 @@ function runBranch(ctx: BlockSqlContext, types: string): string {
       and ${r("tenant")} = list_activity.tenant
       and ${r("subjectType")} = list_activity.subject_type
       and ${r("subjectId")} = list_activity.subject_id
-      and (list_activity.before is null or ${r("createdAt")} < list_activity.before)
-    order by ${r("createdAt")} desc, ${r("id")} desc
+      and ${activityBefore(r("createdAt"), `${r("id")}::text`)}
+    order by ${r("createdAt")} desc, ${r("id")}::text collate "C" desc
     limit v_limit)`;
 }
 
@@ -330,8 +348,8 @@ function transitionBranch(ctx: BlockSqlContext, types: string): ReadBranch {
       and ${h("tenant")} = list_activity.tenant
       and ${h("subjectType")} = list_activity.subject_type
       and ${h("subjectId")} = list_activity.subject_id
-      and (list_activity.before is null or ${h("createdAt")} < list_activity.before)
-    order by ${h("createdAt")} desc, ${h("id")} desc
+      and ${activityBefore(h("createdAt"), `${h("id")}::text`)}
+    order by ${h("createdAt")} desc, ${h("id")}::text collate "C" desc
     limit v_limit)`;
 
   return { sql, covers };
@@ -398,8 +416,8 @@ function messageBranch(ctx: BlockSqlContext, types: string): ReadBranch {
       and ${c("subjectId")} = list_activity.subject_id
       and ${m("sentAt")} is not null
       and ${m("deletedAt")} is null
-      and (list_activity.before is null or ${m("sentAt")} < list_activity.before)
-    order by ${m("sentAt")} desc, ${m("id")} desc
+      and ${activityBefore(m("sentAt"), `${m("id")}::text`)}
+    order by ${m("sentAt")} desc, ${m("id")}::text collate "C" desc
     limit v_limit)`;
 
   return { sql, covers };
@@ -481,7 +499,8 @@ function deliveryHelper(
 -- The deliveries of the notifications about a registered subject, for
 -- list_activity. Deliveries are readable only by their recipient, so this
 -- runs as definer and needs activity read and notification send in tenant.
-create or replace function ${ctx.fn(fn)}(tenant ${ctx.idType}, subject_type text, subject_id text, before timestamptz, max_rows integer)
+drop function if exists ${OLD_DELIVERIES_SIGNATURE(ctx)};
+create or replace function ${ctx.fn(fn)}(tenant ${ctx.idType}, subject_type text, subject_id text, before timestamptz, before_id text, max_rows integer)
 returns table (entry jsonb, at timestamptz, id text)
 language plpgsql
 stable
@@ -501,8 +520,8 @@ begin
     and ${ev("tenant")} = ${fn}.tenant
     and ${ev("subjectType")} = ${fn}.subject_type
     and ${ev("subjectId")} = ${fn}.subject_id
-    and (${fn}.before is null or ${d("createdAt")} < ${fn}.before)
-  order by ${d("createdAt")} desc, ${d("id")} desc
+    and ${activityBefore(d("createdAt"), `${d("id")}::text`, fn)}
+  order by ${d("createdAt")} desc, ${d("id")}::text collate "C" desc
   limit ${pageSize(`${fn}.max_rows`, 50, 500)};
 end;
 $$;
@@ -558,7 +577,7 @@ function auditBranch(ctx: BlockSqlContext, audit: BlockSqlContext): string {
       and ${l("table")} = v_table
       and ${l("record")} = list_activity.subject_id
       and ${ctx.scope.eq(l("tenant"), ctx.scope.value("list_activity.tenant"))}
-      and (list_activity.before is null or ${l("occurredAt")} < list_activity.before)
-    order by ${l("occurredAt")} desc, ${l("id")} desc
+      and ${activityBefore(l("occurredAt"), `${l("id")}::text`)}
+    order by ${l("occurredAt")} desc, ${l("id")}::text collate "C" desc
     limit v_limit)`;
 }

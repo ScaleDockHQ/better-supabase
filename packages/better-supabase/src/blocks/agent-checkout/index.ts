@@ -29,6 +29,8 @@ export {
   X402_HEADERS,
   X402_VERSION,
   x402Requirement,
+  isCaip2,
+  type X402Price,
   type PaymentRequiredOptions,
   type WithPaymentOptions,
   type X402Facilitator,

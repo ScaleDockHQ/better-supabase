@@ -6,6 +6,7 @@ import { sqlString } from "../../core/template.ts";
 import { uniqueContributions } from "../contributions.ts";
 import { fail, pageSize, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { registeredSubjects, teamActions } from "../subject-registry.ts";
+import { keysetBefore } from "./keyset.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 const WHERE = "blocks.access-requests.options";
@@ -384,8 +385,10 @@ $$;
 ${userGrant(`${fn("review_emergency_access")}(uuid, text, text)`)}
 
 -- Emergency accesses in an organization, newest first; by default the ones
--- nobody has reviewed. Empty for a caller without access_requests.review.
-create or replace function ${fn("list_emergency_access")}(tenant ${ctx.idType}, unreviewed boolean default true, page_size integer default null, before timestamptz default null)
+-- nobody has reviewed. before and before_id (the last row's createdAt and id)
+-- page back. Empty for a caller without access_requests.review.
+drop function if exists ${fn("list_emergency_access")}(${ctx.idType}, boolean, integer, timestamptz);
+create or replace function ${fn("list_emergency_access")}(tenant ${ctx.idType}, unreviewed boolean default true, page_size integer default null, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language sql
 stable
@@ -393,19 +396,19 @@ security definer
 set search_path = ''
 set intervalstyle = 'iso_8601'
 as $$
-  select coalesce(jsonb_agg(item order by created desc), '[]'::jsonb)
+  select coalesce(jsonb_agg(item order by created desc, id desc), '[]'::jsonb)
   from (
-    select ${json("r", `case when r.${c("endedAt")} is not null then 'ended' else 'granted' end`)} as item, r.${c("createdAt")} as created
+    select ${json("r", `case when r.${c("endedAt")} is not null then 'ended' else 'granted' end`)} as item, r.${c("createdAt")} as created, r.${c("id")} as id
     from ${requests} r
     where r.${c("tenant")} = list_emergency_access.tenant and r.${c("emergency")}
       and (${SERVICE_CALLER} or ${ctx.can("tenant", "list_emergency_access.tenant", review)})
       and (not coalesce(list_emergency_access.unreviewed, true) or r.${c("reviewedAt")} is null)
-      and (list_emergency_access.before is null or r.${c("createdAt")} < list_emergency_access.before)
-    order by r.${c("createdAt")} desc
+      and ${keysetBefore(`r.${c("createdAt")}`, `r.${c("id")}`, "list_emergency_access.before", "list_emergency_access.before_id")}
+    order by r.${c("createdAt")} desc, r.${c("id")} desc
     limit ${pageSize("list_emergency_access.page_size", 50, 200)}
   ) items
 $$;
-${userGrant(`${fn("list_emergency_access")}(${ctx.idType}, boolean, integer, timestamptz)`)}
+${userGrant(`${fn("list_emergency_access")}(${ctx.idType}, boolean, integer, timestamptz, uuid)`)}
 
 -- The access requests on one record, newest first: every one for a holder of
 -- access_requests.read, a team lead or one of the record's approvers, and the

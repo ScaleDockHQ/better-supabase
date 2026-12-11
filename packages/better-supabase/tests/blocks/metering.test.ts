@@ -56,6 +56,42 @@ describe("meteringHooks", () => {
     });
   });
 
+  it("carries the period's reset and length for the RateLimit fields", async () => {
+    const now = Temporal.Now.instant();
+
+    const usage = port({
+      canConsume: vi.fn(() => AsyncResult.ok(false)),
+      current: vi.fn(() =>
+        AsyncResult.ok({
+          meter: "seats",
+          used: 5,
+          limit: 5,
+          remaining: 0,
+          unlimited: false,
+          period: "day" as const,
+          startsAt: now.subtract({ hours: 23 }),
+          resetsAt: now.add({ hours: 1 }),
+        }),
+      ),
+    });
+
+    const { add } = meteringHooks(
+      "seats",
+      { limits: { add: { meter: "seats" } }, meters: {} },
+      usage,
+    );
+
+    const refused = await add?.before?.([{ organizationId: "org" }], info);
+
+    expect(refused).toMatchObject({ window: 86_400, limit: 5 });
+    expect((refused as { retryAfter: number }).retryAfter).toBeGreaterThan(
+      3590,
+    );
+    expect((refused as { retryAfter: number }).retryAfter).toBeLessThanOrEqual(
+      3600,
+    );
+  });
+
   it("lets a call through when it fits or names no tenant", async () => {
     const usage = port();
 

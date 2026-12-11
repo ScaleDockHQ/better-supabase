@@ -54,8 +54,45 @@ describe("createLegalEntities", () => {
         code: "NL01",
         iban: "NL91ABNA0417164300",
         is_default: false,
+        registration_scheme: null,
       }),
     ]);
+  });
+
+  it("sends the registration scheme and reads the address country", async () => {
+    const t = fieldsTransport({
+      create_legal_entity: () => ({
+        ...ENTITY,
+        address: { city: "Utrecht", country: "NL" },
+        cocNumber: "12345678",
+        registrationScheme: "0106",
+      }),
+      update_legal_entity: () => ENTITY,
+    });
+
+    const entities = createLegalEntities({ transport: t, tenant: "org-1" });
+
+    const created = await entities
+      .create({
+        code: "NL01",
+        name: "Acme B.V.",
+        address: { country: "nl" },
+        cocNumber: "12345678",
+        registrationScheme: "0106",
+      })
+      .orThrow();
+
+    expect(created.address.country).toBe("NL");
+    expect(created.registrationScheme).toBe("0106");
+    expect(t.calls[0]?.[1]).toMatchObject({ registration_scheme: "0106" });
+
+    await entities
+      .update({ id: "le1", input: { registrationScheme: null } })
+      .orThrow();
+    expect(t.calls[1]?.[1]).toEqual({
+      legal_entity_id: "le1",
+      patch: { registration_scheme: null },
+    });
   });
 
   it("sends only the changed fields as a patch", async () => {

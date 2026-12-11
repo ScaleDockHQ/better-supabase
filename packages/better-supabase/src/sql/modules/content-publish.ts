@@ -10,6 +10,7 @@ import {
 } from "../shared.ts";
 import { contentSnapshot } from "./content-functions.ts";
 import { contentSql } from "./content-sql.ts";
+import { keysetBefore } from "./keyset.ts";
 
 /**
  * Opens the publish request for `v_row` at `at` (a timestamptz expression, null
@@ -302,15 +303,17 @@ grant execute on function ${fn("public_content_entry")}(${ctx.idType}, text, tex
 
 -- Published entries of a type (all types when null) in a locale (the default
 -- when null), newest first, without their bodies. page_size is 1 to 100
--- (default 20); before pages on publishedAt.
-create or replace function ${fn("public_content_entries")}(tenant ${ctx.idType}, type text default null, locale text default null, page_size integer default 20, before timestamptz default null)
+-- (default 20); before and before_id (the last entry's publishedAt and id)
+-- page back.
+drop function if exists ${fn("public_content_entries")}(${ctx.idType}, text, text, integer, timestamptz);
+create or replace function ${fn("public_content_entries")}(tenant ${ctx.idType}, type text default null, locale text default null, page_size integer default 20, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(q.item order by q.published desc, q.id), '[]'::jsonb)
+  select coalesce(jsonb_agg(q.item order by q.published desc, q.id desc), '[]'::jsonb)
   from (
     select ${item("x")} as item, x.${e("publishedAt")} as published, x.${e("id")} as id
     from ${entries} x
@@ -318,13 +321,13 @@ as $$
       and (public_content_entries.type is null or x.${e("type")} = ${q.cast("type", "public_content_entries.type", "null")})
       and x.${e("locale")} = ${q.cast("locale", `coalesce(nullif(public_content_entries.locale, ''), ${q.defaultLocale})`, "null")}
       and ${live("x")}
-      and (public_content_entries.before is null or x.${e("publishedAt")} < public_content_entries.before)
-    order by x.${e("publishedAt")} desc, x.${e("id")}
+      and ${keysetBefore(`x.${e("publishedAt")}`, `x.${e("id")}`, "public_content_entries.before", "public_content_entries.before_id")}
+    order by x.${e("publishedAt")} desc, x.${e("id")} desc
     limit ${pageSize("public_content_entries.page_size", 20, 100)}
   ) q
 $$;
-revoke all on function ${fn("public_content_entries")}(${ctx.idType}, text, text, integer, timestamptz) from public, anon, authenticated;
-grant execute on function ${fn("public_content_entries")}(${ctx.idType}, text, text, integer, timestamptz) to anon, authenticated, service_role;
+revoke all on function ${fn("public_content_entries")}(${ctx.idType}, text, text, integer, timestamptz, uuid) from public, anon, authenticated;
+grant execute on function ${fn("public_content_entries")}(${ctx.idType}, text, text, integer, timestamptz, uuid) to anon, authenticated, service_role;
 `;
 }
 

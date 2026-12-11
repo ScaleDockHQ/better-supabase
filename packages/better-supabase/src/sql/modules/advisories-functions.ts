@@ -594,7 +594,8 @@ ${userGrant(`${fn("version_exposure")}(${idType}, uuid)`)}
 
 -- Sets the product's statement for a vulnerability, for one version or, with a
 -- null version_id, for every version. not_affected needs a justification; the
--- other statuses take none. affected may carry an action_statement.
+-- other statuses take none. affected needs an action_statement, as OpenVEX
+-- requires. A change raises the product's OpenVEX document version.
 create or replace function ${fn("upsert_vex_statement")}(tenant ${idType}, product_id uuid, vulnerability_id uuid, status text, version_id uuid default null, justification text default null, impact_statement text default null, action_statement text default null)
 ${HEADER}
 declare
@@ -611,6 +612,9 @@ begin
   end if;
   if upsert_vex_statement.status = 'not_affected' and (upsert_vex_statement.justification is null and nullif(trim(upsert_vex_statement.impact_statement), '') is null) then
     ${q.invalid("not_affected needs a justification or an impact statement")}
+  end if;
+  if upsert_vex_statement.status = 'affected' and nullif(trim(upsert_vex_statement.action_statement), '') is null then
+    ${q.invalid("affected needs an action_statement: what users should do about it")}
   end if;
   if upsert_vex_statement.justification is not null and (upsert_vex_statement.status <> 'not_affected' or upsert_vex_statement.justification not in (${quoted(ADVISORY_VEX_JUSTIFICATIONS)})) then
     ${q.invalid("a justification applies to not_affected and is one of the OpenVEX justifications")}
@@ -655,6 +659,12 @@ begin
       ${s("updatedAt")} = now()
     where w.${s("id")} = v_old.${s("id")}
     returning * into v_row;
+  end if;
+  if v_old.${s("id")} is null
+    or (v_old.${s("status")}, v_old.${s("justification")}, v_old.${s("impactStatement")}, v_old.${s("actionStatement")})
+      is distinct from (v_row.${s("status")}, v_row.${s("justification")}, v_row.${s("impactStatement")}, v_row.${s("actionStatement")}) then
+    update ${products} y set ${p("vexVersion")} = y.${p("vexVersion")} + 1
+    where y.${p("id")} = v_row.${s("product")} and y.${p("tenant")} = v_row.${s("tenant")};
   end if;
   ${rec.statement("vex_statement.updated", "v_row", "v_vuln")}
   select y.${v("version")} into v_label from ${versions} y where y.${v("id")} = v_row.${s("version")};
@@ -704,6 +714,8 @@ function advisoryFunctions(
     vex,
     advisories,
     links,
+    revisions,
+    r,
     advisoryJson,
   } = q;
 
@@ -808,8 +820,9 @@ ${userGrant(`${fn("upsert_advisory")}(${idType}, text, text, text, uuid, uuid[],
 
 -- Publishes an advisory as interim or final, or publishes a new revision of one
 -- already published. The CSAF document version and revision history advance on
--- every call. A final advisory can't go back to interim. Needs
--- advisories.publish.
+-- every call, and the document as published is kept as an immutable revision
+-- that get_published_advisory serves. A final advisory can't go back to
+-- interim. Needs advisories.publish.
 create or replace function ${fn("publish_advisory")}(tenant ${idType}, advisory_id uuid, status text default 'final', note text default null)
 ${HEADER}
 declare
@@ -852,6 +865,8 @@ begin
     ${a("updatedAt")} = v_now
   where y.${a("id")} = v_old.${a("id")}
   returning * into v_row;
+  insert into ${revisions} (${r("tenant")}, ${r("advisory")}, ${r("revision")}, ${r("document")}, ${r("publishedBy")}, ${r("publishedAt")})
+  values (v_row.${a("tenant")}, v_row.${a("id")}, v_revision, ${published("v_row")}, (select auth.uid()), v_now);
   ${rec.advisory("advisory.published", "v_row", "advisory published")}
   return ${advisoryJson("v_row")};
 end;
@@ -896,13 +911,17 @@ end;
 $$;
 ${userGrant(`${fn("get_advisory")}(${idType}, uuid)`)}
 
--- A published advisory with everything a CSAF document needs: the statements,
--- the product versions and the revision history. Service role only, for the
--- public /.well-known/csaf handler.
-create or replace function ${fn("get_published_advisory")}(tenant ${idType}, tracking_id text)
+-- A published advisory as it was published: the snapshot of its latest
+-- revision, or of revision when given, with everything a CSAF document needs.
+-- Edits after publication change the draft, never this. An advisory published
+-- before revisions were kept is read live until its next publication. Service
+-- role only, for the public /.well-known/csaf handler.
+drop function if exists ${fn("get_published_advisory")}(${idType}, text);
+create or replace function ${fn("get_published_advisory")}(tenant ${idType}, tracking_id text, revision integer default null)
 ${HEADER}
 declare
   v_row ${advisories};
+  v_document jsonb;
 begin
   select * into v_row from ${advisories} y
   where y.${a("tenant")} = get_published_advisory.tenant and y.${a("trackingId")} = get_published_advisory.tracking_id
@@ -910,21 +929,40 @@ begin
   if not found then
     ${q.missing("published advisory")}
   end if;
+  select z.${r("document")} into v_document from ${revisions} z
+  where z.${r("tenant")} = v_row.${a("tenant")} and z.${r("advisory")} = v_row.${a("id")}
+    and (get_published_advisory.revision is null or z.${r("revision")} = get_published_advisory.revision)
+  order by z.${r("revision")} desc
+  limit 1;
+  if v_document is not null then
+    return v_document;
+  end if;
+  if get_published_advisory.revision is not null and get_published_advisory.revision <> v_row.${a("revision")} then
+    ${q.missing("revision of this advisory")}
+  end if;
   return ${published("v_row")};
 end;
 $$;
-${serviceGrant(`${fn("get_published_advisory")}(${idType}, text)`)}
+${serviceGrant(`${fn("get_published_advisory")}(${idType}, text, integer)`)}
 
--- The published advisories for the CSAF index, the newest release first.
+-- The published advisories for the CSAF index, the newest release first, as
+-- their latest revision has them.
 create or replace function ${fn("list_published_advisories")}(tenant ${idType})
 ${HEADER}
 begin
   return coalesce((
     select jsonb_agg(jsonb_build_object(
-      'trackingId', y.${a("trackingId")}, 'title', y.${a("title")}, 'status', y.${a("status")}, 'version', y.${a("revision")},
-      'initialReleaseAt', y.${a("initialReleaseAt")}, 'currentReleaseAt', y.${a("currentReleaseAt")}
-    ) order by y.${a("currentReleaseAt")} desc)
+      'trackingId', y.${a("trackingId")}, 'title', coalesce(z.${r("document")} ->> 'title', y.${a("title")}),
+      'status', coalesce(z.${r("document")} ->> 'status', y.${a("status")}), 'version', coalesce(z.${r("revision")}, y.${a("revision")}),
+      'initialReleaseAt', y.${a("initialReleaseAt")}, 'currentReleaseAt', coalesce(z.${r("publishedAt")}, y.${a("currentReleaseAt")})
+    ) order by coalesce(z.${r("publishedAt")}, y.${a("currentReleaseAt")}) desc)
     from ${advisories} y
+    left join lateral (
+      select w.* from ${revisions} w
+      where w.${r("tenant")} = y.${a("tenant")} and w.${r("advisory")} = y.${a("id")}
+      order by w.${r("revision")} desc
+      limit 1
+    ) z on true
     where y.${a("tenant")} = list_published_advisories.tenant and y.${a("initialReleaseAt")} is not null
   ), '[]'::jsonb);
 end;

@@ -14,15 +14,18 @@ export interface OpenVexStatement {
 }
 
 export interface OpenVexInput {
-  /** The document's `@id`, an IRI. Default: a `urn:uuid:`. */
-  readonly id?: string;
+  /**
+   * The document's `@id`, an IRI that names the document across its versions,
+   * such as `urn:uuid:<product id>` or an https URL.
+   */
+  readonly id: string;
   /** Who wrote the statements: a person, a team or a company. */
   readonly author: string;
   readonly role?: string;
   /** Default: now. */
   readonly timestamp?: Temporal.Instant;
-  /** The document's version, 1 for the first. Default: 1. */
-  readonly version?: number;
+  /** The document's version: 1 for the first, one more for each revision. */
+  readonly version: number;
   readonly product: {
     readonly key: string;
     /** The package URL the product is identified by. Default: a generic one. */
@@ -48,20 +51,42 @@ function productId(
 /**
  * Renders an OpenVEX 0.2.0 document for one product. Each statement names the
  * product, or one of its versions as `pkg:generic/<key>@<version>` unless the
- * product has its own package URL.
+ * product has its own package URL. Throws a `TypeError` for an `affected`
+ * statement without an action statement, a version below 1 or an empty `@id`,
+ * which OpenVEX doesn't allow.
  */
 export function renderOpenVex(
   input: OpenVexInput,
 ): Readonly<Record<string, unknown>> {
   const timestamp = input.timestamp?.toString() ?? new Date().toISOString();
 
+  if (input.id.trim() === "") {
+    throw new TypeError("an OpenVEX document needs an @id");
+  }
+
+  if (!Number.isInteger(input.version) || input.version < 1) {
+    throw new TypeError("an OpenVEX document version is a whole number from 1");
+  }
+
+  for (const statement of input.statements) {
+    if (
+      statement.status === "affected" &&
+      (statement.actionStatement === undefined ||
+        statement.actionStatement.trim() === "")
+    ) {
+      throw new TypeError(
+        `the affected statement for ${statement.vulnId} needs an action statement`,
+      );
+    }
+  }
+
   return {
     "@context": OPENVEX_CONTEXT,
-    "@id": input.id ?? `urn:uuid:${crypto.randomUUID()}`,
+    "@id": input.id,
     author: input.author,
     ...(input.role === undefined ? {} : { role: input.role }),
     timestamp,
-    version: input.version ?? 1,
+    version: input.version,
     statements: input.statements.map((statement) => ({
       vulnerability: { name: statement.vulnId },
       ...(statement.timestamp === undefined

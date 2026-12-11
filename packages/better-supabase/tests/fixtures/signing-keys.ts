@@ -17,7 +17,7 @@ interface Row {
   alg: string;
   publicJwk: Record<string, unknown>;
   privateJwk: string;
-  state: "active" | "retired";
+  state: "active" | "retired" | "revoked";
 }
 
 export interface SigningKeysStore extends BlockTransport {
@@ -71,7 +71,7 @@ export function signingKeysStore(): SigningKeysStore {
     signing_jwks(args) {
       return {
         keys: rows
-          .filter((row) => row.owner === owner(args))
+          .filter((row) => row.owner === owner(args) && row.state !== "revoked")
           .map((row) => ({ ...row.publicJwk, kid: row.kid, use: "sig" })),
       };
     },
@@ -83,6 +83,17 @@ export function signingKeysStore(): SigningKeysStore {
 
       if (row) {
         row.state = "retired";
+      }
+
+      return row !== undefined;
+    },
+    revoke_signing_key(args) {
+      const row = rows.find(
+        (item) => item.kid === args["kid"] && item.state !== "revoked",
+      );
+
+      if (row) {
+        row.state = "revoked";
       }
 
       return row !== undefined;

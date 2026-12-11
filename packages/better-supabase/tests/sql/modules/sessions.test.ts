@@ -407,3 +407,17 @@ describe("sessions bootstrap permissions", () => {
     ).not.toContain("'permissions'");
   });
 });
+
+describe("sessions reauthentication age", () => {
+  it("renders session_active(max_age) on top of session_active()", () => {
+    const sql = sessions();
+
+    expect(sql).toContain(
+      "create or replace function better_supabase.session_active(max_age interval)",
+    );
+    expect(sql).toContain("s.created_at > now() - session_active.max_age");
+    expect(sql).toContain(
+      "grant execute on function better_supabase.session_active(interval) to authenticated;",
+    );
+  });
+});

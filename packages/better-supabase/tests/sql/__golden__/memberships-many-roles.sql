@@ -1,7 +1,7 @@
 -- ==== memberships
 -- better-supabase module: memberships
 -- @bsb-block memberships@3 managed
--- @bsb-hash sha256:decb775a3b63f6a47c768b0479578d13c45bbbc607f46f5582b3e579497e4c02
+-- @bsb-hash sha256:8904b3f42b8374f3bf9737047e8d9555e8d4f681c39507edf4ad710fae3d982c
 -- Memberships with roles, member_organization_ids() and has_organization_role() for RLS policies, and membership_claims() for the access token hook. Adopt an existing memberships table through blocks.memberships.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -110,7 +110,7 @@ create trigger "bsb_membership_role_primary" after insert or delete on "better_s
 
 
 -- The tenant the server resolved (the better_supabase.tenant setting over Postgres,
--- the x-bsb-tenant header over the Data API), then the `tenant_id` claim.
+-- the bsb-tenant header over the Data API), then the `tenant_id` claim.
 -- A tenant the caller isn't a member of counts as none.
 create or replace function better_supabase.current_tenant_id()
 returns uuid
@@ -121,7 +121,7 @@ set search_path = ''
 as $$
   select coalesce(
     (select m."organization_id"::text from "better_supabase"."memberships" m where m."organization_id"::text = nullif(current_setting('better_supabase.tenant', true), '') and m."user_id" = auth.uid() limit 1),
-    (select m."organization_id"::text from "better_supabase"."memberships" m where m."organization_id"::text = nullif(current_setting('request.headers', true)::jsonb ->> 'x-bsb-tenant', '') and m."user_id" = auth.uid() limit 1),
+    (select m."organization_id"::text from "better_supabase"."memberships" m where m."organization_id"::text = nullif(current_setting('request.headers', true)::jsonb ->> 'bsb-tenant', '') and m."user_id" = auth.uid() limit 1),
     (select m."organization_id"::text from "better_supabase"."memberships" m where m."organization_id"::text = nullif(coalesce(auth.jwt() ->> 'tenant_id', auth.jwt() -> 'app_metadata' ->> 'tenant_id'), '') and m."user_id" = auth.uid() limit 1)
   )::uuid
 $$;
@@ -228,6 +228,11 @@ grant execute on function better_supabase.organization_member_role(uuid, uuid) t
 --   return jsonb_set(event, '{claims,memberships}',
 --     better_supabase.membership_claims((event ->> 'user_id')::uuid));
 -- Disabled users and tenants (blocks.permissions.disabled) are left out.
+-- The claim holds the 50 oldest memberships (claimLimit), so a token
+-- stays small; membership_claims_truncated says when more exist, for a
+-- memberships_truncated claim that sends the app to the database instead:
+--   event := jsonb_set(event, '{claims,memberships_truncated}',
+--     to_jsonb(better_supabase.membership_claims_truncated((event ->> 'user_id')::uuid)));
 create or replace function better_supabase.membership_claims(user_id uuid)
 returns jsonb
 language sql
@@ -240,14 +245,41 @@ as $$
       'id', m."organization_id",
       'roles', (select coalesce(jsonb_agg(r."role" order by r."role"), '[]'::jsonb) from "better_supabase"."membership_roles" r where r."organization_id" = m."organization_id" and r."user_id" = m."user_id")
     ) order by m."created_at", m."organization_id"), '[]'::jsonb)
-  from "better_supabase"."memberships" m
-  where m."user_id" = membership_claims.user_id
-    and not better_supabase.user_disabled(membership_claims.user_id)
-    and not better_supabase.tenant_disabled(m."organization_id") and m."disabled_at" is null
+  from (
+    select m.*
+    from "better_supabase"."memberships" m
+    where m."user_id" = membership_claims.user_id
+      and not better_supabase.user_disabled(membership_claims.user_id)
+      and not better_supabase.tenant_disabled(m."organization_id") and m."disabled_at" is null
+    order by m."created_at", m."organization_id"
+    limit 50
+  ) m
 $$;
 
 revoke execute on function better_supabase.membership_claims(uuid) from public, anon, authenticated;
 grant execute on function better_supabase.membership_claims(uuid) to service_role, supabase_auth_admin;
+
+-- Whether the user has more memberships than membership_claims holds.
+create or replace function better_supabase.membership_claims_truncated(user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select count(*) > 50
+  from (
+    select 1
+    from "better_supabase"."memberships" m
+    where m."user_id" = membership_claims_truncated.user_id
+      and not better_supabase.user_disabled(membership_claims_truncated.user_id)
+      and not better_supabase.tenant_disabled(m."organization_id") and m."disabled_at" is null
+    limit 51
+  ) x
+$$;
+
+revoke execute on function better_supabase.membership_claims_truncated(uuid) from public, anon, authenticated;
+grant execute on function better_supabase.membership_claims_truncated(uuid) to service_role, supabase_auth_admin;
 reset check_function_bodies;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
@@ -958,8 +990,8 @@ on conflict (name) do update
 
 -- ==== organizations
 -- better-supabase module: organizations
--- @bsb-block organizations@1 managed
--- @bsb-hash sha256:e4ff3b5a5c96aad9422ac57e6ce3e52e91d0334501dfe0503aa7892634f1413e
+-- @bsb-block organizations@2 managed
+-- @bsb-hash sha256:c9571e8d9097af9a18713b82a037d8dba9f9d313a77896137d2ff14af3ecf303
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1886,7 +1918,7 @@ $$;
 
 -- The members of an organization as a keyset page, by role then user. filters
 -- is { role (a value or a list), sort, direction, facet, count, limit, after,
--- offset, paged, total, totalCap } (ADR 0749, 1077).
+-- paged, total, totalCap } (ADR 0749, 1077).
 create or replace function "better_supabase"."page_organization_members"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -1898,7 +1930,6 @@ as $$
 declare
   v_filters jsonb := coalesce(page_organization_members.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1915,8 +1946,8 @@ begin
   if not coalesce(better_supabase.member_can((select auth.uid()), tenant, 'members.read'), false) then
     raise exception 'Not allowed to list members' using errcode = '42501', hint = 'ORGANIZATION_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'ORGANIZATION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'ORGANIZATION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('role') then
@@ -1968,7 +1999,7 @@ begin
         and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_after is null or (m."role"::text, m."user_id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by m."role"::text asc, m."user_id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) m
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -1987,7 +2018,7 @@ begin
         and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_after is null or (m."role"::text <= (v_after ->> 0)::text and ((m."role"::text < (v_after ->> 0)::text) or (m."role"::text = (v_after ->> 0)::text and m."user_id" > (v_after ->> 1)::uuid))))
       order by m."role"::text desc, m."user_id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) m
   ) p;
   elsif v_sort = 'role' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2006,7 +2037,7 @@ begin
         and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_after is null or (m."role"::text, m."user_id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by m."role"::text asc, m."user_id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) m
   ) p;
   elsif v_sort = 'role' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2025,7 +2056,7 @@ begin
         and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_after is null or (m."role"::text <= (v_after ->> 0)::text and ((m."role"::text < (v_after ->> 0)::text) or (m."role"::text = (v_after ->> 0)::text and m."user_id" > (v_after ->> 1)::uuid))))
       order by m."role"::text desc, m."user_id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) m
   ) p;
   elsif v_sort = 'userId' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2044,7 +2075,7 @@ begin
         and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_after is null or (m."user_id") > ((v_after ->> 0)::uuid))
       order by m."user_id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) m
   ) p;
   elsif v_sort = 'userId' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2063,7 +2094,7 @@ begin
         and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_after is null or (m."user_id") < ((v_after ->> 0)::uuid))
       order by m."user_id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) m
   ) p;
   end if;
@@ -2110,7 +2141,7 @@ $$;
 
 -- The open invitations of an organization as a keyset page, latest expiry
 -- first. filters is { role (a value or a list), search, sort, direction, facet,
--- count, limit, after, offset, paged, total, totalCap } (ADR 0749, 0923).
+-- count, limit, after, paged, total, totalCap } (ADR 0749, 0923).
 create or replace function "better_supabase"."page_organization_invitations"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -2124,7 +2155,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2141,8 +2171,8 @@ begin
   if not coalesce(better_supabase.member_can((select auth.uid()), tenant, 'members.invite'), false) then
     raise exception 'Not allowed to list invitations' using errcode = '42501', hint = 'ORGANIZATION_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'INVITATION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'INVITATION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('role') then
@@ -2203,7 +2233,7 @@ begin
         and (v_search is null or i."email" ilike v_search)
         and (v_after is null or (coalesce(i."expires_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(i."expires_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(i."expires_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and i."id" < (v_after ->> 1)::uuid))))
       order by coalesce(i."expires_at", 'infinity'::timestamptz) asc, i."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) i
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -2225,7 +2255,7 @@ begin
         and (v_search is null or i."email" ilike v_search)
         and (v_after is null or (coalesce(i."expires_at", 'infinity'::timestamptz), i."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(i."expires_at", 'infinity'::timestamptz) desc, i."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) i
   ) p;
   elsif v_sort = 'expiresAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2247,7 +2277,7 @@ begin
         and (v_search is null or i."email" ilike v_search)
         and (v_after is null or (coalesce(i."expires_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(i."expires_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(i."expires_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and i."id" < (v_after ->> 1)::uuid))))
       order by coalesce(i."expires_at", 'infinity'::timestamptz) asc, i."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) i
   ) p;
   elsif v_sort = 'expiresAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2269,7 +2299,7 @@ begin
         and (v_search is null or i."email" ilike v_search)
         and (v_after is null or (coalesce(i."expires_at", 'infinity'::timestamptz), i."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(i."expires_at", 'infinity'::timestamptz) desc, i."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) i
   ) p;
   elsif v_sort = 'email' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2291,7 +2321,7 @@ begin
         and (v_search is null or i."email" ilike v_search)
         and (v_after is null or (lower(i."email"), i."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(i."email") asc, i."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) i
   ) p;
   elsif v_sort = 'email' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2313,7 +2343,7 @@ begin
         and (v_search is null or i."email" ilike v_search)
         and (v_after is null or (lower(i."email") <= (v_after ->> 0)::text and ((lower(i."email") < (v_after ->> 0)::text) or (lower(i."email") = (v_after ->> 0)::text and i."id" > (v_after ->> 1)::uuid))))
       order by lower(i."email") desc, i."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) i
   ) p;
   end if;
@@ -2432,10 +2462,14 @@ create table "better_supabase"."organization_profiles" (
   "tenant_id" uuid primary key,
   "vat_id" text,
   "registration_id" text,
-  "default_rate" numeric,
+  "default_rate_minor" bigint,
   "currency" text,
   "updated_at" timestamptz not null default now()
 );
+alter table "better_supabase"."organization_profiles" add constraint "bsb_organization_profiles_currency"
+  check ("currency" ~ '^[A-Z]{3}$');
+alter table "better_supabase"."organization_profiles" add constraint "bsb_organization_profiles_rate_currency"
+  check ("default_rate_minor" is null or "currency" is not null);
 alter table "better_supabase"."organization_profiles" enable row level security;
 revoke all on "better_supabase"."organization_profiles" from public, anon, authenticated;
 grant select on "better_supabase"."organization_profiles" to authenticated;
@@ -2466,7 +2500,9 @@ create policy bsb_organization_payment_accounts_read on "better_supabase"."organ
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The organization's VAT, registration, default rate, currency and payment
--- accounts. An IBAN matches on a repeat import. A missing value leaves the
+-- accounts. defaultRate is money as JSON, { amount, currency }: the amount in
+-- minor units as text and an ISO 4217 code, which becomes the profile's
+-- currency. An IBAN matches on a repeat import. A missing value leaves the
 -- stored one, and the stored primary account stays unless an account says
 -- isPrimary. A VAT number that is only a country prefix is skipped.
 create or replace function "better_supabase"."import_organization_profile"(run uuid, item jsonb, subject_id text)
@@ -2479,6 +2515,9 @@ declare
   v_data jsonb := import_organization_profile.item -> 'data';
   v_tenant uuid := (import_organization_profile.item ->> 'tenant')::uuid;
   v_vat text := nullif(upper(btrim(v_data ->> 'vatId')), '');
+  v_rate jsonb := nullif(v_data -> 'defaultRate', 'null'::jsonb);
+  v_rate_minor bigint;
+  v_currency text := nullif(upper(btrim(v_data ->> 'currency')), '');
   v_warnings jsonb := '[]'::jsonb;
   v_account jsonb;
   v_iban text;
@@ -2488,6 +2527,26 @@ declare
 begin
   if jsonb_typeof(v_data) is distinct from 'object' then
     raise exception 'an organization profile needs data' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_rate is not null then
+    if jsonb_typeof(v_rate) <> 'object' or coalesce(v_rate ->> 'amount', '') !~ '^-?[0-9]{1,18}$'
+      or coalesce(v_rate ->> 'currency', '') !~ '^[A-Z]{3}$' then
+      raise exception 'defaultRate is { amount, currency }: minor units as text and an ISO 4217 code' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+    end if;
+    if v_currency is not null and v_currency <> v_rate ->> 'currency' then
+      raise exception 'defaultRate is in another currency than currency' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+    end if;
+    v_rate_minor := (v_rate ->> 'amount')::bigint;
+    v_currency := v_rate ->> 'currency';
+  end if;
+  if v_currency is not null and v_currency !~ '^[A-Z]{3}$' then
+    raise exception 'currency is an ISO 4217 code' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_rate_minor is null and v_currency is not null and exists (
+    select 1 from "better_supabase"."organization_profiles" x
+    where x."tenant_id" = v_tenant and x."default_rate_minor" is not null and x."currency" is distinct from v_currency
+  ) then
+    raise exception 'the currency changes only together with defaultRate' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
   end if;
   if v_vat ~ '^[A-Z]{2}$' then
     v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_VAT_PREFIX', 'message', 'a VAT number that is only a country prefix was skipped'));
@@ -2499,16 +2558,16 @@ begin
     where x."tenant_id" = v_tenant
       and (v_vat is null or x."vat_id" is not distinct from v_vat)
       and (v_data ->> 'registrationId' is null or x."registration_id" is not distinct from nullif(btrim(v_data ->> 'registrationId'), ''))
-      and (v_data ->> 'defaultRate' is null or x."default_rate" is not distinct from (v_data ->> 'defaultRate')::numeric)
-      and (v_data ->> 'currency' is null or x."currency" is not distinct from nullif(btrim(v_data ->> 'currency'), ''))
+      and (v_rate_minor is null or x."default_rate_minor" is not distinct from v_rate_minor)
+      and (v_currency is null or x."currency" is not distinct from v_currency)
   ) then
     v_updated := (select x."updated_at" from "better_supabase"."organization_profiles" x where x."tenant_id" = v_tenant);
   else
     update "better_supabase"."organization_profiles" x set
       "vat_id" = coalesce(v_vat, x."vat_id"),
       "registration_id" = coalesce(nullif(btrim(v_data ->> 'registrationId'), ''), x."registration_id"),
-      "default_rate" = coalesce((v_data ->> 'defaultRate')::numeric, x."default_rate"),
-      "currency" = coalesce(nullif(btrim(v_data ->> 'currency'), ''), x."currency"),
+      "default_rate_minor" = coalesce(v_rate_minor, x."default_rate_minor"),
+      "currency" = coalesce(v_currency, x."currency"),
       "updated_at" = now()
     where x."tenant_id" = v_tenant
     returning x."updated_at" into v_updated;
@@ -2560,16 +2619,23 @@ $$;
 revoke execute on function "better_supabase"."organization_profile_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."organization_profile_updated_at"(text) to service_role;
 
+create trigger bsb_updated_at before update on "better_supabase"."organization_profiles"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."organization_payment_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- better-supabase module: organizations
 -- @bsb-block-data organizations
--- @bsb-hash sha256:0d61554664bed8777168e5f25e0b8597db7416b5b7439e346866162aed0f4f0b
+-- @bsb-hash sha256:af86b3197c326b0b1d2ed88d5dfc90cc171bcfd8845a9488358611daee924176
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('organizations', 1, 'managed')
+values ('organizations', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 

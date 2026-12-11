@@ -5,13 +5,26 @@ import type {
 } from "../blocks/ai-chat/ai-chat.ts";
 import type { JobHandler } from "../blocks/queue/types.ts";
 import type { Usage, UsageEntry } from "../blocks/usage/usage.ts";
+import type { TokenUsage } from "../core/contracts/token-usage.ts";
 import type { UsageSource } from "./gateway.ts";
 
 import { isRecord } from "../core/block-helpers.ts";
+import {
+  TOKEN_USAGE_METERS,
+  tokenUsageOf,
+} from "../core/contracts/token-usage.ts";
 import { dbError } from "../core/errors.ts";
 import { AsyncResult, err, ok } from "../core/result.ts";
 import { nowInstant } from "../core/temporal.ts";
-import { microUsd } from "./gateway.ts";
+import { microUsd, responseOf, runUsage } from "./gateway.ts";
+
+export {
+  TOKEN_USAGE_ATTRIBUTES,
+  TOKEN_USAGE_METERS,
+  type TokenUsage,
+  type TokenUsageSource,
+  tokenUsageOf,
+} from "../core/contracts/token-usage.ts";
 
 const count = (value: number | undefined): number =>
   typeof value === "number" && Number.isFinite(value) && value > 0
@@ -20,9 +33,10 @@ const count = (value: number | undefined): number =>
 
 /**
  * What the AI Gateway reports for one generation, in the units the cost rows
- * keep: micro-USD for money and plain counts for tokens.
+ * keep: micro-USD for money and plain counts for tokens, in the `TokenUsage`
+ * vocabulary of the OpenTelemetry `gen_ai.usage.*` attributes.
  */
-export interface GatewayCost {
+export interface GatewayCost extends TokenUsage {
   /** The gateway's generation id (`gen_...`), for `gatewayCostBackfill`. */
   readonly generationId: string | undefined;
   /**
@@ -32,22 +46,22 @@ export interface GatewayCost {
   readonly costMicroUsd: number | undefined;
   /** `providerMetadata.gateway.marketCost`: the market rate for the inference. */
   readonly marketCostMicroUsd: number | undefined;
-  readonly inputTokens: number;
-  readonly outputTokens: number;
   readonly totalTokens: number;
-  /** Input tokens read from the provider's prompt cache. */
-  readonly cacheReadTokens: number;
-  /** Input tokens written to the provider's prompt cache. */
-  readonly cacheWriteTokens: number;
-  readonly reasoningTokens: number;
   /**
    * Whether a tenant's own provider key served the call (`credentialType` of
    * the successful provider attempt), or `undefined` when the response has no
    * routing metadata.
    */
   readonly byok: boolean | undefined;
-  /** The provider that served the call (`routing.finalProvider`). */
+  /**
+   * The provider that served the call (`routing.finalProvider`), as
+   * `gen_ai.provider.name`.
+   */
   readonly provider: string | undefined;
+  /** The model that answered (`gen_ai.response.model`), when the step says. */
+  readonly responseModel: string | undefined;
+  /** Why the model stopped (`gen_ai.response.finish_reasons`). */
+  readonly finishReason: string | undefined;
 }
 
 function gatewayMetadata(source: UsageSource): Record<string, unknown> {
@@ -92,47 +106,38 @@ function servedByByok(routing: unknown): boolean | undefined {
 export function gatewayCostOf(source: UsageSource): GatewayCost {
   const usage = source.usage ?? source.totalUsage ?? {};
   const gateway = gatewayMetadata(source);
-  const input = count(usage.inputTokens);
-  const output = count(usage.outputTokens);
+  const tokens = tokenUsageOf(usage);
   const routing = gateway["routing"];
   const generationId = gateway["generationId"];
-  const provider = isRecord(routing) ? routing["finalProvider"] : undefined;
 
   return {
     generationId: typeof generationId === "string" ? generationId : undefined,
     costMicroUsd: microUsd(gateway["cost"]),
     marketCostMicroUsd: microUsd(gateway["marketCost"]),
-    inputTokens: input,
-    outputTokens: output,
-    totalTokens: count(usage.totalTokens) || input + output,
-    cacheReadTokens: count(usage.inputTokenDetails?.cacheReadTokens),
-    cacheWriteTokens: count(usage.inputTokenDetails?.cacheWriteTokens),
-    reasoningTokens: count(usage.outputTokenDetails?.reasoningTokens),
+    ...tokens,
+    totalTokens:
+      count(usage.totalTokens) || tokens.inputTokens + tokens.outputTokens,
     byok: servedByByok(routing),
-    provider: typeof provider === "string" ? provider : undefined,
+    ...responseOf(source),
   };
 }
 
 /**
  * The `usage` object a run row keeps for a generation (`runs.release` and
- * `runs.setCost` merge it into `ai_runs.usage`). The first four keys match what
- * `runRelease` writes.
+ * `runs.setCost` merge it into `ai_runs.usage`): the keys `runRelease` writes
+ * (the `TokenUsage` keys, `totalTokens`, `provider`, `responseModel` and
+ * `finishReason`, which the SQL copies to typed columns), plus the market cost
+ * and whether a tenant's own key served the call.
  */
 export function costUsage(
   cost: GatewayCost,
 ): Readonly<Record<string, number | string | boolean>> {
   return {
-    inputTokens: cost.inputTokens,
-    outputTokens: cost.outputTokens,
-    totalTokens: cost.totalTokens,
-    cachedInputTokens: cost.cacheReadTokens,
-    reasoningTokens: cost.reasoningTokens,
-    cacheWriteTokens: cost.cacheWriteTokens,
+    ...runUsage(cost),
     ...(cost.marketCostMicroUsd === undefined
       ? {}
       : { marketCostMicroUsd: cost.marketCostMicroUsd }),
     ...(cost.byok === undefined ? {} : { byok: cost.byok }),
-    ...(cost.provider === undefined ? {} : { provider: cost.provider }),
   };
 }
 
@@ -155,7 +160,10 @@ export function gatewayRunRelease(
   };
 }
 
-/** The usage meters `gatewayCostEntries` writes. */
+/**
+ * The usage meters `gatewayCostEntries` and `meterTelemetry` write. The token
+ * meters default to `TOKEN_USAGE_METERS`.
+ */
 export interface GatewayCostMeters {
   /** Micro-USD of the gateway's cost. Default `ai.cost`. */
   readonly cost?: string;
@@ -182,18 +190,24 @@ export function gatewayCostEntries(
   const money = cost.byok !== true || options.countByok === true;
 
   const entries: UsageEntry[] = [
-    { meter: meters.input ?? "ai.input_tokens", quantity: cost.inputTokens },
-    { meter: meters.output ?? "ai.output_tokens", quantity: cost.outputTokens },
     {
-      meter: meters.cacheRead ?? "ai.cache_read_tokens",
+      meter: meters.input ?? TOKEN_USAGE_METERS.inputTokens,
+      quantity: cost.inputTokens,
+    },
+    {
+      meter: meters.output ?? TOKEN_USAGE_METERS.outputTokens,
+      quantity: cost.outputTokens,
+    },
+    {
+      meter: meters.cacheRead ?? TOKEN_USAGE_METERS.cacheReadTokens,
       quantity: cost.cacheReadTokens,
     },
     {
-      meter: meters.cacheWrite ?? "ai.cache_write_tokens",
+      meter: meters.cacheWrite ?? TOKEN_USAGE_METERS.cacheWriteTokens,
       quantity: cost.cacheWriteTokens,
     },
     {
-      meter: meters.reasoning ?? "ai.reasoning_tokens",
+      meter: meters.reasoning ?? TOKEN_USAGE_METERS.reasoningTokens,
       quantity: cost.reasoningTokens,
     },
   ];
@@ -346,6 +360,8 @@ export function gatewayCostBackfill(
       reasoningTokens: count(info.reasoningTokens),
       byok: info.isByok,
       provider: info.providerName,
+      responseModel: undefined,
+      finishReason: undefined,
     };
 
     await options.chats.runs

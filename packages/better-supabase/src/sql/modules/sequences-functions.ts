@@ -10,6 +10,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import { fail, pageSize, userGrant } from "../shared.ts";
+import { keysetBefore } from "./keyset.ts";
 import { sequenceSql } from "./sequences-sql.ts";
 
 const UUID =
@@ -192,9 +193,9 @@ end;
 $$;
 revoke execute on function ${fn("sequence_place")}(uuid) from public, anon, authenticated;
 
--- Ends a recipient's run (reason: replied, manual, failed or archived) by
--- cancelling their enrollment; the completed steps stay. A manual exit is
--- audited.
+-- Ends a recipient's run (reason: replied, manual, failed, archived,
+-- unsubscribed or bounced) by cancelling their enrollment; the completed
+-- steps stay. A manual exit is audited.
 create or replace function ${fn("sequence_exit")}(enrollment_id uuid, reason text)
 returns void
 language plpgsql
@@ -463,7 +464,7 @@ ${userGrant(`${fn("list_sequences")}(${ctx.idType}, text)`)}
 
 -- Sequences by name as a keyset page (ADR 0749, 0779). filters is { status (a
 -- value or a list of them; archived sequences stay out without it), sort,
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_sequences")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -578,7 +579,7 @@ function enrolling(ctx: BlockSqlContext): string {
     if not found then
       ${q.invalid("no such person in this organization")}
     end if;
-    v_address := coalesce(v_address, v_email);
+    v_address := coalesce(v_address, lower(v_email));
     v_name := coalesce(v_name, v_label);
   end if;`;
 
@@ -650,7 +651,7 @@ begin
   if enroll_in_sequence.subject_id is null or length(enroll_in_sequence.subject_id) not between 1 and 200 then
     ${q.invalid("subject_id must be 1 to 200 characters")}
   end if;
-  v_address := nullif(trim(v_attrs ->> 'address'), '');
+  v_address := lower(nullif(trim(v_attrs ->> 'address'), ''));
   v_name := nullif(trim(v_attrs ->> 'name'), '');
   v_account := nullif(v_attrs ->> 'accountId', '')::uuid;
   v_variables := coalesce(v_attrs -> 'variables', '{}'::jsonb);
@@ -746,8 +747,9 @@ $$;
 ${userGrant(`${fn("change_sequence_enrollment")}(uuid, text)`)}
 
 -- An organization's sequence recipients, newest first. filter is
--- { sequence, subjectType, subjectId, status, limit, before }: before is a
--- createdAt (when the run started) from the previous page.
+-- { sequence, subjectType, subjectId, status, limit, before, beforeId }:
+-- before and beforeId are the enrolledAt (when the run started) and id of the
+-- previous page's last recipient.
 create or replace function ${fn("list_sequence_enrollments")}(tenant ${ctx.idType}, filter jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -776,7 +778,7 @@ begin
         and (v_filter ->> 'subjectType' is null or x.${e("subjectType")} = v_filter ->> 'subjectType')
         and (v_filter ->> 'subjectId' is null or x.${e("subjectId")} = v_filter ->> 'subjectId')
         and (v_filter ->> 'status' is null or ${q.runStatus("x")} = v_filter ->> 'status')
-        and (v_filter ->> 'before' is null or x.${e("enrolledAt")} < (v_filter ->> 'before')::timestamptz)
+        and ${keysetBefore(`x.${e("enrolledAt")}`, `x.${e("id")}`, "(v_filter ->> 'before')::timestamptz", "(v_filter ->> 'beforeId')::uuid")}
       order by x.${e("enrolledAt")} desc, x.${e("id")} desc
       limit ${pageSize("(v_filter ->> 'limit')::integer", 50, 200)}
     ) y
@@ -785,7 +787,7 @@ end;
 $$;
 ${userGrant(`${fn("list_sequence_enrollments")}(${ctx.idType}, jsonb)`)}
 
--- An organization's sequence recipients as a keyset page, newest first (ADR 1077). filters is { sequenceId, subjectType, subjectId, status (each a value or a list), sort (enrolledAt), direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- An organization's sequence recipients as a keyset page, newest first (ADR 1077). filters is { sequenceId, subjectType, subjectId, status (each a value or a list), sort (enrolledAt), direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_sequence_enrollments")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

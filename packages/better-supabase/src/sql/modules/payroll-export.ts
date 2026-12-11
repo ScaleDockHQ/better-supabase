@@ -602,7 +602,7 @@ ${userGrant(`${fn("list_payroll_runs")}(${idType})`)}
 
 -- The organization's runs as a keyset page, newest period first (ADR 0749,
 -- 0779). filters is { status (a value or a list of them), sort, direction,
--- facet, count, limit, after, offset, paged, total, totalCap }.
+-- facet, count, limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_payroll_runs")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:ad0cd4d22d0c36725dd57393f0a75b0b4a523efc5b6e1b7725b6e0a81148536c
+-- @bsb-hash sha256:8657aeca23e799315a671896c1038b81ec61d8f2eee39ea79e71c7a8abb841b9
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -195,6 +195,9 @@ declare
   approver uuid;
   v_row "better_supabase"."support_requests";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   perform better_supabase.raise_actor_readonly() where not better_supabase.actor_may_write();
   if service then
     approver := approver_id;
@@ -851,7 +854,7 @@ $$;
 -- Sessions as a keyset page, newest first, for platform staff with the view
 -- permission (ADR 1077). filters is { adminId, targetUserId, tenant (each a
 -- value or a list), active (true keeps the sessions still running), sort
--- (startedAt, expiresAt), direction, facet, count, limit, after, offset,
+-- (startedAt, expiresAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }.
 create or replace function "better_supabase"."page_support_sessions"(filters jsonb default '{}')
 returns jsonb
@@ -864,7 +867,6 @@ as $$
 declare
   v_filters jsonb := coalesce(page_support_sessions.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -882,8 +884,8 @@ begin
       or "better_supabase"."is_platform"('impersonation.read')) then
     raise exception 'not allowed to read support sessions' using errcode = '42501', hint = 'IMPERSONATION_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'IMPERSONATION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'IMPERSONATION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('readOnly') then
@@ -956,7 +958,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."started_at" asc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -992,7 +994,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at" <= (v_after ->> 0)::timestamptz and ((s."started_at" < (v_after ->> 0)::timestamptz) or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."started_at" desc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort = 'startedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1028,7 +1030,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."started_at" asc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort = 'startedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1064,7 +1066,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at" <= (v_after ->> 0)::timestamptz and ((s."started_at" < (v_after ->> 0)::timestamptz) or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."started_at" desc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort = 'expiresAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1100,7 +1102,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."expires_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."expires_at" asc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort = 'expiresAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1136,7 +1138,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."expires_at" <= (v_after ->> 0)::timestamptz and ((s."expires_at" < (v_after ->> 0)::timestamptz) or (s."expires_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."expires_at" desc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   end if;
@@ -1343,7 +1345,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:e9888c3c02923d3e63cadd0ce4098f9e01e6dfb74ad5489db51e83ac32fcd104
+-- @bsb-hash sha256:c801e0d971ea8832540afa3424f2d08323ada0580c8bda07ef5ccae982222567
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1543,6 +1545,9 @@ declare
   approver uuid;
   v_row "better_supabase"."support_requests";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   perform better_supabase.raise_actor_readonly() where not better_supabase.actor_may_write();
   if service then
     approver := approver_id;
@@ -2235,7 +2240,7 @@ $$;
 -- Sessions as a keyset page, newest first, for platform staff with the view
 -- permission (ADR 1077). filters is { adminId, targetUserId, tenant (each a
 -- value or a list), active (true keeps the sessions still running), sort
--- (startedAt, expiresAt), direction, facet, count, limit, after, offset,
+-- (startedAt, expiresAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }.
 create or replace function "better_supabase"."page_support_sessions"(filters jsonb default '{}')
 returns jsonb
@@ -2248,7 +2253,6 @@ as $$
 declare
   v_filters jsonb := coalesce(page_support_sessions.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2266,8 +2270,8 @@ begin
       or "better_supabase"."is_platform"('impersonation.read')) then
     raise exception 'not allowed to read support sessions' using errcode = '42501', hint = 'IMPERSONATION_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'IMPERSONATION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'IMPERSONATION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('readOnly') then
@@ -2340,7 +2344,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."started_at" asc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -2376,7 +2380,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at" <= (v_after ->> 0)::timestamptz and ((s."started_at" < (v_after ->> 0)::timestamptz) or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."started_at" desc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort = 'startedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2412,7 +2416,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."started_at" asc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort = 'startedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2448,7 +2452,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at" <= (v_after ->> 0)::timestamptz and ((s."started_at" < (v_after ->> 0)::timestamptz) or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."started_at" desc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort = 'expiresAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2484,7 +2488,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."expires_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."expires_at" asc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort = 'expiresAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2520,7 +2524,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."expires_at" <= (v_after ->> 0)::timestamptz and ((s."expires_at" < (v_after ->> 0)::timestamptz) or (s."expires_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."expires_at" desc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   end if;
@@ -2727,7 +2731,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:fe56a9919b4a6747d4ddacff6750cb34b6d0b1515f2a2dfc2ee51985b25d5ec5
+-- @bsb-hash sha256:5cbe9e81480fa89fd23e3217af01325c5b67ecf6969f94b9320d2033dd906e84
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2921,6 +2925,9 @@ declare
   approver uuid;
   v_row "app_private"."support_requests";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   perform better_supabase.raise_actor_readonly() where not better_supabase.actor_may_write();
   if service then
     approver := approver_id;
@@ -3577,7 +3584,7 @@ $$;
 -- Sessions as a keyset page, newest first, for platform staff with the view
 -- permission (ADR 1077). filters is { adminId, targetUserId, tenant (each a
 -- value or a list), active (true keeps the sessions still running), sort
--- (startedAt, expiresAt), direction, facet, count, limit, after, offset,
+-- (startedAt, expiresAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }.
 create or replace function "app_private"."page_support_sessions"(filters jsonb default '{}')
 returns jsonb
@@ -3590,7 +3597,6 @@ as $$
 declare
   v_filters jsonb := coalesce(page_support_sessions.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -3608,8 +3614,8 @@ begin
       or "better_supabase"."is_platform"('impersonation.read')) then
     raise exception 'not allowed to read support sessions' using errcode = '42501', hint = 'IMPERSONATION_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'IMPERSONATION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'IMPERSONATION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('readOnly') then
@@ -3682,7 +3688,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."started_at" asc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -3718,7 +3724,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at" <= (v_after ->> 0)::timestamptz and ((s."started_at" < (v_after ->> 0)::timestamptz) or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."started_at" desc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort = 'startedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3754,7 +3760,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."started_at" asc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort = 'startedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3790,7 +3796,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at" <= (v_after ->> 0)::timestamptz and ((s."started_at" < (v_after ->> 0)::timestamptz) or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."started_at" desc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort = 'expiresAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3826,7 +3832,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."expires_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."expires_at" asc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort = 'expiresAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3862,7 +3868,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."expires_at" <= (v_after ->> 0)::timestamptz and ((s."expires_at" < (v_after ->> 0)::timestamptz) or (s."expires_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."expires_at" desc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   end if;
@@ -4069,7 +4075,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:233978e2c9b9e2c1e2dfa8ce9280c53c3623c4ae992d5781651f774e99ae9259
+-- @bsb-hash sha256:55151e3449d55929baa4fd89af889e1d4331252d20b835e5839e04b04c068360
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4263,6 +4269,9 @@ declare
   approver uuid;
   v_row "better_supabase"."support_requests";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   perform better_supabase.raise_actor_readonly() where not better_supabase.actor_may_write();
   if service then
     approver := approver_id;
@@ -4919,7 +4928,7 @@ $$;
 -- Sessions as a keyset page, newest first, for platform staff with the view
 -- permission (ADR 1077). filters is { adminId, targetUserId, tenant (each a
 -- value or a list), active (true keeps the sessions still running), sort
--- (startedAt, expiresAt), direction, facet, count, limit, after, offset,
+-- (startedAt, expiresAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }.
 create or replace function "better_supabase"."page_support_sessions"(filters jsonb default '{}')
 returns jsonb
@@ -4932,7 +4941,6 @@ as $$
 declare
   v_filters jsonb := coalesce(page_support_sessions.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -4950,8 +4958,8 @@ begin
       or "better_supabase"."is_platform"('impersonation.read')) then
     raise exception 'not allowed to read support sessions' using errcode = '42501', hint = 'IMPERSONATION_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'IMPERSONATION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'IMPERSONATION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('readOnly') then
@@ -5024,7 +5032,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."started_at" asc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -5060,7 +5068,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at" <= (v_after ->> 0)::timestamptz and ((s."started_at" < (v_after ->> 0)::timestamptz) or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."started_at" desc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort = 'startedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -5096,7 +5104,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."started_at" asc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort = 'startedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -5132,7 +5140,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at" <= (v_after ->> 0)::timestamptz and ((s."started_at" < (v_after ->> 0)::timestamptz) or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."started_at" desc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort = 'expiresAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -5168,7 +5176,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."expires_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."expires_at" asc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort = 'expiresAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -5204,7 +5212,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."expires_at" <= (v_after ->> 0)::timestamptz and ((s."expires_at" < (v_after ->> 0)::timestamptz) or (s."expires_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."expires_at" desc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   end if;
@@ -5548,7 +5556,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:b9b647ed486bd730cb4046e3838c3ee553c5f327936e9a7ef356731e07bbeaca
+-- @bsb-hash sha256:7f61880820970af6437ba45c80ba0913ccd78343ee1a9886228b597aa76e3f2f
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5728,6 +5736,9 @@ declare
   approver uuid;
   v_row "better_supabase"."support_requests";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   perform better_supabase.raise_actor_readonly() where not better_supabase.actor_may_write();
   if service then
     approver := approver_id;
@@ -6384,7 +6395,7 @@ $$;
 -- Sessions as a keyset page, newest first, for platform staff with the view
 -- permission (ADR 1077). filters is { adminId, targetUserId, tenant (each a
 -- value or a list), active (true keeps the sessions still running), sort
--- (startedAt, expiresAt), direction, facet, count, limit, after, offset,
+-- (startedAt, expiresAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }.
 create or replace function "better_supabase"."page_support_sessions"(filters jsonb default '{}')
 returns jsonb
@@ -6397,7 +6408,6 @@ as $$
 declare
   v_filters jsonb := coalesce(page_support_sessions.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -6415,8 +6425,8 @@ begin
       or "better_supabase"."is_platform"('impersonation.read')) then
     raise exception 'not allowed to read support sessions' using errcode = '42501', hint = 'IMPERSONATION_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'IMPERSONATION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'IMPERSONATION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('readOnly') then
@@ -6489,7 +6499,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."started_at" asc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -6525,7 +6535,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at" <= (v_after ->> 0)::timestamptz and ((s."started_at" < (v_after ->> 0)::timestamptz) or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."started_at" desc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort = 'startedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -6561,7 +6571,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."started_at" asc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort = 'startedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -6597,7 +6607,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at" <= (v_after ->> 0)::timestamptz and ((s."started_at" < (v_after ->> 0)::timestamptz) or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."started_at" desc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort = 'expiresAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -6633,7 +6643,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."expires_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."expires_at" asc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort = 'expiresAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -6669,7 +6679,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."expires_at" <= (v_after ->> 0)::timestamptz and ((s."expires_at" < (v_after ->> 0)::timestamptz) or (s."expires_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."expires_at" desc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   end if;
@@ -6876,7 +6886,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_020_impersonation.sql
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:12411fa45d0817ab198008b3f20cff63c51a7d31d66621fccf7a5d765d2b7832
+-- @bsb-hash sha256:f73b937c9e7545039cc7a43296ba7809e39a399e3947512f2feb00cfb106e7dd
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7070,6 +7080,9 @@ declare
   approver uuid;
   v_row "better_supabase"."support_requests";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   perform better_supabase.raise_actor_readonly() where not better_supabase.actor_may_write();
   if service then
     approver := approver_id;
@@ -7726,7 +7739,7 @@ $$;
 -- Sessions as a keyset page, newest first, for platform staff with the view
 -- permission (ADR 1077). filters is { adminId, targetUserId, tenant (each a
 -- value or a list), active (true keeps the sessions still running), sort
--- (startedAt, expiresAt), direction, facet, count, limit, after, offset,
+-- (startedAt, expiresAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }.
 create or replace function "better_supabase"."page_support_sessions"(filters jsonb default '{}')
 returns jsonb
@@ -7739,7 +7752,6 @@ as $$
 declare
   v_filters jsonb := coalesce(page_support_sessions.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -7757,8 +7769,8 @@ begin
       or "better_supabase"."is_platform"('impersonation.read')) then
     raise exception 'not allowed to read support sessions' using errcode = '42501', hint = 'IMPERSONATION_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'IMPERSONATION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'IMPERSONATION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('readOnly') then
@@ -7831,7 +7843,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."started_at" asc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -7867,7 +7879,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at" <= (v_after ->> 0)::timestamptz and ((s."started_at" < (v_after ->> 0)::timestamptz) or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."started_at" desc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort = 'startedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -7903,7 +7915,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."started_at" asc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort = 'startedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -7939,7 +7951,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."started_at" <= (v_after ->> 0)::timestamptz and ((s."started_at" < (v_after ->> 0)::timestamptz) or (s."started_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."started_at" desc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort = 'expiresAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -7975,7 +7987,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."expires_at", s."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by s."expires_at" asc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   elsif v_sort = 'expiresAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -8011,7 +8023,7 @@ begin
         and (not coalesce(nullif(case when jsonb_typeof(v_filters -> 'active') = 'array' then v_filters #>> '{active,0}' else v_filters ->> 'active' end, '') = 'true', false) or (s."ended_at" is null and s."expires_at" > now()))
         and (v_after is null or (s."expires_at" <= (v_after ->> 0)::timestamptz and ((s."expires_at" < (v_after ->> 0)::timestamptz) or (s."expires_at" = (v_after ->> 0)::timestamptz and s."id" > (v_after ->> 1)::uuid))))
       order by s."expires_at" desc, s."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) s
   ) p;
   end if;

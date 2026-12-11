@@ -112,7 +112,7 @@ describe("scorers", () => {
   it("applies the judge threshold and survives a judge error", async () => {
     const scorer = llmJudge(
       { judge: () => Promise.resolve({ score: 0.6 }) },
-      { criteria: "polite", threshold: 0.5 },
+      { judgeModel: "judge/model", criteria: "polite", threshold: 0.5 },
     );
 
     await expect(
@@ -121,7 +121,7 @@ describe("scorers", () => {
 
     const broken = llmJudge(
       { judge: () => Promise.reject(new Error("boom")) },
-      { criteria: "polite" },
+      { judgeModel: "judge/model", criteria: "polite" },
     );
 
     await expect(
@@ -133,7 +133,7 @@ describe("scorers", () => {
     expect(() =>
       llmJudge(
         { apiVersion: 2, judge: () => Promise.resolve({ score: 1 }) } as never,
-        { criteria: "x" },
+        { judgeModel: "judge/model", criteria: "x" },
       ),
     ).toThrow(/API 2/);
   });
@@ -145,7 +145,7 @@ describe("createAiEvals", () => {
       create_eval_items_from_feedback: () => 3,
     });
 
-    const added = await createAiEvals({ transport })
+    const added = await createAiEvals({ access: "trusted", transport })
       .items.addFromFeedback({ datasetId: "d1" })
       .orThrow();
 
@@ -175,7 +175,7 @@ describe("createAiEvals", () => {
       }),
     });
 
-    const compared = await createAiEvals({ transport })
+    const compared = await createAiEvals({ access: "trusted", transport })
       .runs.compare({ baseRunId: "a", candidateRunId: "b" })
       .orThrow();
 
@@ -184,6 +184,94 @@ describe("createAiEvals", () => {
       itemId: "i1",
       baseScore: 1,
     });
+    expect(compared.mismatches).toEqual([]);
+  });
+
+  it("passes allowMismatch and reads the mismatches", async () => {
+    const { transport, calls } = fake({
+      compare_eval_runs: () => ({
+        base: {},
+        candidate: {},
+        pass_rate_delta: 0,
+        regressions: [],
+        improvements: [],
+        unchanged: 0,
+        missing: 0,
+        mismatches: ["seed", "temperature"],
+      }),
+    });
+
+    const compared = await createAiEvals({ access: "trusted", transport })
+      .runs.compare({
+        baseRunId: "a",
+        candidateRunId: "b",
+        allowMismatch: true,
+      })
+      .orThrow();
+
+    expect(calls[0]?.args).toMatchObject({ allow_mismatch: true });
+    expect(compared.mismatches).toEqual(["seed", "temperature"]);
+  });
+
+  it("stores the run config and refuses a judge that grades itself", async () => {
+    const { transport, calls } = fake({
+      create_eval_run: () => ({
+        id: "r1",
+        dataset_id: "d1",
+        tenant_id: null,
+        prompt_name: "p",
+        prompt_version: 1,
+        model: "m",
+        config: { provider: "gateway", temperature: 0, seed: 3, junk: "x" },
+        scorers: [],
+        scorer_hash: "abc",
+        status: "running",
+        summary: null,
+        created_at: "2026-01-01T00:00:00Z",
+        finished_at: null,
+      }),
+    });
+
+    const evals = createAiEvals({ access: "trusted", transport });
+
+    const run = await evals.runs
+      .create({
+        datasetId: "d1",
+        promptName: "p",
+        promptVersion: 1,
+        model: "m",
+        config: { provider: "gateway", temperature: 0, seed: 3 },
+      })
+      .orThrow();
+
+    expect(calls[0]?.args).toMatchObject({
+      config: { provider: "gateway", temperature: 0, seed: 3 },
+    });
+    expect(run.config).toEqual({
+      provider: "gateway",
+      temperature: 0,
+      seed: 3,
+    });
+    expect(run.scorerHash).toBe("abc");
+
+    const refused = await evals.runs.create({
+      datasetId: "d1",
+      promptName: "p",
+      promptVersion: 1,
+      model: "judge/model",
+      scorers: [
+        llmJudge(
+          { judge: () => Promise.resolve({ score: 1 }) },
+          { judgeModel: "judge/model", criteria: "kind" },
+        ),
+      ],
+    });
+
+    expect(refused.ok).toBe(false);
+    expect(refused.ok ? undefined : refused.error.hint).toBe(
+      "AI_EVAL_JUDGE_INVALID",
+    );
+    expect(calls).toHaveLength(1);
   });
 
   it("exports every item as a promptfoo test", async () => {
@@ -194,7 +282,7 @@ describe("createAiEvals", () => {
       ],
     });
 
-    const config = await createAiEvals({ transport })
+    const config = await createAiEvals({ access: "trusted", transport })
       .exportPromptfoo({
         datasetId: "d1",
         prompt: "Answer: {{question}}",
@@ -203,13 +291,16 @@ describe("createAiEvals", () => {
           exactMatch(),
           llmJudge(
             { judge: () => Promise.resolve({ score: 1 }) },
-            { criteria: "kind" },
+            { judgeModel: "judge/model", criteria: "kind" },
           ),
         ],
       })
       .orThrow();
 
-    expect(config.providers).toEqual(["openai:gpt-4.1-mini"]);
+    expect(config.providers).toEqual([
+      { id: "openai:gpt-4.1-mini", config: {} },
+    ]);
+    expect(config.defaultTest?.options.provider.id).toBe("judge/model");
     expect(config.tests[0]).toMatchObject({
       vars: { question: "2+2" },
       assert: [
@@ -268,7 +359,7 @@ describe("createEvalJob", () => {
       finish_eval_run: () => runRow("completed"),
     });
 
-    const evals = createAiEvals({ transport });
+    const evals = createAiEvals({ access: "trusted", transport });
 
     const handler = createEvalJob({
       evals,
@@ -292,7 +383,7 @@ describe("createEvalJob", () => {
     const { transport } = fake({ get_eval_run: () => runRow("completed") });
 
     const handler = createEvalJob({
-      evals: createAiEvals({ transport }),
+      evals: createAiEvals({ access: "trusted", transport }),
       scorers: [],
       task: () => Promise.resolve(""),
     });
@@ -361,7 +452,7 @@ describe("createAiEvals reads and writes", () => {
       ],
     });
 
-    const evals = createAiEvals({ transport });
+    const evals = createAiEvals({ access: "trusted", transport });
 
     const dataset = await evals.datasets
       .create({ name: "support", organizationId: "o1", description: "d" })
@@ -407,7 +498,7 @@ describe("createAiEvals reads and writes", () => {
       finish_eval_run: () => fullRun,
     });
 
-    const evals = createAiEvals({ transport });
+    const evals = createAiEvals({ access: "trusted", transport });
 
     const created = await evals.runs
       .create({
@@ -485,7 +576,7 @@ describe("createAiEvals reads and writes", () => {
       }),
     });
 
-    const compared = await createAiEvals({ transport })
+    const compared = await createAiEvals({ access: "trusted", transport })
       .runs.compare({ baseRunId: "a", candidateRunId: "b", scoreDrop: 0.2 })
       .orThrow();
 

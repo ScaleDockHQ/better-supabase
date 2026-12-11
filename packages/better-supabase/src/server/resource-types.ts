@@ -161,6 +161,11 @@ export interface ResourceRouteOptions<
   readonly pagination?: ResourcePagination;
   /** Largest page for the default list. Defaults to 200. */
   readonly maxPageSize?: number;
+  /**
+   * Largest request body in bytes; a larger one answers `413` before it is
+   * parsed. Defaults to 1 MiB (1,048,576).
+   */
+  readonly maxBodyBytes?: number;
   readonly hooks?: ResourceHooks<M, T, DbT>;
   readonly actions?: Readonly<Record<string, ResourceAction<Ref, DbT>>>;
 }

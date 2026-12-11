@@ -98,7 +98,7 @@ export const SPEC_PINS: {
    */
   readonly ubl: "2.1";
   /** The European e-invoicing semantic model `toUbl` follows. */
-  readonly en16931: "EN 16931-1:2017";
+  readonly en16931: "EN 16931-1:2017+A1:2019";
   /** The Peppol BIS Billing release in the documents' specification identifier. */
   readonly peppolBisBilling: "3.0";
   /**
@@ -284,6 +284,38 @@ export const SPEC_PINS: {
    * writes. As for Nmbrs, the layout is assumed as of this date.
    */
   readonly loketImport: "variable-data-2026-12";
+  /** RFC 8785 JSON Canonicalization Scheme of `jcs()`. */
+  readonly rfc8785: "2020-06";
+  /** RFC 8058 one-click unsubscribe. */
+  readonly rfc8058: "2017-01";
+  /** Web Push protocol, message encryption and VAPID. */
+  readonly webPush: "RFC 8030, 8291, 8292";
+  /** RFC 7946 GeoJSON. */
+  readonly rfc7946: "2016-08";
+  /** UNCL5305 duty or tax category codes and the VATEX exemption list. */
+  readonly uncl5305: "D.16B";
+  /** UN/ECE Recommendation 20 units of measure. */
+  readonly unecerec20: "Rev 17";
+  /** GS1 General Specifications for GTIN, GLN, SSCC and Digital Link. */
+  readonly gs1GenSpecs: "25.0";
+  /** IPTC NewsCodes digital source type vocabulary. */
+  readonly iptcDigitalSourceType: "2025-03";
+  /** IETF aipref vocabulary draft that `contentUsageOf()` reads. */
+  readonly aiprefVocab: "draft-ietf-aipref-vocab-08";
+  /** IETF aipref attachment draft (HTTP header and robots.txt rule). */
+  readonly aiprefAttach: "draft-ietf-aipref-attach-05";
+  /** Unicode emoji data behind the reactions block's RGI check. */
+  readonly unicodeEmoji: "18.0";
+  /** OpenID Connect Back-Channel Logout. */
+  readonly backChannelLogout: "1.0";
+  /** W3C Trace Context carried on emitted events. */
+  readonly traceContext: "Level 1";
+  /** RFC 6266 Content-Disposition. */
+  readonly rfc6266: "2011-06";
+  /** UCUM units of observation values. */
+  readonly ucum: "2.2";
+  /** Kantara Consent Receipt Specification. */
+  readonly consentReceipt: "1.1";
 } = {
   otelSemconv: "1.37.0",
   otlp: "1.7.0",
@@ -337,7 +369,7 @@ export const SPEC_PINS: {
   cvss4: "4.0",
   epss: "v5",
   ubl: "2.1",
-  en16931: "EN 16931-1:2017",
+  en16931: "EN 16931-1:2017+A1:2019",
   peppolBisBilling: "3.0",
   peppolBisArtefacts: "3.0.22-hotfix",
   nlciusArtefacts: "2026-05",
@@ -397,4 +429,20 @@ export const SPEC_PINS: {
   oscal: "1.2.3",
   nmbrsImport: "variable-components-2026-12",
   loketImport: "variable-data-2026-12",
+  rfc8785: "2020-06",
+  rfc8058: "2017-01",
+  webPush: "RFC 8030, 8291, 8292",
+  rfc7946: "2016-08",
+  uncl5305: "D.16B",
+  unecerec20: "Rev 17",
+  gs1GenSpecs: "25.0",
+  iptcDigitalSourceType: "2025-03",
+  aiprefVocab: "draft-ietf-aipref-vocab-08",
+  aiprefAttach: "draft-ietf-aipref-attach-05",
+  unicodeEmoji: "18.0",
+  backChannelLogout: "1.0",
+  traceContext: "Level 1",
+  rfc6266: "2011-06",
+  ucum: "2.2",
+  consentReceipt: "1.1",
 };

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
--- @bsb-block memory@5 managed
--- @bsb-hash sha256:0e45bf260368c6183b602fcb6d3a33b4e6f9098548052e3467fba9330f2d0bbc
+-- @bsb-block memory@6 managed
+-- @bsb-hash sha256:2996f8e44faf6b6719b14b130d46f15b8381521f8a5fbb2681fc5ceb225a03f6
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -35,10 +35,13 @@ create table "better_supabase"."memories" (
   "archived_at" timestamptz,
   "use_count" integer not null default 0,
   "last_used_at" timestamptz,
+  "origin" text not null default 'user' constraint bsb_memories_origin_check check ("origin" in ('user', 'agent', 'import', 'system')),
+  "created_by" uuid references auth.users (id) on delete set null,
   "tsv" tsvector generated always as (to_tsvector('simple'::regconfig, "content")) stored,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   constraint bsb_memories_check check (("kind" = 'core') = ("path" is not null)),
+  constraint bsb_memories_embedding_model_check check ("embedding" is null or "embedding_model" is not null),
   constraint bsb_memories_owner_check check ("scope" in ('organization', 'record') or "owner_id" is not null),
   constraint bsb_memories_subject_check check (("scope" = 'record') = ("subject_id" is not null) and ("subject_id" is null) = ("subject_type" is null))
 );
@@ -52,6 +55,7 @@ create index memories_subject_idx on "better_supabase"."memories" ("subject_type
 create index memories_deleted_idx on "better_supabase"."memories" ("archived_at") where "archived_at" is not null;
 create index memories_expires_idx on "better_supabase"."memories" ("expires_at") where "expires_at" is not null;
 create index memories_superseded_idx on "better_supabase"."memories" ("superseded_by") where "superseded_by" is not null;
+create index memories_created_by_idx on "better_supabase"."memories" ("created_by") where "created_by" is not null;
 create index memories_embedding_idx on "better_supabase"."memories" using hnsw ("embedding" extensions.vector_cosine_ops);
 create index memories_tsv_idx on "better_supabase"."memories" using gin ("tsv");
 create index memories_pending_embedding_idx on "better_supabase"."memories" ("updated_at")
@@ -72,7 +76,7 @@ create table "better_supabase"."memory_message_embeddings" (
   "user_id" uuid not null references auth.users (id) on delete cascade,
   "tenant_id" uuid not null,
   "embedding" extensions.vector(1536) not null,
-  "embedding_model" text,
+  "embedding_model" text not null,
   "created_at" timestamptz not null default now(),
   primary key ("chat_id", "message_id")
 );
@@ -148,8 +152,10 @@ revoke execute on function "better_supabase"."memory_view"(uuid, text, jsonb) fr
 grant execute on function "better_supabase"."memory_view"(uuid, text, jsonb) to authenticated, service_role;
 
 -- Creates or overwrites a core memory file. expected_version 0 means the
--- file must not exist yet; another number must match its version.
-create or replace function "better_supabase"."memory_create"(tenant uuid, path text, content text, ns jsonb default '{}', expected_version integer default null)
+-- file must not exist yet; another number must match its version. origin
+-- says who wrote the content (user, agent, import or system).
+
+create or replace function "better_supabase"."memory_create"(tenant uuid, path text, content text, ns jsonb default '{}', expected_version integer default null, origin text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -198,6 +204,12 @@ begin
   if length(memory_create.content) > 100000 then
     raise exception 'memory content is limited to % characters', 100000 using errcode = '22023', hint = 'MEMORY_TOO_LARGE';
   end if;
+  if memory_create.origin is not null and memory_create.origin not in ('user', 'agent', 'import', 'system') then
+    raise exception 'origin % is not one of user, agent, import or system', memory_create.origin using errcode = '22023', hint = 'MEMORY_ORIGIN';
+  end if;
+  if memory_create.origin = 'system' and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role writes system memory' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."memories" x
   where x."tenant_id" = memory_create.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and x."path" = memory_create.path
   for update;
@@ -205,26 +217,27 @@ begin
     if memory_create.expected_version is not null and memory_create.expected_version <> v_row."version" then
       raise exception '% changed since version %', memory_create.path, memory_create.expected_version using errcode = '40001', hint = 'MEMORY_CONFLICT';
     end if;
-    update "better_supabase"."memories" x set "content" = memory_create.content, "version" = x."version" + 1, "embedding" = null, "updated_at" = now()
+    update "better_supabase"."memories" x set "content" = memory_create.content, "version" = x."version" + 1, "embedding" = null, "origin" = case when memory_create.origin = 'agent' then 'agent' else x."origin" end, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
   else
     if coalesce(memory_create.expected_version, 0) <> 0 then
       raise exception '% not found', memory_create.path using errcode = 'P0002', hint = 'MEMORY_NOT_FOUND';
     end if;
-    insert into "better_supabase"."memories" ("tenant_id", "owner_id", "scope", "agent_id", "chat_id", "project_id", "subject_type", "subject_id", "kind", "path", "content")
-    values (memory_create.tenant, v_owner, v_scope, v_agent, v_chat, v_project, v_subject_type, v_subject_id, 'core', memory_create.path, memory_create.content)
+    insert into "better_supabase"."memories" ("tenant_id", "owner_id", "scope", "agent_id", "chat_id", "project_id", "subject_type", "subject_id", "kind", "path", "content", "origin", "created_by")
+    values (memory_create.tenant, v_owner, v_scope, v_agent, v_chat, v_project, v_subject_type, v_subject_id, 'core', memory_create.path, memory_create.content, coalesce(memory_create.origin, 'user'), auth.uid())
     returning * into v_row;
   end if;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'origin', v_row."origin", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."memory_create"(uuid, text, text, jsonb, integer) from public, anon;
-grant execute on function "better_supabase"."memory_create"(uuid, text, text, jsonb, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."memory_create"(uuid, text, text, jsonb, integer, text) from public, anon;
+grant execute on function "better_supabase"."memory_create"(uuid, text, text, jsonb, integer, text) to authenticated, service_role;
 
 -- Replaces old_text with new_text in a core memory file; old_text has to
 -- appear exactly once.
-create or replace function "better_supabase"."memory_str_replace"(tenant uuid, path text, old_text text, new_text text, ns jsonb default '{}')
+
+create or replace function "better_supabase"."memory_str_replace"(tenant uuid, path text, old_text text, new_text text, ns jsonb default '{}', origin text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -271,6 +284,12 @@ begin
   if memory_str_replace.path is null or length(memory_str_replace.path) > 500 or memory_str_replace.path !~ '^/memories(/[A-Za-z0-9._ -]+)*$' or memory_str_replace.path ~ '(^|/)[.]{1,2}(/|$)' then
     raise exception '% is not a path under /memories', memory_str_replace.path using errcode = '22023', hint = 'MEMORY_PATH';
   end if;
+  if memory_str_replace.origin is not null and memory_str_replace.origin not in ('user', 'agent', 'import', 'system') then
+    raise exception 'origin % is not one of user, agent, import or system', memory_str_replace.origin using errcode = '22023', hint = 'MEMORY_ORIGIN';
+  end if;
+  if memory_str_replace.origin = 'system' and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role writes system memory' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."memories" x
   where x."tenant_id" = memory_str_replace.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and x."path" = memory_str_replace.path
   for update;
@@ -291,17 +310,18 @@ begin
   end if;
   update "better_supabase"."memories" x set
     "content" = replace(x."content", memory_str_replace.old_text, coalesce(memory_str_replace.new_text, '')),
-    "version" = x."version" + 1, "embedding" = null, "updated_at" = now()
+    "version" = x."version" + 1, "embedding" = null, "origin" = case when memory_str_replace.origin = 'agent' then 'agent' else x."origin" end, "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'origin', v_row."origin", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."memory_str_replace"(uuid, text, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."memory_str_replace"(uuid, text, text, text, jsonb) to authenticated, service_role;
+revoke execute on function "better_supabase"."memory_str_replace"(uuid, text, text, text, jsonb, text) from public, anon;
+grant execute on function "better_supabase"."memory_str_replace"(uuid, text, text, text, jsonb, text) to authenticated, service_role;
 
 -- Inserts text after line insert_line (0 inserts at the top).
-create or replace function "better_supabase"."memory_insert"(tenant uuid, path text, insert_line integer, insert_text text, ns jsonb default '{}')
+
+create or replace function "better_supabase"."memory_insert"(tenant uuid, path text, insert_line integer, insert_text text, ns jsonb default '{}', origin text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -349,6 +369,12 @@ begin
   if memory_insert.path is null or length(memory_insert.path) > 500 or memory_insert.path !~ '^/memories(/[A-Za-z0-9._ -]+)*$' or memory_insert.path ~ '(^|/)[.]{1,2}(/|$)' then
     raise exception '% is not a path under /memories', memory_insert.path using errcode = '22023', hint = 'MEMORY_PATH';
   end if;
+  if memory_insert.origin is not null and memory_insert.origin not in ('user', 'agent', 'import', 'system') then
+    raise exception 'origin % is not one of user, agent, import or system', memory_insert.origin using errcode = '22023', hint = 'MEMORY_ORIGIN';
+  end if;
+  if memory_insert.origin = 'system' and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role writes system memory' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."memories" x
   where x."tenant_id" = memory_insert.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and x."path" = memory_insert.path
   for update;
@@ -363,14 +389,14 @@ begin
   if length(v_content) > 100000 then
     raise exception 'memory content is limited to % characters', 100000 using errcode = '22023', hint = 'MEMORY_TOO_LARGE';
   end if;
-  update "better_supabase"."memories" x set "content" = v_content, "version" = x."version" + 1, "embedding" = null, "updated_at" = now()
+  update "better_supabase"."memories" x set "content" = v_content, "version" = x."version" + 1, "embedding" = null, "origin" = case when memory_insert.origin = 'agent' then 'agent' else x."origin" end, "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'origin', v_row."origin", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."memory_insert"(uuid, text, integer, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."memory_insert"(uuid, text, integer, text, jsonb) to authenticated, service_role;
+revoke execute on function "better_supabase"."memory_insert"(uuid, text, integer, text, jsonb, text) from public, anon;
+grant execute on function "better_supabase"."memory_insert"(uuid, text, integer, text, jsonb, text) to authenticated, service_role;
 
 -- Deletes a file, or a directory and everything under it, and returns the
 -- count. A deleted file stays restorable until purge_memories removes it.
@@ -545,7 +571,7 @@ begin
     or (v_owner is null and (v_scope not in ('organization', 'record') or v_private)) then
     raise exception 'ns % is not a memory namespace', memory_list.ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."path", x."created_at" desc), '[]') into v_rows
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."path", x."created_at" desc), '[]') into v_rows
   from (
     select * from "better_supabase"."memories" y
     where y."tenant_id" = memory_list.tenant and y."owner_id" is not distinct from v_owner and y."scope" = v_scope and y."agent_id" is not distinct from v_agent and y."chat_id" is not distinct from v_chat and y."project_id" is not distinct from v_project and y."subject_type" is not distinct from v_subject_type and y."subject_id" is not distinct from v_subject_id and y."superseded_by" is null and y."archived_at" is null and (y."expires_at" is null or y."expires_at" > now()) and y."kind" = memory_list.kind
@@ -562,7 +588,7 @@ grant execute on function "better_supabase"."memory_list"(uuid, jsonb, text, int
 -- newest first. ns names the namespace as memory_list does. filters is { kind
 -- (core, archival; archival by default), category (a value or a list), search
 -- (content), sort (createdAt, updatedAt, path, useCount, lastUsedAt), direction, facet,
--- count, limit, after, offset, paged, total, totalCap }. It runs as the
+-- count, limit, after, paged, total, totalCap }. It runs as the
 -- caller: row level security decides what shows.
 create or replace function "better_supabase"."page_memories"(tenant uuid, ns jsonb default '{}', filters jsonb default '{}')
 returns jsonb
@@ -585,7 +611,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -622,8 +647,8 @@ begin
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'kind') = 'array' then v_filters -> 'kind' when jsonb_typeof(v_filters -> 'kind') in ('string', 'number') then jsonb_build_array(v_filters -> 'kind') else '[]'::jsonb end) s where s not in ('core', 'archival')) then
     raise exception 'kind is core or archival' using errcode = '22023', hint = 'MEMORY_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'MEMORY_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'MEMORY_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('kind', 'category') then
@@ -674,7 +699,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -684,7 +709,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -696,7 +721,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -706,7 +731,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -718,7 +743,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -728,7 +753,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -740,7 +765,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -750,7 +775,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -762,7 +787,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."updated_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."updated_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -772,7 +797,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."updated_at" >= (v_after ->> 0)::timestamptz and ((x."updated_at" > (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."updated_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -784,7 +809,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."updated_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."updated_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -794,7 +819,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'path' and coalesce(v_dir, 'asc') = 'asc' then
@@ -806,7 +831,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."path", ''))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."path", ''))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -816,7 +841,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (coalesce(x."path", '') >= (v_after ->> 0)::text and ((coalesce(x."path", '') > (v_after ->> 0)::text) or (coalesce(x."path", '') = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."path", '') asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'path' and coalesce(v_dir, 'asc') = 'desc' then
@@ -828,7 +853,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."path", ''))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."path", ''))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -838,7 +863,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (coalesce(x."path", ''), x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by coalesce(x."path", '') desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'useCount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -850,7 +875,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."use_count")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."use_count")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -860,7 +885,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."use_count" >= (v_after ->> 0)::integer and ((x."use_count" > (v_after ->> 0)::integer) or (x."use_count" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."use_count" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'useCount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -872,7 +897,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."use_count")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."use_count")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -882,7 +907,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."use_count", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."use_count" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastUsedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -894,7 +919,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."last_used_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."last_used_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -904,7 +929,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (coalesce(x."last_used_at", 'epoch'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."last_used_at", 'epoch'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."last_used_at", 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."last_used_at", 'epoch'::timestamptz) asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastUsedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -916,7 +941,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."last_used_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."last_used_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -926,7 +951,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (coalesce(x."last_used_at", 'epoch'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."last_used_at", 'epoch'::timestamptz) desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -960,7 +985,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") from "better_supabase"."memories" x
+  select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") from "better_supabase"."memories" x
   where x."id" = get_memory.memory_id and x."archived_at" is null
 $$;
 revoke execute on function "better_supabase"."get_memory"(uuid) from public, anon;
@@ -968,7 +993,8 @@ grant execute on function "better_supabase"."get_memory"(uuid) to authenticated,
 
 -- Saves an archival fact, with its embedding when the caller has one, a
 -- category, a confidence from 0 to 1 that weighs it in searches, and the time
--- it expires.
+-- it expires. An embedding needs the model that made it; origin says who
+-- wrote the fact.
 
 create or replace function "better_supabase"."memory_save"(
   tenant uuid,
@@ -979,7 +1005,8 @@ create or replace function "better_supabase"."memory_save"(
   source_message_id text default null,
   category text default null,
   confidence real default null,
-  expires_at timestamptz default null
+  expires_at timestamptz default null,
+  origin text default null
 )
 returns jsonb
 language plpgsql
@@ -1035,26 +1062,42 @@ begin
   if memory_save.category is not null and memory_save.category !~ '^[a-z0-9][a-z0-9_-]*$' then
     raise exception 'category % is not a lowercase slug', memory_save.category using errcode = '22023', hint = 'MEMORY_CATEGORY';
   end if;
-  insert into "better_supabase"."memories" ("tenant_id", "owner_id", "scope", "agent_id", "chat_id", "project_id", "subject_type", "subject_id", "kind", "content", "embedding", "embedding_model", "source_message_id", "category", "confidence", "expires_at")
-  values (memory_save.tenant, v_owner, v_scope, v_agent, v_chat, v_project, v_subject_type, v_subject_id, 'archival', memory_save.content, memory_save.embedding, memory_save.model, memory_save.source_message_id, memory_save.category, memory_save.confidence, memory_save.expires_at)
+  if memory_save.embedding is not null and memory_save.model is null then
+    raise exception 'an embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
+  if memory_save.origin is not null and memory_save.origin not in ('user', 'agent', 'import', 'system') then
+    raise exception 'origin % is not one of user, agent, import or system', memory_save.origin using errcode = '22023', hint = 'MEMORY_ORIGIN';
+  end if;
+  if memory_save.origin = 'system' and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role writes system memory' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
+  end if;
+  insert into "better_supabase"."memories" ("tenant_id", "owner_id", "scope", "agent_id", "chat_id", "project_id", "subject_type", "subject_id", "kind", "content", "embedding", "embedding_model", "source_message_id", "category", "confidence", "expires_at", "origin", "created_by")
+  values (memory_save.tenant, v_owner, v_scope, v_agent, v_chat, v_project, v_subject_type, v_subject_id, 'archival', memory_save.content, memory_save.embedding, memory_save.model, memory_save.source_message_id, memory_save.category, memory_save.confidence, memory_save.expires_at, coalesce(memory_save.origin, 'user'), auth.uid())
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'origin', v_row."origin", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz) from public, anon;
-grant execute on function "better_supabase"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz, text) from public, anon;
+grant execute on function "better_supabase"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz, text) to authenticated, service_role;
 
 -- Archival facts of a namespace ranked by reciprocal rank fusion of vector
--- and full-text search, weighed by confidence, each with its cosine
--- similarity when it has one. Counts each fact it returns as a use.
--- Volatile because it sets hnsw.iterative_scan, which it puts back before
--- returning so the rest of the caller's transaction keeps its own setting.
+-- and full-text search, weighed by confidence, each with its rank. A query
+-- embedding needs the model that made it and is compared only with facts
+-- that model embedded. origins keeps facts from those origins. The service
+-- role also gets each fact's cosine similarity; a signed-in caller gets the
+-- rank only, so similarity scores can't be used to probe the vectors.
+-- Counts each fact it returns as a use. Volatile because it sets
+-- hnsw.iterative_scan, which it puts back before returning so the rest of
+-- the caller's transaction keeps its own setting.
+
 create or replace function "better_supabase"."memory_search"(
   tenant uuid,
   query_embedding extensions.vector default null,
   query_text text default null,
   ns jsonb default '{}',
-  k integer default 8
+  k integer default 8,
+  model text default null,
+  origins text[] default null
 )
 returns jsonb
 language plpgsql
@@ -1098,15 +1141,19 @@ begin
     or (v_owner is null and (v_scope not in ('organization', 'record') or v_private)) then
     raise exception 'ns % is not a memory namespace', memory_search.ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
   end if;
+  if memory_search.query_embedding is not null and memory_search.model is null then
+    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
   with scoped as materialized (
     select x."id" as id from "better_supabase"."memories" x
     where x."tenant_id" = memory_search.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and (x."expires_at" is null or x."expires_at" > now()) and x."kind" = 'archival'
+      and (memory_search.origins is null or x."origin" = any(memory_search.origins))
   ),
   vector_hits as materialized (
     select t."id" as id, t."embedding" operator(extensions.<=>) memory_search.query_embedding as distance
     from "better_supabase"."memories" t
-    where memory_search.query_embedding is not null and t."embedding" is not null and t."id" in (select scoped.id from scoped)
+    where memory_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = memory_search.model and t."id" in (select scoped.id from scoped)
     order by t."embedding" operator(extensions.<=>) memory_search.query_embedding
     limit v_candidates
   ),
@@ -1133,15 +1180,15 @@ begin
     update "better_supabase"."memories" t set "use_count" = t."use_count" + 1, "last_used_at" = now()
     from fused f where t."id" = f.id
   )
-  select coalesce(jsonb_agg(jsonb_build_object('id', t."id", 'tenant_id', t."tenant_id", 'owner_id', t."owner_id", 'scope', t."scope", 'agent_id', t."agent_id", 'chat_id', t."chat_id", 'project_id', t."project_id", 'kind', t."kind", 'path', t."path", 'content', t."content", 'version', t."version", 'embedding_model', t."embedding_model", 'source_message_id', t."source_message_id", 'subject_type', t."subject_type", 'subject_id', t."subject_id", 'category', t."category", 'confidence', t."confidence", 'expires_at', t."expires_at", 'use_count', t."use_count", 'last_used_at', t."last_used_at", 'created_at', t."created_at", 'updated_at', t."updated_at") || jsonb_build_object('score', f.score, 'similarity', 1 - f.distance) order by f.score desc), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('id', t."id", 'tenant_id', t."tenant_id", 'owner_id', t."owner_id", 'scope', t."scope", 'agent_id', t."agent_id", 'chat_id', t."chat_id", 'project_id', t."project_id", 'kind', t."kind", 'path', t."path", 'content', t."content", 'version', t."version", 'embedding_model', t."embedding_model", 'source_message_id', t."source_message_id", 'subject_type', t."subject_type", 'subject_id', t."subject_id", 'category', t."category", 'confidence', t."confidence", 'expires_at', t."expires_at", 'use_count', t."use_count", 'last_used_at', t."last_used_at", 'origin', t."origin", 'created_by', t."created_by", 'created_at', t."created_at", 'updated_at', t."updated_at") || jsonb_build_object('score', f.score, 'rank', f.rank) || case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then jsonb_build_object('similarity', 1 - f.distance) else '{}'::jsonb end order by f.rank), '[]')
   into v_rows
-  from fused f join "better_supabase"."memories" t on t."id" = f.id;
+  from (select g.*, row_number() over (order by g.score desc) as rank from fused g) f join "better_supabase"."memories" t on t."id" = f.id;
   perform set_config('hnsw.iterative_scan', coalesce(nullif(v_scan, ''), 'off'), true);
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."memory_search"(uuid, extensions.vector, text, jsonb, integer) from public, anon;
-grant execute on function "better_supabase"."memory_search"(uuid, extensions.vector, text, jsonb, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."memory_search"(uuid, extensions.vector, text, jsonb, integer, text, text[]) from public, anon;
+grant execute on function "better_supabase"."memory_search"(uuid, extensions.vector, text, jsonb, integer, text, text[]) to authenticated, service_role;
 
 -- Forgets a memory: its owner, an admin for organization or record memory,
 -- or the service role. superseded_by points a replaced fact at its
@@ -1259,6 +1306,9 @@ declare
   v_items jsonb := case when jsonb_typeof(set_memory_embeddings.items) = 'object' then set_memory_embeddings.items -> 'items' else set_memory_embeddings.items end;
   v_count integer;
 begin
+  if set_memory_embeddings.model is null then
+    raise exception 'embeddings need the model that made them' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
   update "better_supabase"."memories" x set
     "embedding" = (e.value ->> 'embedding')::extensions.vector(1536),
     "embedding_model" = set_memory_embeddings.model
@@ -1290,7 +1340,8 @@ $$;
 revoke execute on function "better_supabase"."pending_memory_embeddings"(integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."pending_memory_embeddings"(integer) to service_role;
 
--- Stores a message's embedding. Returns false for temporary chats.
+-- Stores a message's embedding with the model that made it. Returns false
+-- for temporary chats.
 create or replace function "better_supabase"."set_ai_message_embedding"(
   chat_id uuid,
   message_id text,
@@ -1306,6 +1357,9 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 begin
+  if set_ai_message_embedding.model is null then
+    raise exception 'an embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
   insert into "better_supabase"."memory_message_embeddings" ("chat_id", "message_id", "user_id", "tenant_id", "embedding", "embedding_model")
   values (set_ai_message_embedding.chat_id, set_ai_message_embedding.message_id, set_ai_message_embedding.user_id, set_ai_message_embedding.tenant, set_ai_message_embedding.embedding, set_ai_message_embedding.model)
   on conflict ("chat_id", "message_id") do update set "embedding" = excluded."embedding", "embedding_model" = excluded."embedding_model";
@@ -1316,10 +1370,14 @@ revoke execute on function "better_supabase"."set_ai_message_embedding"(uuid, te
 grant execute on function "better_supabase"."set_ai_message_embedding"(uuid, text, uuid, uuid, extensions.vector, text) to service_role;
 
 -- The caller's earlier messages closest to a query, other than in
--- exclude_chat. Volatile and restores hnsw.iterative_scan, as memory_search.
+-- exclude_chat, among those embedded by the query's model. Each has its rank;
+-- only the service role also gets the cosine similarity. Volatile and
+-- restores hnsw.iterative_scan, as memory_search.
+
 create or replace function "better_supabase"."recall_ai_messages"(
   tenant uuid,
   query_embedding extensions.vector,
+  model text,
   k integer default 5,
   exclude_chat uuid default null,
   owner uuid default null
@@ -1335,26 +1393,33 @@ declare
   v_rows jsonb;
   v_scan text := current_setting('hnsw.iterative_scan', true);
 begin
+  if recall_ai_messages.model is null then
+    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
   if v_user is null then
     return '[]';
   end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
-  select coalesce(jsonb_agg(jsonb_build_object('chat_id', r.chat_id, 'message_id', r.message_id, 'similarity', 1 - r.distance) order by r.distance), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('chat_id', r.chat_id, 'message_id', r.message_id, 'rank', r.rank) || case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then jsonb_build_object('similarity', 1 - r.distance) else '{}'::jsonb end order by r.rank), '[]')
   into v_rows
   from (
-    select x."chat_id" as chat_id, x."message_id" as message_id, x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding as distance
-    from "better_supabase"."memory_message_embeddings" x
-    where x."user_id" = v_user and x."tenant_id" = recall_ai_messages.tenant
-      and x."chat_id" is distinct from recall_ai_messages.exclude_chat
-    order by x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding
-    limit least(greatest(recall_ai_messages.k, 1), 50)
+    select n.*, row_number() over (order by n.distance) as rank
+    from (
+      select x."chat_id" as chat_id, x."message_id" as message_id, x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding as distance
+      from "better_supabase"."memory_message_embeddings" x
+      where x."user_id" = v_user and x."tenant_id" = recall_ai_messages.tenant
+        and x."embedding_model" = recall_ai_messages.model
+        and x."chat_id" is distinct from recall_ai_messages.exclude_chat
+      order by x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding
+      limit least(greatest(recall_ai_messages.k, 1), 50)
+    ) n
   ) r;
   perform set_config('hnsw.iterative_scan', coalesce(nullif(v_scan, ''), 'off'), true);
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."recall_ai_messages"(uuid, extensions.vector, integer, uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."recall_ai_messages"(uuid, extensions.vector, integer, uuid, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."recall_ai_messages"(uuid, extensions.vector, text, integer, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."recall_ai_messages"(uuid, extensions.vector, text, integer, uuid, uuid) to authenticated, service_role;
 
 -- Documents an agent runtime keeps under an opaque scope key, such as eve's
 -- file memory and its replay records. Only the service role reads or writes
@@ -1493,24 +1558,31 @@ create policy bsb_tenant_scope_delete on "better_supabase"."memory_message_embed
 -- don't start with it.
 create index "memory_message_embeddings_tenant_idx" on "better_supabase"."memory_message_embeddings" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."memories"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."memory_documents"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block-data memory
--- @bsb-hash sha256:c9ee4b319d14d465c6f95834df79c6fe7d16c7730b2450ff8ad4fba0175be588
+-- @bsb-hash sha256:98cab0e76046e57e4e0c5a0d9b0a63d7c60199d31de35d62a46764ec2d4d86c5
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('memory', 5, 'managed')
+values ('memory', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
--- @bsb-block memory@5 managed
--- @bsb-hash sha256:07b3e0e50fc4fc5ba4506d3782e9b0dd60117463cb29c75f9e056fccde5667db
+-- @bsb-block memory@6 managed
+-- @bsb-hash sha256:5c7d30005e0c08726c5909a67a185442290344d60f545d35ca251e9ece920f39
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1544,10 +1616,13 @@ create table "better_supabase"."memories" (
   "archived_at" timestamptz,
   "use_count" integer not null default 0,
   "last_used_at" timestamptz,
+  "origin" text not null default 'user' constraint bsb_memories_origin_check check ("origin" in ('user', 'agent', 'import', 'system')),
+  "created_by" uuid references auth.users (id) on delete set null,
   "tsv" tsvector generated always as (to_tsvector('simple'::regconfig, "content")) stored,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   constraint bsb_memories_check check (("kind" = 'core') = ("path" is not null)),
+  constraint bsb_memories_embedding_model_check check ("embedding" is null or "embedding_model" is not null),
   constraint bsb_memories_owner_check check ("scope" in ('organization', 'record') or "owner_id" is not null),
   constraint bsb_memories_subject_check check (("scope" = 'record') = ("subject_id" is not null) and ("subject_id" is null) = ("subject_type" is null))
 );
@@ -1561,6 +1636,7 @@ create index memories_subject_idx on "better_supabase"."memories" ("subject_type
 create index memories_deleted_idx on "better_supabase"."memories" ("archived_at") where "archived_at" is not null;
 create index memories_expires_idx on "better_supabase"."memories" ("expires_at") where "expires_at" is not null;
 create index memories_superseded_idx on "better_supabase"."memories" ("superseded_by") where "superseded_by" is not null;
+create index memories_created_by_idx on "better_supabase"."memories" ("created_by") where "created_by" is not null;
 create index memories_embedding_idx on "better_supabase"."memories" using hnsw ("embedding" extensions.vector_cosine_ops);
 create index memories_tsv_idx on "better_supabase"."memories" using gin ("tsv");
 create index memories_pending_embedding_idx on "better_supabase"."memories" ("updated_at")
@@ -1581,7 +1657,7 @@ create table "better_supabase"."memory_message_embeddings" (
   "user_id" uuid not null references auth.users (id) on delete cascade,
   "tenant_id" uuid not null,
   "embedding" extensions.vector(1536) not null,
-  "embedding_model" text,
+  "embedding_model" text not null,
   "created_at" timestamptz not null default now(),
   primary key ("chat_id", "message_id")
 );
@@ -1657,8 +1733,10 @@ revoke execute on function "better_supabase"."memory_view"(uuid, text, jsonb) fr
 grant execute on function "better_supabase"."memory_view"(uuid, text, jsonb) to authenticated, service_role;
 
 -- Creates or overwrites a core memory file. expected_version 0 means the
--- file must not exist yet; another number must match its version.
-create or replace function "better_supabase"."memory_create"(tenant uuid, path text, content text, ns jsonb default '{}', expected_version integer default null)
+-- file must not exist yet; another number must match its version. origin
+-- says who wrote the content (user, agent, import or system).
+
+create or replace function "better_supabase"."memory_create"(tenant uuid, path text, content text, ns jsonb default '{}', expected_version integer default null, origin text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -1707,6 +1785,12 @@ begin
   if length(memory_create.content) > 100000 then
     raise exception 'memory content is limited to % characters', 100000 using errcode = '22023', hint = 'MEMORY_TOO_LARGE';
   end if;
+  if memory_create.origin is not null and memory_create.origin not in ('user', 'agent', 'import', 'system') then
+    raise exception 'origin % is not one of user, agent, import or system', memory_create.origin using errcode = '22023', hint = 'MEMORY_ORIGIN';
+  end if;
+  if memory_create.origin = 'system' and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role writes system memory' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."memories" x
   where x."tenant_id" = memory_create.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and x."path" = memory_create.path
   for update;
@@ -1714,26 +1798,27 @@ begin
     if memory_create.expected_version is not null and memory_create.expected_version <> v_row."version" then
       raise exception '% changed since version %', memory_create.path, memory_create.expected_version using errcode = '40001', hint = 'MEMORY_CONFLICT';
     end if;
-    update "better_supabase"."memories" x set "content" = memory_create.content, "version" = x."version" + 1, "embedding" = null, "updated_at" = now()
+    update "better_supabase"."memories" x set "content" = memory_create.content, "version" = x."version" + 1, "embedding" = null, "origin" = case when memory_create.origin = 'agent' then 'agent' else x."origin" end, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
   else
     if coalesce(memory_create.expected_version, 0) <> 0 then
       raise exception '% not found', memory_create.path using errcode = 'P0002', hint = 'MEMORY_NOT_FOUND';
     end if;
-    insert into "better_supabase"."memories" ("tenant_id", "owner_id", "scope", "agent_id", "chat_id", "project_id", "subject_type", "subject_id", "kind", "path", "content")
-    values (memory_create.tenant, v_owner, v_scope, v_agent, v_chat, v_project, v_subject_type, v_subject_id, 'core', memory_create.path, memory_create.content)
+    insert into "better_supabase"."memories" ("tenant_id", "owner_id", "scope", "agent_id", "chat_id", "project_id", "subject_type", "subject_id", "kind", "path", "content", "origin", "created_by")
+    values (memory_create.tenant, v_owner, v_scope, v_agent, v_chat, v_project, v_subject_type, v_subject_id, 'core', memory_create.path, memory_create.content, coalesce(memory_create.origin, 'user'), auth.uid())
     returning * into v_row;
   end if;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'origin', v_row."origin", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."memory_create"(uuid, text, text, jsonb, integer) from public, anon;
-grant execute on function "better_supabase"."memory_create"(uuid, text, text, jsonb, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."memory_create"(uuid, text, text, jsonb, integer, text) from public, anon;
+grant execute on function "better_supabase"."memory_create"(uuid, text, text, jsonb, integer, text) to authenticated, service_role;
 
 -- Replaces old_text with new_text in a core memory file; old_text has to
 -- appear exactly once.
-create or replace function "better_supabase"."memory_str_replace"(tenant uuid, path text, old_text text, new_text text, ns jsonb default '{}')
+
+create or replace function "better_supabase"."memory_str_replace"(tenant uuid, path text, old_text text, new_text text, ns jsonb default '{}', origin text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -1780,6 +1865,12 @@ begin
   if memory_str_replace.path is null or length(memory_str_replace.path) > 500 or memory_str_replace.path !~ '^/memories(/[A-Za-z0-9._ -]+)*$' or memory_str_replace.path ~ '(^|/)[.]{1,2}(/|$)' then
     raise exception '% is not a path under /memories', memory_str_replace.path using errcode = '22023', hint = 'MEMORY_PATH';
   end if;
+  if memory_str_replace.origin is not null and memory_str_replace.origin not in ('user', 'agent', 'import', 'system') then
+    raise exception 'origin % is not one of user, agent, import or system', memory_str_replace.origin using errcode = '22023', hint = 'MEMORY_ORIGIN';
+  end if;
+  if memory_str_replace.origin = 'system' and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role writes system memory' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."memories" x
   where x."tenant_id" = memory_str_replace.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and x."path" = memory_str_replace.path
   for update;
@@ -1800,17 +1891,18 @@ begin
   end if;
   update "better_supabase"."memories" x set
     "content" = replace(x."content", memory_str_replace.old_text, coalesce(memory_str_replace.new_text, '')),
-    "version" = x."version" + 1, "embedding" = null, "updated_at" = now()
+    "version" = x."version" + 1, "embedding" = null, "origin" = case when memory_str_replace.origin = 'agent' then 'agent' else x."origin" end, "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'origin', v_row."origin", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."memory_str_replace"(uuid, text, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."memory_str_replace"(uuid, text, text, text, jsonb) to authenticated, service_role;
+revoke execute on function "better_supabase"."memory_str_replace"(uuid, text, text, text, jsonb, text) from public, anon;
+grant execute on function "better_supabase"."memory_str_replace"(uuid, text, text, text, jsonb, text) to authenticated, service_role;
 
 -- Inserts text after line insert_line (0 inserts at the top).
-create or replace function "better_supabase"."memory_insert"(tenant uuid, path text, insert_line integer, insert_text text, ns jsonb default '{}')
+
+create or replace function "better_supabase"."memory_insert"(tenant uuid, path text, insert_line integer, insert_text text, ns jsonb default '{}', origin text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -1858,6 +1950,12 @@ begin
   if memory_insert.path is null or length(memory_insert.path) > 500 or memory_insert.path !~ '^/memories(/[A-Za-z0-9._ -]+)*$' or memory_insert.path ~ '(^|/)[.]{1,2}(/|$)' then
     raise exception '% is not a path under /memories', memory_insert.path using errcode = '22023', hint = 'MEMORY_PATH';
   end if;
+  if memory_insert.origin is not null and memory_insert.origin not in ('user', 'agent', 'import', 'system') then
+    raise exception 'origin % is not one of user, agent, import or system', memory_insert.origin using errcode = '22023', hint = 'MEMORY_ORIGIN';
+  end if;
+  if memory_insert.origin = 'system' and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role writes system memory' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."memories" x
   where x."tenant_id" = memory_insert.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and x."path" = memory_insert.path
   for update;
@@ -1872,14 +1970,14 @@ begin
   if length(v_content) > 100000 then
     raise exception 'memory content is limited to % characters', 100000 using errcode = '22023', hint = 'MEMORY_TOO_LARGE';
   end if;
-  update "better_supabase"."memories" x set "content" = v_content, "version" = x."version" + 1, "embedding" = null, "updated_at" = now()
+  update "better_supabase"."memories" x set "content" = v_content, "version" = x."version" + 1, "embedding" = null, "origin" = case when memory_insert.origin = 'agent' then 'agent' else x."origin" end, "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'origin', v_row."origin", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."memory_insert"(uuid, text, integer, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."memory_insert"(uuid, text, integer, text, jsonb) to authenticated, service_role;
+revoke execute on function "better_supabase"."memory_insert"(uuid, text, integer, text, jsonb, text) from public, anon;
+grant execute on function "better_supabase"."memory_insert"(uuid, text, integer, text, jsonb, text) to authenticated, service_role;
 
 -- Deletes a file, or a directory and everything under it, and returns the
 -- count. A deleted file stays restorable until purge_memories removes it.
@@ -2054,7 +2152,7 @@ begin
     or (v_owner is null and (v_scope not in ('organization', 'record') or v_private)) then
     raise exception 'ns % is not a memory namespace', memory_list.ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."path", x."created_at" desc), '[]') into v_rows
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."path", x."created_at" desc), '[]') into v_rows
   from (
     select * from "better_supabase"."memories" y
     where y."tenant_id" = memory_list.tenant and y."owner_id" is not distinct from v_owner and y."scope" = v_scope and y."agent_id" is not distinct from v_agent and y."chat_id" is not distinct from v_chat and y."project_id" is not distinct from v_project and y."subject_type" is not distinct from v_subject_type and y."subject_id" is not distinct from v_subject_id and y."superseded_by" is null and y."archived_at" is null and (y."expires_at" is null or y."expires_at" > now()) and y."kind" = memory_list.kind
@@ -2071,7 +2169,7 @@ grant execute on function "better_supabase"."memory_list"(uuid, jsonb, text, int
 -- newest first. ns names the namespace as memory_list does. filters is { kind
 -- (core, archival; archival by default), category (a value or a list), search
 -- (content), sort (createdAt, updatedAt, path, useCount, lastUsedAt), direction, facet,
--- count, limit, after, offset, paged, total, totalCap }. It runs as the
+-- count, limit, after, paged, total, totalCap }. It runs as the
 -- caller: row level security decides what shows.
 create or replace function "better_supabase"."page_memories"(tenant uuid, ns jsonb default '{}', filters jsonb default '{}')
 returns jsonb
@@ -2094,7 +2192,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2131,8 +2228,8 @@ begin
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'kind') = 'array' then v_filters -> 'kind' when jsonb_typeof(v_filters -> 'kind') in ('string', 'number') then jsonb_build_array(v_filters -> 'kind') else '[]'::jsonb end) s where s not in ('core', 'archival')) then
     raise exception 'kind is core or archival' using errcode = '22023', hint = 'MEMORY_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'MEMORY_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'MEMORY_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('kind', 'category') then
@@ -2183,7 +2280,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -2193,7 +2290,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -2205,7 +2302,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -2215,7 +2312,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2227,7 +2324,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -2237,7 +2334,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2249,7 +2346,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -2259,7 +2356,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2271,7 +2368,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."updated_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."updated_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -2281,7 +2378,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."updated_at" >= (v_after ->> 0)::timestamptz and ((x."updated_at" > (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."updated_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2293,7 +2390,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."updated_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."updated_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -2303,7 +2400,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'path' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2315,7 +2412,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."path", ''))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."path", ''))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -2325,7 +2422,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (coalesce(x."path", '') >= (v_after ->> 0)::text and ((coalesce(x."path", '') > (v_after ->> 0)::text) or (coalesce(x."path", '') = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."path", '') asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'path' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2337,7 +2434,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."path", ''))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."path", ''))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -2347,7 +2444,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (coalesce(x."path", ''), x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by coalesce(x."path", '') desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'useCount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2359,7 +2456,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."use_count")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."use_count")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -2369,7 +2466,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."use_count" >= (v_after ->> 0)::integer and ((x."use_count" > (v_after ->> 0)::integer) or (x."use_count" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."use_count" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'useCount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2381,7 +2478,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."use_count")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."use_count")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -2391,7 +2488,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."use_count", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."use_count" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastUsedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2403,7 +2500,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."last_used_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."last_used_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -2413,7 +2510,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (coalesce(x."last_used_at", 'epoch'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."last_used_at", 'epoch'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."last_used_at", 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."last_used_at", 'epoch'::timestamptz) asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastUsedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2425,7 +2522,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."last_used_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."last_used_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -2435,7 +2532,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (coalesce(x."last_used_at", 'epoch'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."last_used_at", 'epoch'::timestamptz) desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2469,7 +2566,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") from "better_supabase"."memories" x
+  select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") from "better_supabase"."memories" x
   where x."id" = get_memory.memory_id and x."archived_at" is null
 $$;
 revoke execute on function "better_supabase"."get_memory"(uuid) from public, anon;
@@ -2477,7 +2574,8 @@ grant execute on function "better_supabase"."get_memory"(uuid) to authenticated,
 
 -- Saves an archival fact, with its embedding when the caller has one, a
 -- category, a confidence from 0 to 1 that weighs it in searches, and the time
--- it expires.
+-- it expires. An embedding needs the model that made it; origin says who
+-- wrote the fact.
 
 create or replace function "better_supabase"."memory_save"(
   tenant uuid,
@@ -2488,7 +2586,8 @@ create or replace function "better_supabase"."memory_save"(
   source_message_id text default null,
   category text default null,
   confidence real default null,
-  expires_at timestamptz default null
+  expires_at timestamptz default null,
+  origin text default null
 )
 returns jsonb
 language plpgsql
@@ -2544,26 +2643,42 @@ begin
   if memory_save.category is not null and memory_save.category !~ '^[a-z0-9][a-z0-9_-]*$' then
     raise exception 'category % is not a lowercase slug', memory_save.category using errcode = '22023', hint = 'MEMORY_CATEGORY';
   end if;
-  insert into "better_supabase"."memories" ("tenant_id", "owner_id", "scope", "agent_id", "chat_id", "project_id", "subject_type", "subject_id", "kind", "content", "embedding", "embedding_model", "source_message_id", "category", "confidence", "expires_at")
-  values (memory_save.tenant, v_owner, v_scope, v_agent, v_chat, v_project, v_subject_type, v_subject_id, 'archival', memory_save.content, memory_save.embedding, memory_save.model, memory_save.source_message_id, memory_save.category, memory_save.confidence, memory_save.expires_at)
+  if memory_save.embedding is not null and memory_save.model is null then
+    raise exception 'an embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
+  if memory_save.origin is not null and memory_save.origin not in ('user', 'agent', 'import', 'system') then
+    raise exception 'origin % is not one of user, agent, import or system', memory_save.origin using errcode = '22023', hint = 'MEMORY_ORIGIN';
+  end if;
+  if memory_save.origin = 'system' and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role writes system memory' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
+  end if;
+  insert into "better_supabase"."memories" ("tenant_id", "owner_id", "scope", "agent_id", "chat_id", "project_id", "subject_type", "subject_id", "kind", "content", "embedding", "embedding_model", "source_message_id", "category", "confidence", "expires_at", "origin", "created_by")
+  values (memory_save.tenant, v_owner, v_scope, v_agent, v_chat, v_project, v_subject_type, v_subject_id, 'archival', memory_save.content, memory_save.embedding, memory_save.model, memory_save.source_message_id, memory_save.category, memory_save.confidence, memory_save.expires_at, coalesce(memory_save.origin, 'user'), auth.uid())
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'origin', v_row."origin", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz) from public, anon;
-grant execute on function "better_supabase"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz, text) from public, anon;
+grant execute on function "better_supabase"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz, text) to authenticated, service_role;
 
 -- Archival facts of a namespace ranked by reciprocal rank fusion of vector
--- and full-text search, weighed by confidence, each with its cosine
--- similarity when it has one. Counts each fact it returns as a use.
--- Volatile because it sets hnsw.iterative_scan, which it puts back before
--- returning so the rest of the caller's transaction keeps its own setting.
+-- and full-text search, weighed by confidence, each with its rank. A query
+-- embedding needs the model that made it and is compared only with facts
+-- that model embedded. origins keeps facts from those origins. The service
+-- role also gets each fact's cosine similarity; a signed-in caller gets the
+-- rank only, so similarity scores can't be used to probe the vectors.
+-- Counts each fact it returns as a use. Volatile because it sets
+-- hnsw.iterative_scan, which it puts back before returning so the rest of
+-- the caller's transaction keeps its own setting.
+
 create or replace function "better_supabase"."memory_search"(
   tenant uuid,
   query_embedding extensions.vector default null,
   query_text text default null,
   ns jsonb default '{}',
-  k integer default 8
+  k integer default 8,
+  model text default null,
+  origins text[] default null
 )
 returns jsonb
 language plpgsql
@@ -2607,15 +2722,19 @@ begin
     or (v_owner is null and (v_scope not in ('organization', 'record') or v_private)) then
     raise exception 'ns % is not a memory namespace', memory_search.ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
   end if;
+  if memory_search.query_embedding is not null and memory_search.model is null then
+    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
   with scoped as materialized (
     select x."id" as id from "better_supabase"."memories" x
     where x."tenant_id" = memory_search.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and (x."expires_at" is null or x."expires_at" > now()) and x."kind" = 'archival'
+      and (memory_search.origins is null or x."origin" = any(memory_search.origins))
   ),
   vector_hits as materialized (
     select t."id" as id, t."embedding" operator(extensions.<=>) memory_search.query_embedding as distance
     from "better_supabase"."memories" t
-    where memory_search.query_embedding is not null and t."embedding" is not null and t."id" in (select scoped.id from scoped)
+    where memory_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = memory_search.model and t."id" in (select scoped.id from scoped)
     order by t."embedding" operator(extensions.<=>) memory_search.query_embedding
     limit v_candidates
   ),
@@ -2642,15 +2761,15 @@ begin
     update "better_supabase"."memories" t set "use_count" = t."use_count" + 1, "last_used_at" = now()
     from fused f where t."id" = f.id
   )
-  select coalesce(jsonb_agg(jsonb_build_object('id', t."id", 'tenant_id', t."tenant_id", 'owner_id', t."owner_id", 'scope', t."scope", 'agent_id', t."agent_id", 'chat_id', t."chat_id", 'project_id', t."project_id", 'kind', t."kind", 'path', t."path", 'content', t."content", 'version', t."version", 'embedding_model', t."embedding_model", 'source_message_id', t."source_message_id", 'subject_type', t."subject_type", 'subject_id', t."subject_id", 'category', t."category", 'confidence', t."confidence", 'expires_at', t."expires_at", 'use_count', t."use_count", 'last_used_at', t."last_used_at", 'created_at', t."created_at", 'updated_at', t."updated_at") || jsonb_build_object('score', f.score, 'similarity', 1 - f.distance) order by f.score desc), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('id', t."id", 'tenant_id', t."tenant_id", 'owner_id', t."owner_id", 'scope', t."scope", 'agent_id', t."agent_id", 'chat_id', t."chat_id", 'project_id', t."project_id", 'kind', t."kind", 'path', t."path", 'content', t."content", 'version', t."version", 'embedding_model', t."embedding_model", 'source_message_id', t."source_message_id", 'subject_type', t."subject_type", 'subject_id', t."subject_id", 'category', t."category", 'confidence', t."confidence", 'expires_at', t."expires_at", 'use_count', t."use_count", 'last_used_at', t."last_used_at", 'origin', t."origin", 'created_by', t."created_by", 'created_at', t."created_at", 'updated_at', t."updated_at") || jsonb_build_object('score', f.score, 'rank', f.rank) || case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then jsonb_build_object('similarity', 1 - f.distance) else '{}'::jsonb end order by f.rank), '[]')
   into v_rows
-  from fused f join "better_supabase"."memories" t on t."id" = f.id;
+  from (select g.*, row_number() over (order by g.score desc) as rank from fused g) f join "better_supabase"."memories" t on t."id" = f.id;
   perform set_config('hnsw.iterative_scan', coalesce(nullif(v_scan, ''), 'off'), true);
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."memory_search"(uuid, extensions.vector, text, jsonb, integer) from public, anon;
-grant execute on function "better_supabase"."memory_search"(uuid, extensions.vector, text, jsonb, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."memory_search"(uuid, extensions.vector, text, jsonb, integer, text, text[]) from public, anon;
+grant execute on function "better_supabase"."memory_search"(uuid, extensions.vector, text, jsonb, integer, text, text[]) to authenticated, service_role;
 
 -- Forgets a memory: its owner, an admin for organization or record memory,
 -- or the service role. superseded_by points a replaced fact at its
@@ -2768,6 +2887,9 @@ declare
   v_items jsonb := case when jsonb_typeof(set_memory_embeddings.items) = 'object' then set_memory_embeddings.items -> 'items' else set_memory_embeddings.items end;
   v_count integer;
 begin
+  if set_memory_embeddings.model is null then
+    raise exception 'embeddings need the model that made them' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
   update "better_supabase"."memories" x set
     "embedding" = (e.value ->> 'embedding')::extensions.vector(1536),
     "embedding_model" = set_memory_embeddings.model
@@ -2799,7 +2921,8 @@ $$;
 revoke execute on function "better_supabase"."pending_memory_embeddings"(integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."pending_memory_embeddings"(integer) to service_role;
 
--- Stores a message's embedding. Returns false for temporary chats.
+-- Stores a message's embedding with the model that made it. Returns false
+-- for temporary chats.
 create or replace function "better_supabase"."set_ai_message_embedding"(
   chat_id uuid,
   message_id text,
@@ -2818,6 +2941,9 @@ begin
   if exists (select 1 from "better_supabase"."ai_chats" x where x."id" = set_ai_message_embedding.chat_id and x."is_temporary") then
     return false;
   end if;
+  if set_ai_message_embedding.model is null then
+    raise exception 'an embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
   insert into "better_supabase"."memory_message_embeddings" ("chat_id", "message_id", "user_id", "tenant_id", "embedding", "embedding_model")
   values (set_ai_message_embedding.chat_id, set_ai_message_embedding.message_id, set_ai_message_embedding.user_id, set_ai_message_embedding.tenant, set_ai_message_embedding.embedding, set_ai_message_embedding.model)
   on conflict ("chat_id", "message_id") do update set "embedding" = excluded."embedding", "embedding_model" = excluded."embedding_model";
@@ -2828,10 +2954,14 @@ revoke execute on function "better_supabase"."set_ai_message_embedding"(uuid, te
 grant execute on function "better_supabase"."set_ai_message_embedding"(uuid, text, uuid, uuid, extensions.vector, text) to service_role;
 
 -- The caller's earlier messages closest to a query, other than in
--- exclude_chat. Volatile and restores hnsw.iterative_scan, as memory_search.
+-- exclude_chat, among those embedded by the query's model. Each has its rank;
+-- only the service role also gets the cosine similarity. Volatile and
+-- restores hnsw.iterative_scan, as memory_search.
+
 create or replace function "better_supabase"."recall_ai_messages"(
   tenant uuid,
   query_embedding extensions.vector,
+  model text,
   k integer default 5,
   exclude_chat uuid default null,
   owner uuid default null
@@ -2847,26 +2977,33 @@ declare
   v_rows jsonb;
   v_scan text := current_setting('hnsw.iterative_scan', true);
 begin
+  if recall_ai_messages.model is null then
+    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
   if v_user is null then
     return '[]';
   end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
-  select coalesce(jsonb_agg(jsonb_build_object('chat_id', r.chat_id, 'message_id', r.message_id, 'similarity', 1 - r.distance) order by r.distance), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('chat_id', r.chat_id, 'message_id', r.message_id, 'rank', r.rank) || case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then jsonb_build_object('similarity', 1 - r.distance) else '{}'::jsonb end order by r.rank), '[]')
   into v_rows
   from (
-    select x."chat_id" as chat_id, x."message_id" as message_id, x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding as distance
-    from "better_supabase"."memory_message_embeddings" x
-    where x."user_id" = v_user and x."tenant_id" = recall_ai_messages.tenant
-      and x."chat_id" is distinct from recall_ai_messages.exclude_chat
-    order by x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding
-    limit least(greatest(recall_ai_messages.k, 1), 50)
+    select n.*, row_number() over (order by n.distance) as rank
+    from (
+      select x."chat_id" as chat_id, x."message_id" as message_id, x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding as distance
+      from "better_supabase"."memory_message_embeddings" x
+      where x."user_id" = v_user and x."tenant_id" = recall_ai_messages.tenant
+        and x."embedding_model" = recall_ai_messages.model
+        and x."chat_id" is distinct from recall_ai_messages.exclude_chat
+      order by x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding
+      limit least(greatest(recall_ai_messages.k, 1), 50)
+    ) n
   ) r;
   perform set_config('hnsw.iterative_scan', coalesce(nullif(v_scan, ''), 'off'), true);
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."recall_ai_messages"(uuid, extensions.vector, integer, uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."recall_ai_messages"(uuid, extensions.vector, integer, uuid, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."recall_ai_messages"(uuid, extensions.vector, text, integer, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."recall_ai_messages"(uuid, extensions.vector, text, integer, uuid, uuid) to authenticated, service_role;
 
 -- Documents an agent runtime keeps under an opaque scope key, such as eve's
 -- file memory and its replay records. Only the service role reads or writes
@@ -3005,27 +3142,34 @@ create policy bsb_tenant_scope_delete on "better_supabase"."memory_message_embed
 -- don't start with it.
 create index "memory_message_embeddings_tenant_idx" on "better_supabase"."memory_message_embeddings" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."memories"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."memory_documents"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.memories deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"memory","event_prefix":"memory"}');
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block-data memory
--- @bsb-hash sha256:c9ee4b319d14d465c6f95834df79c6fe7d16c7730b2450ff8ad4fba0175be588
+-- @bsb-hash sha256:98cab0e76046e57e4e0c5a0d9b0a63d7c60199d31de35d62a46764ec2d4d86c5
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('memory', 5, 'managed')
+values ('memory', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
--- @bsb-block memory@5 managed
--- @bsb-hash sha256:39544ed7c6d304adb9008ef2431e59bb884b808e3c047c2866f4a1241dff45d3
+-- @bsb-block memory@6 managed
+-- @bsb-hash sha256:4c664ee314dff02a6f34c2c389a0c198e1aea2e269332b1e4c90831abbff7059
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3064,10 +3208,13 @@ create table "app_private"."memories" (
   "archived_at" timestamptz,
   "use_count" integer not null default 0,
   "last_used_at" timestamptz,
+  "origin" text not null default 'user' constraint bsb_memories_origin_check check ("origin" in ('user', 'agent', 'import', 'system')),
+  "created_by" uuid references auth.users (id) on delete set null,
   "tsv" tsvector generated always as (to_tsvector('simple'::regconfig, "content")) stored,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   constraint bsb_memories_check check (("kind" = 'core') = ("path" is not null)),
+  constraint bsb_memories_embedding_model_check check ("embedding" is null or "embedding_model" is not null),
   constraint bsb_memories_owner_check check ("scope" in ('organization', 'record') or "owner_id" is not null),
   constraint bsb_memories_subject_check check (("scope" = 'record') = ("subject_id" is not null) and ("subject_id" is null) = ("subject_type" is null))
 );
@@ -3081,6 +3228,7 @@ create index memories_subject_idx on "app_private"."memories" ("subject_type", "
 create index memories_deleted_idx on "app_private"."memories" ("archived_at") where "archived_at" is not null;
 create index memories_expires_idx on "app_private"."memories" ("expires_at") where "expires_at" is not null;
 create index memories_superseded_idx on "app_private"."memories" ("superseded_by") where "superseded_by" is not null;
+create index memories_created_by_idx on "app_private"."memories" ("created_by") where "created_by" is not null;
 create index memories_embedding_idx on "app_private"."memories" using hnsw ("embedding" extensions.vector_cosine_ops);
 create index memories_tsv_idx on "app_private"."memories" using gin ("tsv");
 create index memories_pending_embedding_idx on "app_private"."memories" ("updated_at")
@@ -3101,7 +3249,7 @@ create table "app_private"."memory_message_embeddings" (
   "user_id" uuid not null references auth.users (id) on delete cascade,
   "tenant_id" uuid not null,
   "embedding" extensions.vector(1536) not null,
-  "embedding_model" text,
+  "embedding_model" text not null,
   "created_at" timestamptz not null default now(),
   primary key ("chat_id", "message_id")
 );
@@ -3177,8 +3325,10 @@ revoke execute on function "app_private"."memory_view"(uuid, text, jsonb) from p
 grant execute on function "app_private"."memory_view"(uuid, text, jsonb) to authenticated, service_role;
 
 -- Creates or overwrites a core memory file. expected_version 0 means the
--- file must not exist yet; another number must match its version.
-create or replace function "app_private"."memory_create"(tenant uuid, path text, content text, ns jsonb default '{}', expected_version integer default null)
+-- file must not exist yet; another number must match its version. origin
+-- says who wrote the content (user, agent, import or system).
+
+create or replace function "app_private"."memory_create"(tenant uuid, path text, content text, ns jsonb default '{}', expected_version integer default null, origin text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -3227,6 +3377,12 @@ begin
   if length(memory_create.content) > 100000 then
     raise exception 'memory content is limited to % characters', 100000 using errcode = '22023', hint = 'MEMORY_TOO_LARGE';
   end if;
+  if memory_create.origin is not null and memory_create.origin not in ('user', 'agent', 'import', 'system') then
+    raise exception 'origin % is not one of user, agent, import or system', memory_create.origin using errcode = '22023', hint = 'MEMORY_ORIGIN';
+  end if;
+  if memory_create.origin = 'system' and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role writes system memory' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
+  end if;
   select * into v_row from "app_private"."memories" x
   where x."tenant_id" = memory_create.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and x."path" = memory_create.path
   for update;
@@ -3234,26 +3390,27 @@ begin
     if memory_create.expected_version is not null and memory_create.expected_version <> v_row."version" then
       raise exception '% changed since version %', memory_create.path, memory_create.expected_version using errcode = '40001', hint = 'MEMORY_CONFLICT';
     end if;
-    update "app_private"."memories" x set "content" = memory_create.content, "version" = x."version" + 1, "embedding" = null, "updated_at" = now()
+    update "app_private"."memories" x set "content" = memory_create.content, "version" = x."version" + 1, "embedding" = null, "origin" = case when memory_create.origin = 'agent' then 'agent' else x."origin" end, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
   else
     if coalesce(memory_create.expected_version, 0) <> 0 then
       raise exception '% not found', memory_create.path using errcode = 'P0002', hint = 'MEMORY_NOT_FOUND';
     end if;
-    insert into "app_private"."memories" ("tenant_id", "owner_id", "scope", "agent_id", "chat_id", "project_id", "subject_type", "subject_id", "kind", "path", "content")
-    values (memory_create.tenant, v_owner, v_scope, v_agent, v_chat, v_project, v_subject_type, v_subject_id, 'core', memory_create.path, memory_create.content)
+    insert into "app_private"."memories" ("tenant_id", "owner_id", "scope", "agent_id", "chat_id", "project_id", "subject_type", "subject_id", "kind", "path", "content", "origin", "created_by")
+    values (memory_create.tenant, v_owner, v_scope, v_agent, v_chat, v_project, v_subject_type, v_subject_id, 'core', memory_create.path, memory_create.content, coalesce(memory_create.origin, 'user'), auth.uid())
     returning * into v_row;
   end if;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'origin', v_row."origin", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "app_private"."memory_create"(uuid, text, text, jsonb, integer) from public, anon;
-grant execute on function "app_private"."memory_create"(uuid, text, text, jsonb, integer) to authenticated, service_role;
+revoke execute on function "app_private"."memory_create"(uuid, text, text, jsonb, integer, text) from public, anon;
+grant execute on function "app_private"."memory_create"(uuid, text, text, jsonb, integer, text) to authenticated, service_role;
 
 -- Replaces old_text with new_text in a core memory file; old_text has to
 -- appear exactly once.
-create or replace function "app_private"."memory_str_replace"(tenant uuid, path text, old_text text, new_text text, ns jsonb default '{}')
+
+create or replace function "app_private"."memory_str_replace"(tenant uuid, path text, old_text text, new_text text, ns jsonb default '{}', origin text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -3300,6 +3457,12 @@ begin
   if memory_str_replace.path is null or length(memory_str_replace.path) > 500 or memory_str_replace.path !~ '^/memories(/[A-Za-z0-9._ -]+)*$' or memory_str_replace.path ~ '(^|/)[.]{1,2}(/|$)' then
     raise exception '% is not a path under /memories', memory_str_replace.path using errcode = '22023', hint = 'MEMORY_PATH';
   end if;
+  if memory_str_replace.origin is not null and memory_str_replace.origin not in ('user', 'agent', 'import', 'system') then
+    raise exception 'origin % is not one of user, agent, import or system', memory_str_replace.origin using errcode = '22023', hint = 'MEMORY_ORIGIN';
+  end if;
+  if memory_str_replace.origin = 'system' and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role writes system memory' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
+  end if;
   select * into v_row from "app_private"."memories" x
   where x."tenant_id" = memory_str_replace.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and x."path" = memory_str_replace.path
   for update;
@@ -3320,17 +3483,18 @@ begin
   end if;
   update "app_private"."memories" x set
     "content" = replace(x."content", memory_str_replace.old_text, coalesce(memory_str_replace.new_text, '')),
-    "version" = x."version" + 1, "embedding" = null, "updated_at" = now()
+    "version" = x."version" + 1, "embedding" = null, "origin" = case when memory_str_replace.origin = 'agent' then 'agent' else x."origin" end, "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'origin', v_row."origin", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "app_private"."memory_str_replace"(uuid, text, text, text, jsonb) from public, anon;
-grant execute on function "app_private"."memory_str_replace"(uuid, text, text, text, jsonb) to authenticated, service_role;
+revoke execute on function "app_private"."memory_str_replace"(uuid, text, text, text, jsonb, text) from public, anon;
+grant execute on function "app_private"."memory_str_replace"(uuid, text, text, text, jsonb, text) to authenticated, service_role;
 
 -- Inserts text after line insert_line (0 inserts at the top).
-create or replace function "app_private"."memory_insert"(tenant uuid, path text, insert_line integer, insert_text text, ns jsonb default '{}')
+
+create or replace function "app_private"."memory_insert"(tenant uuid, path text, insert_line integer, insert_text text, ns jsonb default '{}', origin text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -3378,6 +3542,12 @@ begin
   if memory_insert.path is null or length(memory_insert.path) > 500 or memory_insert.path !~ '^/memories(/[A-Za-z0-9._ -]+)*$' or memory_insert.path ~ '(^|/)[.]{1,2}(/|$)' then
     raise exception '% is not a path under /memories', memory_insert.path using errcode = '22023', hint = 'MEMORY_PATH';
   end if;
+  if memory_insert.origin is not null and memory_insert.origin not in ('user', 'agent', 'import', 'system') then
+    raise exception 'origin % is not one of user, agent, import or system', memory_insert.origin using errcode = '22023', hint = 'MEMORY_ORIGIN';
+  end if;
+  if memory_insert.origin = 'system' and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role writes system memory' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
+  end if;
   select * into v_row from "app_private"."memories" x
   where x."tenant_id" = memory_insert.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and x."path" = memory_insert.path
   for update;
@@ -3392,14 +3562,14 @@ begin
   if length(v_content) > 100000 then
     raise exception 'memory content is limited to % characters', 100000 using errcode = '22023', hint = 'MEMORY_TOO_LARGE';
   end if;
-  update "app_private"."memories" x set "content" = v_content, "version" = x."version" + 1, "embedding" = null, "updated_at" = now()
+  update "app_private"."memories" x set "content" = v_content, "version" = x."version" + 1, "embedding" = null, "origin" = case when memory_insert.origin = 'agent' then 'agent' else x."origin" end, "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'origin', v_row."origin", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "app_private"."memory_insert"(uuid, text, integer, text, jsonb) from public, anon;
-grant execute on function "app_private"."memory_insert"(uuid, text, integer, text, jsonb) to authenticated, service_role;
+revoke execute on function "app_private"."memory_insert"(uuid, text, integer, text, jsonb, text) from public, anon;
+grant execute on function "app_private"."memory_insert"(uuid, text, integer, text, jsonb, text) to authenticated, service_role;
 
 -- Deletes a file, or a directory and everything under it, and returns the
 -- count. A deleted file stays restorable until purge_memories removes it.
@@ -3574,7 +3744,7 @@ begin
     or (v_owner is null and (v_scope not in ('organization', 'record') or v_private)) then
     raise exception 'ns % is not a memory namespace', memory_list.ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."path", x."created_at" desc), '[]') into v_rows
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."path", x."created_at" desc), '[]') into v_rows
   from (
     select * from "app_private"."memories" y
     where y."tenant_id" = memory_list.tenant and y."owner_id" is not distinct from v_owner and y."scope" = v_scope and y."agent_id" is not distinct from v_agent and y."chat_id" is not distinct from v_chat and y."project_id" is not distinct from v_project and y."subject_type" is not distinct from v_subject_type and y."subject_id" is not distinct from v_subject_id and y."superseded_by" is null and y."archived_at" is null and (y."expires_at" is null or y."expires_at" > now()) and y."kind" = memory_list.kind
@@ -3591,7 +3761,7 @@ grant execute on function "app_private"."memory_list"(uuid, jsonb, text, integer
 -- newest first. ns names the namespace as memory_list does. filters is { kind
 -- (core, archival; archival by default), category (a value or a list), search
 -- (content), sort (createdAt, updatedAt, path, useCount, lastUsedAt), direction, facet,
--- count, limit, after, offset, paged, total, totalCap }. It runs as the
+-- count, limit, after, paged, total, totalCap }. It runs as the
 -- caller: row level security decides what shows.
 create or replace function "app_private"."page_memories"(tenant uuid, ns jsonb default '{}', filters jsonb default '{}')
 returns jsonb
@@ -3614,7 +3784,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -3651,8 +3820,8 @@ begin
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'kind') = 'array' then v_filters -> 'kind' when jsonb_typeof(v_filters -> 'kind') in ('string', 'number') then jsonb_build_array(v_filters -> 'kind') else '[]'::jsonb end) s where s not in ('core', 'archival')) then
     raise exception 'kind is core or archival' using errcode = '22023', hint = 'MEMORY_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'MEMORY_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'MEMORY_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('kind', 'category') then
@@ -3703,7 +3872,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "app_private"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -3713,7 +3882,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -3725,7 +3894,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "app_private"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -3735,7 +3904,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3747,7 +3916,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "app_private"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -3757,7 +3926,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3769,7 +3938,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "app_private"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -3779,7 +3948,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3791,7 +3960,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."updated_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."updated_at")::text, (x."id")::text) as k
     from (
       select * from "app_private"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -3801,7 +3970,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."updated_at" >= (v_after ->> 0)::timestamptz and ((x."updated_at" > (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."updated_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3813,7 +3982,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."updated_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."updated_at")::text, (x."id")::text) as k
     from (
       select * from "app_private"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -3823,7 +3992,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'path' and coalesce(v_dir, 'asc') = 'asc' then
@@ -3835,7 +4004,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."path", ''))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."path", ''))::text, (x."id")::text) as k
     from (
       select * from "app_private"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -3845,7 +4014,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (coalesce(x."path", '') >= (v_after ->> 0)::text and ((coalesce(x."path", '') > (v_after ->> 0)::text) or (coalesce(x."path", '') = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."path", '') asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'path' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3857,7 +4026,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."path", ''))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."path", ''))::text, (x."id")::text) as k
     from (
       select * from "app_private"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -3867,7 +4036,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (coalesce(x."path", ''), x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by coalesce(x."path", '') desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'useCount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3879,7 +4048,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."use_count")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."use_count")::text, (x."id")::text) as k
     from (
       select * from "app_private"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -3889,7 +4058,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."use_count" >= (v_after ->> 0)::integer and ((x."use_count" > (v_after ->> 0)::integer) or (x."use_count" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."use_count" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'useCount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3901,7 +4070,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."use_count")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."use_count")::text, (x."id")::text) as k
     from (
       select * from "app_private"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -3911,7 +4080,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."use_count", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."use_count" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastUsedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3923,7 +4092,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."last_used_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."last_used_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "app_private"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -3933,7 +4102,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (coalesce(x."last_used_at", 'epoch'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."last_used_at", 'epoch'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."last_used_at", 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."last_used_at", 'epoch'::timestamptz) asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastUsedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3945,7 +4114,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."last_used_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."last_used_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "app_private"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -3955,7 +4124,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (coalesce(x."last_used_at", 'epoch'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."last_used_at", 'epoch'::timestamptz) desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -3989,7 +4158,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") from "app_private"."memories" x
+  select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") from "app_private"."memories" x
   where x."id" = get_memory.memory_id and x."archived_at" is null
 $$;
 revoke execute on function "app_private"."get_memory"(uuid) from public, anon;
@@ -3997,7 +4166,8 @@ grant execute on function "app_private"."get_memory"(uuid) to authenticated, ser
 
 -- Saves an archival fact, with its embedding when the caller has one, a
 -- category, a confidence from 0 to 1 that weighs it in searches, and the time
--- it expires.
+-- it expires. An embedding needs the model that made it; origin says who
+-- wrote the fact.
 
 create or replace function "app_private"."memory_save"(
   tenant uuid,
@@ -4008,7 +4178,8 @@ create or replace function "app_private"."memory_save"(
   source_message_id text default null,
   category text default null,
   confidence real default null,
-  expires_at timestamptz default null
+  expires_at timestamptz default null,
+  origin text default null
 )
 returns jsonb
 language plpgsql
@@ -4064,26 +4235,42 @@ begin
   if memory_save.category is not null and memory_save.category !~ '^[a-z0-9][a-z0-9_-]*$' then
     raise exception 'category % is not a lowercase slug', memory_save.category using errcode = '22023', hint = 'MEMORY_CATEGORY';
   end if;
-  insert into "app_private"."memories" ("tenant_id", "owner_id", "scope", "agent_id", "chat_id", "project_id", "subject_type", "subject_id", "kind", "content", "embedding", "embedding_model", "source_message_id", "category", "confidence", "expires_at")
-  values (memory_save.tenant, v_owner, v_scope, v_agent, v_chat, v_project, v_subject_type, v_subject_id, 'archival', memory_save.content, memory_save.embedding, memory_save.model, memory_save.source_message_id, memory_save.category, memory_save.confidence, memory_save.expires_at)
+  if memory_save.embedding is not null and memory_save.model is null then
+    raise exception 'an embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
+  if memory_save.origin is not null and memory_save.origin not in ('user', 'agent', 'import', 'system') then
+    raise exception 'origin % is not one of user, agent, import or system', memory_save.origin using errcode = '22023', hint = 'MEMORY_ORIGIN';
+  end if;
+  if memory_save.origin = 'system' and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role writes system memory' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
+  end if;
+  insert into "app_private"."memories" ("tenant_id", "owner_id", "scope", "agent_id", "chat_id", "project_id", "subject_type", "subject_id", "kind", "content", "embedding", "embedding_model", "source_message_id", "category", "confidence", "expires_at", "origin", "created_by")
+  values (memory_save.tenant, v_owner, v_scope, v_agent, v_chat, v_project, v_subject_type, v_subject_id, 'archival', memory_save.content, memory_save.embedding, memory_save.model, memory_save.source_message_id, memory_save.category, memory_save.confidence, memory_save.expires_at, coalesce(memory_save.origin, 'user'), auth.uid())
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'origin', v_row."origin", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "app_private"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz) from public, anon;
-grant execute on function "app_private"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz) to authenticated, service_role;
+revoke execute on function "app_private"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz, text) from public, anon;
+grant execute on function "app_private"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz, text) to authenticated, service_role;
 
 -- Archival facts of a namespace ranked by reciprocal rank fusion of vector
--- and full-text search, weighed by confidence, each with its cosine
--- similarity when it has one. Counts each fact it returns as a use.
--- Volatile because it sets hnsw.iterative_scan, which it puts back before
--- returning so the rest of the caller's transaction keeps its own setting.
+-- and full-text search, weighed by confidence, each with its rank. A query
+-- embedding needs the model that made it and is compared only with facts
+-- that model embedded. origins keeps facts from those origins. The service
+-- role also gets each fact's cosine similarity; a signed-in caller gets the
+-- rank only, so similarity scores can't be used to probe the vectors.
+-- Counts each fact it returns as a use. Volatile because it sets
+-- hnsw.iterative_scan, which it puts back before returning so the rest of
+-- the caller's transaction keeps its own setting.
+
 create or replace function "app_private"."memory_search"(
   tenant uuid,
   query_embedding extensions.vector default null,
   query_text text default null,
   ns jsonb default '{}',
-  k integer default 8
+  k integer default 8,
+  model text default null,
+  origins text[] default null
 )
 returns jsonb
 language plpgsql
@@ -4127,15 +4314,19 @@ begin
     or (v_owner is null and (v_scope not in ('organization', 'record') or v_private)) then
     raise exception 'ns % is not a memory namespace', memory_search.ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
   end if;
+  if memory_search.query_embedding is not null and memory_search.model is null then
+    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
   with scoped as materialized (
     select x."id" as id from "app_private"."memories" x
     where x."tenant_id" = memory_search.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and (x."expires_at" is null or x."expires_at" > now()) and x."kind" = 'archival'
+      and (memory_search.origins is null or x."origin" = any(memory_search.origins))
   ),
   vector_hits as materialized (
     select t."id" as id, t."embedding" operator(extensions.<=>) memory_search.query_embedding as distance
     from "app_private"."memories" t
-    where memory_search.query_embedding is not null and t."embedding" is not null and t."id" in (select scoped.id from scoped)
+    where memory_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = memory_search.model and t."id" in (select scoped.id from scoped)
     order by t."embedding" operator(extensions.<=>) memory_search.query_embedding
     limit v_candidates
   ),
@@ -4162,15 +4353,15 @@ begin
     update "app_private"."memories" t set "use_count" = t."use_count" + 1, "last_used_at" = now()
     from fused f where t."id" = f.id
   )
-  select coalesce(jsonb_agg(jsonb_build_object('id', t."id", 'tenant_id', t."tenant_id", 'owner_id', t."owner_id", 'scope', t."scope", 'agent_id', t."agent_id", 'chat_id', t."chat_id", 'project_id', t."project_id", 'kind', t."kind", 'path', t."path", 'content', t."content", 'version', t."version", 'embedding_model', t."embedding_model", 'source_message_id', t."source_message_id", 'subject_type', t."subject_type", 'subject_id', t."subject_id", 'category', t."category", 'confidence', t."confidence", 'expires_at', t."expires_at", 'use_count', t."use_count", 'last_used_at', t."last_used_at", 'created_at', t."created_at", 'updated_at', t."updated_at") || jsonb_build_object('score', f.score, 'similarity', 1 - f.distance) order by f.score desc), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('id', t."id", 'tenant_id', t."tenant_id", 'owner_id', t."owner_id", 'scope', t."scope", 'agent_id', t."agent_id", 'chat_id', t."chat_id", 'project_id', t."project_id", 'kind', t."kind", 'path', t."path", 'content', t."content", 'version', t."version", 'embedding_model', t."embedding_model", 'source_message_id', t."source_message_id", 'subject_type', t."subject_type", 'subject_id', t."subject_id", 'category', t."category", 'confidence', t."confidence", 'expires_at', t."expires_at", 'use_count', t."use_count", 'last_used_at', t."last_used_at", 'origin', t."origin", 'created_by', t."created_by", 'created_at', t."created_at", 'updated_at', t."updated_at") || jsonb_build_object('score', f.score, 'rank', f.rank) || case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then jsonb_build_object('similarity', 1 - f.distance) else '{}'::jsonb end order by f.rank), '[]')
   into v_rows
-  from fused f join "app_private"."memories" t on t."id" = f.id;
+  from (select g.*, row_number() over (order by g.score desc) as rank from fused g) f join "app_private"."memories" t on t."id" = f.id;
   perform set_config('hnsw.iterative_scan', coalesce(nullif(v_scan, ''), 'off'), true);
   return v_rows;
 end;
 $$;
-revoke execute on function "app_private"."memory_search"(uuid, extensions.vector, text, jsonb, integer) from public, anon;
-grant execute on function "app_private"."memory_search"(uuid, extensions.vector, text, jsonb, integer) to authenticated, service_role;
+revoke execute on function "app_private"."memory_search"(uuid, extensions.vector, text, jsonb, integer, text, text[]) from public, anon;
+grant execute on function "app_private"."memory_search"(uuid, extensions.vector, text, jsonb, integer, text, text[]) to authenticated, service_role;
 
 -- Forgets a memory: its owner, an admin for organization or record memory,
 -- or the service role. superseded_by points a replaced fact at its
@@ -4288,6 +4479,9 @@ declare
   v_items jsonb := case when jsonb_typeof(set_memory_embeddings.items) = 'object' then set_memory_embeddings.items -> 'items' else set_memory_embeddings.items end;
   v_count integer;
 begin
+  if set_memory_embeddings.model is null then
+    raise exception 'embeddings need the model that made them' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
   update "app_private"."memories" x set
     "embedding" = (e.value ->> 'embedding')::extensions.vector(1536),
     "embedding_model" = set_memory_embeddings.model
@@ -4319,7 +4513,8 @@ $$;
 revoke execute on function "app_private"."pending_memory_embeddings"(integer) from public, anon, authenticated;
 grant execute on function "app_private"."pending_memory_embeddings"(integer) to service_role;
 
--- Stores a message's embedding. Returns false for temporary chats.
+-- Stores a message's embedding with the model that made it. Returns false
+-- for temporary chats.
 create or replace function "app_private"."set_ai_message_embedding"(
   chat_id uuid,
   message_id text,
@@ -4335,6 +4530,9 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 begin
+  if set_ai_message_embedding.model is null then
+    raise exception 'an embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
   insert into "app_private"."memory_message_embeddings" ("chat_id", "message_id", "user_id", "tenant_id", "embedding", "embedding_model")
   values (set_ai_message_embedding.chat_id, set_ai_message_embedding.message_id, set_ai_message_embedding.user_id, set_ai_message_embedding.tenant, set_ai_message_embedding.embedding, set_ai_message_embedding.model)
   on conflict ("chat_id", "message_id") do update set "embedding" = excluded."embedding", "embedding_model" = excluded."embedding_model";
@@ -4345,10 +4543,14 @@ revoke execute on function "app_private"."set_ai_message_embedding"(uuid, text, 
 grant execute on function "app_private"."set_ai_message_embedding"(uuid, text, uuid, uuid, extensions.vector, text) to service_role;
 
 -- The caller's earlier messages closest to a query, other than in
--- exclude_chat. Volatile and restores hnsw.iterative_scan, as memory_search.
+-- exclude_chat, among those embedded by the query's model. Each has its rank;
+-- only the service role also gets the cosine similarity. Volatile and
+-- restores hnsw.iterative_scan, as memory_search.
+
 create or replace function "app_private"."recall_ai_messages"(
   tenant uuid,
   query_embedding extensions.vector,
+  model text,
   k integer default 5,
   exclude_chat uuid default null,
   owner uuid default null
@@ -4364,26 +4566,33 @@ declare
   v_rows jsonb;
   v_scan text := current_setting('hnsw.iterative_scan', true);
 begin
+  if recall_ai_messages.model is null then
+    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
   if v_user is null then
     return '[]';
   end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
-  select coalesce(jsonb_agg(jsonb_build_object('chat_id', r.chat_id, 'message_id', r.message_id, 'similarity', 1 - r.distance) order by r.distance), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('chat_id', r.chat_id, 'message_id', r.message_id, 'rank', r.rank) || case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then jsonb_build_object('similarity', 1 - r.distance) else '{}'::jsonb end order by r.rank), '[]')
   into v_rows
   from (
-    select x."chat_id" as chat_id, x."message_id" as message_id, x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding as distance
-    from "app_private"."memory_message_embeddings" x
-    where x."user_id" = v_user and x."tenant_id" = recall_ai_messages.tenant
-      and x."chat_id" is distinct from recall_ai_messages.exclude_chat
-    order by x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding
-    limit least(greatest(recall_ai_messages.k, 1), 50)
+    select n.*, row_number() over (order by n.distance) as rank
+    from (
+      select x."chat_id" as chat_id, x."message_id" as message_id, x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding as distance
+      from "app_private"."memory_message_embeddings" x
+      where x."user_id" = v_user and x."tenant_id" = recall_ai_messages.tenant
+        and x."embedding_model" = recall_ai_messages.model
+        and x."chat_id" is distinct from recall_ai_messages.exclude_chat
+      order by x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding
+      limit least(greatest(recall_ai_messages.k, 1), 50)
+    ) n
   ) r;
   perform set_config('hnsw.iterative_scan', coalesce(nullif(v_scan, ''), 'off'), true);
   return v_rows;
 end;
 $$;
-revoke execute on function "app_private"."recall_ai_messages"(uuid, extensions.vector, integer, uuid, uuid) from public, anon;
-grant execute on function "app_private"."recall_ai_messages"(uuid, extensions.vector, integer, uuid, uuid) to authenticated, service_role;
+revoke execute on function "app_private"."recall_ai_messages"(uuid, extensions.vector, text, integer, uuid, uuid) from public, anon;
+grant execute on function "app_private"."recall_ai_messages"(uuid, extensions.vector, text, integer, uuid, uuid) to authenticated, service_role;
 
 -- Documents an agent runtime keeps under an opaque scope key, such as eve's
 -- file memory and its replay records. Only the service role reads or writes
@@ -4522,24 +4731,31 @@ create policy bsb_tenant_scope_delete on "app_private"."memory_message_embedding
 -- don't start with it.
 create index "memory_message_embeddings_tenant_idx" on "app_private"."memory_message_embeddings" ("tenant_id");
 
+create trigger bsb_updated_at before update on "app_private"."memories"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."memory_documents"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block-data memory
--- @bsb-hash sha256:c9ee4b319d14d465c6f95834df79c6fe7d16c7730b2450ff8ad4fba0175be588
+-- @bsb-hash sha256:98cab0e76046e57e4e0c5a0d9b0a63d7c60199d31de35d62a46764ec2d4d86c5
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('memory', 5, 'managed')
+values ('memory', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
--- @bsb-block memory@5 managed
--- @bsb-hash sha256:f5585459813b172da115bb96fde0ee9bbf2832e43a70a6c035b918745931f3d1
+-- @bsb-block memory@6 managed
+-- @bsb-hash sha256:2b750047bee70bcea5d56e8fa3af183d08b2e6f6a3aafa66bd26ac5e43532722
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4573,10 +4789,13 @@ create table "better_supabase"."memories" (
   "archived_at" timestamptz,
   "use_count" integer not null default 0,
   "last_used_at" timestamptz,
+  "origin" text not null default 'user' constraint bsb_memories_origin_check check ("origin" in ('user', 'agent', 'import', 'system')),
+  "created_by" uuid references auth.users (id) on delete set null,
   "tsv" tsvector generated always as (to_tsvector('simple'::regconfig, "content")) stored,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   constraint bsb_memories_check check (("kind" = 'core') = ("path" is not null)),
+  constraint bsb_memories_embedding_model_check check ("embedding" is null or "embedding_model" is not null),
   constraint bsb_memories_owner_check check ("scope" in ('organization', 'record') or "owner_id" is not null),
   constraint bsb_memories_subject_check check (("scope" = 'record') = ("subject_id" is not null) and ("subject_id" is null) = ("subject_type" is null))
 );
@@ -4590,6 +4809,7 @@ create index memories_subject_idx on "better_supabase"."memories" ("subject_type
 create index memories_deleted_idx on "better_supabase"."memories" ("archived_at") where "archived_at" is not null;
 create index memories_expires_idx on "better_supabase"."memories" ("expires_at") where "expires_at" is not null;
 create index memories_superseded_idx on "better_supabase"."memories" ("superseded_by") where "superseded_by" is not null;
+create index memories_created_by_idx on "better_supabase"."memories" ("created_by") where "created_by" is not null;
 create index memories_embedding_idx on "better_supabase"."memories" using hnsw ("embedding" extensions.vector_cosine_ops);
 create index memories_tsv_idx on "better_supabase"."memories" using gin ("tsv");
 create index memories_pending_embedding_idx on "better_supabase"."memories" ("updated_at")
@@ -4610,7 +4830,7 @@ create table "better_supabase"."memory_message_embeddings" (
   "user_id" uuid not null references auth.users (id) on delete cascade,
   "tenant_id" uuid not null,
   "embedding" extensions.vector(1536) not null,
-  "embedding_model" text,
+  "embedding_model" text not null,
   "created_at" timestamptz not null default now(),
   primary key ("chat_id", "message_id")
 );
@@ -4686,8 +4906,10 @@ revoke execute on function "better_supabase"."memory_view"(uuid, text, jsonb) fr
 grant execute on function "better_supabase"."memory_view"(uuid, text, jsonb) to authenticated, service_role;
 
 -- Creates or overwrites a core memory file. expected_version 0 means the
--- file must not exist yet; another number must match its version.
-create or replace function "better_supabase"."memory_create"(tenant uuid, path text, content text, ns jsonb default '{}', expected_version integer default null)
+-- file must not exist yet; another number must match its version. origin
+-- says who wrote the content (user, agent, import or system).
+
+create or replace function "better_supabase"."memory_create"(tenant uuid, path text, content text, ns jsonb default '{}', expected_version integer default null, origin text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -4736,6 +4958,12 @@ begin
   if length(memory_create.content) > 100000 then
     raise exception 'memory content is limited to % characters', 100000 using errcode = '22023', hint = 'MEMORY_TOO_LARGE';
   end if;
+  if memory_create.origin is not null and memory_create.origin not in ('user', 'agent', 'import', 'system') then
+    raise exception 'origin % is not one of user, agent, import or system', memory_create.origin using errcode = '22023', hint = 'MEMORY_ORIGIN';
+  end if;
+  if memory_create.origin = 'system' and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role writes system memory' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."memories" x
   where x."tenant_id" = memory_create.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and x."path" = memory_create.path
   for update;
@@ -4743,26 +4971,27 @@ begin
     if memory_create.expected_version is not null and memory_create.expected_version <> v_row."version" then
       raise exception '% changed since version %', memory_create.path, memory_create.expected_version using errcode = '40001', hint = 'MEMORY_CONFLICT';
     end if;
-    update "better_supabase"."memories" x set "content" = memory_create.content, "version" = x."version" + 1, "embedding" = null, "updated_at" = now()
+    update "better_supabase"."memories" x set "content" = memory_create.content, "version" = x."version" + 1, "embedding" = null, "origin" = case when memory_create.origin = 'agent' then 'agent' else x."origin" end, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
   else
     if coalesce(memory_create.expected_version, 0) <> 0 then
       raise exception '% not found', memory_create.path using errcode = 'P0002', hint = 'MEMORY_NOT_FOUND';
     end if;
-    insert into "better_supabase"."memories" ("tenant_id", "owner_id", "scope", "agent_id", "chat_id", "project_id", "subject_type", "subject_id", "kind", "path", "content")
-    values (memory_create.tenant, v_owner, v_scope, v_agent, v_chat, v_project, v_subject_type, v_subject_id, 'core', memory_create.path, memory_create.content)
+    insert into "better_supabase"."memories" ("tenant_id", "owner_id", "scope", "agent_id", "chat_id", "project_id", "subject_type", "subject_id", "kind", "path", "content", "origin", "created_by")
+    values (memory_create.tenant, v_owner, v_scope, v_agent, v_chat, v_project, v_subject_type, v_subject_id, 'core', memory_create.path, memory_create.content, coalesce(memory_create.origin, 'user'), auth.uid())
     returning * into v_row;
   end if;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'origin', v_row."origin", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."memory_create"(uuid, text, text, jsonb, integer) from public, anon;
-grant execute on function "better_supabase"."memory_create"(uuid, text, text, jsonb, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."memory_create"(uuid, text, text, jsonb, integer, text) from public, anon;
+grant execute on function "better_supabase"."memory_create"(uuid, text, text, jsonb, integer, text) to authenticated, service_role;
 
 -- Replaces old_text with new_text in a core memory file; old_text has to
 -- appear exactly once.
-create or replace function "better_supabase"."memory_str_replace"(tenant uuid, path text, old_text text, new_text text, ns jsonb default '{}')
+
+create or replace function "better_supabase"."memory_str_replace"(tenant uuid, path text, old_text text, new_text text, ns jsonb default '{}', origin text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -4809,6 +5038,12 @@ begin
   if memory_str_replace.path is null or length(memory_str_replace.path) > 500 or memory_str_replace.path !~ '^/memories(/[A-Za-z0-9._ -]+)*$' or memory_str_replace.path ~ '(^|/)[.]{1,2}(/|$)' then
     raise exception '% is not a path under /memories', memory_str_replace.path using errcode = '22023', hint = 'MEMORY_PATH';
   end if;
+  if memory_str_replace.origin is not null and memory_str_replace.origin not in ('user', 'agent', 'import', 'system') then
+    raise exception 'origin % is not one of user, agent, import or system', memory_str_replace.origin using errcode = '22023', hint = 'MEMORY_ORIGIN';
+  end if;
+  if memory_str_replace.origin = 'system' and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role writes system memory' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."memories" x
   where x."tenant_id" = memory_str_replace.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and x."path" = memory_str_replace.path
   for update;
@@ -4829,17 +5064,18 @@ begin
   end if;
   update "better_supabase"."memories" x set
     "content" = replace(x."content", memory_str_replace.old_text, coalesce(memory_str_replace.new_text, '')),
-    "version" = x."version" + 1, "embedding" = null, "updated_at" = now()
+    "version" = x."version" + 1, "embedding" = null, "origin" = case when memory_str_replace.origin = 'agent' then 'agent' else x."origin" end, "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'origin', v_row."origin", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."memory_str_replace"(uuid, text, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."memory_str_replace"(uuid, text, text, text, jsonb) to authenticated, service_role;
+revoke execute on function "better_supabase"."memory_str_replace"(uuid, text, text, text, jsonb, text) from public, anon;
+grant execute on function "better_supabase"."memory_str_replace"(uuid, text, text, text, jsonb, text) to authenticated, service_role;
 
 -- Inserts text after line insert_line (0 inserts at the top).
-create or replace function "better_supabase"."memory_insert"(tenant uuid, path text, insert_line integer, insert_text text, ns jsonb default '{}')
+
+create or replace function "better_supabase"."memory_insert"(tenant uuid, path text, insert_line integer, insert_text text, ns jsonb default '{}', origin text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -4887,6 +5123,12 @@ begin
   if memory_insert.path is null or length(memory_insert.path) > 500 or memory_insert.path !~ '^/memories(/[A-Za-z0-9._ -]+)*$' or memory_insert.path ~ '(^|/)[.]{1,2}(/|$)' then
     raise exception '% is not a path under /memories', memory_insert.path using errcode = '22023', hint = 'MEMORY_PATH';
   end if;
+  if memory_insert.origin is not null and memory_insert.origin not in ('user', 'agent', 'import', 'system') then
+    raise exception 'origin % is not one of user, agent, import or system', memory_insert.origin using errcode = '22023', hint = 'MEMORY_ORIGIN';
+  end if;
+  if memory_insert.origin = 'system' and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role writes system memory' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."memories" x
   where x."tenant_id" = memory_insert.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and x."path" = memory_insert.path
   for update;
@@ -4901,14 +5143,14 @@ begin
   if length(v_content) > 100000 then
     raise exception 'memory content is limited to % characters', 100000 using errcode = '22023', hint = 'MEMORY_TOO_LARGE';
   end if;
-  update "better_supabase"."memories" x set "content" = v_content, "version" = x."version" + 1, "embedding" = null, "updated_at" = now()
+  update "better_supabase"."memories" x set "content" = v_content, "version" = x."version" + 1, "embedding" = null, "origin" = case when memory_insert.origin = 'agent' then 'agent' else x."origin" end, "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'origin', v_row."origin", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."memory_insert"(uuid, text, integer, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."memory_insert"(uuid, text, integer, text, jsonb) to authenticated, service_role;
+revoke execute on function "better_supabase"."memory_insert"(uuid, text, integer, text, jsonb, text) from public, anon;
+grant execute on function "better_supabase"."memory_insert"(uuid, text, integer, text, jsonb, text) to authenticated, service_role;
 
 -- Deletes a file, or a directory and everything under it, and returns the
 -- count. A deleted file stays restorable until purge_memories removes it.
@@ -5083,7 +5325,7 @@ begin
     or (v_owner is null and (v_scope not in ('organization', 'record') or v_private)) then
     raise exception 'ns % is not a memory namespace', memory_list.ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."path", x."created_at" desc), '[]') into v_rows
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."path", x."created_at" desc), '[]') into v_rows
   from (
     select * from "better_supabase"."memories" y
     where y."tenant_id" = memory_list.tenant and y."owner_id" is not distinct from v_owner and y."scope" = v_scope and y."agent_id" is not distinct from v_agent and y."chat_id" is not distinct from v_chat and y."project_id" is not distinct from v_project and y."subject_type" is not distinct from v_subject_type and y."subject_id" is not distinct from v_subject_id and y."superseded_by" is null and y."archived_at" is null and (y."expires_at" is null or y."expires_at" > now()) and y."kind" = memory_list.kind
@@ -5100,7 +5342,7 @@ grant execute on function "better_supabase"."memory_list"(uuid, jsonb, text, int
 -- newest first. ns names the namespace as memory_list does. filters is { kind
 -- (core, archival; archival by default), category (a value or a list), search
 -- (content), sort (createdAt, updatedAt, path, useCount, lastUsedAt), direction, facet,
--- count, limit, after, offset, paged, total, totalCap }. It runs as the
+-- count, limit, after, paged, total, totalCap }. It runs as the
 -- caller: row level security decides what shows.
 create or replace function "better_supabase"."page_memories"(tenant uuid, ns jsonb default '{}', filters jsonb default '{}')
 returns jsonb
@@ -5123,7 +5365,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -5160,8 +5401,8 @@ begin
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'kind') = 'array' then v_filters -> 'kind' when jsonb_typeof(v_filters -> 'kind') in ('string', 'number') then jsonb_build_array(v_filters -> 'kind') else '[]'::jsonb end) s where s not in ('core', 'archival')) then
     raise exception 'kind is core or archival' using errcode = '22023', hint = 'MEMORY_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'MEMORY_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'MEMORY_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('kind', 'category') then
@@ -5212,7 +5453,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -5222,7 +5463,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -5234,7 +5475,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -5244,7 +5485,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -5256,7 +5497,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -5266,7 +5507,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -5278,7 +5519,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -5288,7 +5529,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -5300,7 +5541,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."updated_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."updated_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -5310,7 +5551,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."updated_at" >= (v_after ->> 0)::timestamptz and ((x."updated_at" > (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."updated_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -5322,7 +5563,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."updated_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."updated_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -5332,7 +5573,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'path' and coalesce(v_dir, 'asc') = 'asc' then
@@ -5344,7 +5585,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."path", ''))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."path", ''))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -5354,7 +5595,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (coalesce(x."path", '') >= (v_after ->> 0)::text and ((coalesce(x."path", '') > (v_after ->> 0)::text) or (coalesce(x."path", '') = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."path", '') asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'path' and coalesce(v_dir, 'asc') = 'desc' then
@@ -5366,7 +5607,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."path", ''))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."path", ''))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -5376,7 +5617,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (coalesce(x."path", ''), x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by coalesce(x."path", '') desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'useCount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -5388,7 +5629,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."use_count")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."use_count")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -5398,7 +5639,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."use_count" >= (v_after ->> 0)::integer and ((x."use_count" > (v_after ->> 0)::integer) or (x."use_count" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."use_count" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'useCount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -5410,7 +5651,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."use_count")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."use_count")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -5420,7 +5661,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."use_count", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."use_count" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastUsedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -5432,7 +5673,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."last_used_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."last_used_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -5442,7 +5683,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (coalesce(x."last_used_at", 'epoch'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."last_used_at", 'epoch'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."last_used_at", 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."last_used_at", 'epoch'::timestamptz) asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastUsedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -5454,7 +5695,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."last_used_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."last_used_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -5464,7 +5705,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (coalesce(x."last_used_at", 'epoch'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."last_used_at", 'epoch'::timestamptz) desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -5498,7 +5739,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") from "better_supabase"."memories" x
+  select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") from "better_supabase"."memories" x
   where x."id" = get_memory.memory_id and x."archived_at" is null
 $$;
 revoke execute on function "better_supabase"."get_memory"(uuid) from public, anon;
@@ -5506,7 +5747,8 @@ grant execute on function "better_supabase"."get_memory"(uuid) to authenticated,
 
 -- Saves an archival fact, with its embedding when the caller has one, a
 -- category, a confidence from 0 to 1 that weighs it in searches, and the time
--- it expires.
+-- it expires. An embedding needs the model that made it; origin says who
+-- wrote the fact.
 
 create or replace function "better_supabase"."memory_save"(
   tenant uuid,
@@ -5517,7 +5759,8 @@ create or replace function "better_supabase"."memory_save"(
   source_message_id text default null,
   category text default null,
   confidence real default null,
-  expires_at timestamptz default null
+  expires_at timestamptz default null,
+  origin text default null
 )
 returns jsonb
 language plpgsql
@@ -5573,26 +5816,42 @@ begin
   if memory_save.category is not null and memory_save.category !~ '^[a-z0-9][a-z0-9_-]*$' then
     raise exception 'category % is not a lowercase slug', memory_save.category using errcode = '22023', hint = 'MEMORY_CATEGORY';
   end if;
-  insert into "better_supabase"."memories" ("tenant_id", "owner_id", "scope", "agent_id", "chat_id", "project_id", "subject_type", "subject_id", "kind", "content", "embedding", "embedding_model", "source_message_id", "category", "confidence", "expires_at")
-  values (memory_save.tenant, v_owner, v_scope, v_agent, v_chat, v_project, v_subject_type, v_subject_id, 'archival', memory_save.content, memory_save.embedding, memory_save.model, memory_save.source_message_id, memory_save.category, memory_save.confidence, memory_save.expires_at)
+  if memory_save.embedding is not null and memory_save.model is null then
+    raise exception 'an embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
+  if memory_save.origin is not null and memory_save.origin not in ('user', 'agent', 'import', 'system') then
+    raise exception 'origin % is not one of user, agent, import or system', memory_save.origin using errcode = '22023', hint = 'MEMORY_ORIGIN';
+  end if;
+  if memory_save.origin = 'system' and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role writes system memory' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
+  end if;
+  insert into "better_supabase"."memories" ("tenant_id", "owner_id", "scope", "agent_id", "chat_id", "project_id", "subject_type", "subject_id", "kind", "content", "embedding", "embedding_model", "source_message_id", "category", "confidence", "expires_at", "origin", "created_by")
+  values (memory_save.tenant, v_owner, v_scope, v_agent, v_chat, v_project, v_subject_type, v_subject_id, 'archival', memory_save.content, memory_save.embedding, memory_save.model, memory_save.source_message_id, memory_save.category, memory_save.confidence, memory_save.expires_at, coalesce(memory_save.origin, 'user'), auth.uid())
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'origin', v_row."origin", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz) from public, anon;
-grant execute on function "better_supabase"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz, text) from public, anon;
+grant execute on function "better_supabase"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz, text) to authenticated, service_role;
 
 -- Archival facts of a namespace ranked by reciprocal rank fusion of vector
--- and full-text search, weighed by confidence, each with its cosine
--- similarity when it has one. Counts each fact it returns as a use.
--- Volatile because it sets hnsw.iterative_scan, which it puts back before
--- returning so the rest of the caller's transaction keeps its own setting.
+-- and full-text search, weighed by confidence, each with its rank. A query
+-- embedding needs the model that made it and is compared only with facts
+-- that model embedded. origins keeps facts from those origins. The service
+-- role also gets each fact's cosine similarity; a signed-in caller gets the
+-- rank only, so similarity scores can't be used to probe the vectors.
+-- Counts each fact it returns as a use. Volatile because it sets
+-- hnsw.iterative_scan, which it puts back before returning so the rest of
+-- the caller's transaction keeps its own setting.
+
 create or replace function "better_supabase"."memory_search"(
   tenant uuid,
   query_embedding extensions.vector default null,
   query_text text default null,
   ns jsonb default '{}',
-  k integer default 8
+  k integer default 8,
+  model text default null,
+  origins text[] default null
 )
 returns jsonb
 language plpgsql
@@ -5636,15 +5895,19 @@ begin
     or (v_owner is null and (v_scope not in ('organization', 'record') or v_private)) then
     raise exception 'ns % is not a memory namespace', memory_search.ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
   end if;
+  if memory_search.query_embedding is not null and memory_search.model is null then
+    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
   with scoped as materialized (
     select x."id" as id from "better_supabase"."memories" x
     where x."tenant_id" = memory_search.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and (x."expires_at" is null or x."expires_at" > now()) and x."kind" = 'archival'
+      and (memory_search.origins is null or x."origin" = any(memory_search.origins))
   ),
   vector_hits as materialized (
     select t."id" as id, t."embedding" operator(extensions.<=>) memory_search.query_embedding as distance
     from "better_supabase"."memories" t
-    where memory_search.query_embedding is not null and t."embedding" is not null and t."id" in (select scoped.id from scoped)
+    where memory_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = memory_search.model and t."id" in (select scoped.id from scoped)
     order by t."embedding" operator(extensions.<=>) memory_search.query_embedding
     limit v_candidates
   ),
@@ -5671,15 +5934,15 @@ begin
     update "better_supabase"."memories" t set "use_count" = t."use_count" + 1, "last_used_at" = now()
     from fused f where t."id" = f.id
   )
-  select coalesce(jsonb_agg(jsonb_build_object('id', t."id", 'tenant_id', t."tenant_id", 'owner_id', t."owner_id", 'scope', t."scope", 'agent_id', t."agent_id", 'chat_id', t."chat_id", 'project_id', t."project_id", 'kind', t."kind", 'path', t."path", 'content', t."content", 'version', t."version", 'embedding_model', t."embedding_model", 'source_message_id', t."source_message_id", 'subject_type', t."subject_type", 'subject_id', t."subject_id", 'category', t."category", 'confidence', t."confidence", 'expires_at', t."expires_at", 'use_count', t."use_count", 'last_used_at', t."last_used_at", 'created_at', t."created_at", 'updated_at', t."updated_at") || jsonb_build_object('score', f.score, 'similarity', 1 - f.distance) order by f.score desc), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('id', t."id", 'tenant_id', t."tenant_id", 'owner_id', t."owner_id", 'scope', t."scope", 'agent_id', t."agent_id", 'chat_id', t."chat_id", 'project_id', t."project_id", 'kind', t."kind", 'path', t."path", 'content', t."content", 'version', t."version", 'embedding_model', t."embedding_model", 'source_message_id', t."source_message_id", 'subject_type', t."subject_type", 'subject_id', t."subject_id", 'category', t."category", 'confidence', t."confidence", 'expires_at', t."expires_at", 'use_count', t."use_count", 'last_used_at', t."last_used_at", 'origin', t."origin", 'created_by', t."created_by", 'created_at', t."created_at", 'updated_at', t."updated_at") || jsonb_build_object('score', f.score, 'rank', f.rank) || case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then jsonb_build_object('similarity', 1 - f.distance) else '{}'::jsonb end order by f.rank), '[]')
   into v_rows
-  from fused f join "better_supabase"."memories" t on t."id" = f.id;
+  from (select g.*, row_number() over (order by g.score desc) as rank from fused g) f join "better_supabase"."memories" t on t."id" = f.id;
   perform set_config('hnsw.iterative_scan', coalesce(nullif(v_scan, ''), 'off'), true);
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."memory_search"(uuid, extensions.vector, text, jsonb, integer) from public, anon;
-grant execute on function "better_supabase"."memory_search"(uuid, extensions.vector, text, jsonb, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."memory_search"(uuid, extensions.vector, text, jsonb, integer, text, text[]) from public, anon;
+grant execute on function "better_supabase"."memory_search"(uuid, extensions.vector, text, jsonb, integer, text, text[]) to authenticated, service_role;
 
 -- Forgets a memory: its owner, an admin for organization or record memory,
 -- or the service role. superseded_by points a replaced fact at its
@@ -5797,6 +6060,9 @@ declare
   v_items jsonb := case when jsonb_typeof(set_memory_embeddings.items) = 'object' then set_memory_embeddings.items -> 'items' else set_memory_embeddings.items end;
   v_count integer;
 begin
+  if set_memory_embeddings.model is null then
+    raise exception 'embeddings need the model that made them' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
   update "better_supabase"."memories" x set
     "embedding" = (e.value ->> 'embedding')::extensions.vector(1536),
     "embedding_model" = set_memory_embeddings.model
@@ -5828,7 +6094,8 @@ $$;
 revoke execute on function "better_supabase"."pending_memory_embeddings"(integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."pending_memory_embeddings"(integer) to service_role;
 
--- Stores a message's embedding. Returns false for temporary chats.
+-- Stores a message's embedding with the model that made it. Returns false
+-- for temporary chats.
 create or replace function "better_supabase"."set_ai_message_embedding"(
   chat_id uuid,
   message_id text,
@@ -5844,6 +6111,9 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 begin
+  if set_ai_message_embedding.model is null then
+    raise exception 'an embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
   insert into "better_supabase"."memory_message_embeddings" ("chat_id", "message_id", "user_id", "tenant_id", "embedding", "embedding_model")
   values (set_ai_message_embedding.chat_id, set_ai_message_embedding.message_id, set_ai_message_embedding.user_id, set_ai_message_embedding.tenant, set_ai_message_embedding.embedding, set_ai_message_embedding.model)
   on conflict ("chat_id", "message_id") do update set "embedding" = excluded."embedding", "embedding_model" = excluded."embedding_model";
@@ -5854,10 +6124,14 @@ revoke execute on function "better_supabase"."set_ai_message_embedding"(uuid, te
 grant execute on function "better_supabase"."set_ai_message_embedding"(uuid, text, uuid, uuid, extensions.vector, text) to service_role;
 
 -- The caller's earlier messages closest to a query, other than in
--- exclude_chat. Volatile and restores hnsw.iterative_scan, as memory_search.
+-- exclude_chat, among those embedded by the query's model. Each has its rank;
+-- only the service role also gets the cosine similarity. Volatile and
+-- restores hnsw.iterative_scan, as memory_search.
+
 create or replace function "better_supabase"."recall_ai_messages"(
   tenant uuid,
   query_embedding extensions.vector,
+  model text,
   k integer default 5,
   exclude_chat uuid default null,
   owner uuid default null
@@ -5873,26 +6147,33 @@ declare
   v_rows jsonb;
   v_scan text := current_setting('hnsw.iterative_scan', true);
 begin
+  if recall_ai_messages.model is null then
+    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
   if v_user is null then
     return '[]';
   end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
-  select coalesce(jsonb_agg(jsonb_build_object('chat_id', r.chat_id, 'message_id', r.message_id, 'similarity', 1 - r.distance) order by r.distance), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('chat_id', r.chat_id, 'message_id', r.message_id, 'rank', r.rank) || case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then jsonb_build_object('similarity', 1 - r.distance) else '{}'::jsonb end order by r.rank), '[]')
   into v_rows
   from (
-    select x."chat_id" as chat_id, x."message_id" as message_id, x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding as distance
-    from "better_supabase"."memory_message_embeddings" x
-    where x."user_id" = v_user and x."tenant_id" = recall_ai_messages.tenant
-      and x."chat_id" is distinct from recall_ai_messages.exclude_chat
-    order by x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding
-    limit least(greatest(recall_ai_messages.k, 1), 50)
+    select n.*, row_number() over (order by n.distance) as rank
+    from (
+      select x."chat_id" as chat_id, x."message_id" as message_id, x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding as distance
+      from "better_supabase"."memory_message_embeddings" x
+      where x."user_id" = v_user and x."tenant_id" = recall_ai_messages.tenant
+        and x."embedding_model" = recall_ai_messages.model
+        and x."chat_id" is distinct from recall_ai_messages.exclude_chat
+      order by x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding
+      limit least(greatest(recall_ai_messages.k, 1), 50)
+    ) n
   ) r;
   perform set_config('hnsw.iterative_scan', coalesce(nullif(v_scan, ''), 'off'), true);
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."recall_ai_messages"(uuid, extensions.vector, integer, uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."recall_ai_messages"(uuid, extensions.vector, integer, uuid, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."recall_ai_messages"(uuid, extensions.vector, text, integer, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."recall_ai_messages"(uuid, extensions.vector, text, integer, uuid, uuid) to authenticated, service_role;
 
 -- Documents an agent runtime keeps under an opaque scope key, such as eve's
 -- file memory and its replay records. Only the service role reads or writes
@@ -6031,6 +6312,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."memory_message_embed
 -- don't start with it.
 create index "memory_message_embeddings_tenant_idx" on "better_supabase"."memory_message_embeddings" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."memories"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."memory_documents"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.memory.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -6045,32 +6333,32 @@ as $$ select "better_supabase"."memory_view"($1, $2, $3) $$;
 revoke execute on function "api"."memory_view"(uuid, text, jsonb) from public, anon;
 grant execute on function "api"."memory_view"(uuid, text, jsonb) to authenticated, service_role;
 
-create or replace function "api"."memory_create"(tenant uuid, path text, content text, ns jsonb default '{}', expected_version integer default null)
+create or replace function "api"."memory_create"(tenant uuid, path text, content text, ns jsonb default '{}', expected_version integer default null, origin text default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."memory_create"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."memory_create"(uuid, text, text, jsonb, integer) from public, anon;
-grant execute on function "api"."memory_create"(uuid, text, text, jsonb, integer) to authenticated, service_role;
+as $$ select "better_supabase"."memory_create"($1, $2, $3, $4, $5, $6) $$;
+revoke execute on function "api"."memory_create"(uuid, text, text, jsonb, integer, text) from public, anon;
+grant execute on function "api"."memory_create"(uuid, text, text, jsonb, integer, text) to authenticated, service_role;
 
-create or replace function "api"."memory_str_replace"(tenant uuid, path text, old_text text, new_text text, ns jsonb default '{}')
+create or replace function "api"."memory_str_replace"(tenant uuid, path text, old_text text, new_text text, ns jsonb default '{}', origin text default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."memory_str_replace"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."memory_str_replace"(uuid, text, text, text, jsonb) from public, anon;
-grant execute on function "api"."memory_str_replace"(uuid, text, text, text, jsonb) to authenticated, service_role;
+as $$ select "better_supabase"."memory_str_replace"($1, $2, $3, $4, $5, $6) $$;
+revoke execute on function "api"."memory_str_replace"(uuid, text, text, text, jsonb, text) from public, anon;
+grant execute on function "api"."memory_str_replace"(uuid, text, text, text, jsonb, text) to authenticated, service_role;
 
-create or replace function "api"."memory_insert"(tenant uuid, path text, insert_line integer, insert_text text, ns jsonb default '{}')
+create or replace function "api"."memory_insert"(tenant uuid, path text, insert_line integer, insert_text text, ns jsonb default '{}', origin text default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."memory_insert"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."memory_insert"(uuid, text, integer, text, jsonb) from public, anon;
-grant execute on function "api"."memory_insert"(uuid, text, integer, text, jsonb) to authenticated, service_role;
+as $$ select "better_supabase"."memory_insert"($1, $2, $3, $4, $5, $6) $$;
+revoke execute on function "api"."memory_insert"(uuid, text, integer, text, jsonb, text) from public, anon;
+grant execute on function "api"."memory_insert"(uuid, text, integer, text, jsonb, text) to authenticated, service_role;
 
 create or replace function "api"."memory_delete"(tenant uuid, path text, ns jsonb default '{}')
 returns integer
@@ -6120,23 +6408,23 @@ as $$ select "better_supabase"."get_memory"($1) $$;
 revoke execute on function "api"."get_memory"(uuid) from public, anon;
 grant execute on function "api"."get_memory"(uuid) to authenticated, service_role;
 
-create or replace function "api"."memory_save"(tenant uuid, content text, ns jsonb default '{}', embedding extensions.vector default null, model text default null, source_message_id text default null, category text default null, confidence real default null, expires_at timestamptz default null)
+create or replace function "api"."memory_save"(tenant uuid, content text, ns jsonb default '{}', embedding extensions.vector default null, model text default null, source_message_id text default null, category text default null, confidence real default null, expires_at timestamptz default null, origin text default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."memory_save"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
-revoke execute on function "api"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz) from public, anon;
-grant execute on function "api"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz) to authenticated, service_role;
+as $$ select "better_supabase"."memory_save"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
+revoke execute on function "api"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz, text) from public, anon;
+grant execute on function "api"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz, text) to authenticated, service_role;
 
-create or replace function "api"."memory_search"(tenant uuid, query_embedding extensions.vector default null, query_text text default null, ns jsonb default '{}', k integer default 8)
+create or replace function "api"."memory_search"(tenant uuid, query_embedding extensions.vector default null, query_text text default null, ns jsonb default '{}', k integer default 8, model text default null, origins text[] default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."memory_search"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."memory_search"(uuid, extensions.vector, text, jsonb, integer) from public, anon;
-grant execute on function "api"."memory_search"(uuid, extensions.vector, text, jsonb, integer) to authenticated, service_role;
+as $$ select "better_supabase"."memory_search"($1, $2, $3, $4, $5, $6, $7) $$;
+revoke execute on function "api"."memory_search"(uuid, extensions.vector, text, jsonb, integer, text, text[]) from public, anon;
+grant execute on function "api"."memory_search"(uuid, extensions.vector, text, jsonb, integer, text, text[]) to authenticated, service_role;
 
 create or replace function "api"."memory_forget"(memory_id uuid, superseded_by uuid default null)
 returns boolean
@@ -6202,14 +6490,14 @@ as $$ select "better_supabase"."set_ai_message_embedding"($1, $2, $3, $4, $5, $6
 revoke execute on function "api"."set_ai_message_embedding"(uuid, text, uuid, uuid, extensions.vector, text) from public, anon, authenticated;
 grant execute on function "api"."set_ai_message_embedding"(uuid, text, uuid, uuid, extensions.vector, text) to service_role;
 
-create or replace function "api"."recall_ai_messages"(tenant uuid, query_embedding extensions.vector, k integer default 5, exclude_chat uuid default null, owner uuid default null)
+create or replace function "api"."recall_ai_messages"(tenant uuid, query_embedding extensions.vector, model text, k integer default 5, exclude_chat uuid default null, owner uuid default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."recall_ai_messages"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."recall_ai_messages"(uuid, extensions.vector, integer, uuid, uuid) from public, anon;
-grant execute on function "api"."recall_ai_messages"(uuid, extensions.vector, integer, uuid, uuid) to authenticated, service_role;
+as $$ select "better_supabase"."recall_ai_messages"($1, $2, $3, $4, $5, $6) $$;
+revoke execute on function "api"."recall_ai_messages"(uuid, extensions.vector, text, integer, uuid, uuid) from public, anon;
+grant execute on function "api"."recall_ai_messages"(uuid, extensions.vector, text, integer, uuid, uuid) to authenticated, service_role;
 
 create or replace function "api"."memory_document_read"(scope_key text, path text)
 returns jsonb
@@ -6242,21 +6530,21 @@ grant execute on function "api"."purge_memory_documents"(integer) to service_rol
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block-data memory
--- @bsb-hash sha256:c9ee4b319d14d465c6f95834df79c6fe7d16c7730b2450ff8ad4fba0175be588
+-- @bsb-hash sha256:98cab0e76046e57e4e0c5a0d9b0a63d7c60199d31de35d62a46764ec2d4d86c5
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('memory', 5, 'managed')
+values ('memory', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
--- @bsb-block memory@5 managed
--- @bsb-hash sha256:031711295774d9afb58608f1c03231acf513c343ec29fded291c93dcadfdeafa
+-- @bsb-block memory@6 managed
+-- @bsb-hash sha256:139c1546c890e3b0b7a3293307a86f380fbfb2b692d579f937bdf971753dcfa4
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6290,6 +6578,8 @@ alter table "better_supabase"."memories" add column if not exists "expires_at" t
 alter table "better_supabase"."memories" add column if not exists "archived_at" timestamptz;
 alter table "better_supabase"."memories" add column if not exists "use_count" integer not null default 0;
 alter table "better_supabase"."memories" add column if not exists "last_used_at" timestamptz;
+alter table "better_supabase"."memories" add column if not exists "origin" text not null default 'user' constraint bsb_memories_origin_check check ("origin" in ('user', 'agent', 'import', 'system'));
+alter table "better_supabase"."memories" add column if not exists "created_by" uuid references auth.users (id) on delete set null;
 alter table "better_supabase"."memories" add column if not exists "tsv" tsvector generated always as (to_tsvector('simple'::regconfig, "content")) stored;
 alter table "better_supabase"."memories" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."memories" add column if not exists "updated_at" timestamptz not null default now();
@@ -6303,6 +6593,7 @@ create index if not exists memories_subject_idx on "better_supabase"."memories" 
 create index if not exists memories_deleted_idx on "better_supabase"."memories" ("archived_at") where "archived_at" is not null;
 create index if not exists memories_expires_idx on "better_supabase"."memories" ("expires_at") where "expires_at" is not null;
 create index if not exists memories_superseded_idx on "better_supabase"."memories" ("superseded_by") where "superseded_by" is not null;
+create index if not exists memories_created_by_idx on "better_supabase"."memories" ("created_by") where "created_by" is not null;
 create index if not exists memories_embedding_idx on "better_supabase"."memories" using hnsw ("embedding" extensions.vector_cosine_ops);
 create index if not exists memories_tsv_idx on "better_supabase"."memories" using gin ("tsv");
 create index if not exists memories_pending_embedding_idx on "better_supabase"."memories" ("updated_at")
@@ -6396,8 +6687,10 @@ revoke execute on function "better_supabase"."memory_view"(uuid, text, jsonb) fr
 grant execute on function "better_supabase"."memory_view"(uuid, text, jsonb) to authenticated, service_role;
 
 -- Creates or overwrites a core memory file. expected_version 0 means the
--- file must not exist yet; another number must match its version.
-create or replace function "better_supabase"."memory_create"(tenant uuid, path text, content text, ns jsonb default '{}', expected_version integer default null)
+-- file must not exist yet; another number must match its version. origin
+-- says who wrote the content (user, agent, import or system).
+
+create or replace function "better_supabase"."memory_create"(tenant uuid, path text, content text, ns jsonb default '{}', expected_version integer default null, origin text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -6446,6 +6739,12 @@ begin
   if length(memory_create.content) > 100000 then
     raise exception 'memory content is limited to % characters', 100000 using errcode = '22023', hint = 'MEMORY_TOO_LARGE';
   end if;
+  if memory_create.origin is not null and memory_create.origin not in ('user', 'agent', 'import', 'system') then
+    raise exception 'origin % is not one of user, agent, import or system', memory_create.origin using errcode = '22023', hint = 'MEMORY_ORIGIN';
+  end if;
+  if memory_create.origin = 'system' and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role writes system memory' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."memories" x
   where x."tenant_id" = memory_create.tenant and x."owner_id" is not distinct from v_owner and x."scope"::text = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and x."path" = memory_create.path
   for update;
@@ -6453,26 +6752,27 @@ begin
     if memory_create.expected_version is not null and memory_create.expected_version <> v_row."version" then
       raise exception '% changed since version %', memory_create.path, memory_create.expected_version using errcode = '40001', hint = 'MEMORY_CONFLICT';
     end if;
-    update "better_supabase"."memories" x set "content" = memory_create.content, "version" = x."version" + 1, "embedding" = null, "updated_at" = now()
+    update "better_supabase"."memories" x set "content" = memory_create.content, "version" = x."version" + 1, "embedding" = null, "origin" = case when memory_create.origin = 'agent' then 'agent' else x."origin" end, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
   else
     if coalesce(memory_create.expected_version, 0) <> 0 then
       raise exception '% not found', memory_create.path using errcode = 'P0002', hint = 'MEMORY_NOT_FOUND';
     end if;
-    insert into "better_supabase"."memories" ("tenant_id", "owner_id", "scope", "agent_id", "chat_id", "project_id", "subject_type", "subject_id", "kind", "path", "content")
-    values (memory_create.tenant, v_owner, better_supabase.as_column_type(v_scope, (null::"better_supabase"."memories")."scope"), v_agent, v_chat, v_project, v_subject_type, v_subject_id, 'core', memory_create.path, memory_create.content)
+    insert into "better_supabase"."memories" ("tenant_id", "owner_id", "scope", "agent_id", "chat_id", "project_id", "subject_type", "subject_id", "kind", "path", "content", "origin", "created_by")
+    values (memory_create.tenant, v_owner, better_supabase.as_column_type(v_scope, (null::"better_supabase"."memories")."scope"), v_agent, v_chat, v_project, v_subject_type, v_subject_id, 'core', memory_create.path, memory_create.content, coalesce(memory_create.origin, 'user'), auth.uid())
     returning * into v_row;
   end if;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'origin', v_row."origin", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."memory_create"(uuid, text, text, jsonb, integer) from public, anon;
-grant execute on function "better_supabase"."memory_create"(uuid, text, text, jsonb, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."memory_create"(uuid, text, text, jsonb, integer, text) from public, anon;
+grant execute on function "better_supabase"."memory_create"(uuid, text, text, jsonb, integer, text) to authenticated, service_role;
 
 -- Replaces old_text with new_text in a core memory file; old_text has to
 -- appear exactly once.
-create or replace function "better_supabase"."memory_str_replace"(tenant uuid, path text, old_text text, new_text text, ns jsonb default '{}')
+
+create or replace function "better_supabase"."memory_str_replace"(tenant uuid, path text, old_text text, new_text text, ns jsonb default '{}', origin text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -6519,6 +6819,12 @@ begin
   if memory_str_replace.path is null or length(memory_str_replace.path) > 500 or memory_str_replace.path !~ '^/memories(/[A-Za-z0-9._ -]+)*$' or memory_str_replace.path ~ '(^|/)[.]{1,2}(/|$)' then
     raise exception '% is not a path under /memories', memory_str_replace.path using errcode = '22023', hint = 'MEMORY_PATH';
   end if;
+  if memory_str_replace.origin is not null and memory_str_replace.origin not in ('user', 'agent', 'import', 'system') then
+    raise exception 'origin % is not one of user, agent, import or system', memory_str_replace.origin using errcode = '22023', hint = 'MEMORY_ORIGIN';
+  end if;
+  if memory_str_replace.origin = 'system' and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role writes system memory' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."memories" x
   where x."tenant_id" = memory_str_replace.tenant and x."owner_id" is not distinct from v_owner and x."scope"::text = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and x."path" = memory_str_replace.path
   for update;
@@ -6539,17 +6845,18 @@ begin
   end if;
   update "better_supabase"."memories" x set
     "content" = replace(x."content", memory_str_replace.old_text, coalesce(memory_str_replace.new_text, '')),
-    "version" = x."version" + 1, "embedding" = null, "updated_at" = now()
+    "version" = x."version" + 1, "embedding" = null, "origin" = case when memory_str_replace.origin = 'agent' then 'agent' else x."origin" end, "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'origin', v_row."origin", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."memory_str_replace"(uuid, text, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."memory_str_replace"(uuid, text, text, text, jsonb) to authenticated, service_role;
+revoke execute on function "better_supabase"."memory_str_replace"(uuid, text, text, text, jsonb, text) from public, anon;
+grant execute on function "better_supabase"."memory_str_replace"(uuid, text, text, text, jsonb, text) to authenticated, service_role;
 
 -- Inserts text after line insert_line (0 inserts at the top).
-create or replace function "better_supabase"."memory_insert"(tenant uuid, path text, insert_line integer, insert_text text, ns jsonb default '{}')
+
+create or replace function "better_supabase"."memory_insert"(tenant uuid, path text, insert_line integer, insert_text text, ns jsonb default '{}', origin text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -6597,6 +6904,12 @@ begin
   if memory_insert.path is null or length(memory_insert.path) > 500 or memory_insert.path !~ '^/memories(/[A-Za-z0-9._ -]+)*$' or memory_insert.path ~ '(^|/)[.]{1,2}(/|$)' then
     raise exception '% is not a path under /memories', memory_insert.path using errcode = '22023', hint = 'MEMORY_PATH';
   end if;
+  if memory_insert.origin is not null and memory_insert.origin not in ('user', 'agent', 'import', 'system') then
+    raise exception 'origin % is not one of user, agent, import or system', memory_insert.origin using errcode = '22023', hint = 'MEMORY_ORIGIN';
+  end if;
+  if memory_insert.origin = 'system' and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role writes system memory' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."memories" x
   where x."tenant_id" = memory_insert.tenant and x."owner_id" is not distinct from v_owner and x."scope"::text = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and x."path" = memory_insert.path
   for update;
@@ -6611,14 +6924,14 @@ begin
   if length(v_content) > 100000 then
     raise exception 'memory content is limited to % characters', 100000 using errcode = '22023', hint = 'MEMORY_TOO_LARGE';
   end if;
-  update "better_supabase"."memories" x set "content" = v_content, "version" = x."version" + 1, "embedding" = null, "updated_at" = now()
+  update "better_supabase"."memories" x set "content" = v_content, "version" = x."version" + 1, "embedding" = null, "origin" = case when memory_insert.origin = 'agent' then 'agent' else x."origin" end, "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'origin', v_row."origin", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."memory_insert"(uuid, text, integer, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."memory_insert"(uuid, text, integer, text, jsonb) to authenticated, service_role;
+revoke execute on function "better_supabase"."memory_insert"(uuid, text, integer, text, jsonb, text) from public, anon;
+grant execute on function "better_supabase"."memory_insert"(uuid, text, integer, text, jsonb, text) to authenticated, service_role;
 
 -- Deletes a file, or a directory and everything under it, and returns the
 -- count. A deleted file stays restorable until purge_memories removes it.
@@ -6793,7 +7106,7 @@ begin
     or (v_owner is null and (v_scope not in ('organization', 'record') or v_private)) then
     raise exception 'ns % is not a memory namespace', memory_list.ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."path", x."created_at" desc), '[]') into v_rows
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."path", x."created_at" desc), '[]') into v_rows
   from (
     select * from "better_supabase"."memories" y
     where y."tenant_id" = memory_list.tenant and y."owner_id" is not distinct from v_owner and y."scope"::text = v_scope and y."agent_id" is not distinct from v_agent and y."chat_id" is not distinct from v_chat and y."project_id" is not distinct from v_project and y."subject_type" is not distinct from v_subject_type and y."subject_id" is not distinct from v_subject_id and y."superseded_by" is null and y."archived_at" is null and (y."expires_at" is null or y."expires_at" > now()) and y."kind"::text = memory_list.kind
@@ -6810,7 +7123,7 @@ grant execute on function "better_supabase"."memory_list"(uuid, jsonb, text, int
 -- newest first. ns names the namespace as memory_list does. filters is { kind
 -- (core, archival; archival by default), category (a value or a list), search
 -- (content), sort (createdAt, updatedAt, path, useCount, lastUsedAt), direction, facet,
--- count, limit, after, offset, paged, total, totalCap }. It runs as the
+-- count, limit, after, paged, total, totalCap }. It runs as the
 -- caller: row level security decides what shows.
 create or replace function "better_supabase"."page_memories"(tenant uuid, ns jsonb default '{}', filters jsonb default '{}')
 returns jsonb
@@ -6833,7 +7146,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -6870,8 +7182,8 @@ begin
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'kind') = 'array' then v_filters -> 'kind' when jsonb_typeof(v_filters -> 'kind') in ('string', 'number') then jsonb_build_array(v_filters -> 'kind') else '[]'::jsonb end) s where s not in ('core', 'archival')) then
     raise exception 'kind is core or archival' using errcode = '22023', hint = 'MEMORY_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'MEMORY_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'MEMORY_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('kind', 'category') then
@@ -6922,7 +7234,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope"::text = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -6932,7 +7244,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -6944,7 +7256,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope"::text = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -6954,7 +7266,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -6966,7 +7278,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope"::text = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -6976,7 +7288,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -6988,7 +7300,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope"::text = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -6998,7 +7310,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -7010,7 +7322,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."updated_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."updated_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope"::text = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -7020,7 +7332,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."updated_at" >= (v_after ->> 0)::timestamptz and ((x."updated_at" > (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."updated_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -7032,7 +7344,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."updated_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."updated_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope"::text = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -7042,7 +7354,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'path' and coalesce(v_dir, 'asc') = 'asc' then
@@ -7054,7 +7366,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."path", ''))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."path", ''))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope"::text = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -7064,7 +7376,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (coalesce(x."path", '') >= (v_after ->> 0)::text and ((coalesce(x."path", '') > (v_after ->> 0)::text) or (coalesce(x."path", '') = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."path", '') asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'path' and coalesce(v_dir, 'asc') = 'desc' then
@@ -7076,7 +7388,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."path", ''))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."path", ''))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope"::text = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -7086,7 +7398,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (coalesce(x."path", ''), x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by coalesce(x."path", '') desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'useCount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -7098,7 +7410,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."use_count")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."use_count")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope"::text = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -7108,7 +7420,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."use_count" >= (v_after ->> 0)::integer and ((x."use_count" > (v_after ->> 0)::integer) or (x."use_count" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."use_count" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'useCount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -7120,7 +7432,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."use_count")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."use_count")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope"::text = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -7130,7 +7442,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."use_count", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."use_count" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastUsedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -7142,7 +7454,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."last_used_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."last_used_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope"::text = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -7152,7 +7464,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (coalesce(x."last_used_at", 'epoch'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."last_used_at", 'epoch'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."last_used_at", 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."last_used_at", 'epoch'::timestamptz) asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastUsedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -7164,7 +7476,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."last_used_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."last_used_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."tenant_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope"::text = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -7174,7 +7486,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (coalesce(x."last_used_at", 'epoch'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."last_used_at", 'epoch'::timestamptz) desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -7208,7 +7520,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") from "better_supabase"."memories" x
+  select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") from "better_supabase"."memories" x
   where x."id" = get_memory.memory_id and x."archived_at" is null
 $$;
 revoke execute on function "better_supabase"."get_memory"(uuid) from public, anon;
@@ -7216,7 +7528,8 @@ grant execute on function "better_supabase"."get_memory"(uuid) to authenticated,
 
 -- Saves an archival fact, with its embedding when the caller has one, a
 -- category, a confidence from 0 to 1 that weighs it in searches, and the time
--- it expires.
+-- it expires. An embedding needs the model that made it; origin says who
+-- wrote the fact.
 
 create or replace function "better_supabase"."memory_save"(
   tenant uuid,
@@ -7227,7 +7540,8 @@ create or replace function "better_supabase"."memory_save"(
   source_message_id text default null,
   category text default null,
   confidence real default null,
-  expires_at timestamptz default null
+  expires_at timestamptz default null,
+  origin text default null
 )
 returns jsonb
 language plpgsql
@@ -7283,26 +7597,42 @@ begin
   if memory_save.category is not null and memory_save.category !~ '^[a-z0-9][a-z0-9_-]*$' then
     raise exception 'category % is not a lowercase slug', memory_save.category using errcode = '22023', hint = 'MEMORY_CATEGORY';
   end if;
-  insert into "better_supabase"."memories" ("tenant_id", "owner_id", "scope", "agent_id", "chat_id", "project_id", "subject_type", "subject_id", "kind", "content", "embedding", "embedding_model", "source_message_id", "category", "confidence", "expires_at")
-  values (memory_save.tenant, v_owner, better_supabase.as_column_type(v_scope, (null::"better_supabase"."memories")."scope"), v_agent, v_chat, v_project, v_subject_type, v_subject_id, 'archival', memory_save.content, memory_save.embedding, memory_save.model, memory_save.source_message_id, memory_save.category, memory_save.confidence, memory_save.expires_at)
+  if memory_save.embedding is not null and memory_save.model is null then
+    raise exception 'an embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
+  if memory_save.origin is not null and memory_save.origin not in ('user', 'agent', 'import', 'system') then
+    raise exception 'origin % is not one of user, agent, import or system', memory_save.origin using errcode = '22023', hint = 'MEMORY_ORIGIN';
+  end if;
+  if memory_save.origin = 'system' and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role writes system memory' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
+  end if;
+  insert into "better_supabase"."memories" ("tenant_id", "owner_id", "scope", "agent_id", "chat_id", "project_id", "subject_type", "subject_id", "kind", "content", "embedding", "embedding_model", "source_message_id", "category", "confidence", "expires_at", "origin", "created_by")
+  values (memory_save.tenant, v_owner, better_supabase.as_column_type(v_scope, (null::"better_supabase"."memories")."scope"), v_agent, v_chat, v_project, v_subject_type, v_subject_id, 'archival', memory_save.content, memory_save.embedding, memory_save.model, memory_save.source_message_id, memory_save.category, memory_save.confidence, memory_save.expires_at, coalesce(memory_save.origin, 'user'), auth.uid())
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'origin', v_row."origin", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz) from public, anon;
-grant execute on function "better_supabase"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz, text) from public, anon;
+grant execute on function "better_supabase"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz, text) to authenticated, service_role;
 
 -- Archival facts of a namespace ranked by reciprocal rank fusion of vector
--- and full-text search, weighed by confidence, each with its cosine
--- similarity when it has one. Counts each fact it returns as a use.
--- Volatile because it sets hnsw.iterative_scan, which it puts back before
--- returning so the rest of the caller's transaction keeps its own setting.
+-- and full-text search, weighed by confidence, each with its rank. A query
+-- embedding needs the model that made it and is compared only with facts
+-- that model embedded. origins keeps facts from those origins. The service
+-- role also gets each fact's cosine similarity; a signed-in caller gets the
+-- rank only, so similarity scores can't be used to probe the vectors.
+-- Counts each fact it returns as a use. Volatile because it sets
+-- hnsw.iterative_scan, which it puts back before returning so the rest of
+-- the caller's transaction keeps its own setting.
+
 create or replace function "better_supabase"."memory_search"(
   tenant uuid,
   query_embedding extensions.vector default null,
   query_text text default null,
   ns jsonb default '{}',
-  k integer default 8
+  k integer default 8,
+  model text default null,
+  origins text[] default null
 )
 returns jsonb
 language plpgsql
@@ -7346,15 +7676,19 @@ begin
     or (v_owner is null and (v_scope not in ('organization', 'record') or v_private)) then
     raise exception 'ns % is not a memory namespace', memory_search.ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
   end if;
+  if memory_search.query_embedding is not null and memory_search.model is null then
+    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
   with scoped as materialized (
     select x."id" as id from "better_supabase"."memories" x
     where x."tenant_id" = memory_search.tenant and x."owner_id" is not distinct from v_owner and x."scope"::text = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and (x."expires_at" is null or x."expires_at" > now()) and x."kind" = 'archival'
+      and (memory_search.origins is null or x."origin" = any(memory_search.origins))
   ),
   vector_hits as materialized (
     select t."id" as id, t."embedding" operator(extensions.<=>) memory_search.query_embedding as distance
     from "better_supabase"."memories" t
-    where memory_search.query_embedding is not null and t."embedding" is not null and t."id" in (select scoped.id from scoped)
+    where memory_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = memory_search.model and t."id" in (select scoped.id from scoped)
     order by t."embedding" operator(extensions.<=>) memory_search.query_embedding
     limit v_candidates
   ),
@@ -7381,15 +7715,15 @@ begin
     update "better_supabase"."memories" t set "use_count" = t."use_count" + 1, "last_used_at" = now()
     from fused f where t."id" = f.id
   )
-  select coalesce(jsonb_agg(jsonb_build_object('id', t."id", 'tenant_id', t."tenant_id", 'owner_id', t."owner_id", 'scope', t."scope", 'agent_id', t."agent_id", 'chat_id', t."chat_id", 'project_id', t."project_id", 'kind', t."kind", 'path', t."path", 'content', t."content", 'version', t."version", 'embedding_model', t."embedding_model", 'source_message_id', t."source_message_id", 'subject_type', t."subject_type", 'subject_id', t."subject_id", 'category', t."category", 'confidence', t."confidence", 'expires_at', t."expires_at", 'use_count', t."use_count", 'last_used_at', t."last_used_at", 'created_at', t."created_at", 'updated_at', t."updated_at") || jsonb_build_object('score', f.score, 'similarity', 1 - f.distance) order by f.score desc), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('id', t."id", 'tenant_id', t."tenant_id", 'owner_id', t."owner_id", 'scope', t."scope", 'agent_id', t."agent_id", 'chat_id', t."chat_id", 'project_id', t."project_id", 'kind', t."kind", 'path', t."path", 'content', t."content", 'version', t."version", 'embedding_model', t."embedding_model", 'source_message_id', t."source_message_id", 'subject_type', t."subject_type", 'subject_id', t."subject_id", 'category', t."category", 'confidence', t."confidence", 'expires_at', t."expires_at", 'use_count', t."use_count", 'last_used_at', t."last_used_at", 'origin', t."origin", 'created_by', t."created_by", 'created_at', t."created_at", 'updated_at', t."updated_at") || jsonb_build_object('score', f.score, 'rank', f.rank) || case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then jsonb_build_object('similarity', 1 - f.distance) else '{}'::jsonb end order by f.rank), '[]')
   into v_rows
-  from fused f join "better_supabase"."memories" t on t."id" = f.id;
+  from (select g.*, row_number() over (order by g.score desc) as rank from fused g) f join "better_supabase"."memories" t on t."id" = f.id;
   perform set_config('hnsw.iterative_scan', coalesce(nullif(v_scan, ''), 'off'), true);
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."memory_search"(uuid, extensions.vector, text, jsonb, integer) from public, anon;
-grant execute on function "better_supabase"."memory_search"(uuid, extensions.vector, text, jsonb, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."memory_search"(uuid, extensions.vector, text, jsonb, integer, text, text[]) from public, anon;
+grant execute on function "better_supabase"."memory_search"(uuid, extensions.vector, text, jsonb, integer, text, text[]) to authenticated, service_role;
 
 -- Forgets a memory: its owner, an admin for organization or record memory,
 -- or the service role. superseded_by points a replaced fact at its
@@ -7507,6 +7841,9 @@ declare
   v_items jsonb := case when jsonb_typeof(set_memory_embeddings.items) = 'object' then set_memory_embeddings.items -> 'items' else set_memory_embeddings.items end;
   v_count integer;
 begin
+  if set_memory_embeddings.model is null then
+    raise exception 'embeddings need the model that made them' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
   update "better_supabase"."memories" x set
     "embedding" = (e.value ->> 'embedding')::extensions.vector(1536),
     "embedding_model" = set_memory_embeddings.model
@@ -7538,7 +7875,8 @@ $$;
 revoke execute on function "better_supabase"."pending_memory_embeddings"(integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."pending_memory_embeddings"(integer) to service_role;
 
--- Stores a message's embedding. Returns false for temporary chats.
+-- Stores a message's embedding with the model that made it. Returns false
+-- for temporary chats.
 create or replace function "better_supabase"."set_ai_message_embedding"(
   chat_id uuid,
   message_id text,
@@ -7554,6 +7892,9 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 begin
+  if set_ai_message_embedding.model is null then
+    raise exception 'an embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
   insert into "better_supabase"."memory_message_embeddings" ("chat_id", "message_id", "user_id", "tenant_id", "embedding", "embedding_model")
   values (set_ai_message_embedding.chat_id, set_ai_message_embedding.message_id, set_ai_message_embedding.user_id, set_ai_message_embedding.tenant, set_ai_message_embedding.embedding, set_ai_message_embedding.model)
   on conflict ("chat_id", "message_id") do update set "embedding" = excluded."embedding", "embedding_model" = excluded."embedding_model";
@@ -7564,10 +7905,14 @@ revoke execute on function "better_supabase"."set_ai_message_embedding"(uuid, te
 grant execute on function "better_supabase"."set_ai_message_embedding"(uuid, text, uuid, uuid, extensions.vector, text) to service_role;
 
 -- The caller's earlier messages closest to a query, other than in
--- exclude_chat. Volatile and restores hnsw.iterative_scan, as memory_search.
+-- exclude_chat, among those embedded by the query's model. Each has its rank;
+-- only the service role also gets the cosine similarity. Volatile and
+-- restores hnsw.iterative_scan, as memory_search.
+
 create or replace function "better_supabase"."recall_ai_messages"(
   tenant uuid,
   query_embedding extensions.vector,
+  model text,
   k integer default 5,
   exclude_chat uuid default null,
   owner uuid default null
@@ -7583,26 +7928,33 @@ declare
   v_rows jsonb;
   v_scan text := current_setting('hnsw.iterative_scan', true);
 begin
+  if recall_ai_messages.model is null then
+    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
   if v_user is null then
     return '[]';
   end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
-  select coalesce(jsonb_agg(jsonb_build_object('chat_id', r.chat_id, 'message_id', r.message_id, 'similarity', 1 - r.distance) order by r.distance), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('chat_id', r.chat_id, 'message_id', r.message_id, 'rank', r.rank) || case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then jsonb_build_object('similarity', 1 - r.distance) else '{}'::jsonb end order by r.rank), '[]')
   into v_rows
   from (
-    select x."chat_id" as chat_id, x."message_id" as message_id, x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding as distance
-    from "better_supabase"."memory_message_embeddings" x
-    where x."user_id" = v_user and x."tenant_id" = recall_ai_messages.tenant
-      and x."chat_id" is distinct from recall_ai_messages.exclude_chat
-    order by x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding
-    limit least(greatest(recall_ai_messages.k, 1), 50)
+    select n.*, row_number() over (order by n.distance) as rank
+    from (
+      select x."chat_id" as chat_id, x."message_id" as message_id, x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding as distance
+      from "better_supabase"."memory_message_embeddings" x
+      where x."user_id" = v_user and x."tenant_id" = recall_ai_messages.tenant
+        and x."embedding_model" = recall_ai_messages.model
+        and x."chat_id" is distinct from recall_ai_messages.exclude_chat
+      order by x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding
+      limit least(greatest(recall_ai_messages.k, 1), 50)
+    ) n
   ) r;
   perform set_config('hnsw.iterative_scan', coalesce(nullif(v_scan, ''), 'off'), true);
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."recall_ai_messages"(uuid, extensions.vector, integer, uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."recall_ai_messages"(uuid, extensions.vector, integer, uuid, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."recall_ai_messages"(uuid, extensions.vector, text, integer, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."recall_ai_messages"(uuid, extensions.vector, text, integer, uuid, uuid) to authenticated, service_role;
 
 -- Documents an agent runtime keeps under an opaque scope key, such as eve's
 -- file memory and its replay records. Only the service role reads or writes
@@ -7739,24 +8091,31 @@ create policy bsb_tenant_scope_delete on "better_supabase"."memory_message_embed
 -- don't start with it.
 create index if not exists "memory_message_embeddings_tenant_idx" on "better_supabase"."memory_message_embeddings" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."memories"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."memory_documents"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block-data memory
--- @bsb-hash sha256:c9ee4b319d14d465c6f95834df79c6fe7d16c7730b2450ff8ad4fba0175be588
+-- @bsb-hash sha256:98cab0e76046e57e4e0c5a0d9b0a63d7c60199d31de35d62a46764ec2d4d86c5
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('memory', 5, 'managed')
+values ('memory', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
--- @bsb-block memory@5 managed
--- @bsb-hash sha256:c008a7aad2f14a219ef5595de8b30f6f787dc6eb64a738bf0d511d0bf5c370e2
+-- @bsb-block memory@6 managed
+-- @bsb-hash sha256:35fc377508e406f83b581c21306362188a3cf341badc4e6c2b4c3a03dda4c14e
 -- Memory for AI assistants: core memory as files under /memories edited with view, create, str_replace, insert, delete and rename with version checks; archival facts with hybrid similarity search; message embeddings to recall earlier chats, skipped for temporary chats; and versioned documents under an opaque scope key for agent runtimes such as eve.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7790,10 +8149,13 @@ create table "better_supabase"."memories" (
   "archived_at" timestamptz,
   "use_count" integer not null default 0,
   "last_used_at" timestamptz,
+  "origin" text not null default 'user' constraint bsb_memories_origin_check check ("origin" in ('user', 'agent', 'import', 'system')),
+  "created_by" uuid references auth.users (id) on delete set null,
   "tsv" tsvector generated always as (to_tsvector('simple'::regconfig, "content")) stored,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   constraint bsb_memories_check check (("kind" = 'core') = ("path" is not null)),
+  constraint bsb_memories_embedding_model_check check ("embedding" is null or "embedding_model" is not null),
   constraint bsb_memories_owner_check check ("scope" in ('organization', 'record') or "owner_id" is not null),
   constraint bsb_memories_subject_check check (("scope" = 'record') = ("subject_id" is not null) and ("subject_id" is null) = ("subject_type" is null))
 );
@@ -7807,6 +8169,7 @@ create index memories_subject_idx on "better_supabase"."memories" ("subject_type
 create index memories_deleted_idx on "better_supabase"."memories" ("archived_at") where "archived_at" is not null;
 create index memories_expires_idx on "better_supabase"."memories" ("expires_at") where "expires_at" is not null;
 create index memories_superseded_idx on "better_supabase"."memories" ("superseded_by") where "superseded_by" is not null;
+create index memories_created_by_idx on "better_supabase"."memories" ("created_by") where "created_by" is not null;
 create index memories_embedding_idx on "better_supabase"."memories" using hnsw ("embedding" extensions.vector_cosine_ops);
 create index memories_tsv_idx on "better_supabase"."memories" using gin ("tsv");
 create index memories_pending_embedding_idx on "better_supabase"."memories" ("updated_at")
@@ -7827,7 +8190,7 @@ create table "better_supabase"."memory_message_embeddings" (
   "user_id" uuid not null references auth.users (id) on delete cascade,
   "org_id" uuid not null,
   "embedding" extensions.vector(1536) not null,
-  "embedding_model" text,
+  "embedding_model" text not null,
   "created_at" timestamptz not null default now(),
   primary key ("chat_id", "message_id")
 );
@@ -7903,8 +8266,10 @@ revoke execute on function "better_supabase"."memory_view"(uuid, text, jsonb) fr
 grant execute on function "better_supabase"."memory_view"(uuid, text, jsonb) to authenticated, service_role;
 
 -- Creates or overwrites a core memory file. expected_version 0 means the
--- file must not exist yet; another number must match its version.
-create or replace function "better_supabase"."memory_create"(tenant uuid, path text, content text, ns jsonb default '{}', expected_version integer default null)
+-- file must not exist yet; another number must match its version. origin
+-- says who wrote the content (user, agent, import or system).
+
+create or replace function "better_supabase"."memory_create"(tenant uuid, path text, content text, ns jsonb default '{}', expected_version integer default null, origin text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -7953,6 +8318,12 @@ begin
   if length(memory_create.content) > 100000 then
     raise exception 'memory content is limited to % characters', 100000 using errcode = '22023', hint = 'MEMORY_TOO_LARGE';
   end if;
+  if memory_create.origin is not null and memory_create.origin not in ('user', 'agent', 'import', 'system') then
+    raise exception 'origin % is not one of user, agent, import or system', memory_create.origin using errcode = '22023', hint = 'MEMORY_ORIGIN';
+  end if;
+  if memory_create.origin = 'system' and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role writes system memory' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."memories" x
   where x."org_id" = memory_create.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and x."path" = memory_create.path
   for update;
@@ -7960,26 +8331,27 @@ begin
     if memory_create.expected_version is not null and memory_create.expected_version <> v_row."version" then
       raise exception '% changed since version %', memory_create.path, memory_create.expected_version using errcode = '40001', hint = 'MEMORY_CONFLICT';
     end if;
-    update "better_supabase"."memories" x set "content" = memory_create.content, "version" = x."version" + 1, "embedding" = null, "updated_at" = now()
+    update "better_supabase"."memories" x set "content" = memory_create.content, "version" = x."version" + 1, "embedding" = null, "origin" = case when memory_create.origin = 'agent' then 'agent' else x."origin" end, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
   else
     if coalesce(memory_create.expected_version, 0) <> 0 then
       raise exception '% not found', memory_create.path using errcode = 'P0002', hint = 'MEMORY_NOT_FOUND';
     end if;
-    insert into "better_supabase"."memories" ("org_id", "owner_id", "scope", "agent_id", "chat_id", "project_id", "subject_type", "subject_id", "kind", "path", "content")
-    values (memory_create.tenant, v_owner, v_scope, v_agent, v_chat, v_project, v_subject_type, v_subject_id, 'core', memory_create.path, memory_create.content)
+    insert into "better_supabase"."memories" ("org_id", "owner_id", "scope", "agent_id", "chat_id", "project_id", "subject_type", "subject_id", "kind", "path", "content", "origin", "created_by")
+    values (memory_create.tenant, v_owner, v_scope, v_agent, v_chat, v_project, v_subject_type, v_subject_id, 'core', memory_create.path, memory_create.content, coalesce(memory_create.origin, 'user'), auth.uid())
     returning * into v_row;
   end if;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."org_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."org_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'origin', v_row."origin", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."memory_create"(uuid, text, text, jsonb, integer) from public, anon;
-grant execute on function "better_supabase"."memory_create"(uuid, text, text, jsonb, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."memory_create"(uuid, text, text, jsonb, integer, text) from public, anon;
+grant execute on function "better_supabase"."memory_create"(uuid, text, text, jsonb, integer, text) to authenticated, service_role;
 
 -- Replaces old_text with new_text in a core memory file; old_text has to
 -- appear exactly once.
-create or replace function "better_supabase"."memory_str_replace"(tenant uuid, path text, old_text text, new_text text, ns jsonb default '{}')
+
+create or replace function "better_supabase"."memory_str_replace"(tenant uuid, path text, old_text text, new_text text, ns jsonb default '{}', origin text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -8026,6 +8398,12 @@ begin
   if memory_str_replace.path is null or length(memory_str_replace.path) > 500 or memory_str_replace.path !~ '^/memories(/[A-Za-z0-9._ -]+)*$' or memory_str_replace.path ~ '(^|/)[.]{1,2}(/|$)' then
     raise exception '% is not a path under /memories', memory_str_replace.path using errcode = '22023', hint = 'MEMORY_PATH';
   end if;
+  if memory_str_replace.origin is not null and memory_str_replace.origin not in ('user', 'agent', 'import', 'system') then
+    raise exception 'origin % is not one of user, agent, import or system', memory_str_replace.origin using errcode = '22023', hint = 'MEMORY_ORIGIN';
+  end if;
+  if memory_str_replace.origin = 'system' and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role writes system memory' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."memories" x
   where x."org_id" = memory_str_replace.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and x."path" = memory_str_replace.path
   for update;
@@ -8046,17 +8424,18 @@ begin
   end if;
   update "better_supabase"."memories" x set
     "content" = replace(x."content", memory_str_replace.old_text, coalesce(memory_str_replace.new_text, '')),
-    "version" = x."version" + 1, "embedding" = null, "updated_at" = now()
+    "version" = x."version" + 1, "embedding" = null, "origin" = case when memory_str_replace.origin = 'agent' then 'agent' else x."origin" end, "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."org_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."org_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'origin', v_row."origin", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."memory_str_replace"(uuid, text, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."memory_str_replace"(uuid, text, text, text, jsonb) to authenticated, service_role;
+revoke execute on function "better_supabase"."memory_str_replace"(uuid, text, text, text, jsonb, text) from public, anon;
+grant execute on function "better_supabase"."memory_str_replace"(uuid, text, text, text, jsonb, text) to authenticated, service_role;
 
 -- Inserts text after line insert_line (0 inserts at the top).
-create or replace function "better_supabase"."memory_insert"(tenant uuid, path text, insert_line integer, insert_text text, ns jsonb default '{}')
+
+create or replace function "better_supabase"."memory_insert"(tenant uuid, path text, insert_line integer, insert_text text, ns jsonb default '{}', origin text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -8104,6 +8483,12 @@ begin
   if memory_insert.path is null or length(memory_insert.path) > 500 or memory_insert.path !~ '^/memories(/[A-Za-z0-9._ -]+)*$' or memory_insert.path ~ '(^|/)[.]{1,2}(/|$)' then
     raise exception '% is not a path under /memories', memory_insert.path using errcode = '22023', hint = 'MEMORY_PATH';
   end if;
+  if memory_insert.origin is not null and memory_insert.origin not in ('user', 'agent', 'import', 'system') then
+    raise exception 'origin % is not one of user, agent, import or system', memory_insert.origin using errcode = '22023', hint = 'MEMORY_ORIGIN';
+  end if;
+  if memory_insert.origin = 'system' and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role writes system memory' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."memories" x
   where x."org_id" = memory_insert.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and x."path" = memory_insert.path
   for update;
@@ -8118,14 +8503,14 @@ begin
   if length(v_content) > 100000 then
     raise exception 'memory content is limited to % characters', 100000 using errcode = '22023', hint = 'MEMORY_TOO_LARGE';
   end if;
-  update "better_supabase"."memories" x set "content" = v_content, "version" = x."version" + 1, "embedding" = null, "updated_at" = now()
+  update "better_supabase"."memories" x set "content" = v_content, "version" = x."version" + 1, "embedding" = null, "origin" = case when memory_insert.origin = 'agent' then 'agent' else x."origin" end, "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."org_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."org_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'origin', v_row."origin", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."memory_insert"(uuid, text, integer, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."memory_insert"(uuid, text, integer, text, jsonb) to authenticated, service_role;
+revoke execute on function "better_supabase"."memory_insert"(uuid, text, integer, text, jsonb, text) from public, anon;
+grant execute on function "better_supabase"."memory_insert"(uuid, text, integer, text, jsonb, text) to authenticated, service_role;
 
 -- Deletes a file, or a directory and everything under it, and returns the
 -- count. A deleted file stays restorable until purge_memories removes it.
@@ -8300,7 +8685,7 @@ begin
     or (v_owner is null and (v_scope not in ('organization', 'record') or v_private)) then
     raise exception 'ns % is not a memory namespace', memory_list.ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."path", x."created_at" desc), '[]') into v_rows
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") order by x."path", x."created_at" desc), '[]') into v_rows
   from (
     select * from "better_supabase"."memories" y
     where y."org_id" = memory_list.tenant and y."owner_id" is not distinct from v_owner and y."scope" = v_scope and y."agent_id" is not distinct from v_agent and y."chat_id" is not distinct from v_chat and y."project_id" is not distinct from v_project and y."subject_type" is not distinct from v_subject_type and y."subject_id" is not distinct from v_subject_id and y."superseded_by" is null and y."archived_at" is null and (y."expires_at" is null or y."expires_at" > now()) and y."kind" = memory_list.kind
@@ -8317,7 +8702,7 @@ grant execute on function "better_supabase"."memory_list"(uuid, jsonb, text, int
 -- newest first. ns names the namespace as memory_list does. filters is { kind
 -- (core, archival; archival by default), category (a value or a list), search
 -- (content), sort (createdAt, updatedAt, path, useCount, lastUsedAt), direction, facet,
--- count, limit, after, offset, paged, total, totalCap }. It runs as the
+-- count, limit, after, paged, total, totalCap }. It runs as the
 -- caller: row level security decides what shows.
 create or replace function "better_supabase"."page_memories"(tenant uuid, ns jsonb default '{}', filters jsonb default '{}')
 returns jsonb
@@ -8340,7 +8725,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -8377,8 +8761,8 @@ begin
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'kind') = 'array' then v_filters -> 'kind' when jsonb_typeof(v_filters -> 'kind') in ('string', 'number') then jsonb_build_array(v_filters -> 'kind') else '[]'::jsonb end) s where s not in ('core', 'archival')) then
     raise exception 'kind is core or archival' using errcode = '22023', hint = 'MEMORY_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'MEMORY_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'MEMORY_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('kind', 'category') then
@@ -8429,7 +8813,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."org_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -8439,7 +8823,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -8451,7 +8835,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."org_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -8461,7 +8845,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -8473,7 +8857,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."org_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -8483,7 +8867,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -8495,7 +8879,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."org_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -8505,7 +8889,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -8517,7 +8901,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."updated_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."updated_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."org_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -8527,7 +8911,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."updated_at" >= (v_after ->> 0)::timestamptz and ((x."updated_at" > (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."updated_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -8539,7 +8923,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."updated_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."updated_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."org_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -8549,7 +8933,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'path' and coalesce(v_dir, 'asc') = 'asc' then
@@ -8561,7 +8945,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."path", ''))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."path", ''))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."org_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -8571,7 +8955,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (coalesce(x."path", '') >= (v_after ->> 0)::text and ((coalesce(x."path", '') > (v_after ->> 0)::text) or (coalesce(x."path", '') = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."path", '') asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'path' and coalesce(v_dir, 'asc') = 'desc' then
@@ -8583,7 +8967,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."path", ''))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."path", ''))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."org_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -8593,7 +8977,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (coalesce(x."path", ''), x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by coalesce(x."path", '') desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'useCount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -8605,7 +8989,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."use_count")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."use_count")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."org_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -8615,7 +8999,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."use_count" >= (v_after ->> 0)::integer and ((x."use_count" > (v_after ->> 0)::integer) or (x."use_count" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."use_count" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'useCount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -8627,7 +9011,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."use_count")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((x."use_count")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."org_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -8637,7 +9021,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (x."use_count", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."use_count" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastUsedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -8649,7 +9033,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."last_used_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."last_used_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."org_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -8659,7 +9043,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (coalesce(x."last_used_at", 'epoch'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."last_used_at", 'epoch'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."last_used_at", 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."last_used_at", 'epoch'::timestamptz) asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastUsedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -8671,7 +9055,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."last_used_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") as j, jsonb_build_array((coalesce(x."last_used_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."memories" x
       where x."org_id" = page_memories.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null
@@ -8681,7 +9065,7 @@ begin
         and (v_search is null or x."content" ilike v_search)
         and (v_after is null or (coalesce(x."last_used_at", 'epoch'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."last_used_at", 'epoch'::timestamptz) desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -8715,7 +9099,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'created_at', x."created_at", 'updated_at', x."updated_at") from "better_supabase"."memories" x
+  select jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'owner_id', x."owner_id", 'scope', x."scope", 'agent_id', x."agent_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'kind', x."kind", 'path', x."path", 'content', x."content", 'version', x."version", 'embedding_model', x."embedding_model", 'source_message_id', x."source_message_id", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'category', x."category", 'confidence', x."confidence", 'expires_at', x."expires_at", 'use_count', x."use_count", 'last_used_at', x."last_used_at", 'origin', x."origin", 'created_by', x."created_by", 'created_at', x."created_at", 'updated_at', x."updated_at") from "better_supabase"."memories" x
   where x."id" = get_memory.memory_id and x."archived_at" is null
 $$;
 revoke execute on function "better_supabase"."get_memory"(uuid) from public, anon;
@@ -8723,7 +9107,8 @@ grant execute on function "better_supabase"."get_memory"(uuid) to authenticated,
 
 -- Saves an archival fact, with its embedding when the caller has one, a
 -- category, a confidence from 0 to 1 that weighs it in searches, and the time
--- it expires.
+-- it expires. An embedding needs the model that made it; origin says who
+-- wrote the fact.
 
 create or replace function "better_supabase"."memory_save"(
   tenant uuid,
@@ -8734,7 +9119,8 @@ create or replace function "better_supabase"."memory_save"(
   source_message_id text default null,
   category text default null,
   confidence real default null,
-  expires_at timestamptz default null
+  expires_at timestamptz default null,
+  origin text default null
 )
 returns jsonb
 language plpgsql
@@ -8790,26 +9176,42 @@ begin
   if memory_save.category is not null and memory_save.category !~ '^[a-z0-9][a-z0-9_-]*$' then
     raise exception 'category % is not a lowercase slug', memory_save.category using errcode = '22023', hint = 'MEMORY_CATEGORY';
   end if;
-  insert into "better_supabase"."memories" ("org_id", "owner_id", "scope", "agent_id", "chat_id", "project_id", "subject_type", "subject_id", "kind", "content", "embedding", "embedding_model", "source_message_id", "category", "confidence", "expires_at")
-  values (memory_save.tenant, v_owner, v_scope, v_agent, v_chat, v_project, v_subject_type, v_subject_id, 'archival', memory_save.content, memory_save.embedding, memory_save.model, memory_save.source_message_id, memory_save.category, memory_save.confidence, memory_save.expires_at)
+  if memory_save.embedding is not null and memory_save.model is null then
+    raise exception 'an embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
+  if memory_save.origin is not null and memory_save.origin not in ('user', 'agent', 'import', 'system') then
+    raise exception 'origin % is not one of user, agent, import or system', memory_save.origin using errcode = '22023', hint = 'MEMORY_ORIGIN';
+  end if;
+  if memory_save.origin = 'system' and not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'only the service role writes system memory' using errcode = '42501', hint = 'MEMORY_FORBIDDEN';
+  end if;
+  insert into "better_supabase"."memories" ("org_id", "owner_id", "scope", "agent_id", "chat_id", "project_id", "subject_type", "subject_id", "kind", "content", "embedding", "embedding_model", "source_message_id", "category", "confidence", "expires_at", "origin", "created_by")
+  values (memory_save.tenant, v_owner, v_scope, v_agent, v_chat, v_project, v_subject_type, v_subject_id, 'archival', memory_save.content, memory_save.embedding, memory_save.model, memory_save.source_message_id, memory_save.category, memory_save.confidence, memory_save.expires_at, coalesce(memory_save.origin, 'user'), auth.uid())
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."org_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."org_id", 'owner_id', v_row."owner_id", 'scope', v_row."scope", 'agent_id', v_row."agent_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'kind', v_row."kind", 'path', v_row."path", 'content', v_row."content", 'version', v_row."version", 'embedding_model', v_row."embedding_model", 'source_message_id', v_row."source_message_id", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'category', v_row."category", 'confidence', v_row."confidence", 'expires_at', v_row."expires_at", 'use_count', v_row."use_count", 'last_used_at', v_row."last_used_at", 'origin', v_row."origin", 'created_by', v_row."created_by", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
 end;
 $$;
-revoke execute on function "better_supabase"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz) from public, anon;
-grant execute on function "better_supabase"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz, text) from public, anon;
+grant execute on function "better_supabase"."memory_save"(uuid, text, jsonb, extensions.vector, text, text, text, real, timestamptz, text) to authenticated, service_role;
 
 -- Archival facts of a namespace ranked by reciprocal rank fusion of vector
--- and full-text search, weighed by confidence, each with its cosine
--- similarity when it has one. Counts each fact it returns as a use.
--- Volatile because it sets hnsw.iterative_scan, which it puts back before
--- returning so the rest of the caller's transaction keeps its own setting.
+-- and full-text search, weighed by confidence, each with its rank. A query
+-- embedding needs the model that made it and is compared only with facts
+-- that model embedded. origins keeps facts from those origins. The service
+-- role also gets each fact's cosine similarity; a signed-in caller gets the
+-- rank only, so similarity scores can't be used to probe the vectors.
+-- Counts each fact it returns as a use. Volatile because it sets
+-- hnsw.iterative_scan, which it puts back before returning so the rest of
+-- the caller's transaction keeps its own setting.
+
 create or replace function "better_supabase"."memory_search"(
   tenant uuid,
   query_embedding extensions.vector default null,
   query_text text default null,
   ns jsonb default '{}',
-  k integer default 8
+  k integer default 8,
+  model text default null,
+  origins text[] default null
 )
 returns jsonb
 language plpgsql
@@ -8853,15 +9255,19 @@ begin
     or (v_owner is null and (v_scope not in ('organization', 'record') or v_private)) then
     raise exception 'ns % is not a memory namespace', memory_search.ns using errcode = '22023', hint = 'MEMORY_NAMESPACE';
   end if;
+  if memory_search.query_embedding is not null and memory_search.model is null then
+    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
   with scoped as materialized (
     select x."id" as id from "better_supabase"."memories" x
     where x."org_id" = memory_search.tenant and x."owner_id" is not distinct from v_owner and x."scope" = v_scope and x."agent_id" is not distinct from v_agent and x."chat_id" is not distinct from v_chat and x."project_id" is not distinct from v_project and x."subject_type" is not distinct from v_subject_type and x."subject_id" is not distinct from v_subject_id and x."superseded_by" is null and x."archived_at" is null and (x."expires_at" is null or x."expires_at" > now()) and x."kind" = 'archival'
+      and (memory_search.origins is null or x."origin" = any(memory_search.origins))
   ),
   vector_hits as materialized (
     select t."id" as id, t."embedding" operator(extensions.<=>) memory_search.query_embedding as distance
     from "better_supabase"."memories" t
-    where memory_search.query_embedding is not null and t."embedding" is not null and t."id" in (select scoped.id from scoped)
+    where memory_search.query_embedding is not null and t."embedding" is not null and t."embedding_model" = memory_search.model and t."id" in (select scoped.id from scoped)
     order by t."embedding" operator(extensions.<=>) memory_search.query_embedding
     limit v_candidates
   ),
@@ -8888,15 +9294,15 @@ begin
     update "better_supabase"."memories" t set "use_count" = t."use_count" + 1, "last_used_at" = now()
     from fused f where t."id" = f.id
   )
-  select coalesce(jsonb_agg(jsonb_build_object('id', t."id", 'tenant_id', t."org_id", 'owner_id', t."owner_id", 'scope', t."scope", 'agent_id', t."agent_id", 'chat_id', t."chat_id", 'project_id', t."project_id", 'kind', t."kind", 'path', t."path", 'content', t."content", 'version', t."version", 'embedding_model', t."embedding_model", 'source_message_id', t."source_message_id", 'subject_type', t."subject_type", 'subject_id', t."subject_id", 'category', t."category", 'confidence', t."confidence", 'expires_at', t."expires_at", 'use_count', t."use_count", 'last_used_at', t."last_used_at", 'created_at', t."created_at", 'updated_at', t."updated_at") || jsonb_build_object('score', f.score, 'similarity', 1 - f.distance) order by f.score desc), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('id', t."id", 'tenant_id', t."org_id", 'owner_id', t."owner_id", 'scope', t."scope", 'agent_id', t."agent_id", 'chat_id', t."chat_id", 'project_id', t."project_id", 'kind', t."kind", 'path', t."path", 'content', t."content", 'version', t."version", 'embedding_model', t."embedding_model", 'source_message_id', t."source_message_id", 'subject_type', t."subject_type", 'subject_id', t."subject_id", 'category', t."category", 'confidence', t."confidence", 'expires_at', t."expires_at", 'use_count', t."use_count", 'last_used_at', t."last_used_at", 'origin', t."origin", 'created_by', t."created_by", 'created_at', t."created_at", 'updated_at', t."updated_at") || jsonb_build_object('score', f.score, 'rank', f.rank) || case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then jsonb_build_object('similarity', 1 - f.distance) else '{}'::jsonb end order by f.rank), '[]')
   into v_rows
-  from fused f join "better_supabase"."memories" t on t."id" = f.id;
+  from (select g.*, row_number() over (order by g.score desc) as rank from fused g) f join "better_supabase"."memories" t on t."id" = f.id;
   perform set_config('hnsw.iterative_scan', coalesce(nullif(v_scan, ''), 'off'), true);
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."memory_search"(uuid, extensions.vector, text, jsonb, integer) from public, anon;
-grant execute on function "better_supabase"."memory_search"(uuid, extensions.vector, text, jsonb, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."memory_search"(uuid, extensions.vector, text, jsonb, integer, text, text[]) from public, anon;
+grant execute on function "better_supabase"."memory_search"(uuid, extensions.vector, text, jsonb, integer, text, text[]) to authenticated, service_role;
 
 -- Forgets a memory: its owner, an admin for organization or record memory,
 -- or the service role. superseded_by points a replaced fact at its
@@ -9014,6 +9420,9 @@ declare
   v_items jsonb := case when jsonb_typeof(set_memory_embeddings.items) = 'object' then set_memory_embeddings.items -> 'items' else set_memory_embeddings.items end;
   v_count integer;
 begin
+  if set_memory_embeddings.model is null then
+    raise exception 'embeddings need the model that made them' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
   update "better_supabase"."memories" x set
     "embedding" = (e.value ->> 'embedding')::extensions.vector(1536),
     "embedding_model" = set_memory_embeddings.model
@@ -9045,7 +9454,8 @@ $$;
 revoke execute on function "better_supabase"."pending_memory_embeddings"(integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."pending_memory_embeddings"(integer) to service_role;
 
--- Stores a message's embedding. Returns false for temporary chats.
+-- Stores a message's embedding with the model that made it. Returns false
+-- for temporary chats.
 create or replace function "better_supabase"."set_ai_message_embedding"(
   chat_id uuid,
   message_id text,
@@ -9061,6 +9471,9 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 begin
+  if set_ai_message_embedding.model is null then
+    raise exception 'an embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
   insert into "better_supabase"."memory_message_embeddings" ("chat_id", "message_id", "user_id", "org_id", "embedding", "embedding_model")
   values (set_ai_message_embedding.chat_id, set_ai_message_embedding.message_id, set_ai_message_embedding.user_id, set_ai_message_embedding.tenant, set_ai_message_embedding.embedding, set_ai_message_embedding.model)
   on conflict ("chat_id", "message_id") do update set "embedding" = excluded."embedding", "embedding_model" = excluded."embedding_model";
@@ -9071,10 +9484,14 @@ revoke execute on function "better_supabase"."set_ai_message_embedding"(uuid, te
 grant execute on function "better_supabase"."set_ai_message_embedding"(uuid, text, uuid, uuid, extensions.vector, text) to service_role;
 
 -- The caller's earlier messages closest to a query, other than in
--- exclude_chat. Volatile and restores hnsw.iterative_scan, as memory_search.
+-- exclude_chat, among those embedded by the query's model. Each has its rank;
+-- only the service role also gets the cosine similarity. Volatile and
+-- restores hnsw.iterative_scan, as memory_search.
+
 create or replace function "better_supabase"."recall_ai_messages"(
   tenant uuid,
   query_embedding extensions.vector,
+  model text,
   k integer default 5,
   exclude_chat uuid default null,
   owner uuid default null
@@ -9090,26 +9507,33 @@ declare
   v_rows jsonb;
   v_scan text := current_setting('hnsw.iterative_scan', true);
 begin
+  if recall_ai_messages.model is null then
+    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'MEMORY_MODEL_REQUIRED';
+  end if;
   if v_user is null then
     return '[]';
   end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
-  select coalesce(jsonb_agg(jsonb_build_object('chat_id', r.chat_id, 'message_id', r.message_id, 'similarity', 1 - r.distance) order by r.distance), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('chat_id', r.chat_id, 'message_id', r.message_id, 'rank', r.rank) || case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then jsonb_build_object('similarity', 1 - r.distance) else '{}'::jsonb end order by r.rank), '[]')
   into v_rows
   from (
-    select x."chat_id" as chat_id, x."message_id" as message_id, x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding as distance
-    from "better_supabase"."memory_message_embeddings" x
-    where x."user_id" = v_user and x."org_id" = recall_ai_messages.tenant
-      and x."chat_id" is distinct from recall_ai_messages.exclude_chat
-    order by x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding
-    limit least(greatest(recall_ai_messages.k, 1), 50)
+    select n.*, row_number() over (order by n.distance) as rank
+    from (
+      select x."chat_id" as chat_id, x."message_id" as message_id, x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding as distance
+      from "better_supabase"."memory_message_embeddings" x
+      where x."user_id" = v_user and x."org_id" = recall_ai_messages.tenant
+        and x."embedding_model" = recall_ai_messages.model
+        and x."chat_id" is distinct from recall_ai_messages.exclude_chat
+      order by x."embedding" operator(extensions.<=>) recall_ai_messages.query_embedding
+      limit least(greatest(recall_ai_messages.k, 1), 50)
+    ) n
   ) r;
   perform set_config('hnsw.iterative_scan', coalesce(nullif(v_scan, ''), 'off'), true);
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."recall_ai_messages"(uuid, extensions.vector, integer, uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."recall_ai_messages"(uuid, extensions.vector, integer, uuid, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."recall_ai_messages"(uuid, extensions.vector, text, integer, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."recall_ai_messages"(uuid, extensions.vector, text, integer, uuid, uuid) to authenticated, service_role;
 
 -- Documents an agent runtime keeps under an opaque scope key, such as eve's
 -- file memory and its replay records. Only the service role reads or writes
@@ -9248,16 +9672,23 @@ create policy bsb_tenant_scope_delete on "better_supabase"."memory_message_embed
 -- don't start with it.
 create index "memory_message_embeddings_tenant_idx" on "better_supabase"."memory_message_embeddings" ("org_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."memories"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."memory_documents"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_050_memory.sql
 -- better-supabase module: memory
 -- @bsb-block-data memory
--- @bsb-hash sha256:c9ee4b319d14d465c6f95834df79c6fe7d16c7730b2450ff8ad4fba0175be588
+-- @bsb-hash sha256:98cab0e76046e57e4e0c5a0d9b0a63d7c60199d31de35d62a46764ec2d4d86c5
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('memory', 5, 'managed')
+values ('memory', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

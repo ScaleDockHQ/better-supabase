@@ -4,12 +4,14 @@ import type {
   AiFileBucket,
   AiFileStorage,
 } from "../../../src/blocks/ai-files/index.ts";
+import type { C2paReader } from "../../../src/blocks/dam/c2pa.ts";
 import type { BlockTransport } from "../../../src/core/block-transport.ts";
 
 import {
   aiFileUrl,
   createAiFiles,
   parseAiFileUrl,
+  TRAINED_ALGORITHMIC_MEDIA,
 } from "../../../src/blocks/ai-files/index.ts";
 
 const AT = "2026-01-01T00:00:00Z";
@@ -91,6 +93,7 @@ function fakeBucket(): AiFileBucket & { readonly calls: string[] } {
 function setup(
   respond: (fn: string, args: Record<string, unknown>) => unknown,
   maxBytes?: number,
+  c2pa?: C2paReader,
 ) {
   const bucket = fakeBucket();
   const storage: AiFileStorage = { from: () => bucket };
@@ -112,6 +115,7 @@ function setup(
     storage,
     downloadTtl: 60,
     ...(maxBytes === undefined ? {} : { maxBytes }),
+    ...(c2pa === undefined ? {} : { c2pa }),
   });
 
   return { files, bucket, user, server };
@@ -619,5 +623,183 @@ describe("createAiFiles", () => {
     ];
 
     expect(await files.sign(messages)).toBe(messages);
+  });
+});
+
+describe("createAiFiles provenance", () => {
+  const reader = (
+    read: C2paReader["read"],
+  ): C2paReader & { readonly seen: Uint8Array[] } => {
+    const seen: Uint8Array[] = [];
+
+    return {
+      apiVersion: 1,
+      name: "fake",
+      seen,
+      read: (input) => {
+        seen.push(input.bytes);
+
+        return read(input);
+      },
+    };
+  };
+
+  it("reads C2PA on confirm and records it through the service role", async () => {
+    const c2pa = reader(async () => ({
+      actions: [
+        {
+          action: "c2pa.created",
+          digitalSourceType: TRAINED_ALGORITHMIC_MEDIA,
+        },
+      ],
+      ingredients: [],
+      valid: true,
+      validationErrors: [],
+    }));
+
+    const { files, server } = setup(
+      (fn, args) =>
+        fn === "set_ai_file_provenance"
+          ? fileRow({
+              ai_generated: args["ai_generated"],
+              digital_source_type: args["digital_source_type"],
+              c2pa_status: args["c2pa_status"],
+            })
+          : fileRow(),
+      undefined,
+      c2pa,
+    );
+
+    const file = await files.files.confirm({ fileId: "f1" }).orThrow();
+
+    expect(c2pa.seen).toHaveLength(1);
+    expect(server).toHaveBeenCalledWith(
+      "better_supabase",
+      "set_ai_file_provenance",
+      {
+        file_id: "f1",
+        ai_generated: true,
+        digital_source_type: TRAINED_ALGORITHMIC_MEDIA,
+        c2pa_status: "valid",
+      },
+    );
+    expect([file.aiGenerated, file.digitalSourceType, file.c2paStatus]).toEqual(
+      [true, TRAINED_ALGORITHMIC_MEDIA, "valid"],
+    );
+  });
+
+  it("records a trusted signer as trusted", async () => {
+    const c2pa = reader(async () => ({
+      actions: [{ action: "c2pa.created" }],
+      ingredients: [],
+      valid: true,
+      trusted: true,
+      validationErrors: [],
+    }));
+
+    const { files, server } = setup(() => fileRow(), undefined, c2pa);
+    await files.files.confirm({ fileId: "f1" }).orThrow();
+
+    expect(server).toHaveBeenCalledWith(
+      "better_supabase",
+      "set_ai_file_provenance",
+      {
+        file_id: "f1",
+        ai_generated: false,
+        digital_source_type: null,
+        c2pa_status: "trusted",
+      },
+    );
+  });
+
+  it("keeps the source type of an invalid manifest out", async () => {
+    const c2pa = reader(async () => ({
+      actions: [
+        {
+          action: "c2pa.created",
+          digitalSourceType: TRAINED_ALGORITHMIC_MEDIA,
+        },
+      ],
+      ingredients: [],
+      valid: false,
+      validationErrors: ["assertion.dataHash.mismatch"],
+    }));
+
+    const { files, server } = setup(() => fileRow(), undefined, c2pa);
+    await files.files.confirm({ fileId: "f1" }).orThrow();
+
+    expect(server).toHaveBeenCalledWith(
+      "better_supabase",
+      "set_ai_file_provenance",
+      {
+        file_id: "f1",
+        ai_generated: true,
+        digital_source_type: null,
+        c2pa_status: "invalid",
+      },
+    );
+  });
+
+  it("fails confirm when the reader fails, and skips a file already read", async () => {
+    const failing = reader(() => Promise.reject(new Error("boom")));
+    const first = setup(() => fileRow(), undefined, failing);
+    const result = await first.files.files.confirm({ fileId: "f1" });
+
+    expect(result.ok ? undefined : result.error.hint).toBe(
+      "C2PA_READER_FAILED",
+    );
+
+    const unused = reader(() => Promise.resolve(undefined));
+
+    const second = setup(
+      () => fileRow({ c2pa_status: "absent" }),
+      undefined,
+      unused,
+    );
+
+    const read = await second.files.files.confirm({ fileId: "f1" }).orThrow();
+    expect(read.c2paStatus).toBe("absent");
+    expect(unused.seen).toEqual([]);
+  });
+
+  it("refuses a reader with another apiVersion", () => {
+    expect(() =>
+      setup(() => null, undefined, {
+        // SAFETY: the test passes a reader of a version the type rejects.
+        apiVersion: 2 as 1,
+        name: "future",
+        read: () => Promise.resolve(undefined),
+      }),
+    ).toThrow(/targets C2PA reader API 2/);
+  });
+
+  it("marks a file generated with the IPTC source type", async () => {
+    const { files, server } = setup((_fn, args) =>
+      fileRow({
+        ai_generated: args["ai_generated"],
+        digital_source_type: args["digital_source_type"],
+      }),
+    );
+
+    const file = await files.files.markGenerated({ fileId: "f1" }).orThrow();
+
+    expect(server).toHaveBeenCalledWith(
+      "better_supabase",
+      "set_ai_file_provenance",
+      {
+        file_id: "f1",
+        ai_generated: true,
+        digital_source_type: TRAINED_ALGORITHMIC_MEDIA,
+        c2pa_status: null,
+      },
+    );
+    expect(file.aiGenerated).toBe(true);
+
+    const bad = await files.files.markGenerated({
+      fileId: "f1",
+      digitalSourceType: "ai",
+    });
+
+    expect(bad.ok ? undefined : bad.error.hint).toBe("AI_FILE_SOURCE_TYPE");
   });
 });

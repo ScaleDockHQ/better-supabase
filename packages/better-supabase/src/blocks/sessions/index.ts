@@ -23,6 +23,8 @@ export {
   type UserSession,
 } from "./sessions.ts";
 
+export { authErrorKey } from "../auth-reply.ts";
+
 export { sessionsBlock } from "./manifest.ts";
 
 export type { SessionsOverview, SessionsOverviewEntry } from "./overview.ts";

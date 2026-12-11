@@ -309,7 +309,7 @@ create table if not exists ${partners} (
 );
 
 create table if not exists ${members} (
-  ${mc("partner")} uuid not null references ${partners} (${pc("id")}),
+  ${mc("partner")} uuid not null references ${partners} (${pc("id")}) on delete cascade,
   ${mc("user")} uuid not null,
   ${mc("role")} text not null,
   ${mc("disabledAt")} timestamptz,
@@ -317,14 +317,14 @@ create table if not exists ${members} (
 );
 
 create table if not exists ${scopes} (
-  ${ctx.col("scopes", "partner")} uuid not null references ${partners} (${pc("id")}),
+  ${ctx.col("scopes", "partner")} uuid not null references ${partners} (${pc("id")}) on delete cascade,
   ${ctx.col("scopes", "scope")} text not null,
   ${ctx.col("scopes", "value")} text not null,
   primary key (${ctx.col("scopes", "partner")}, ${ctx.col("scopes", "scope")}, ${ctx.col("scopes", "value")})
 );
 
 alter table ${tenant.table}
-  add column if not exists partner_id uuid references ${partners} (${pc("id")});
+  add column if not exists partner_id uuid references ${partners} (${pc("id")}) on delete set null;
 
 create index if not exists ${ctx.naming.rename("organizations_partner_id_idx")} on ${tenant.table} (partner_id);
 

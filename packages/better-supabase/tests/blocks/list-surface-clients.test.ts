@@ -40,6 +40,7 @@ import { createTemplates } from "../../src/blocks/templates/index.ts";
 import { createTills } from "../../src/blocks/tills/index.ts";
 import { createVersions } from "../../src/blocks/versions/index.ts";
 import { createWarehouse } from "../../src/blocks/warehouse/index.ts";
+import { encodePageCursor } from "../../src/core/cursor.ts";
 import { fieldsTransport } from "./fields-transport.ts";
 
 interface Case {
@@ -963,7 +964,7 @@ describe.each(CASES)("list surface client of $label", (spec) => {
       .list(transport)
       .page({
         limit: 5,
-        after: ["x", "y"],
+        after: encodePageCursor(["x", "y"]),
         sort: { by: spec.sort, direction: "asc" },
         filters: { [spec.filter]: ["one", "two"] },
       })
@@ -972,7 +973,7 @@ describe.each(CASES)("list surface client of $label", (spec) => {
     expect(page).toEqual({
       items: [],
       hasMore: true,
-      nextCursor: ["a", "b"],
+      nextCursor: encodePageCursor(["a", "b"]),
       sorted: { applied: [{ by: spec.sort, direction: "asc" }], ignored: [] },
     });
 

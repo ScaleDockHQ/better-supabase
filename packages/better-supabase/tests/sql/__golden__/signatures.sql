@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
--- @bsb-block signatures@1 managed
--- @bsb-hash sha256:2071b8fb33e25b4ff68c5369454bd6a26e10f70025508a4bbc0d0c0f880dc66b
+-- @bsb-block signatures@2 managed
+-- @bsb-hash sha256:3b0981cc9ffa17c778e789dca013d33903d9cca1477de98c78d6d4d5b8dd6108
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -27,6 +27,7 @@ create table "better_supabase"."signature_requests" (
 
 create index "signature_requests_subject_idx" on "better_supabase"."signature_requests" ("tenant_id", "subject_type", "subject_id");
 create index "signature_requests_version_idx" on "better_supabase"."signature_requests" ("version_id");
+create index "signature_requests_created_idx" on "better_supabase"."signature_requests" ("tenant_id", "created_at" desc, "id" desc);
 create index "signature_requests_signers_idx" on "better_supabase"."signature_requests" using gin ("signers");
 alter table "better_supabase"."signature_requests" enable row level security;
 revoke all on "better_supabase"."signature_requests" from public, anon, authenticated;
@@ -52,6 +53,18 @@ create table "better_supabase"."signatures" (
   constraint bsb_signatures_check1 check ("method" <> 'drawn' or "image_attachment_id" is not null),
   unique ("request_id", "signer")
 );
+-- How signed_hash was computed (sha-256-jcs: over the RFC 8785 evidence),
+-- the session's assurance level and methods when the signer signed, and the
+-- seal and RFC 3161 timestamp token an app's SignatureSealer adds.
+alter table "better_supabase"."signatures" add column "hash_alg" text;
+alter table "better_supabase"."signatures" alter column "hash_alg" set not null;
+alter table "better_supabase"."signatures" add constraint "bsb_signatures_hash_alg"
+  check ("hash_alg" in ('sha-256-jcs', 'sha-256-concat'));
+alter table "better_supabase"."signatures" add column "aal" text constraint bsb_signatures_aal_check check ("aal" in ('aal1', 'aal2', 'aal3'));
+alter table "better_supabase"."signatures" add column "amr" text[];
+alter table "better_supabase"."signatures" add column "seal" text constraint bsb_signatures_seal_check check (length("seal") <= 65536);
+alter table "better_supabase"."signatures" add column "timestamp_token" text constraint bsb_signatures_timestamp_token_check check (length("timestamp_token") <= 65536);
+alter table "better_supabase"."signatures" add column "sealed_at" timestamptz;
 alter table "better_supabase"."signatures" enable row level security;
 revoke all on "better_supabase"."signatures" from public, anon, authenticated;
 grant select on "better_supabase"."signatures" to authenticated;
@@ -169,14 +182,14 @@ begin
     return null;
   end if;
   v_req_hash := v_req."content_hash";
-  select case when x."file_hash" is null then encode(extensions.digest(coalesce(x."content"::text, '') || coalesce(x."storage_path", ''), 'sha256'), 'hex') else encode(extensions.digest(coalesce(x."content"::text, '') || x."file_hash", 'sha256'), 'hex') end into v_current
+  select case when x."hash_version" = 3 then encode(extensions.digest(coalesce("better_supabase"."canonical_json"(nullif(x."content", 'null'::jsonb)), '') || coalesce(x."file_hash", x."storage_path", ''), 'sha256'), 'hex') when x."file_hash" is null then encode(extensions.digest(coalesce(x."content"::text, '') || coalesce(x."storage_path", ''), 'sha256'), 'hex') else encode(extensions.digest(coalesce(x."content"::text, '') || x."file_hash", 'sha256'), 'hex') end into v_current
     from "better_supabase"."versions" x where x."id" = v_req."version_id";
   select x."id", x."content_hash" into v_latest, v_latest_hash
     from "better_supabase"."versions" x
     where x."subject_type" = v_req."subject_type" and x."subject_id" = v_req."subject_id"
     order by x."number" desc
     limit 1;
-  select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'signer', g."signer", 'valid', g."signed_hash" = encode(extensions.digest(g."request_id"::text || ':' || v_req_hash || ':' || g."signer"::text || ':' || g."method" || ':' || coalesce(g."typed_name", '') || ':' || coalesce(g."image_attachment_id"::text, '') || ':' || to_char(g."signed_at" at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), 'sha256'), 'hex')) order by g."signed_at"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'signer', g."signer", 'valid', g."signed_hash" = case when g."hash_alg" = 'sha-256-jcs' then encode(extensions.digest(convert_to('{' || '"aal":' || coalesce(to_jsonb((g."aal")::text)::text, 'null') || ',' || '"amr":' || case when g."amr" is null then 'null' else coalesce((select '[' || string_agg(to_jsonb(e.item)::text, ',' order by e.position) || ']' from unnest(g."amr") with ordinality as e (item, position)), '[]') end || ',' || '"contentHash":' || coalesce(to_jsonb((v_req_hash)::text)::text, 'null') || ',' || '"imageAttachmentId":' || coalesce(to_jsonb((g."image_attachment_id")::text)::text, 'null') || ',' || '"method":' || coalesce(to_jsonb((g."method")::text)::text, 'null') || ',' || '"requestId":' || coalesce(to_jsonb((g."request_id")::text)::text, 'null') || ',' || '"signedAt":' || '"' || to_char(g."signed_at" at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '"' || ',' || '"signer":' || coalesce(to_jsonb((g."signer")::text)::text, 'null') || ',' || '"typedName":' || coalesce(to_jsonb((g."typed_name")::text)::text, 'null') || '}', 'UTF8'), 'sha256'), 'hex') else encode(extensions.digest(g."request_id"::text || ':' || v_req_hash || ':' || g."signer"::text || ':' || g."method" || ':' || coalesce(g."typed_name", '') || ':' || coalesce(g."image_attachment_id"::text, '') || ':' || to_char(g."signed_at" at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), 'sha256'), 'hex') end) order by g."signed_at"), '[]'::jsonb)
     into v_items
     from "better_supabase"."signatures" g where g."request_id" = v_req."id";
   select coalesce(bool_and((i ->> 'valid')::boolean), true) into v_signed from jsonb_array_elements(v_items) i;
@@ -207,6 +220,10 @@ declare
   v_current text;
   v_headers jsonb := nullif(current_setting('request.headers', true), '')::jsonb;
   v_count integer;
+  v_aal text := nullif(auth.jwt() ->> 'aal', '');
+  v_amr text[] := case when jsonb_typeof(auth.jwt() -> 'amr') = 'array' then array(
+    select coalesce(m.value ->> 'method', m.value #>> '{}') from jsonb_array_elements(auth.jwt() -> 'amr') as m (value)
+  ) end;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -246,7 +263,7 @@ begin
   if sign_signature.method = 'drawn' then
     raise exception 'a drawn signature needs the attachments module for its image' using errcode = '22023', hint = 'SIGNATURE_METHOD_INVALID';
   end if;
-  select case when x."file_hash" is null then encode(extensions.digest(coalesce(x."content"::text, '') || coalesce(x."storage_path", ''), 'sha256'), 'hex') else encode(extensions.digest(coalesce(x."content"::text, '') || x."file_hash", 'sha256'), 'hex') end into v_current
+  select case when x."hash_version" = 3 then encode(extensions.digest(coalesce("better_supabase"."canonical_json"(nullif(x."content", 'null'::jsonb)), '') || coalesce(x."file_hash", x."storage_path", ''), 'sha256'), 'hex') when x."file_hash" is null then encode(extensions.digest(coalesce(x."content"::text, '') || coalesce(x."storage_path", ''), 'sha256'), 'hex') else encode(extensions.digest(coalesce(x."content"::text, '') || x."file_hash", 'sha256'), 'hex') end into v_current
     from "better_supabase"."versions" x where x."id" = v_req."version_id";
   if v_current is distinct from v_req."content_hash" then
     raise exception 'the version to sign changed after the request was made' using errcode = '55000', hint = 'SIGNATURE_CONTENT_CHANGED';
@@ -259,9 +276,10 @@ begin
         using v_req."id", v_me, sign_signature.method;
     end if;
   end;
-  insert into "better_supabase"."signatures" ("request_id", "tenant_id", "signer", "method", "typed_name", "image_attachment_id", "signed_hash", "ip", "user_agent", "signed_at")
+  insert into "better_supabase"."signatures" ("request_id", "tenant_id", "signer", "method", "typed_name", "image_attachment_id", "signed_hash", "hash_alg", "aal", "amr", "ip", "user_agent", "signed_at")
   values (v_req."id", v_req."tenant_id", v_me, sign_signature.method, v_typed, sign_signature.image_attachment_id,
-    encode(extensions.digest(v_req."id"::text || ':' || v_req."content_hash" || ':' || v_me::text || ':' || sign_signature.method || ':' || coalesce(v_typed, '') || ':' || coalesce(sign_signature.image_attachment_id::text, '') || ':' || to_char(v_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), 'sha256'), 'hex'),
+    encode(extensions.digest(convert_to('{' || '"aal":' || coalesce(to_jsonb((v_aal)::text)::text, 'null') || ',' || '"amr":' || case when v_amr is null then 'null' else coalesce((select '[' || string_agg(to_jsonb(e.item)::text, ',' order by e.position) || ']' from unnest(v_amr) with ordinality as e (item, position)), '[]') end || ',' || '"contentHash":' || coalesce(to_jsonb((v_req."content_hash")::text)::text, 'null') || ',' || '"imageAttachmentId":' || coalesce(to_jsonb((sign_signature.image_attachment_id)::text)::text, 'null') || ',' || '"method":' || coalesce(to_jsonb((sign_signature.method)::text)::text, 'null') || ',' || '"requestId":' || coalesce(to_jsonb((v_req."id")::text)::text, 'null') || ',' || '"signedAt":' || '"' || to_char(v_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '"' || ',' || '"signer":' || coalesce(to_jsonb((v_me)::text)::text, 'null') || ',' || '"typedName":' || coalesce(to_jsonb((v_typed)::text)::text, 'null') || '}', 'UTF8'), 'sha256'), 'hex'),
+    'sha-256-jcs', v_aal, v_amr,
     left(nullif(trim(reverse(split_part(reverse(v_headers ->> 'x-forwarded-for'), ',', 1))), ''), 64),
     left(v_headers ->> 'user-agent', 512),
     v_at)
@@ -281,11 +299,47 @@ begin
         using v_row."id", v_req."status";
     end if;
   end;
-  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'method', v_row."method", 'typedName', v_row."typed_name", 'imageAttachmentId', v_row."image_attachment_id", 'signedHash', v_row."signed_hash", 'ip', v_row."ip", 'userAgent', v_row."user_agent", 'signedAt', v_row."signed_at") || jsonb_build_object('requestStatus', v_req."status");
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'method', v_row."method", 'typedName', v_row."typed_name", 'imageAttachmentId', v_row."image_attachment_id", 'signedHash', v_row."signed_hash", 'hashAlg', v_row."hash_alg", 'aal', v_row."aal", 'amr', to_jsonb(v_row."amr"), 'seal', v_row."seal", 'timestampToken', v_row."timestamp_token", 'sealedAt', v_row."sealed_at", 'ip', v_row."ip", 'userAgent', v_row."user_agent", 'signedAt', v_row."signed_at") || jsonb_build_object('requestStatus', v_req."status");
 end;
 $$;
 revoke execute on function "better_supabase"."sign_signature"(uuid, text, text, uuid) from public, anon;
 grant execute on function "better_supabase"."sign_signature"(uuid, text, text, uuid) to authenticated, service_role;
+
+-- Stores the seal and RFC 3161 timestamp token an app's SignatureSealer made
+-- over the signature's hash, once: the signer or the service role, and only
+-- while the signature has none.
+create or replace function "better_supabase"."seal_signature"(signature_id uuid, seal text default null, timestamp_token text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."signatures"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if seal_signature.seal is null and seal_signature.timestamp_token is null then
+    raise exception 'pass a seal, a timestamp token or both' using errcode = '22023', hint = 'SIGNATURE_SEAL_EMPTY';
+  end if;
+  update "better_supabase"."signatures" g set
+    "seal" = seal_signature.seal,
+    "timestamp_token" = seal_signature.timestamp_token,
+    "sealed_at" = clock_timestamp()
+  where g."id" = seal_signature.signature_id
+    and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or g."signer" = auth.uid())
+    and g."seal" is null and g."timestamp_token" is null
+  returning * into v_row;
+  if not found then
+    raise exception 'no unsealed signature of yours has this id' using errcode = 'P0002', hint = 'SIGNATURE_SEAL_REFUSED';
+  end if;
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'method', v_row."method", 'typedName', v_row."typed_name", 'imageAttachmentId', v_row."image_attachment_id", 'signedHash', v_row."signed_hash", 'hashAlg', v_row."hash_alg", 'aal', v_row."aal", 'amr', to_jsonb(v_row."amr"), 'seal', v_row."seal", 'timestampToken', v_row."timestamp_token", 'sealedAt', v_row."sealed_at", 'ip', v_row."ip", 'userAgent', v_row."user_agent", 'signedAt', v_row."signed_at");
+end;
+$$;
+revoke execute on function "better_supabase"."seal_signature"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."seal_signature"(uuid, text, text) to authenticated, service_role;
 
 -- A signer refuses; the request closes for everyone.
 create or replace function "better_supabase"."decline_signature_request"(request_id uuid, reason text default null)
@@ -378,7 +432,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or (coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.read'), false) and true)) then
     raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'requestId', g."request_id", 'signer', g."signer", 'method', g."method", 'typedName', g."typed_name", 'imageAttachmentId', g."image_attachment_id", 'signedHash', g."signed_hash", 'ip', g."ip", 'userAgent', g."user_agent", 'signedAt', g."signed_at") order by g."signed_at"), '[]'::jsonb) into v_items
+  select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'requestId', g."request_id", 'signer', g."signer", 'method', g."method", 'typedName', g."typed_name", 'imageAttachmentId', g."image_attachment_id", 'signedHash', g."signed_hash", 'hashAlg', g."hash_alg", 'aal', g."aal", 'amr', to_jsonb(g."amr"), 'seal', g."seal", 'timestampToken', g."timestamp_token", 'sealedAt', g."sealed_at", 'ip', g."ip", 'userAgent', g."user_agent", 'signedAt', g."signed_at") order by g."signed_at"), '[]'::jsonb) into v_items
     from "better_supabase"."signatures" g where g."request_id" = v_req."id";
   return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at") || jsonb_build_object('signatures', v_items, 'verification', "better_supabase"."signature_verification"(v_req."id"));
 end;
@@ -386,8 +440,11 @@ $$;
 revoke execute on function "better_supabase"."get_signature_request"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_signature_request"(uuid) to authenticated, service_role;
 
--- A record's requests, or with mine the requests the caller is asked to sign.
-create or replace function "better_supabase"."list_signature_requests"(tenant uuid, subject_type text default null, subject_id text default null, status text default null, mine boolean default false, page_size integer default 50, before timestamptz default null)
+-- A record's requests, or with mine the requests the caller is asked to sign,
+-- newest first. before and before_id (the last request's createdAt and id)
+-- page back.
+
+create or replace function "better_supabase"."list_signature_requests"(tenant uuid, subject_type text default null, subject_id text default null, status text default null, mine boolean default false, page_size integer default 50, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -400,28 +457,28 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or list_signature_requests.mine or coalesce(better_supabase.can('tenant', list_signature_requests.tenant, 'signatures.read'), false)) then
     raise exception 'not allowed to list signature requests' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'versionId', q."version_id", 'contentHash', q."content_hash", 'signers', to_jsonb(q."signers"), 'order', q."sign_order", 'status', q."status", 'approvalRequestId', q."approval_request_id", 'message', q."message", 'meaning', q."meaning", 'requestedBy', q."requested_by", 'createdAt', q."created_at", 'completedAt', q."completed_at") order by q."created_at" desc), '[]'::jsonb) into v_rows
+  select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'versionId', q."version_id", 'contentHash', q."content_hash", 'signers', to_jsonb(q."signers"), 'order', q."sign_order", 'status', q."status", 'approvalRequestId', q."approval_request_id", 'message', q."message", 'meaning', q."meaning", 'requestedBy', q."requested_by", 'createdAt', q."created_at", 'completedAt', q."completed_at") order by q."created_at" desc, q."id" desc), '[]'::jsonb) into v_rows
   from (
     select * from "better_supabase"."signature_requests" x
     where x."tenant_id" = list_signature_requests.tenant
       and (list_signature_requests.subject_type is null or x."subject_type" = list_signature_requests.subject_type)
       and (list_signature_requests.subject_id is null or x."subject_id" = list_signature_requests.subject_id)
       and (list_signature_requests.status is null or x."status" = list_signature_requests.status)
-      and (list_signature_requests.before is null or x."created_at" < list_signature_requests.before)
+      and (list_signature_requests.before is null or (x."created_at", x."id") < (list_signature_requests.before, coalesce(list_signature_requests.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and (not list_signature_requests.mine or auth.uid() = any (x."signers"))
       and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
-    order by x."created_at" desc
+    order by x."created_at" desc, x."id" desc
     limit least(greatest(coalesce(list_signature_requests.page_size, 50), 1), 200)
   ) q;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz) from public, anon;
-grant execute on function "better_supabase"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz, uuid) from public, anon;
+grant execute on function "better_supabase"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz, uuid) to authenticated, service_role;
 
 -- A keyset page of signature requests, newest first (ADR 1077). filters is
 -- { status, subjectType, subjectId (each a value or a list), mine, search,
--- sort (createdAt, completedAt), direction, facet, count, limit, after, offset,
+-- sort (createdAt, completedAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }. A caller sees the requests they are asked to sign
 -- and the ones they can read.
 create or replace function "better_supabase"."page_signature_requests"(tenant uuid, filters jsonb default '{}')
@@ -437,7 +494,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -454,8 +510,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false) or coalesce(better_supabase.can('tenant', page_signature_requests.tenant, 'signatures.read'), false)) then
     raise exception 'not allowed to list signature requests' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SIGNATURE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SIGNATURE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -522,7 +578,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -546,7 +602,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -570,7 +626,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -594,7 +650,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'completedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -618,7 +674,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (coalesce(x."completed_at", timestamptz '-infinity'), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."completed_at", timestamptz '-infinity') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'completedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -642,7 +698,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (coalesce(x."completed_at", timestamptz '-infinity') <= (v_after ->> 0)::timestamptz and ((coalesce(x."completed_at", timestamptz '-infinity') < (v_after ->> 0)::timestamptz) or (coalesce(x."completed_at", timestamptz '-infinity') = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."completed_at", timestamptz '-infinity') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -713,21 +769,21 @@ create index "signatures_tenant_idx" on "better_supabase"."signatures" ("tenant_
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block-data signatures
--- @bsb-hash sha256:60d4f60f0497e6f4c25a101c6509c7c3f2624d76a1b38ef0dd34918d9d221802
+-- @bsb-hash sha256:cf342804420302d9273649d75906a117aeb5df8eeaf49354e997fd5f9785958f
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('signatures', 1, 'managed')
+values ('signatures', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
--- @bsb-block signatures@1 managed
--- @bsb-hash sha256:e3471808416232f6eb5d946151f4673a24338a0a52781cef79da3ac27b4ebe44
+-- @bsb-block signatures@2 managed
+-- @bsb-hash sha256:45c7d58a1a3fb448832c934ee02759b140aaebd9e4007255c724fec215472c1c
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -753,6 +809,7 @@ create table "better_supabase"."signature_requests" (
 
 create index "signature_requests_subject_idx" on "better_supabase"."signature_requests" ("tenant_id", "subject_type", "subject_id");
 create index "signature_requests_version_idx" on "better_supabase"."signature_requests" ("version_id");
+create index "signature_requests_created_idx" on "better_supabase"."signature_requests" ("tenant_id", "created_at" desc, "id" desc);
 create index "signature_requests_signers_idx" on "better_supabase"."signature_requests" using gin ("signers");
 alter table "better_supabase"."signature_requests" enable row level security;
 revoke all on "better_supabase"."signature_requests" from public, anon, authenticated;
@@ -778,6 +835,18 @@ create table "better_supabase"."signatures" (
   constraint bsb_signatures_check1 check ("method" <> 'drawn' or "image_attachment_id" is not null),
   unique ("request_id", "signer")
 );
+-- How signed_hash was computed (sha-256-jcs: over the RFC 8785 evidence),
+-- the session's assurance level and methods when the signer signed, and the
+-- seal and RFC 3161 timestamp token an app's SignatureSealer adds.
+alter table "better_supabase"."signatures" add column "hash_alg" text;
+alter table "better_supabase"."signatures" alter column "hash_alg" set not null;
+alter table "better_supabase"."signatures" add constraint "bsb_signatures_hash_alg"
+  check ("hash_alg" in ('sha-256-jcs', 'sha-256-concat'));
+alter table "better_supabase"."signatures" add column "aal" text constraint bsb_signatures_aal_check check ("aal" in ('aal1', 'aal2', 'aal3'));
+alter table "better_supabase"."signatures" add column "amr" text[];
+alter table "better_supabase"."signatures" add column "seal" text constraint bsb_signatures_seal_check check (length("seal") <= 65536);
+alter table "better_supabase"."signatures" add column "timestamp_token" text constraint bsb_signatures_timestamp_token_check check (length("timestamp_token") <= 65536);
+alter table "better_supabase"."signatures" add column "sealed_at" timestamptz;
 alter table "better_supabase"."signatures" enable row level security;
 revoke all on "better_supabase"."signatures" from public, anon, authenticated;
 grant select on "better_supabase"."signatures" to authenticated;
@@ -910,14 +979,14 @@ begin
     return null;
   end if;
   v_req_hash := v_req."content_hash";
-  select case when x."file_hash" is null then encode(extensions.digest(coalesce(x."content"::text, '') || coalesce(x."storage_path", ''), 'sha256'), 'hex') else encode(extensions.digest(coalesce(x."content"::text, '') || x."file_hash", 'sha256'), 'hex') end into v_current
+  select case when x."hash_version" = 3 then encode(extensions.digest(coalesce("better_supabase"."canonical_json"(nullif(x."content", 'null'::jsonb)), '') || coalesce(x."file_hash", x."storage_path", ''), 'sha256'), 'hex') when x."file_hash" is null then encode(extensions.digest(coalesce(x."content"::text, '') || coalesce(x."storage_path", ''), 'sha256'), 'hex') else encode(extensions.digest(coalesce(x."content"::text, '') || x."file_hash", 'sha256'), 'hex') end into v_current
     from "better_supabase"."versions" x where x."id" = v_req."version_id";
   select x."id", x."content_hash" into v_latest, v_latest_hash
     from "better_supabase"."versions" x
     where x."subject_type" = v_req."subject_type" and x."subject_id" = v_req."subject_id"
     order by x."number" desc
     limit 1;
-  select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'signer', g."signer", 'valid', g."signed_hash" = encode(extensions.digest(g."request_id"::text || ':' || v_req_hash || ':' || g."signer"::text || ':' || g."method" || ':' || coalesce(g."typed_name", '') || ':' || coalesce(g."image_attachment_id"::text, '') || ':' || to_char(g."signed_at" at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), 'sha256'), 'hex')) order by g."signed_at"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'signer', g."signer", 'valid', g."signed_hash" = case when g."hash_alg" = 'sha-256-jcs' then encode(extensions.digest(convert_to('{' || '"aal":' || coalesce(to_jsonb((g."aal")::text)::text, 'null') || ',' || '"amr":' || case when g."amr" is null then 'null' else coalesce((select '[' || string_agg(to_jsonb(e.item)::text, ',' order by e.position) || ']' from unnest(g."amr") with ordinality as e (item, position)), '[]') end || ',' || '"contentHash":' || coalesce(to_jsonb((v_req_hash)::text)::text, 'null') || ',' || '"imageAttachmentId":' || coalesce(to_jsonb((g."image_attachment_id")::text)::text, 'null') || ',' || '"method":' || coalesce(to_jsonb((g."method")::text)::text, 'null') || ',' || '"requestId":' || coalesce(to_jsonb((g."request_id")::text)::text, 'null') || ',' || '"signedAt":' || '"' || to_char(g."signed_at" at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '"' || ',' || '"signer":' || coalesce(to_jsonb((g."signer")::text)::text, 'null') || ',' || '"typedName":' || coalesce(to_jsonb((g."typed_name")::text)::text, 'null') || '}', 'UTF8'), 'sha256'), 'hex') else encode(extensions.digest(g."request_id"::text || ':' || v_req_hash || ':' || g."signer"::text || ':' || g."method" || ':' || coalesce(g."typed_name", '') || ':' || coalesce(g."image_attachment_id"::text, '') || ':' || to_char(g."signed_at" at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), 'sha256'), 'hex') end) order by g."signed_at"), '[]'::jsonb)
     into v_items
     from "better_supabase"."signatures" g where g."request_id" = v_req."id";
   select coalesce(bool_and((i ->> 'valid')::boolean), true) into v_signed from jsonb_array_elements(v_items) i;
@@ -948,6 +1017,10 @@ declare
   v_current text;
   v_headers jsonb := nullif(current_setting('request.headers', true), '')::jsonb;
   v_count integer;
+  v_aal text := nullif(auth.jwt() ->> 'aal', '');
+  v_amr text[] := case when jsonb_typeof(auth.jwt() -> 'amr') = 'array' then array(
+    select coalesce(m.value ->> 'method', m.value #>> '{}') from jsonb_array_elements(auth.jwt() -> 'amr') as m (value)
+  ) end;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -991,7 +1064,7 @@ begin
   ) then
     raise exception 'the signature image isn''t an attachment in this organization' using errcode = '22023', hint = 'SIGNATURE_IMAGE_NOT_FOUND';
   end if;
-  select case when x."file_hash" is null then encode(extensions.digest(coalesce(x."content"::text, '') || coalesce(x."storage_path", ''), 'sha256'), 'hex') else encode(extensions.digest(coalesce(x."content"::text, '') || x."file_hash", 'sha256'), 'hex') end into v_current
+  select case when x."hash_version" = 3 then encode(extensions.digest(coalesce("better_supabase"."canonical_json"(nullif(x."content", 'null'::jsonb)), '') || coalesce(x."file_hash", x."storage_path", ''), 'sha256'), 'hex') when x."file_hash" is null then encode(extensions.digest(coalesce(x."content"::text, '') || coalesce(x."storage_path", ''), 'sha256'), 'hex') else encode(extensions.digest(coalesce(x."content"::text, '') || x."file_hash", 'sha256'), 'hex') end into v_current
     from "better_supabase"."versions" x where x."id" = v_req."version_id";
   if v_current is distinct from v_req."content_hash" then
     raise exception 'the version to sign changed after the request was made' using errcode = '55000', hint = 'SIGNATURE_CONTENT_CHANGED';
@@ -1004,9 +1077,10 @@ begin
         using v_req."id", v_me, sign_signature.method;
     end if;
   end;
-  insert into "better_supabase"."signatures" ("request_id", "tenant_id", "signer", "method", "typed_name", "image_attachment_id", "signed_hash", "ip", "user_agent", "signed_at")
+  insert into "better_supabase"."signatures" ("request_id", "tenant_id", "signer", "method", "typed_name", "image_attachment_id", "signed_hash", "hash_alg", "aal", "amr", "ip", "user_agent", "signed_at")
   values (v_req."id", v_req."tenant_id", v_me, sign_signature.method, v_typed, sign_signature.image_attachment_id,
-    encode(extensions.digest(v_req."id"::text || ':' || v_req."content_hash" || ':' || v_me::text || ':' || sign_signature.method || ':' || coalesce(v_typed, '') || ':' || coalesce(sign_signature.image_attachment_id::text, '') || ':' || to_char(v_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), 'sha256'), 'hex'),
+    encode(extensions.digest(convert_to('{' || '"aal":' || coalesce(to_jsonb((v_aal)::text)::text, 'null') || ',' || '"amr":' || case when v_amr is null then 'null' else coalesce((select '[' || string_agg(to_jsonb(e.item)::text, ',' order by e.position) || ']' from unnest(v_amr) with ordinality as e (item, position)), '[]') end || ',' || '"contentHash":' || coalesce(to_jsonb((v_req."content_hash")::text)::text, 'null') || ',' || '"imageAttachmentId":' || coalesce(to_jsonb((sign_signature.image_attachment_id)::text)::text, 'null') || ',' || '"method":' || coalesce(to_jsonb((sign_signature.method)::text)::text, 'null') || ',' || '"requestId":' || coalesce(to_jsonb((v_req."id")::text)::text, 'null') || ',' || '"signedAt":' || '"' || to_char(v_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '"' || ',' || '"signer":' || coalesce(to_jsonb((v_me)::text)::text, 'null') || ',' || '"typedName":' || coalesce(to_jsonb((v_typed)::text)::text, 'null') || '}', 'UTF8'), 'sha256'), 'hex'),
+    'sha-256-jcs', v_aal, v_amr,
     left(nullif(trim(reverse(split_part(reverse(v_headers ->> 'x-forwarded-for'), ',', 1))), ''), 64),
     left(v_headers ->> 'user-agent', 512),
     v_at)
@@ -1039,11 +1113,47 @@ begin
         using v_row."id", v_req."status";
     end if;
   end;
-  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'method', v_row."method", 'typedName', v_row."typed_name", 'imageAttachmentId', v_row."image_attachment_id", 'signedHash', v_row."signed_hash", 'ip', v_row."ip", 'userAgent', v_row."user_agent", 'signedAt', v_row."signed_at") || jsonb_build_object('requestStatus', v_req."status");
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'method', v_row."method", 'typedName', v_row."typed_name", 'imageAttachmentId', v_row."image_attachment_id", 'signedHash', v_row."signed_hash", 'hashAlg', v_row."hash_alg", 'aal', v_row."aal", 'amr', to_jsonb(v_row."amr"), 'seal', v_row."seal", 'timestampToken', v_row."timestamp_token", 'sealedAt', v_row."sealed_at", 'ip', v_row."ip", 'userAgent', v_row."user_agent", 'signedAt', v_row."signed_at") || jsonb_build_object('requestStatus', v_req."status");
 end;
 $$;
 revoke execute on function "better_supabase"."sign_signature"(uuid, text, text, uuid) from public, anon;
 grant execute on function "better_supabase"."sign_signature"(uuid, text, text, uuid) to authenticated, service_role;
+
+-- Stores the seal and RFC 3161 timestamp token an app's SignatureSealer made
+-- over the signature's hash, once: the signer or the service role, and only
+-- while the signature has none.
+create or replace function "better_supabase"."seal_signature"(signature_id uuid, seal text default null, timestamp_token text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."signatures"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if seal_signature.seal is null and seal_signature.timestamp_token is null then
+    raise exception 'pass a seal, a timestamp token or both' using errcode = '22023', hint = 'SIGNATURE_SEAL_EMPTY';
+  end if;
+  update "better_supabase"."signatures" g set
+    "seal" = seal_signature.seal,
+    "timestamp_token" = seal_signature.timestamp_token,
+    "sealed_at" = clock_timestamp()
+  where g."id" = seal_signature.signature_id
+    and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or g."signer" = auth.uid())
+    and g."seal" is null and g."timestamp_token" is null
+  returning * into v_row;
+  if not found then
+    raise exception 'no unsealed signature of yours has this id' using errcode = 'P0002', hint = 'SIGNATURE_SEAL_REFUSED';
+  end if;
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'method', v_row."method", 'typedName', v_row."typed_name", 'imageAttachmentId', v_row."image_attachment_id", 'signedHash', v_row."signed_hash", 'hashAlg', v_row."hash_alg", 'aal', v_row."aal", 'amr', to_jsonb(v_row."amr"), 'seal', v_row."seal", 'timestampToken', v_row."timestamp_token", 'sealedAt', v_row."sealed_at", 'ip', v_row."ip", 'userAgent', v_row."user_agent", 'signedAt', v_row."signed_at");
+end;
+$$;
+revoke execute on function "better_supabase"."seal_signature"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."seal_signature"(uuid, text, text) to authenticated, service_role;
 
 -- A signer refuses; the request closes for everyone.
 create or replace function "better_supabase"."decline_signature_request"(request_id uuid, reason text default null)
@@ -1154,7 +1264,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or (coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.read'), false) and true)) then
     raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'requestId', g."request_id", 'signer', g."signer", 'method', g."method", 'typedName', g."typed_name", 'imageAttachmentId', g."image_attachment_id", 'signedHash', g."signed_hash", 'ip', g."ip", 'userAgent', g."user_agent", 'signedAt', g."signed_at") order by g."signed_at"), '[]'::jsonb) into v_items
+  select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'requestId', g."request_id", 'signer', g."signer", 'method', g."method", 'typedName', g."typed_name", 'imageAttachmentId', g."image_attachment_id", 'signedHash', g."signed_hash", 'hashAlg', g."hash_alg", 'aal', g."aal", 'amr', to_jsonb(g."amr"), 'seal', g."seal", 'timestampToken', g."timestamp_token", 'sealedAt', g."sealed_at", 'ip', g."ip", 'userAgent', g."user_agent", 'signedAt', g."signed_at") order by g."signed_at"), '[]'::jsonb) into v_items
     from "better_supabase"."signatures" g where g."request_id" = v_req."id";
   return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at") || jsonb_build_object('signatures', v_items, 'verification', "better_supabase"."signature_verification"(v_req."id"));
 end;
@@ -1162,8 +1272,11 @@ $$;
 revoke execute on function "better_supabase"."get_signature_request"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_signature_request"(uuid) to authenticated, service_role;
 
--- A record's requests, or with mine the requests the caller is asked to sign.
-create or replace function "better_supabase"."list_signature_requests"(tenant uuid, subject_type text default null, subject_id text default null, status text default null, mine boolean default false, page_size integer default 50, before timestamptz default null)
+-- A record's requests, or with mine the requests the caller is asked to sign,
+-- newest first. before and before_id (the last request's createdAt and id)
+-- page back.
+
+create or replace function "better_supabase"."list_signature_requests"(tenant uuid, subject_type text default null, subject_id text default null, status text default null, mine boolean default false, page_size integer default 50, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -1176,28 +1289,28 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or list_signature_requests.mine or coalesce(better_supabase.can('tenant', list_signature_requests.tenant, 'signatures.read'), false)) then
     raise exception 'not allowed to list signature requests' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'versionId', q."version_id", 'contentHash', q."content_hash", 'signers', to_jsonb(q."signers"), 'order', q."sign_order", 'status', q."status", 'approvalRequestId', q."approval_request_id", 'message', q."message", 'meaning', q."meaning", 'requestedBy', q."requested_by", 'createdAt', q."created_at", 'completedAt', q."completed_at") order by q."created_at" desc), '[]'::jsonb) into v_rows
+  select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'versionId', q."version_id", 'contentHash', q."content_hash", 'signers', to_jsonb(q."signers"), 'order', q."sign_order", 'status', q."status", 'approvalRequestId', q."approval_request_id", 'message', q."message", 'meaning', q."meaning", 'requestedBy', q."requested_by", 'createdAt', q."created_at", 'completedAt', q."completed_at") order by q."created_at" desc, q."id" desc), '[]'::jsonb) into v_rows
   from (
     select * from "better_supabase"."signature_requests" x
     where x."tenant_id" = list_signature_requests.tenant
       and (list_signature_requests.subject_type is null or x."subject_type" = list_signature_requests.subject_type)
       and (list_signature_requests.subject_id is null or x."subject_id" = list_signature_requests.subject_id)
       and (list_signature_requests.status is null or x."status" = list_signature_requests.status)
-      and (list_signature_requests.before is null or x."created_at" < list_signature_requests.before)
+      and (list_signature_requests.before is null or (x."created_at", x."id") < (list_signature_requests.before, coalesce(list_signature_requests.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and (not list_signature_requests.mine or auth.uid() = any (x."signers"))
       and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
-    order by x."created_at" desc
+    order by x."created_at" desc, x."id" desc
     limit least(greatest(coalesce(list_signature_requests.page_size, 50), 1), 200)
   ) q;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz) from public, anon;
-grant execute on function "better_supabase"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz, uuid) from public, anon;
+grant execute on function "better_supabase"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz, uuid) to authenticated, service_role;
 
 -- A keyset page of signature requests, newest first (ADR 1077). filters is
 -- { status, subjectType, subjectId (each a value or a list), mine, search,
--- sort (createdAt, completedAt), direction, facet, count, limit, after, offset,
+-- sort (createdAt, completedAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }. A caller sees the requests they are asked to sign
 -- and the ones they can read.
 create or replace function "better_supabase"."page_signature_requests"(tenant uuid, filters jsonb default '{}')
@@ -1213,7 +1326,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1230,8 +1342,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false) or coalesce(better_supabase.can('tenant', page_signature_requests.tenant, 'signatures.read'), false)) then
     raise exception 'not allowed to list signature requests' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SIGNATURE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SIGNATURE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -1298,7 +1410,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -1322,7 +1434,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1346,7 +1458,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1370,7 +1482,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'completedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1394,7 +1506,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (coalesce(x."completed_at", timestamptz '-infinity'), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."completed_at", timestamptz '-infinity') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'completedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1418,7 +1530,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (coalesce(x."completed_at", timestamptz '-infinity') <= (v_after ->> 0)::timestamptz and ((coalesce(x."completed_at", timestamptz '-infinity') < (v_after ->> 0)::timestamptz) or (coalesce(x."completed_at", timestamptz '-infinity') = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."completed_at", timestamptz '-infinity') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1492,21 +1604,21 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block-data signatures
--- @bsb-hash sha256:60d4f60f0497e6f4c25a101c6509c7c3f2624d76a1b38ef0dd34918d9d221802
+-- @bsb-hash sha256:cf342804420302d9273649d75906a117aeb5df8eeaf49354e997fd5f9785958f
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('signatures', 1, 'managed')
+values ('signatures', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
--- @bsb-block signatures@1 managed
--- @bsb-hash sha256:8d319ac7c4864954e1a7943cfd886eb275f91115c2272166c141612ad207c0bb
+-- @bsb-block signatures@2 managed
+-- @bsb-hash sha256:7163b768d14373b9fe9dae39ca6591684a153b3e5db52bb0eb311f826f4b72a9
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1537,6 +1649,7 @@ create table "app_private"."signature_requests" (
 
 create index "signature_requests_subject_idx" on "app_private"."signature_requests" ("tenant_id", "subject_type", "subject_id");
 create index "signature_requests_version_idx" on "app_private"."signature_requests" ("version_id");
+create index "signature_requests_created_idx" on "app_private"."signature_requests" ("tenant_id", "created_at" desc, "id" desc);
 create index "signature_requests_signers_idx" on "app_private"."signature_requests" using gin ("signers");
 alter table "app_private"."signature_requests" enable row level security;
 revoke all on "app_private"."signature_requests" from public, anon, authenticated;
@@ -1562,6 +1675,18 @@ create table "app_private"."signatures" (
   constraint bsb_signatures_check1 check ("method" <> 'drawn' or "image_attachment_id" is not null),
   unique ("request_id", "signer")
 );
+-- How signed_hash was computed (sha-256-jcs: over the RFC 8785 evidence),
+-- the session's assurance level and methods when the signer signed, and the
+-- seal and RFC 3161 timestamp token an app's SignatureSealer adds.
+alter table "app_private"."signatures" add column "hash_alg" text;
+alter table "app_private"."signatures" alter column "hash_alg" set not null;
+alter table "app_private"."signatures" add constraint "bsb_signatures_hash_alg"
+  check ("hash_alg" in ('sha-256-jcs', 'sha-256-concat'));
+alter table "app_private"."signatures" add column "aal" text constraint bsb_signatures_aal_check check ("aal" in ('aal1', 'aal2', 'aal3'));
+alter table "app_private"."signatures" add column "amr" text[];
+alter table "app_private"."signatures" add column "seal" text constraint bsb_signatures_seal_check check (length("seal") <= 65536);
+alter table "app_private"."signatures" add column "timestamp_token" text constraint bsb_signatures_timestamp_token_check check (length("timestamp_token") <= 65536);
+alter table "app_private"."signatures" add column "sealed_at" timestamptz;
 alter table "app_private"."signatures" enable row level security;
 revoke all on "app_private"."signatures" from public, anon, authenticated;
 grant select on "app_private"."signatures" to authenticated;
@@ -1679,14 +1804,14 @@ begin
     return null;
   end if;
   v_req_hash := v_req."content_hash";
-  select case when x."file_hash" is null then encode(extensions.digest(coalesce(x."content"::text, '') || coalesce(x."storage_path", ''), 'sha256'), 'hex') else encode(extensions.digest(coalesce(x."content"::text, '') || x."file_hash", 'sha256'), 'hex') end into v_current
+  select case when x."hash_version" = 3 then encode(extensions.digest(coalesce("better_supabase"."canonical_json"(nullif(x."content", 'null'::jsonb)), '') || coalesce(x."file_hash", x."storage_path", ''), 'sha256'), 'hex') when x."file_hash" is null then encode(extensions.digest(coalesce(x."content"::text, '') || coalesce(x."storage_path", ''), 'sha256'), 'hex') else encode(extensions.digest(coalesce(x."content"::text, '') || x."file_hash", 'sha256'), 'hex') end into v_current
     from "better_supabase"."versions" x where x."id" = v_req."version_id";
   select x."id", x."content_hash" into v_latest, v_latest_hash
     from "better_supabase"."versions" x
     where x."subject_type" = v_req."subject_type" and x."subject_id" = v_req."subject_id"
     order by x."number" desc
     limit 1;
-  select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'signer', g."signer", 'valid', g."signed_hash" = encode(extensions.digest(g."request_id"::text || ':' || v_req_hash || ':' || g."signer"::text || ':' || g."method" || ':' || coalesce(g."typed_name", '') || ':' || coalesce(g."image_attachment_id"::text, '') || ':' || to_char(g."signed_at" at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), 'sha256'), 'hex')) order by g."signed_at"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'signer', g."signer", 'valid', g."signed_hash" = case when g."hash_alg" = 'sha-256-jcs' then encode(extensions.digest(convert_to('{' || '"aal":' || coalesce(to_jsonb((g."aal")::text)::text, 'null') || ',' || '"amr":' || case when g."amr" is null then 'null' else coalesce((select '[' || string_agg(to_jsonb(e.item)::text, ',' order by e.position) || ']' from unnest(g."amr") with ordinality as e (item, position)), '[]') end || ',' || '"contentHash":' || coalesce(to_jsonb((v_req_hash)::text)::text, 'null') || ',' || '"imageAttachmentId":' || coalesce(to_jsonb((g."image_attachment_id")::text)::text, 'null') || ',' || '"method":' || coalesce(to_jsonb((g."method")::text)::text, 'null') || ',' || '"requestId":' || coalesce(to_jsonb((g."request_id")::text)::text, 'null') || ',' || '"signedAt":' || '"' || to_char(g."signed_at" at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '"' || ',' || '"signer":' || coalesce(to_jsonb((g."signer")::text)::text, 'null') || ',' || '"typedName":' || coalesce(to_jsonb((g."typed_name")::text)::text, 'null') || '}', 'UTF8'), 'sha256'), 'hex') else encode(extensions.digest(g."request_id"::text || ':' || v_req_hash || ':' || g."signer"::text || ':' || g."method" || ':' || coalesce(g."typed_name", '') || ':' || coalesce(g."image_attachment_id"::text, '') || ':' || to_char(g."signed_at" at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), 'sha256'), 'hex') end) order by g."signed_at"), '[]'::jsonb)
     into v_items
     from "app_private"."signatures" g where g."request_id" = v_req."id";
   select coalesce(bool_and((i ->> 'valid')::boolean), true) into v_signed from jsonb_array_elements(v_items) i;
@@ -1717,6 +1842,10 @@ declare
   v_current text;
   v_headers jsonb := nullif(current_setting('request.headers', true), '')::jsonb;
   v_count integer;
+  v_aal text := nullif(auth.jwt() ->> 'aal', '');
+  v_amr text[] := case when jsonb_typeof(auth.jwt() -> 'amr') = 'array' then array(
+    select coalesce(m.value ->> 'method', m.value #>> '{}') from jsonb_array_elements(auth.jwt() -> 'amr') as m (value)
+  ) end;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -1756,7 +1885,7 @@ begin
   if sign_signature.method = 'drawn' then
     raise exception 'a drawn signature needs the attachments module for its image' using errcode = '22023', hint = 'SIGNATURE_METHOD_INVALID';
   end if;
-  select case when x."file_hash" is null then encode(extensions.digest(coalesce(x."content"::text, '') || coalesce(x."storage_path", ''), 'sha256'), 'hex') else encode(extensions.digest(coalesce(x."content"::text, '') || x."file_hash", 'sha256'), 'hex') end into v_current
+  select case when x."hash_version" = 3 then encode(extensions.digest(coalesce("better_supabase"."canonical_json"(nullif(x."content", 'null'::jsonb)), '') || coalesce(x."file_hash", x."storage_path", ''), 'sha256'), 'hex') when x."file_hash" is null then encode(extensions.digest(coalesce(x."content"::text, '') || coalesce(x."storage_path", ''), 'sha256'), 'hex') else encode(extensions.digest(coalesce(x."content"::text, '') || x."file_hash", 'sha256'), 'hex') end into v_current
     from "better_supabase"."versions" x where x."id" = v_req."version_id";
   if v_current is distinct from v_req."content_hash" then
     raise exception 'the version to sign changed after the request was made' using errcode = '55000', hint = 'SIGNATURE_CONTENT_CHANGED';
@@ -1769,9 +1898,10 @@ begin
         using v_req."id", v_me, sign_signature.method;
     end if;
   end;
-  insert into "app_private"."signatures" ("request_id", "tenant_id", "signer", "method", "typed_name", "image_attachment_id", "signed_hash", "ip", "user_agent", "signed_at")
+  insert into "app_private"."signatures" ("request_id", "tenant_id", "signer", "method", "typed_name", "image_attachment_id", "signed_hash", "hash_alg", "aal", "amr", "ip", "user_agent", "signed_at")
   values (v_req."id", v_req."tenant_id", v_me, sign_signature.method, v_typed, sign_signature.image_attachment_id,
-    encode(extensions.digest(v_req."id"::text || ':' || v_req."content_hash" || ':' || v_me::text || ':' || sign_signature.method || ':' || coalesce(v_typed, '') || ':' || coalesce(sign_signature.image_attachment_id::text, '') || ':' || to_char(v_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), 'sha256'), 'hex'),
+    encode(extensions.digest(convert_to('{' || '"aal":' || coalesce(to_jsonb((v_aal)::text)::text, 'null') || ',' || '"amr":' || case when v_amr is null then 'null' else coalesce((select '[' || string_agg(to_jsonb(e.item)::text, ',' order by e.position) || ']' from unnest(v_amr) with ordinality as e (item, position)), '[]') end || ',' || '"contentHash":' || coalesce(to_jsonb((v_req."content_hash")::text)::text, 'null') || ',' || '"imageAttachmentId":' || coalesce(to_jsonb((sign_signature.image_attachment_id)::text)::text, 'null') || ',' || '"method":' || coalesce(to_jsonb((sign_signature.method)::text)::text, 'null') || ',' || '"requestId":' || coalesce(to_jsonb((v_req."id")::text)::text, 'null') || ',' || '"signedAt":' || '"' || to_char(v_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '"' || ',' || '"signer":' || coalesce(to_jsonb((v_me)::text)::text, 'null') || ',' || '"typedName":' || coalesce(to_jsonb((v_typed)::text)::text, 'null') || '}', 'UTF8'), 'sha256'), 'hex'),
+    'sha-256-jcs', v_aal, v_amr,
     left(nullif(trim(reverse(split_part(reverse(v_headers ->> 'x-forwarded-for'), ',', 1))), ''), 64),
     left(v_headers ->> 'user-agent', 512),
     v_at)
@@ -1791,11 +1921,47 @@ begin
         using v_row."id", v_req."status";
     end if;
   end;
-  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'method', v_row."method", 'typedName', v_row."typed_name", 'imageAttachmentId', v_row."image_attachment_id", 'signedHash', v_row."signed_hash", 'ip', v_row."ip", 'userAgent', v_row."user_agent", 'signedAt', v_row."signed_at") || jsonb_build_object('requestStatus', v_req."status");
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'method', v_row."method", 'typedName', v_row."typed_name", 'imageAttachmentId', v_row."image_attachment_id", 'signedHash', v_row."signed_hash", 'hashAlg', v_row."hash_alg", 'aal', v_row."aal", 'amr', to_jsonb(v_row."amr"), 'seal', v_row."seal", 'timestampToken', v_row."timestamp_token", 'sealedAt', v_row."sealed_at", 'ip', v_row."ip", 'userAgent', v_row."user_agent", 'signedAt', v_row."signed_at") || jsonb_build_object('requestStatus', v_req."status");
 end;
 $$;
 revoke execute on function "app_private"."sign_signature"(uuid, text, text, uuid) from public, anon;
 grant execute on function "app_private"."sign_signature"(uuid, text, text, uuid) to authenticated, service_role;
+
+-- Stores the seal and RFC 3161 timestamp token an app's SignatureSealer made
+-- over the signature's hash, once: the signer or the service role, and only
+-- while the signature has none.
+create or replace function "app_private"."seal_signature"(signature_id uuid, seal text default null, timestamp_token text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "app_private"."signatures"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if seal_signature.seal is null and seal_signature.timestamp_token is null then
+    raise exception 'pass a seal, a timestamp token or both' using errcode = '22023', hint = 'SIGNATURE_SEAL_EMPTY';
+  end if;
+  update "app_private"."signatures" g set
+    "seal" = seal_signature.seal,
+    "timestamp_token" = seal_signature.timestamp_token,
+    "sealed_at" = clock_timestamp()
+  where g."id" = seal_signature.signature_id
+    and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or g."signer" = auth.uid())
+    and g."seal" is null and g."timestamp_token" is null
+  returning * into v_row;
+  if not found then
+    raise exception 'no unsealed signature of yours has this id' using errcode = 'P0002', hint = 'SIGNATURE_SEAL_REFUSED';
+  end if;
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'method', v_row."method", 'typedName', v_row."typed_name", 'imageAttachmentId', v_row."image_attachment_id", 'signedHash', v_row."signed_hash", 'hashAlg', v_row."hash_alg", 'aal', v_row."aal", 'amr', to_jsonb(v_row."amr"), 'seal', v_row."seal", 'timestampToken', v_row."timestamp_token", 'sealedAt', v_row."sealed_at", 'ip', v_row."ip", 'userAgent', v_row."user_agent", 'signedAt', v_row."signed_at");
+end;
+$$;
+revoke execute on function "app_private"."seal_signature"(uuid, text, text) from public, anon;
+grant execute on function "app_private"."seal_signature"(uuid, text, text) to authenticated, service_role;
 
 -- A signer refuses; the request closes for everyone.
 create or replace function "app_private"."decline_signature_request"(request_id uuid, reason text default null)
@@ -1888,7 +2054,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or (coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.read'), false) and true)) then
     raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'requestId', g."request_id", 'signer', g."signer", 'method', g."method", 'typedName', g."typed_name", 'imageAttachmentId', g."image_attachment_id", 'signedHash', g."signed_hash", 'ip', g."ip", 'userAgent', g."user_agent", 'signedAt', g."signed_at") order by g."signed_at"), '[]'::jsonb) into v_items
+  select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'requestId', g."request_id", 'signer', g."signer", 'method', g."method", 'typedName', g."typed_name", 'imageAttachmentId', g."image_attachment_id", 'signedHash', g."signed_hash", 'hashAlg', g."hash_alg", 'aal', g."aal", 'amr', to_jsonb(g."amr"), 'seal', g."seal", 'timestampToken', g."timestamp_token", 'sealedAt', g."sealed_at", 'ip', g."ip", 'userAgent', g."user_agent", 'signedAt', g."signed_at") order by g."signed_at"), '[]'::jsonb) into v_items
     from "app_private"."signatures" g where g."request_id" = v_req."id";
   return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at") || jsonb_build_object('signatures', v_items, 'verification', "app_private"."signature_verification"(v_req."id"));
 end;
@@ -1896,8 +2062,11 @@ $$;
 revoke execute on function "app_private"."get_signature_request"(uuid) from public, anon;
 grant execute on function "app_private"."get_signature_request"(uuid) to authenticated, service_role;
 
--- A record's requests, or with mine the requests the caller is asked to sign.
-create or replace function "app_private"."list_signature_requests"(tenant uuid, subject_type text default null, subject_id text default null, status text default null, mine boolean default false, page_size integer default 50, before timestamptz default null)
+-- A record's requests, or with mine the requests the caller is asked to sign,
+-- newest first. before and before_id (the last request's createdAt and id)
+-- page back.
+
+create or replace function "app_private"."list_signature_requests"(tenant uuid, subject_type text default null, subject_id text default null, status text default null, mine boolean default false, page_size integer default 50, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -1910,28 +2079,28 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or list_signature_requests.mine or coalesce(better_supabase.can('tenant', list_signature_requests.tenant, 'signatures.read'), false)) then
     raise exception 'not allowed to list signature requests' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'versionId', q."version_id", 'contentHash', q."content_hash", 'signers', to_jsonb(q."signers"), 'order', q."sign_order", 'status', q."status", 'approvalRequestId', q."approval_request_id", 'message', q."message", 'meaning', q."meaning", 'requestedBy', q."requested_by", 'createdAt', q."created_at", 'completedAt', q."completed_at") order by q."created_at" desc), '[]'::jsonb) into v_rows
+  select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'versionId', q."version_id", 'contentHash', q."content_hash", 'signers', to_jsonb(q."signers"), 'order', q."sign_order", 'status', q."status", 'approvalRequestId', q."approval_request_id", 'message', q."message", 'meaning', q."meaning", 'requestedBy', q."requested_by", 'createdAt', q."created_at", 'completedAt', q."completed_at") order by q."created_at" desc, q."id" desc), '[]'::jsonb) into v_rows
   from (
     select * from "app_private"."signature_requests" x
     where x."tenant_id" = list_signature_requests.tenant
       and (list_signature_requests.subject_type is null or x."subject_type" = list_signature_requests.subject_type)
       and (list_signature_requests.subject_id is null or x."subject_id" = list_signature_requests.subject_id)
       and (list_signature_requests.status is null or x."status" = list_signature_requests.status)
-      and (list_signature_requests.before is null or x."created_at" < list_signature_requests.before)
+      and (list_signature_requests.before is null or (x."created_at", x."id") < (list_signature_requests.before, coalesce(list_signature_requests.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and (not list_signature_requests.mine or auth.uid() = any (x."signers"))
       and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
-    order by x."created_at" desc
+    order by x."created_at" desc, x."id" desc
     limit least(greatest(coalesce(list_signature_requests.page_size, 50), 1), 200)
   ) q;
   return v_rows;
 end;
 $$;
-revoke execute on function "app_private"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz) from public, anon;
-grant execute on function "app_private"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz) to authenticated, service_role;
+revoke execute on function "app_private"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz, uuid) from public, anon;
+grant execute on function "app_private"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz, uuid) to authenticated, service_role;
 
 -- A keyset page of signature requests, newest first (ADR 1077). filters is
 -- { status, subjectType, subjectId (each a value or a list), mine, search,
--- sort (createdAt, completedAt), direction, facet, count, limit, after, offset,
+-- sort (createdAt, completedAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }. A caller sees the requests they are asked to sign
 -- and the ones they can read.
 create or replace function "app_private"."page_signature_requests"(tenant uuid, filters jsonb default '{}')
@@ -1947,7 +2116,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1964,8 +2132,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false) or coalesce(better_supabase.can('tenant', page_signature_requests.tenant, 'signatures.read'), false)) then
     raise exception 'not allowed to list signature requests' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SIGNATURE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SIGNATURE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -2032,7 +2200,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -2056,7 +2224,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2080,7 +2248,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2104,7 +2272,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'completedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2128,7 +2296,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (coalesce(x."completed_at", timestamptz '-infinity'), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."completed_at", timestamptz '-infinity') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'completedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2152,7 +2320,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (coalesce(x."completed_at", timestamptz '-infinity') <= (v_after ->> 0)::timestamptz and ((coalesce(x."completed_at", timestamptz '-infinity') < (v_after ->> 0)::timestamptz) or (coalesce(x."completed_at", timestamptz '-infinity') = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."completed_at", timestamptz '-infinity') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2223,21 +2391,21 @@ create index "signatures_tenant_idx" on "app_private"."signatures" ("tenant_id")
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block-data signatures
--- @bsb-hash sha256:60d4f60f0497e6f4c25a101c6509c7c3f2624d76a1b38ef0dd34918d9d221802
+-- @bsb-hash sha256:cf342804420302d9273649d75906a117aeb5df8eeaf49354e997fd5f9785958f
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('signatures', 1, 'managed')
+values ('signatures', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
--- @bsb-block signatures@1 managed
--- @bsb-hash sha256:d35a27fe822b304bc1f2a3128789bcf2d842c7006e167c21f74019811355affd
+-- @bsb-block signatures@2 managed
+-- @bsb-hash sha256:c3962d0f7ee3d50d198b752da8ae30d42f6017f4f8f1b21f9e0fc8ffbaf48134
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2263,6 +2431,7 @@ create table "better_supabase"."signature_requests" (
 
 create index "signature_requests_subject_idx" on "better_supabase"."signature_requests" ("tenant_id", "subject_type", "subject_id");
 create index "signature_requests_version_idx" on "better_supabase"."signature_requests" ("version_id");
+create index "signature_requests_created_idx" on "better_supabase"."signature_requests" ("tenant_id", "created_at" desc, "id" desc);
 create index "signature_requests_signers_idx" on "better_supabase"."signature_requests" using gin ("signers");
 alter table "better_supabase"."signature_requests" enable row level security;
 revoke all on "better_supabase"."signature_requests" from public, anon, authenticated;
@@ -2288,6 +2457,18 @@ create table "better_supabase"."signatures" (
   constraint bsb_signatures_check1 check ("method" <> 'drawn' or "image_attachment_id" is not null),
   unique ("request_id", "signer")
 );
+-- How signed_hash was computed (sha-256-jcs: over the RFC 8785 evidence),
+-- the session's assurance level and methods when the signer signed, and the
+-- seal and RFC 3161 timestamp token an app's SignatureSealer adds.
+alter table "better_supabase"."signatures" add column "hash_alg" text;
+alter table "better_supabase"."signatures" alter column "hash_alg" set not null;
+alter table "better_supabase"."signatures" add constraint "bsb_signatures_hash_alg"
+  check ("hash_alg" in ('sha-256-jcs', 'sha-256-concat'));
+alter table "better_supabase"."signatures" add column "aal" text constraint bsb_signatures_aal_check check ("aal" in ('aal1', 'aal2', 'aal3'));
+alter table "better_supabase"."signatures" add column "amr" text[];
+alter table "better_supabase"."signatures" add column "seal" text constraint bsb_signatures_seal_check check (length("seal") <= 65536);
+alter table "better_supabase"."signatures" add column "timestamp_token" text constraint bsb_signatures_timestamp_token_check check (length("timestamp_token") <= 65536);
+alter table "better_supabase"."signatures" add column "sealed_at" timestamptz;
 alter table "better_supabase"."signatures" enable row level security;
 revoke all on "better_supabase"."signatures" from public, anon, authenticated;
 grant select on "better_supabase"."signatures" to authenticated;
@@ -2405,14 +2586,14 @@ begin
     return null;
   end if;
   v_req_hash := v_req."content_hash";
-  select case when x."file_hash" is null then encode(extensions.digest(coalesce(x."content"::text, '') || coalesce(x."storage_path", ''), 'sha256'), 'hex') else encode(extensions.digest(coalesce(x."content"::text, '') || x."file_hash", 'sha256'), 'hex') end into v_current
+  select case when x."hash_version" = 3 then encode(extensions.digest(coalesce("better_supabase"."canonical_json"(nullif(x."content", 'null'::jsonb)), '') || coalesce(x."file_hash", x."storage_path", ''), 'sha256'), 'hex') when x."file_hash" is null then encode(extensions.digest(coalesce(x."content"::text, '') || coalesce(x."storage_path", ''), 'sha256'), 'hex') else encode(extensions.digest(coalesce(x."content"::text, '') || x."file_hash", 'sha256'), 'hex') end into v_current
     from "better_supabase"."versions" x where x."id" = v_req."version_id";
   select x."id", x."content_hash" into v_latest, v_latest_hash
     from "better_supabase"."versions" x
     where x."subject_type" = v_req."subject_type" and x."subject_id" = v_req."subject_id"
     order by x."number" desc
     limit 1;
-  select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'signer', g."signer", 'valid', g."signed_hash" = encode(extensions.digest(g."request_id"::text || ':' || v_req_hash || ':' || g."signer"::text || ':' || g."method" || ':' || coalesce(g."typed_name", '') || ':' || coalesce(g."image_attachment_id"::text, '') || ':' || to_char(g."signed_at" at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), 'sha256'), 'hex')) order by g."signed_at"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'signer', g."signer", 'valid', g."signed_hash" = case when g."hash_alg" = 'sha-256-jcs' then encode(extensions.digest(convert_to('{' || '"aal":' || coalesce(to_jsonb((g."aal")::text)::text, 'null') || ',' || '"amr":' || case when g."amr" is null then 'null' else coalesce((select '[' || string_agg(to_jsonb(e.item)::text, ',' order by e.position) || ']' from unnest(g."amr") with ordinality as e (item, position)), '[]') end || ',' || '"contentHash":' || coalesce(to_jsonb((v_req_hash)::text)::text, 'null') || ',' || '"imageAttachmentId":' || coalesce(to_jsonb((g."image_attachment_id")::text)::text, 'null') || ',' || '"method":' || coalesce(to_jsonb((g."method")::text)::text, 'null') || ',' || '"requestId":' || coalesce(to_jsonb((g."request_id")::text)::text, 'null') || ',' || '"signedAt":' || '"' || to_char(g."signed_at" at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '"' || ',' || '"signer":' || coalesce(to_jsonb((g."signer")::text)::text, 'null') || ',' || '"typedName":' || coalesce(to_jsonb((g."typed_name")::text)::text, 'null') || '}', 'UTF8'), 'sha256'), 'hex') else encode(extensions.digest(g."request_id"::text || ':' || v_req_hash || ':' || g."signer"::text || ':' || g."method" || ':' || coalesce(g."typed_name", '') || ':' || coalesce(g."image_attachment_id"::text, '') || ':' || to_char(g."signed_at" at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), 'sha256'), 'hex') end) order by g."signed_at"), '[]'::jsonb)
     into v_items
     from "better_supabase"."signatures" g where g."request_id" = v_req."id";
   select coalesce(bool_and((i ->> 'valid')::boolean), true) into v_signed from jsonb_array_elements(v_items) i;
@@ -2443,6 +2624,10 @@ declare
   v_current text;
   v_headers jsonb := nullif(current_setting('request.headers', true), '')::jsonb;
   v_count integer;
+  v_aal text := nullif(auth.jwt() ->> 'aal', '');
+  v_amr text[] := case when jsonb_typeof(auth.jwt() -> 'amr') = 'array' then array(
+    select coalesce(m.value ->> 'method', m.value #>> '{}') from jsonb_array_elements(auth.jwt() -> 'amr') as m (value)
+  ) end;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -2482,7 +2667,7 @@ begin
   if sign_signature.method = 'drawn' then
     raise exception 'a drawn signature needs the attachments module for its image' using errcode = '22023', hint = 'SIGNATURE_METHOD_INVALID';
   end if;
-  select case when x."file_hash" is null then encode(extensions.digest(coalesce(x."content"::text, '') || coalesce(x."storage_path", ''), 'sha256'), 'hex') else encode(extensions.digest(coalesce(x."content"::text, '') || x."file_hash", 'sha256'), 'hex') end into v_current
+  select case when x."hash_version" = 3 then encode(extensions.digest(coalesce("better_supabase"."canonical_json"(nullif(x."content", 'null'::jsonb)), '') || coalesce(x."file_hash", x."storage_path", ''), 'sha256'), 'hex') when x."file_hash" is null then encode(extensions.digest(coalesce(x."content"::text, '') || coalesce(x."storage_path", ''), 'sha256'), 'hex') else encode(extensions.digest(coalesce(x."content"::text, '') || x."file_hash", 'sha256'), 'hex') end into v_current
     from "better_supabase"."versions" x where x."id" = v_req."version_id";
   if v_current is distinct from v_req."content_hash" then
     raise exception 'the version to sign changed after the request was made' using errcode = '55000', hint = 'SIGNATURE_CONTENT_CHANGED';
@@ -2495,9 +2680,10 @@ begin
         using v_req."id", v_me, sign_signature.method;
     end if;
   end;
-  insert into "better_supabase"."signatures" ("request_id", "tenant_id", "signer", "method", "typed_name", "image_attachment_id", "signed_hash", "ip", "user_agent", "signed_at")
+  insert into "better_supabase"."signatures" ("request_id", "tenant_id", "signer", "method", "typed_name", "image_attachment_id", "signed_hash", "hash_alg", "aal", "amr", "ip", "user_agent", "signed_at")
   values (v_req."id", v_req."tenant_id", v_me, sign_signature.method, v_typed, sign_signature.image_attachment_id,
-    encode(extensions.digest(v_req."id"::text || ':' || v_req."content_hash" || ':' || v_me::text || ':' || sign_signature.method || ':' || coalesce(v_typed, '') || ':' || coalesce(sign_signature.image_attachment_id::text, '') || ':' || to_char(v_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), 'sha256'), 'hex'),
+    encode(extensions.digest(convert_to('{' || '"aal":' || coalesce(to_jsonb((v_aal)::text)::text, 'null') || ',' || '"amr":' || case when v_amr is null then 'null' else coalesce((select '[' || string_agg(to_jsonb(e.item)::text, ',' order by e.position) || ']' from unnest(v_amr) with ordinality as e (item, position)), '[]') end || ',' || '"contentHash":' || coalesce(to_jsonb((v_req."content_hash")::text)::text, 'null') || ',' || '"imageAttachmentId":' || coalesce(to_jsonb((sign_signature.image_attachment_id)::text)::text, 'null') || ',' || '"method":' || coalesce(to_jsonb((sign_signature.method)::text)::text, 'null') || ',' || '"requestId":' || coalesce(to_jsonb((v_req."id")::text)::text, 'null') || ',' || '"signedAt":' || '"' || to_char(v_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '"' || ',' || '"signer":' || coalesce(to_jsonb((v_me)::text)::text, 'null') || ',' || '"typedName":' || coalesce(to_jsonb((v_typed)::text)::text, 'null') || '}', 'UTF8'), 'sha256'), 'hex'),
+    'sha-256-jcs', v_aal, v_amr,
     left(nullif(trim(reverse(split_part(reverse(v_headers ->> 'x-forwarded-for'), ',', 1))), ''), 64),
     left(v_headers ->> 'user-agent', 512),
     v_at)
@@ -2517,11 +2703,47 @@ begin
         using v_row."id", v_req."status";
     end if;
   end;
-  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'method', v_row."method", 'typedName', v_row."typed_name", 'imageAttachmentId', v_row."image_attachment_id", 'signedHash', v_row."signed_hash", 'ip', v_row."ip", 'userAgent', v_row."user_agent", 'signedAt', v_row."signed_at") || jsonb_build_object('requestStatus', v_req."status");
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'method', v_row."method", 'typedName', v_row."typed_name", 'imageAttachmentId', v_row."image_attachment_id", 'signedHash', v_row."signed_hash", 'hashAlg', v_row."hash_alg", 'aal', v_row."aal", 'amr', to_jsonb(v_row."amr"), 'seal', v_row."seal", 'timestampToken', v_row."timestamp_token", 'sealedAt', v_row."sealed_at", 'ip', v_row."ip", 'userAgent', v_row."user_agent", 'signedAt', v_row."signed_at") || jsonb_build_object('requestStatus', v_req."status");
 end;
 $$;
 revoke execute on function "better_supabase"."sign_signature"(uuid, text, text, uuid) from public, anon;
 grant execute on function "better_supabase"."sign_signature"(uuid, text, text, uuid) to authenticated, service_role;
+
+-- Stores the seal and RFC 3161 timestamp token an app's SignatureSealer made
+-- over the signature's hash, once: the signer or the service role, and only
+-- while the signature has none.
+create or replace function "better_supabase"."seal_signature"(signature_id uuid, seal text default null, timestamp_token text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."signatures"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if seal_signature.seal is null and seal_signature.timestamp_token is null then
+    raise exception 'pass a seal, a timestamp token or both' using errcode = '22023', hint = 'SIGNATURE_SEAL_EMPTY';
+  end if;
+  update "better_supabase"."signatures" g set
+    "seal" = seal_signature.seal,
+    "timestamp_token" = seal_signature.timestamp_token,
+    "sealed_at" = clock_timestamp()
+  where g."id" = seal_signature.signature_id
+    and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or g."signer" = auth.uid())
+    and g."seal" is null and g."timestamp_token" is null
+  returning * into v_row;
+  if not found then
+    raise exception 'no unsealed signature of yours has this id' using errcode = 'P0002', hint = 'SIGNATURE_SEAL_REFUSED';
+  end if;
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'method', v_row."method", 'typedName', v_row."typed_name", 'imageAttachmentId', v_row."image_attachment_id", 'signedHash', v_row."signed_hash", 'hashAlg', v_row."hash_alg", 'aal', v_row."aal", 'amr', to_jsonb(v_row."amr"), 'seal', v_row."seal", 'timestampToken', v_row."timestamp_token", 'sealedAt', v_row."sealed_at", 'ip', v_row."ip", 'userAgent', v_row."user_agent", 'signedAt', v_row."signed_at");
+end;
+$$;
+revoke execute on function "better_supabase"."seal_signature"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."seal_signature"(uuid, text, text) to authenticated, service_role;
 
 -- A signer refuses; the request closes for everyone.
 create or replace function "better_supabase"."decline_signature_request"(request_id uuid, reason text default null)
@@ -2614,7 +2836,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or (coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.read'), false) and true)) then
     raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'requestId', g."request_id", 'signer', g."signer", 'method', g."method", 'typedName', g."typed_name", 'imageAttachmentId', g."image_attachment_id", 'signedHash', g."signed_hash", 'ip', g."ip", 'userAgent', g."user_agent", 'signedAt', g."signed_at") order by g."signed_at"), '[]'::jsonb) into v_items
+  select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'requestId', g."request_id", 'signer', g."signer", 'method', g."method", 'typedName', g."typed_name", 'imageAttachmentId', g."image_attachment_id", 'signedHash', g."signed_hash", 'hashAlg', g."hash_alg", 'aal', g."aal", 'amr', to_jsonb(g."amr"), 'seal', g."seal", 'timestampToken', g."timestamp_token", 'sealedAt', g."sealed_at", 'ip', g."ip", 'userAgent', g."user_agent", 'signedAt', g."signed_at") order by g."signed_at"), '[]'::jsonb) into v_items
     from "better_supabase"."signatures" g where g."request_id" = v_req."id";
   return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at") || jsonb_build_object('signatures', v_items, 'verification', "better_supabase"."signature_verification"(v_req."id"));
 end;
@@ -2622,8 +2844,11 @@ $$;
 revoke execute on function "better_supabase"."get_signature_request"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_signature_request"(uuid) to authenticated, service_role;
 
--- A record's requests, or with mine the requests the caller is asked to sign.
-create or replace function "better_supabase"."list_signature_requests"(tenant uuid, subject_type text default null, subject_id text default null, status text default null, mine boolean default false, page_size integer default 50, before timestamptz default null)
+-- A record's requests, or with mine the requests the caller is asked to sign,
+-- newest first. before and before_id (the last request's createdAt and id)
+-- page back.
+
+create or replace function "better_supabase"."list_signature_requests"(tenant uuid, subject_type text default null, subject_id text default null, status text default null, mine boolean default false, page_size integer default 50, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -2636,28 +2861,28 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or list_signature_requests.mine or coalesce(better_supabase.can('tenant', list_signature_requests.tenant, 'signatures.read'), false)) then
     raise exception 'not allowed to list signature requests' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'versionId', q."version_id", 'contentHash', q."content_hash", 'signers', to_jsonb(q."signers"), 'order', q."sign_order", 'status', q."status", 'approvalRequestId', q."approval_request_id", 'message', q."message", 'meaning', q."meaning", 'requestedBy', q."requested_by", 'createdAt', q."created_at", 'completedAt', q."completed_at") order by q."created_at" desc), '[]'::jsonb) into v_rows
+  select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'versionId', q."version_id", 'contentHash', q."content_hash", 'signers', to_jsonb(q."signers"), 'order', q."sign_order", 'status', q."status", 'approvalRequestId', q."approval_request_id", 'message', q."message", 'meaning', q."meaning", 'requestedBy', q."requested_by", 'createdAt', q."created_at", 'completedAt', q."completed_at") order by q."created_at" desc, q."id" desc), '[]'::jsonb) into v_rows
   from (
     select * from "better_supabase"."signature_requests" x
     where x."tenant_id" = list_signature_requests.tenant
       and (list_signature_requests.subject_type is null or x."subject_type" = list_signature_requests.subject_type)
       and (list_signature_requests.subject_id is null or x."subject_id" = list_signature_requests.subject_id)
       and (list_signature_requests.status is null or x."status" = list_signature_requests.status)
-      and (list_signature_requests.before is null or x."created_at" < list_signature_requests.before)
+      and (list_signature_requests.before is null or (x."created_at", x."id") < (list_signature_requests.before, coalesce(list_signature_requests.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and (not list_signature_requests.mine or auth.uid() = any (x."signers"))
       and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
-    order by x."created_at" desc
+    order by x."created_at" desc, x."id" desc
     limit least(greatest(coalesce(list_signature_requests.page_size, 50), 1), 200)
   ) q;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz) from public, anon;
-grant execute on function "better_supabase"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz, uuid) from public, anon;
+grant execute on function "better_supabase"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz, uuid) to authenticated, service_role;
 
 -- A keyset page of signature requests, newest first (ADR 1077). filters is
 -- { status, subjectType, subjectId (each a value or a list), mine, search,
--- sort (createdAt, completedAt), direction, facet, count, limit, after, offset,
+-- sort (createdAt, completedAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }. A caller sees the requests they are asked to sign
 -- and the ones they can read.
 create or replace function "better_supabase"."page_signature_requests"(tenant uuid, filters jsonb default '{}')
@@ -2673,7 +2898,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2690,8 +2914,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false) or coalesce(better_supabase.can('tenant', page_signature_requests.tenant, 'signatures.read'), false)) then
     raise exception 'not allowed to list signature requests' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SIGNATURE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SIGNATURE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -2758,7 +2982,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -2782,7 +3006,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2806,7 +3030,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2830,7 +3054,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'completedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2854,7 +3078,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (coalesce(x."completed_at", timestamptz '-infinity'), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."completed_at", timestamptz '-infinity') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'completedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2878,7 +3102,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (coalesce(x."completed_at", timestamptz '-infinity') <= (v_after ->> 0)::timestamptz and ((coalesce(x."completed_at", timestamptz '-infinity') < (v_after ->> 0)::timestamptz) or (coalesce(x."completed_at", timestamptz '-infinity') = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."completed_at", timestamptz '-infinity') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2968,6 +3192,15 @@ as $$ select "better_supabase"."sign_signature"($1, $2, $3, $4) $$;
 revoke execute on function "api"."sign_signature"(uuid, text, text, uuid) from public, anon;
 grant execute on function "api"."sign_signature"(uuid, text, text, uuid) to authenticated, service_role;
 
+create or replace function "api"."seal_signature"(signature_id uuid, seal text default null, timestamp_token text default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."seal_signature"($1, $2, $3) $$;
+revoke execute on function "api"."seal_signature"(uuid, text, text) from public, anon;
+grant execute on function "api"."seal_signature"(uuid, text, text) to authenticated, service_role;
+
 create or replace function "api"."decline_signature_request"(request_id uuid, reason text default null)
 returns jsonb
 language sql
@@ -2996,15 +3229,15 @@ as $$ select "better_supabase"."get_signature_request"($1) $$;
 revoke execute on function "api"."get_signature_request"(uuid) from public, anon;
 grant execute on function "api"."get_signature_request"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_signature_requests"(tenant uuid, subject_type text default null, subject_id text default null, status text default null, mine boolean default false, page_size integer default 50, before timestamptz default null)
+create or replace function "api"."list_signature_requests"(tenant uuid, subject_type text default null, subject_id text default null, status text default null, mine boolean default false, page_size integer default 50, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."list_signature_requests"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz) from public, anon;
-grant execute on function "api"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz) to authenticated, service_role;
+as $$ select "better_supabase"."list_signature_requests"($1, $2, $3, $4, $5, $6, $7, $8) $$;
+revoke execute on function "api"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz, uuid) from public, anon;
+grant execute on function "api"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz, uuid) to authenticated, service_role;
 
 create or replace function "api"."page_signature_requests"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -3019,21 +3252,21 @@ grant execute on function "api"."page_signature_requests"(uuid, jsonb) to authen
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block-data signatures
--- @bsb-hash sha256:60d4f60f0497e6f4c25a101c6509c7c3f2624d76a1b38ef0dd34918d9d221802
+-- @bsb-hash sha256:cf342804420302d9273649d75906a117aeb5df8eeaf49354e997fd5f9785958f
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('signatures', 1, 'managed')
+values ('signatures', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
--- @bsb-block signatures@1 managed
--- @bsb-hash sha256:a1cff88c6f4f0120e0f3322f6c6e8d9026e9f497ae8e923cce872b711512c6b0
+-- @bsb-block signatures@2 managed
+-- @bsb-hash sha256:ceed8bc4c51144d6f715915c598a17926138cfc63cf8bc4586f113bece310674
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3058,6 +3291,7 @@ alter table "better_supabase"."signature_requests" add column if not exists "com
 alter table "better_supabase"."signature_requests" add column if not exists "meaning" text;
 create index if not exists "signature_requests_subject_idx" on "better_supabase"."signature_requests" ("tenant_id", "subject_type", "subject_id");
 create index if not exists "signature_requests_version_idx" on "better_supabase"."signature_requests" ("version_id");
+create index if not exists "signature_requests_created_idx" on "better_supabase"."signature_requests" ("tenant_id", "created_at" desc, "id" desc);
 create index if not exists "signature_requests_signers_idx" on "better_supabase"."signature_requests" using gin ("signers");
 alter table "better_supabase"."signature_requests" enable row level security;
 grant select on "better_supabase"."signature_requests" to authenticated;
@@ -3078,6 +3312,15 @@ alter table "better_supabase"."signatures" add column if not exists "signed_hash
 alter table "better_supabase"."signatures" add column if not exists "ip" text constraint bsb_signatures_ip_check check ("ip" is null or length("ip") <= 64);
 alter table "better_supabase"."signatures" add column if not exists "user_agent" text constraint bsb_signatures_user_agent_check check ("user_agent" is null or length("user_agent") <= 512);
 alter table "better_supabase"."signatures" add column if not exists "signed_at" timestamptz;
+-- How signed_hash was computed (sha-256-jcs: over the RFC 8785 evidence),
+-- the session's assurance level and methods when the signer signed, and the
+-- seal and RFC 3161 timestamp token an app's SignatureSealer adds.
+alter table "better_supabase"."signatures" add column if not exists "hash_alg" text;
+alter table "better_supabase"."signatures" add column if not exists "aal" text constraint bsb_signatures_aal_check check ("aal" in ('aal1', 'aal2', 'aal3'));
+alter table "better_supabase"."signatures" add column if not exists "amr" text[];
+alter table "better_supabase"."signatures" add column if not exists "seal" text constraint bsb_signatures_seal_check check (length("seal") <= 65536);
+alter table "better_supabase"."signatures" add column if not exists "timestamp_token" text constraint bsb_signatures_timestamp_token_check check (length("timestamp_token") <= 65536);
+alter table "better_supabase"."signatures" add column if not exists "sealed_at" timestamptz;
 alter table "better_supabase"."signatures" enable row level security;
 grant select on "better_supabase"."signatures" to authenticated;
 grant all on "better_supabase"."signatures" to service_role;
@@ -3194,14 +3437,14 @@ begin
     return null;
   end if;
   v_req_hash := v_req."content_hash";
-  select case when x."file_hash" is null then encode(extensions.digest(coalesce(x."content"::text, '') || coalesce(x."storage_path", ''), 'sha256'), 'hex') else encode(extensions.digest(coalesce(x."content"::text, '') || x."file_hash", 'sha256'), 'hex') end into v_current
+  select case when x."hash_version" = 3 then encode(extensions.digest(coalesce("better_supabase"."canonical_json"(nullif(x."content", 'null'::jsonb)), '') || coalesce(x."file_hash", x."storage_path", ''), 'sha256'), 'hex') when x."file_hash" is null then encode(extensions.digest(coalesce(x."content"::text, '') || coalesce(x."storage_path", ''), 'sha256'), 'hex') else encode(extensions.digest(coalesce(x."content"::text, '') || x."file_hash", 'sha256'), 'hex') end into v_current
     from "better_supabase"."versions" x where x."id" = v_req."version_id";
   select x."id", x."content_hash" into v_latest, v_latest_hash
     from "better_supabase"."versions" x
     where x."subject_type" = v_req."subject_type" and x."subject_id" = v_req."subject_id"
     order by x."number" desc
     limit 1;
-  select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'signer', g."signer", 'valid', g."signed_hash" = encode(extensions.digest(g."request_id"::text || ':' || v_req_hash || ':' || g."signer"::text || ':' || g."method" || ':' || coalesce(g."typed_name", '') || ':' || coalesce(g."image_attachment_id"::text, '') || ':' || to_char(g."signed_at" at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), 'sha256'), 'hex')) order by g."signed_at"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'signer', g."signer", 'valid', g."signed_hash" = case when g."hash_alg" = 'sha-256-jcs' then encode(extensions.digest(convert_to('{' || '"aal":' || coalesce(to_jsonb((g."aal")::text)::text, 'null') || ',' || '"amr":' || case when g."amr" is null then 'null' else coalesce((select '[' || string_agg(to_jsonb(e.item)::text, ',' order by e.position) || ']' from unnest(g."amr") with ordinality as e (item, position)), '[]') end || ',' || '"contentHash":' || coalesce(to_jsonb((v_req_hash)::text)::text, 'null') || ',' || '"imageAttachmentId":' || coalesce(to_jsonb((g."image_attachment_id")::text)::text, 'null') || ',' || '"method":' || coalesce(to_jsonb((g."method")::text)::text, 'null') || ',' || '"requestId":' || coalesce(to_jsonb((g."request_id")::text)::text, 'null') || ',' || '"signedAt":' || '"' || to_char(g."signed_at" at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '"' || ',' || '"signer":' || coalesce(to_jsonb((g."signer")::text)::text, 'null') || ',' || '"typedName":' || coalesce(to_jsonb((g."typed_name")::text)::text, 'null') || '}', 'UTF8'), 'sha256'), 'hex') else encode(extensions.digest(g."request_id"::text || ':' || v_req_hash || ':' || g."signer"::text || ':' || g."method" || ':' || coalesce(g."typed_name", '') || ':' || coalesce(g."image_attachment_id"::text, '') || ':' || to_char(g."signed_at" at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), 'sha256'), 'hex') end) order by g."signed_at"), '[]'::jsonb)
     into v_items
     from "better_supabase"."signatures" g where g."request_id" = v_req."id";
   select coalesce(bool_and((i ->> 'valid')::boolean), true) into v_signed from jsonb_array_elements(v_items) i;
@@ -3232,6 +3475,10 @@ declare
   v_current text;
   v_headers jsonb := nullif(current_setting('request.headers', true), '')::jsonb;
   v_count integer;
+  v_aal text := nullif(auth.jwt() ->> 'aal', '');
+  v_amr text[] := case when jsonb_typeof(auth.jwt() -> 'amr') = 'array' then array(
+    select coalesce(m.value ->> 'method', m.value #>> '{}') from jsonb_array_elements(auth.jwt() -> 'amr') as m (value)
+  ) end;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -3271,7 +3518,7 @@ begin
   if sign_signature.method = 'drawn' then
     raise exception 'a drawn signature needs the attachments module for its image' using errcode = '22023', hint = 'SIGNATURE_METHOD_INVALID';
   end if;
-  select case when x."file_hash" is null then encode(extensions.digest(coalesce(x."content"::text, '') || coalesce(x."storage_path", ''), 'sha256'), 'hex') else encode(extensions.digest(coalesce(x."content"::text, '') || x."file_hash", 'sha256'), 'hex') end into v_current
+  select case when x."hash_version" = 3 then encode(extensions.digest(coalesce("better_supabase"."canonical_json"(nullif(x."content", 'null'::jsonb)), '') || coalesce(x."file_hash", x."storage_path", ''), 'sha256'), 'hex') when x."file_hash" is null then encode(extensions.digest(coalesce(x."content"::text, '') || coalesce(x."storage_path", ''), 'sha256'), 'hex') else encode(extensions.digest(coalesce(x."content"::text, '') || x."file_hash", 'sha256'), 'hex') end into v_current
     from "better_supabase"."versions" x where x."id" = v_req."version_id";
   if v_current is distinct from v_req."content_hash" then
     raise exception 'the version to sign changed after the request was made' using errcode = '55000', hint = 'SIGNATURE_CONTENT_CHANGED';
@@ -3284,9 +3531,10 @@ begin
         using v_req."id", v_me, sign_signature.method;
     end if;
   end;
-  insert into "better_supabase"."signatures" ("request_id", "tenant_id", "signer", "method", "typed_name", "image_attachment_id", "signed_hash", "ip", "user_agent", "signed_at")
+  insert into "better_supabase"."signatures" ("request_id", "tenant_id", "signer", "method", "typed_name", "image_attachment_id", "signed_hash", "hash_alg", "aal", "amr", "ip", "user_agent", "signed_at")
   values (v_req."id", v_req."tenant_id", v_me, sign_signature.method, v_typed, sign_signature.image_attachment_id,
-    encode(extensions.digest(v_req."id"::text || ':' || v_req."content_hash" || ':' || v_me::text || ':' || sign_signature.method || ':' || coalesce(v_typed, '') || ':' || coalesce(sign_signature.image_attachment_id::text, '') || ':' || to_char(v_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), 'sha256'), 'hex'),
+    encode(extensions.digest(convert_to('{' || '"aal":' || coalesce(to_jsonb((v_aal)::text)::text, 'null') || ',' || '"amr":' || case when v_amr is null then 'null' else coalesce((select '[' || string_agg(to_jsonb(e.item)::text, ',' order by e.position) || ']' from unnest(v_amr) with ordinality as e (item, position)), '[]') end || ',' || '"contentHash":' || coalesce(to_jsonb((v_req."content_hash")::text)::text, 'null') || ',' || '"imageAttachmentId":' || coalesce(to_jsonb((sign_signature.image_attachment_id)::text)::text, 'null') || ',' || '"method":' || coalesce(to_jsonb((sign_signature.method)::text)::text, 'null') || ',' || '"requestId":' || coalesce(to_jsonb((v_req."id")::text)::text, 'null') || ',' || '"signedAt":' || '"' || to_char(v_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '"' || ',' || '"signer":' || coalesce(to_jsonb((v_me)::text)::text, 'null') || ',' || '"typedName":' || coalesce(to_jsonb((v_typed)::text)::text, 'null') || '}', 'UTF8'), 'sha256'), 'hex'),
+    'sha-256-jcs', v_aal, v_amr,
     left(nullif(trim(reverse(split_part(reverse(v_headers ->> 'x-forwarded-for'), ',', 1))), ''), 64),
     left(v_headers ->> 'user-agent', 512),
     v_at)
@@ -3306,11 +3554,47 @@ begin
         using v_row."id", v_req."status";
     end if;
   end;
-  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'method', v_row."method", 'typedName', v_row."typed_name", 'imageAttachmentId', v_row."image_attachment_id", 'signedHash', v_row."signed_hash", 'ip', v_row."ip", 'userAgent', v_row."user_agent", 'signedAt', v_row."signed_at") || jsonb_build_object('requestStatus', v_req."status");
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'method', v_row."method", 'typedName', v_row."typed_name", 'imageAttachmentId', v_row."image_attachment_id", 'signedHash', v_row."signed_hash", 'hashAlg', v_row."hash_alg", 'aal', v_row."aal", 'amr', to_jsonb(v_row."amr"), 'seal', v_row."seal", 'timestampToken', v_row."timestamp_token", 'sealedAt', v_row."sealed_at", 'ip', v_row."ip", 'userAgent', v_row."user_agent", 'signedAt', v_row."signed_at") || jsonb_build_object('requestStatus', v_req."status");
 end;
 $$;
 revoke execute on function "better_supabase"."sign_signature"(uuid, text, text, uuid) from public, anon;
 grant execute on function "better_supabase"."sign_signature"(uuid, text, text, uuid) to authenticated, service_role;
+
+-- Stores the seal and RFC 3161 timestamp token an app's SignatureSealer made
+-- over the signature's hash, once: the signer or the service role, and only
+-- while the signature has none.
+create or replace function "better_supabase"."seal_signature"(signature_id uuid, seal text default null, timestamp_token text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."signatures"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if seal_signature.seal is null and seal_signature.timestamp_token is null then
+    raise exception 'pass a seal, a timestamp token or both' using errcode = '22023', hint = 'SIGNATURE_SEAL_EMPTY';
+  end if;
+  update "better_supabase"."signatures" g set
+    "seal" = seal_signature.seal,
+    "timestamp_token" = seal_signature.timestamp_token,
+    "sealed_at" = clock_timestamp()
+  where g."id" = seal_signature.signature_id
+    and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or g."signer" = auth.uid())
+    and g."seal" is null and g."timestamp_token" is null
+  returning * into v_row;
+  if not found then
+    raise exception 'no unsealed signature of yours has this id' using errcode = 'P0002', hint = 'SIGNATURE_SEAL_REFUSED';
+  end if;
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'method', v_row."method", 'typedName', v_row."typed_name", 'imageAttachmentId', v_row."image_attachment_id", 'signedHash', v_row."signed_hash", 'hashAlg', v_row."hash_alg", 'aal', v_row."aal", 'amr', to_jsonb(v_row."amr"), 'seal', v_row."seal", 'timestampToken', v_row."timestamp_token", 'sealedAt', v_row."sealed_at", 'ip', v_row."ip", 'userAgent', v_row."user_agent", 'signedAt', v_row."signed_at");
+end;
+$$;
+revoke execute on function "better_supabase"."seal_signature"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."seal_signature"(uuid, text, text) to authenticated, service_role;
 
 -- A signer refuses; the request closes for everyone.
 create or replace function "better_supabase"."decline_signature_request"(request_id uuid, reason text default null)
@@ -3403,7 +3687,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or (coalesce(better_supabase.can('tenant', v_req."tenant_id", 'signatures.read'), false) and true)) then
     raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'requestId', g."request_id", 'signer', g."signer", 'method', g."method", 'typedName', g."typed_name", 'imageAttachmentId', g."image_attachment_id", 'signedHash', g."signed_hash", 'ip', g."ip", 'userAgent', g."user_agent", 'signedAt', g."signed_at") order by g."signed_at"), '[]'::jsonb) into v_items
+  select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'requestId', g."request_id", 'signer', g."signer", 'method', g."method", 'typedName', g."typed_name", 'imageAttachmentId', g."image_attachment_id", 'signedHash', g."signed_hash", 'hashAlg', g."hash_alg", 'aal', g."aal", 'amr', to_jsonb(g."amr"), 'seal', g."seal", 'timestampToken', g."timestamp_token", 'sealedAt', g."sealed_at", 'ip', g."ip", 'userAgent', g."user_agent", 'signedAt', g."signed_at") order by g."signed_at"), '[]'::jsonb) into v_items
     from "better_supabase"."signatures" g where g."request_id" = v_req."id";
   return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at") || jsonb_build_object('signatures', v_items, 'verification', "better_supabase"."signature_verification"(v_req."id"));
 end;
@@ -3411,8 +3695,11 @@ $$;
 revoke execute on function "better_supabase"."get_signature_request"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_signature_request"(uuid) to authenticated, service_role;
 
--- A record's requests, or with mine the requests the caller is asked to sign.
-create or replace function "better_supabase"."list_signature_requests"(tenant uuid, subject_type text default null, subject_id text default null, status text default null, mine boolean default false, page_size integer default 50, before timestamptz default null)
+-- A record's requests, or with mine the requests the caller is asked to sign,
+-- newest first. before and before_id (the last request's createdAt and id)
+-- page back.
+
+create or replace function "better_supabase"."list_signature_requests"(tenant uuid, subject_type text default null, subject_id text default null, status text default null, mine boolean default false, page_size integer default 50, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -3425,28 +3712,28 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or list_signature_requests.mine or coalesce(better_supabase.can('tenant', list_signature_requests.tenant, 'signatures.read'), false)) then
     raise exception 'not allowed to list signature requests' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'versionId', q."version_id", 'contentHash', q."content_hash", 'signers', to_jsonb(q."signers"), 'order', q."sign_order", 'status', q."status", 'approvalRequestId', q."approval_request_id", 'message', q."message", 'meaning', q."meaning", 'requestedBy', q."requested_by", 'createdAt', q."created_at", 'completedAt', q."completed_at") order by q."created_at" desc), '[]'::jsonb) into v_rows
+  select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'versionId', q."version_id", 'contentHash', q."content_hash", 'signers', to_jsonb(q."signers"), 'order', q."sign_order", 'status', q."status", 'approvalRequestId', q."approval_request_id", 'message', q."message", 'meaning', q."meaning", 'requestedBy', q."requested_by", 'createdAt', q."created_at", 'completedAt', q."completed_at") order by q."created_at" desc, q."id" desc), '[]'::jsonb) into v_rows
   from (
     select * from "better_supabase"."signature_requests" x
     where x."tenant_id" = list_signature_requests.tenant
       and (list_signature_requests.subject_type is null or x."subject_type" = list_signature_requests.subject_type)
       and (list_signature_requests.subject_id is null or x."subject_id" = list_signature_requests.subject_id)
       and (list_signature_requests.status is null or x."status" = list_signature_requests.status)
-      and (list_signature_requests.before is null or x."created_at" < list_signature_requests.before)
+      and (list_signature_requests.before is null or (x."created_at", x."id") < (list_signature_requests.before, coalesce(list_signature_requests.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and (not list_signature_requests.mine or auth.uid() = any (x."signers"))
       and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
-    order by x."created_at" desc
+    order by x."created_at" desc, x."id" desc
     limit least(greatest(coalesce(list_signature_requests.page_size, 50), 1), 200)
   ) q;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz) from public, anon;
-grant execute on function "better_supabase"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz, uuid) from public, anon;
+grant execute on function "better_supabase"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz, uuid) to authenticated, service_role;
 
 -- A keyset page of signature requests, newest first (ADR 1077). filters is
 -- { status, subjectType, subjectId (each a value or a list), mine, search,
--- sort (createdAt, completedAt), direction, facet, count, limit, after, offset,
+-- sort (createdAt, completedAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }. A caller sees the requests they are asked to sign
 -- and the ones they can read.
 create or replace function "better_supabase"."page_signature_requests"(tenant uuid, filters jsonb default '{}')
@@ -3462,7 +3749,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -3479,8 +3765,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false) or coalesce(better_supabase.can('tenant', page_signature_requests.tenant, 'signatures.read'), false)) then
     raise exception 'not allowed to list signature requests' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SIGNATURE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SIGNATURE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -3547,7 +3833,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -3571,7 +3857,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3595,7 +3881,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3619,7 +3905,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'completedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3643,7 +3929,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (coalesce(x."completed_at", timestamptz '-infinity'), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."completed_at", timestamptz '-infinity') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'completedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3667,7 +3953,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."tenant_id", 'signatures.read'), false) and true))
         and (v_after is null or (coalesce(x."completed_at", timestamptz '-infinity') <= (v_after ->> 0)::timestamptz and ((coalesce(x."completed_at", timestamptz '-infinity') < (v_after ->> 0)::timestamptz) or (coalesce(x."completed_at", timestamptz '-infinity') = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."completed_at", timestamptz '-infinity') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -3738,21 +4024,21 @@ create index if not exists "signatures_tenant_idx" on "better_supabase"."signatu
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block-data signatures
--- @bsb-hash sha256:60d4f60f0497e6f4c25a101c6509c7c3f2624d76a1b38ef0dd34918d9d221802
+-- @bsb-hash sha256:cf342804420302d9273649d75906a117aeb5df8eeaf49354e997fd5f9785958f
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('signatures', 1, 'managed')
+values ('signatures', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
--- @bsb-block signatures@1 managed
--- @bsb-hash sha256:96f737854d0e030c9b3d9e16a7c7f94533b276db21da4d18bcadb2eba4163ba5
+-- @bsb-block signatures@2 managed
+-- @bsb-hash sha256:bcf3b33d12b2f9f42018e24708024a3f175d0221cd157fcb623def49291ba1da
 -- Simple electronic signatures on a frozen version of a record: drawn, typed or click signatures in parallel or in order, a hash that detects edits after signing, and an approval step a signer can decide.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3778,6 +4064,7 @@ create table "better_supabase"."signature_requests" (
 
 create index "signature_requests_subject_idx" on "better_supabase"."signature_requests" ("org_id", "subject_type", "subject_id");
 create index "signature_requests_version_idx" on "better_supabase"."signature_requests" ("version_id");
+create index "signature_requests_created_idx" on "better_supabase"."signature_requests" ("org_id", "created_at" desc, "id" desc);
 create index "signature_requests_signers_idx" on "better_supabase"."signature_requests" using gin ("signers");
 alter table "better_supabase"."signature_requests" enable row level security;
 revoke all on "better_supabase"."signature_requests" from public, anon, authenticated;
@@ -3803,6 +4090,18 @@ create table "better_supabase"."signatures" (
   constraint bsb_signatures_check1 check ("method" <> 'drawn' or "image_attachment_id" is not null),
   unique ("request_id", "signer")
 );
+-- How signed_hash was computed (sha-256-jcs: over the RFC 8785 evidence),
+-- the session's assurance level and methods when the signer signed, and the
+-- seal and RFC 3161 timestamp token an app's SignatureSealer adds.
+alter table "better_supabase"."signatures" add column "hash_alg" text;
+alter table "better_supabase"."signatures" alter column "hash_alg" set not null;
+alter table "better_supabase"."signatures" add constraint "bsb_signatures_hash_alg"
+  check ("hash_alg" in ('sha-256-jcs', 'sha-256-concat'));
+alter table "better_supabase"."signatures" add column "aal" text constraint bsb_signatures_aal_check check ("aal" in ('aal1', 'aal2', 'aal3'));
+alter table "better_supabase"."signatures" add column "amr" text[];
+alter table "better_supabase"."signatures" add column "seal" text constraint bsb_signatures_seal_check check (length("seal") <= 65536);
+alter table "better_supabase"."signatures" add column "timestamp_token" text constraint bsb_signatures_timestamp_token_check check (length("timestamp_token") <= 65536);
+alter table "better_supabase"."signatures" add column "sealed_at" timestamptz;
 alter table "better_supabase"."signatures" enable row level security;
 revoke all on "better_supabase"."signatures" from public, anon, authenticated;
 grant select on "better_supabase"."signatures" to authenticated;
@@ -3920,14 +4219,14 @@ begin
     return null;
   end if;
   v_req_hash := v_req."content_hash";
-  select case when x."file_hash" is null then encode(extensions.digest(coalesce(x."content"::text, '') || coalesce(x."storage_path", ''), 'sha256'), 'hex') else encode(extensions.digest(coalesce(x."content"::text, '') || x."file_hash", 'sha256'), 'hex') end into v_current
+  select case when x."hash_version" = 3 then encode(extensions.digest(coalesce("better_supabase"."canonical_json"(nullif(x."content", 'null'::jsonb)), '') || coalesce(x."file_hash", x."storage_path", ''), 'sha256'), 'hex') when x."file_hash" is null then encode(extensions.digest(coalesce(x."content"::text, '') || coalesce(x."storage_path", ''), 'sha256'), 'hex') else encode(extensions.digest(coalesce(x."content"::text, '') || x."file_hash", 'sha256'), 'hex') end into v_current
     from "better_supabase"."versions" x where x."id" = v_req."version_id";
   select x."id", x."content_hash" into v_latest, v_latest_hash
     from "better_supabase"."versions" x
     where x."subject_type" = v_req."subject_type" and x."subject_id" = v_req."subject_id"
     order by x."number" desc
     limit 1;
-  select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'signer', g."signer", 'valid', g."signed_hash" = encode(extensions.digest(g."request_id"::text || ':' || v_req_hash || ':' || g."signer"::text || ':' || g."method" || ':' || coalesce(g."typed_name", '') || ':' || coalesce(g."image_attachment_id"::text, '') || ':' || to_char(g."signed_at" at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), 'sha256'), 'hex')) order by g."signed_at"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'signer', g."signer", 'valid', g."signed_hash" = case when g."hash_alg" = 'sha-256-jcs' then encode(extensions.digest(convert_to('{' || '"aal":' || coalesce(to_jsonb((g."aal")::text)::text, 'null') || ',' || '"amr":' || case when g."amr" is null then 'null' else coalesce((select '[' || string_agg(to_jsonb(e.item)::text, ',' order by e.position) || ']' from unnest(g."amr") with ordinality as e (item, position)), '[]') end || ',' || '"contentHash":' || coalesce(to_jsonb((v_req_hash)::text)::text, 'null') || ',' || '"imageAttachmentId":' || coalesce(to_jsonb((g."image_attachment_id")::text)::text, 'null') || ',' || '"method":' || coalesce(to_jsonb((g."method")::text)::text, 'null') || ',' || '"requestId":' || coalesce(to_jsonb((g."request_id")::text)::text, 'null') || ',' || '"signedAt":' || '"' || to_char(g."signed_at" at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '"' || ',' || '"signer":' || coalesce(to_jsonb((g."signer")::text)::text, 'null') || ',' || '"typedName":' || coalesce(to_jsonb((g."typed_name")::text)::text, 'null') || '}', 'UTF8'), 'sha256'), 'hex') else encode(extensions.digest(g."request_id"::text || ':' || v_req_hash || ':' || g."signer"::text || ':' || g."method" || ':' || coalesce(g."typed_name", '') || ':' || coalesce(g."image_attachment_id"::text, '') || ':' || to_char(g."signed_at" at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), 'sha256'), 'hex') end) order by g."signed_at"), '[]'::jsonb)
     into v_items
     from "better_supabase"."signatures" g where g."request_id" = v_req."id";
   select coalesce(bool_and((i ->> 'valid')::boolean), true) into v_signed from jsonb_array_elements(v_items) i;
@@ -3958,6 +4257,10 @@ declare
   v_current text;
   v_headers jsonb := nullif(current_setting('request.headers', true), '')::jsonb;
   v_count integer;
+  v_aal text := nullif(auth.jwt() ->> 'aal', '');
+  v_amr text[] := case when jsonb_typeof(auth.jwt() -> 'amr') = 'array' then array(
+    select coalesce(m.value ->> 'method', m.value #>> '{}') from jsonb_array_elements(auth.jwt() -> 'amr') as m (value)
+  ) end;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -3997,7 +4300,7 @@ begin
   if sign_signature.method = 'drawn' then
     raise exception 'a drawn signature needs the attachments module for its image' using errcode = '22023', hint = 'SIGNATURE_METHOD_INVALID';
   end if;
-  select case when x."file_hash" is null then encode(extensions.digest(coalesce(x."content"::text, '') || coalesce(x."storage_path", ''), 'sha256'), 'hex') else encode(extensions.digest(coalesce(x."content"::text, '') || x."file_hash", 'sha256'), 'hex') end into v_current
+  select case when x."hash_version" = 3 then encode(extensions.digest(coalesce("better_supabase"."canonical_json"(nullif(x."content", 'null'::jsonb)), '') || coalesce(x."file_hash", x."storage_path", ''), 'sha256'), 'hex') when x."file_hash" is null then encode(extensions.digest(coalesce(x."content"::text, '') || coalesce(x."storage_path", ''), 'sha256'), 'hex') else encode(extensions.digest(coalesce(x."content"::text, '') || x."file_hash", 'sha256'), 'hex') end into v_current
     from "better_supabase"."versions" x where x."id" = v_req."version_id";
   if v_current is distinct from v_req."content_hash" then
     raise exception 'the version to sign changed after the request was made' using errcode = '55000', hint = 'SIGNATURE_CONTENT_CHANGED';
@@ -4010,9 +4313,10 @@ begin
         using v_req."id", v_me, sign_signature.method;
     end if;
   end;
-  insert into "better_supabase"."signatures" ("request_id", "org_id", "signer", "method", "typed_name", "image_attachment_id", "signed_hash", "ip", "user_agent", "signed_at")
+  insert into "better_supabase"."signatures" ("request_id", "org_id", "signer", "method", "typed_name", "image_attachment_id", "signed_hash", "hash_alg", "aal", "amr", "ip", "user_agent", "signed_at")
   values (v_req."id", v_req."org_id", v_me, sign_signature.method, v_typed, sign_signature.image_attachment_id,
-    encode(extensions.digest(v_req."id"::text || ':' || v_req."content_hash" || ':' || v_me::text || ':' || sign_signature.method || ':' || coalesce(v_typed, '') || ':' || coalesce(sign_signature.image_attachment_id::text, '') || ':' || to_char(v_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'), 'sha256'), 'hex'),
+    encode(extensions.digest(convert_to('{' || '"aal":' || coalesce(to_jsonb((v_aal)::text)::text, 'null') || ',' || '"amr":' || case when v_amr is null then 'null' else coalesce((select '[' || string_agg(to_jsonb(e.item)::text, ',' order by e.position) || ']' from unnest(v_amr) with ordinality as e (item, position)), '[]') end || ',' || '"contentHash":' || coalesce(to_jsonb((v_req."content_hash")::text)::text, 'null') || ',' || '"imageAttachmentId":' || coalesce(to_jsonb((sign_signature.image_attachment_id)::text)::text, 'null') || ',' || '"method":' || coalesce(to_jsonb((sign_signature.method)::text)::text, 'null') || ',' || '"requestId":' || coalesce(to_jsonb((v_req."id")::text)::text, 'null') || ',' || '"signedAt":' || '"' || to_char(v_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') || '"' || ',' || '"signer":' || coalesce(to_jsonb((v_me)::text)::text, 'null') || ',' || '"typedName":' || coalesce(to_jsonb((v_typed)::text)::text, 'null') || '}', 'UTF8'), 'sha256'), 'hex'),
+    'sha-256-jcs', v_aal, v_amr,
     left(nullif(trim(reverse(split_part(reverse(v_headers ->> 'x-forwarded-for'), ',', 1))), ''), 64),
     left(v_headers ->> 'user-agent', 512),
     v_at)
@@ -4032,11 +4336,47 @@ begin
         using v_row."id", v_req."status";
     end if;
   end;
-  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'method', v_row."method", 'typedName', v_row."typed_name", 'imageAttachmentId', v_row."image_attachment_id", 'signedHash', v_row."signed_hash", 'ip', v_row."ip", 'userAgent', v_row."user_agent", 'signedAt', v_row."signed_at") || jsonb_build_object('requestStatus', v_req."status");
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'method', v_row."method", 'typedName', v_row."typed_name", 'imageAttachmentId', v_row."image_attachment_id", 'signedHash', v_row."signed_hash", 'hashAlg', v_row."hash_alg", 'aal', v_row."aal", 'amr', to_jsonb(v_row."amr"), 'seal', v_row."seal", 'timestampToken', v_row."timestamp_token", 'sealedAt', v_row."sealed_at", 'ip', v_row."ip", 'userAgent', v_row."user_agent", 'signedAt', v_row."signed_at") || jsonb_build_object('requestStatus', v_req."status");
 end;
 $$;
 revoke execute on function "better_supabase"."sign_signature"(uuid, text, text, uuid) from public, anon;
 grant execute on function "better_supabase"."sign_signature"(uuid, text, text, uuid) to authenticated, service_role;
+
+-- Stores the seal and RFC 3161 timestamp token an app's SignatureSealer made
+-- over the signature's hash, once: the signer or the service role, and only
+-- while the signature has none.
+create or replace function "better_supabase"."seal_signature"(signature_id uuid, seal text default null, timestamp_token text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."signatures"%rowtype;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if seal_signature.seal is null and seal_signature.timestamp_token is null then
+    raise exception 'pass a seal, a timestamp token or both' using errcode = '22023', hint = 'SIGNATURE_SEAL_EMPTY';
+  end if;
+  update "better_supabase"."signatures" g set
+    "seal" = seal_signature.seal,
+    "timestamp_token" = seal_signature.timestamp_token,
+    "sealed_at" = clock_timestamp()
+  where g."id" = seal_signature.signature_id
+    and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or g."signer" = auth.uid())
+    and g."seal" is null and g."timestamp_token" is null
+  returning * into v_row;
+  if not found then
+    raise exception 'no unsealed signature of yours has this id' using errcode = 'P0002', hint = 'SIGNATURE_SEAL_REFUSED';
+  end if;
+  return jsonb_build_object('id', v_row."id", 'requestId', v_row."request_id", 'signer', v_row."signer", 'method', v_row."method", 'typedName', v_row."typed_name", 'imageAttachmentId', v_row."image_attachment_id", 'signedHash', v_row."signed_hash", 'hashAlg', v_row."hash_alg", 'aal', v_row."aal", 'amr', to_jsonb(v_row."amr"), 'seal', v_row."seal", 'timestampToken', v_row."timestamp_token", 'sealedAt', v_row."sealed_at", 'ip', v_row."ip", 'userAgent', v_row."user_agent", 'signedAt', v_row."signed_at");
+end;
+$$;
+revoke execute on function "better_supabase"."seal_signature"(uuid, text, text) from public, anon;
+grant execute on function "better_supabase"."seal_signature"(uuid, text, text) to authenticated, service_role;
 
 -- A signer refuses; the request closes for everyone.
 create or replace function "better_supabase"."decline_signature_request"(request_id uuid, reason text default null)
@@ -4129,7 +4469,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(auth.uid() = any (v_req."signers"), false) or (coalesce(better_supabase.can('tenant', v_req."org_id", 'signatures.read'), false) and true)) then
     raise exception 'signature request not found' using errcode = 'P0002', hint = 'SIGNATURE_REQUEST_NOT_FOUND';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'requestId', g."request_id", 'signer', g."signer", 'method', g."method", 'typedName', g."typed_name", 'imageAttachmentId', g."image_attachment_id", 'signedHash', g."signed_hash", 'ip', g."ip", 'userAgent', g."user_agent", 'signedAt', g."signed_at") order by g."signed_at"), '[]'::jsonb) into v_items
+  select coalesce(jsonb_agg(jsonb_build_object('id', g."id", 'requestId', g."request_id", 'signer', g."signer", 'method', g."method", 'typedName', g."typed_name", 'imageAttachmentId', g."image_attachment_id", 'signedHash', g."signed_hash", 'hashAlg', g."hash_alg", 'aal', g."aal", 'amr', to_jsonb(g."amr"), 'seal', g."seal", 'timestampToken', g."timestamp_token", 'sealedAt', g."sealed_at", 'ip', g."ip", 'userAgent', g."user_agent", 'signedAt', g."signed_at") order by g."signed_at"), '[]'::jsonb) into v_items
     from "better_supabase"."signatures" g where g."request_id" = v_req."id";
   return jsonb_build_object('id', v_req."id", 'organizationId', v_req."org_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'versionId', v_req."version_id", 'contentHash', v_req."content_hash", 'signers', to_jsonb(v_req."signers"), 'order', v_req."sign_order", 'status', v_req."status", 'approvalRequestId', v_req."approval_request_id", 'message', v_req."message", 'meaning', v_req."meaning", 'requestedBy', v_req."requested_by", 'createdAt', v_req."created_at", 'completedAt', v_req."completed_at") || jsonb_build_object('signatures', v_items, 'verification', "better_supabase"."signature_verification"(v_req."id"));
 end;
@@ -4137,8 +4477,11 @@ $$;
 revoke execute on function "better_supabase"."get_signature_request"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_signature_request"(uuid) to authenticated, service_role;
 
--- A record's requests, or with mine the requests the caller is asked to sign.
-create or replace function "better_supabase"."list_signature_requests"(tenant uuid, subject_type text default null, subject_id text default null, status text default null, mine boolean default false, page_size integer default 50, before timestamptz default null)
+-- A record's requests, or with mine the requests the caller is asked to sign,
+-- newest first. before and before_id (the last request's createdAt and id)
+-- page back.
+
+create or replace function "better_supabase"."list_signature_requests"(tenant uuid, subject_type text default null, subject_id text default null, status text default null, mine boolean default false, page_size integer default 50, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -4151,28 +4494,28 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or list_signature_requests.mine or coalesce(better_supabase.can('tenant', list_signature_requests.tenant, 'signatures.read'), false)) then
     raise exception 'not allowed to list signature requests' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."org_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'versionId', q."version_id", 'contentHash', q."content_hash", 'signers', to_jsonb(q."signers"), 'order', q."sign_order", 'status', q."status", 'approvalRequestId', q."approval_request_id", 'message', q."message", 'meaning', q."meaning", 'requestedBy', q."requested_by", 'createdAt', q."created_at", 'completedAt', q."completed_at") order by q."created_at" desc), '[]'::jsonb) into v_rows
+  select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."org_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'versionId', q."version_id", 'contentHash', q."content_hash", 'signers', to_jsonb(q."signers"), 'order', q."sign_order", 'status', q."status", 'approvalRequestId', q."approval_request_id", 'message', q."message", 'meaning', q."meaning", 'requestedBy', q."requested_by", 'createdAt', q."created_at", 'completedAt', q."completed_at") order by q."created_at" desc, q."id" desc), '[]'::jsonb) into v_rows
   from (
     select * from "better_supabase"."signature_requests" x
     where x."org_id" = list_signature_requests.tenant
       and (list_signature_requests.subject_type is null or x."subject_type" = list_signature_requests.subject_type)
       and (list_signature_requests.subject_id is null or x."subject_id" = list_signature_requests.subject_id)
       and (list_signature_requests.status is null or x."status" = list_signature_requests.status)
-      and (list_signature_requests.before is null or x."created_at" < list_signature_requests.before)
+      and (list_signature_requests.before is null or (x."created_at", x."id") < (list_signature_requests.before, coalesce(list_signature_requests.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and (not list_signature_requests.mine or auth.uid() = any (x."signers"))
       and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."org_id", 'signatures.read'), false) and true))
-    order by x."created_at" desc
+    order by x."created_at" desc, x."id" desc
     limit least(greatest(coalesce(list_signature_requests.page_size, 50), 1), 200)
   ) q;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz) from public, anon;
-grant execute on function "better_supabase"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz, uuid) from public, anon;
+grant execute on function "better_supabase"."list_signature_requests"(uuid, text, text, text, boolean, integer, timestamptz, uuid) to authenticated, service_role;
 
 -- A keyset page of signature requests, newest first (ADR 1077). filters is
 -- { status, subjectType, subjectId (each a value or a list), mine, search,
--- sort (createdAt, completedAt), direction, facet, count, limit, after, offset,
+-- sort (createdAt, completedAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }. A caller sees the requests they are asked to sign
 -- and the ones they can read.
 create or replace function "better_supabase"."page_signature_requests"(tenant uuid, filters jsonb default '{}')
@@ -4188,7 +4531,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -4205,8 +4547,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(nullif(case when jsonb_typeof(v_filters -> 'mine') = 'array' then v_filters #>> '{mine,0}' else v_filters ->> 'mine' end, '') = 'true', false) or coalesce(better_supabase.can('tenant', page_signature_requests.tenant, 'signatures.read'), false)) then
     raise exception 'not allowed to list signature requests' using errcode = '42501', hint = 'SIGNATURE_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SIGNATURE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SIGNATURE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -4273,7 +4615,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."org_id", 'signatures.read'), false) and true))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -4297,7 +4639,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."org_id", 'signatures.read'), false) and true))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4321,7 +4663,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."org_id", 'signatures.read'), false) and true))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4345,7 +4687,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."org_id", 'signatures.read'), false) and true))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'completedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4369,7 +4711,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."org_id", 'signatures.read'), false) and true))
         and (v_after is null or (coalesce(x."completed_at", timestamptz '-infinity'), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."completed_at", timestamptz '-infinity') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'completedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4393,7 +4735,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or auth.uid() = any (x."signers") or (coalesce(better_supabase.can('tenant', x."org_id", 'signatures.read'), false) and true))
         and (v_after is null or (coalesce(x."completed_at", timestamptz '-infinity') <= (v_after ->> 0)::timestamptz and ((coalesce(x."completed_at", timestamptz '-infinity') < (v_after ->> 0)::timestamptz) or (coalesce(x."completed_at", timestamptz '-infinity') = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."completed_at", timestamptz '-infinity') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -4464,13 +4806,13 @@ create index "signatures_tenant_idx" on "better_supabase"."signatures" ("org_id"
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_087_signatures.sql
 -- better-supabase module: signatures
 -- @bsb-block-data signatures
--- @bsb-hash sha256:60d4f60f0497e6f4c25a101c6509c7c3f2624d76a1b38ef0dd34918d9d221802
+-- @bsb-hash sha256:cf342804420302d9273649d75906a117aeb5df8eeaf49354e997fd5f9785958f
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('signatures', 1, 'managed')
+values ('signatures', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

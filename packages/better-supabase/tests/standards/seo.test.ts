@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import { robotsTxt } from "../../src/blocks/content/robots.ts";
 import {
   articleJsonLd,
-  robotsTxt,
   SITEMAP_MAX_URLS,
   sitemapXml,
 } from "../../src/blocks/content/seo.ts";

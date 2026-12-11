@@ -128,7 +128,11 @@ export function createDataExporter(options: DataExporterOptions): DataExporter {
       } while (after !== undefined);
 
       const path = `${claimed.id}/${table}.${csv ? "csv" : "ndjson"}`;
-      const contentType = csv ? "text/csv" : "application/x-ndjson";
+
+      // RFC 4180 section 3 and RFC 7111: UTF-8, with a header row.
+      const contentType = csv
+        ? "text/csv; charset=utf-8; header=present"
+        : "application/x-ndjson";
 
       const body = new Blob(
         csv

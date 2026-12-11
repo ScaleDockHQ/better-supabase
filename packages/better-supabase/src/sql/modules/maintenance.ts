@@ -259,7 +259,7 @@ create table if not exists ${plans} (
   ${p("createdAt")} timestamptz not null default now(),
   ${p("updatedAt")} timestamptz not null default now(),
   unique (${p("tenant")}, ${p("id")}),
-  foreign key (${p("tenant")}, ${p("meter")}) references ${meters} (${m("tenant")}, ${m("id")}),
+  foreign key (${p("tenant")}, ${p("meter")}) references ${meters} (${m("tenant")}, ${m("id")}) on delete no action,
   check (
     (${p("kind")} = 'time' and ${p("everyDays")} is not null and ${p("meter")} is null and ${p("everyValue")} is null and ${p("rrule")} is null)
     or (${p("kind")} = 'meter' and ${p("everyDays")} is null and ${p("meter")} is not null and ${p("everyValue")} is not null and ${p("rrule")} is null)

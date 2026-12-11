@@ -49,6 +49,10 @@ export interface OutboxEvent {
   readonly key: string | null;
   readonly actorId: string | null;
   readonly createdAt: Temporal.Instant;
+  /** The W3C `traceparent` of the request that emitted it, when there was one. */
+  readonly traceparent?: string;
+  /** The W3C `tracestate` that came with `traceparent`. */
+  readonly tracestate?: string;
 }
 
 export interface EmitOptions {
@@ -57,6 +61,13 @@ export interface EmitOptions {
   /** With a key, emitting again (per tenant) returns the first event. */
   readonly key?: string;
   readonly source?: string;
+  /**
+   * The W3C Trace Context to store with the event. Default: the request's
+   * `traceparent` and `tracestate` headers, which PostgREST passes to the
+   * database. A malformed `traceparent` is dropped.
+   */
+  readonly traceparent?: string;
+  readonly tracestate?: string;
 }
 
 /**
@@ -251,6 +262,8 @@ interface OutboxRow {
   readonly tenant?: string | number | null;
   readonly key?: string | null;
   readonly actor_id?: string | null;
+  readonly traceparent?: string | null;
+  readonly tracestate?: string | null;
   readonly created_at: string;
 }
 
@@ -279,6 +292,14 @@ function toEvent(row: OutboxRow): OutboxEvent {
     key: row.key ?? null,
     actorId: row.actor_id ?? null,
     createdAt: toInstant(row.created_at),
+    ...(typeof row.traceparent === "string"
+      ? {
+          traceparent: row.traceparent,
+          ...(typeof row.tracestate === "string"
+            ? { tracestate: row.tracestate }
+            : {}),
+        }
+      : {}),
   };
 }
 
@@ -292,9 +313,11 @@ function toEvents(value: unknown): readonly OutboxEvent[] {
 
 /**
  * The CloudEvent for an outbox row: the row id as `id` (stable, so receivers
- * can deduplicate), the payload as `data`, the tenant as `partitionkey` and the
- * writing module as `producer`. The actor stays out of the context attributes,
- * which must not carry personal data.
+ * can deduplicate), the payload as `data`, the tenant as `partitionkey`, the
+ * writing module as `producer`, and the emitting request's trace context as
+ * `traceparent` and `tracestate` (the CloudEvents distributed tracing
+ * extension). The actor stays out of the context attributes, which must not
+ * carry personal data.
  */
 export function outboxCloudEvent(
   event: OutboxEvent,
@@ -311,12 +334,25 @@ export function outboxCloudEvent(
     data: event.payload,
     ...(event.tenant ? { partitionkey: event.tenant } : {}),
     ...(event.source ? { producer: event.source } : {}),
+    ...(event.traceparent ? { traceparent: event.traceparent } : {}),
+    ...(event.traceparent && event.tracestate
+      ? { tracestate: event.tracestate }
+      : {}),
   };
 }
 
 /** The outbox functions' argument names, in the order the client passes them. */
 const PARAMS: Readonly<Record<string, readonly string[]>> = {
-  emit_event: ["event_type", "payload", "subject", "tenant", "key", "source"],
+  emit_event: [
+    "event_type",
+    "payload",
+    "subject",
+    "tenant",
+    "key",
+    "source",
+    "traceparent",
+    "tracestate",
+  ],
   outbox_register: ["consumer", "types", "from_start"],
   outbox_unregister: ["consumer"],
   outbox_claim: ["consumer", "owner", "max_events", "lease"],
@@ -553,6 +589,8 @@ export function createOutbox(options: OutboxOptions): Outbox {
             emitOptions.tenant ?? null,
             emitOptions.key ?? null,
             emitOptions.source ?? null,
+            emitOptions.traceparent ?? null,
+            emitOptions.tracestate ?? null,
           ]),
         ),
       ),

@@ -7,6 +7,7 @@ import type { Result } from "./result.ts";
 
 import { fromPgError } from "../postgres/pg-error.ts";
 import { rawError } from "./block-transport.ts";
+import { encodePageCursor } from "./cursor.ts";
 import { errorText } from "./error-text.ts";
 import { dbError, dbErrorOf, mapDbError } from "./errors.ts";
 import { isRecord } from "./guards.ts";
@@ -227,14 +228,19 @@ export function recordsOf(
 }
 
 /**
- * One page of a list read with `{ paged: true }` (ADR 0637). `nextCursor` goes
- * back as `after` for the next page; `total` is present when the read asked for
- * it and stops at `totalCap`, with `totalCapped` set when it did.
+ * One page of a list read with `{ paged: true }` (ADR 0637). `nextCursor` is an
+ * opaque string that goes back as `after` for the next page; `total` is present
+ * when the read asked for it and stops at `totalCap`, with `totalCapped` set
+ * when it did.
  */
 export interface ListPage<Item> {
   readonly items: readonly Item[];
   readonly hasMore: boolean;
-  readonly nextCursor: readonly string[] | null;
+  /**
+   * The cursor of the next page, or `null` on the last one. It is opaque: pass
+   * it back as `after` unchanged and never build one.
+   */
+  readonly nextCursor: string | null;
   readonly total?: number;
   readonly totalCapped?: boolean;
   /**
@@ -262,8 +268,11 @@ export interface PageOptions {
   readonly sort?: PageSort | readonly PageSort[];
   /** Column to the values it may hold (any of them matches). */
   readonly filters?: Readonly<Record<string, readonly string[]>>;
-  /** The previous page's `nextCursor`. */
-  readonly after?: readonly string[];
+  /**
+   * The previous page's `nextCursor`, as it was returned. A string that no page
+   * returned fails the read with `invalid_input` (`CURSOR_INVALID`).
+   */
+  readonly after?: string;
   /** The most items to return. Each entity documents its default and cap. */
   readonly limit?: number;
 }
@@ -304,7 +313,9 @@ export function pageRowsOf(
   return {
     items: recordsOf(page["items"], fn),
     hasMore: page["hasMore"] === true,
-    nextCursor: Array.isArray(cursor) ? cursor.map(textOf) : null,
+    nextCursor: Array.isArray(cursor)
+      ? encodePageCursor(cursor.map(textOf))
+      : null,
     ...(typeof total === "number"
       ? { total, totalCapped: page["totalCapped"] === true }
       : {}),

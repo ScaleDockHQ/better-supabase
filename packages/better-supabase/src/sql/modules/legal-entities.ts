@@ -68,6 +68,7 @@ const NAMES: BlockSqlNames = {
         cocNumber: "coc_number",
         iban: "iban",
         bic: "bic",
+        registrationScheme: "registration_scheme",
         logoAttachment: "logo_attachment_id",
         defaultCurrency: "default_currency",
         fiscal: "fiscal",
@@ -76,6 +77,7 @@ const NAMES: BlockSqlNames = {
         createdAt: "created_at",
         updatedAt: "updated_at",
       },
+      optional: ["registrationScheme"],
     },
     settings: {
       name: "legal_entity_settings",
@@ -429,7 +431,14 @@ create table if not exists ${entities} (
   ${text("vatNumber", 50)},
   ${text("cocNumber", 50)},
   ${text("iban", 34)},
-  ${text("bic", 11)},
+  ${text("bic", 11)},${
+    ctx.has("entities", "registrationScheme")
+      ? `
+  -- The ISO/IEC 6523 ICD of coc_number's register, such as 0106 for the Dutch
+  -- chamber of commerce: four digits.
+  ${e("registrationScheme")} text check (${e("registrationScheme")} is null or ${e("registrationScheme")} ~ '^[0-9]{4}$'),`
+      : ""
+  }
   ${e("logoAttachment")} uuid${attachments === undefined ? "" : ` references ${attachments.table("attachments")} (${attachments.col("attachments", "id")}) on delete set null`},
   ${e("defaultCurrency")} text check (${e("defaultCurrency")} is null or ${e("defaultCurrency")} ~ '^[A-Z]{3}$'),
   -- { "fiscalYearStartMonth": 1 to 12, "taxPeriod": "monthly" or "quarterly" }.
@@ -509,6 +518,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
         "text",
         "jsonb",
         "boolean",
+        "text",
       ],
       returns: "jsonb",
     },

@@ -216,10 +216,14 @@ export interface Ledger {
   holderAccounts(
     input: { holder: RecordRef } & { readonly kind?: string },
   ): AsyncResult<readonly LedgerAccount[]>;
-  /** Newest first; `before` pages back. */
+  /**
+   * Newest first; `before` and `beforeId` (the last entry's `createdAt` and
+   * `id`) page back.
+   */
   entries(
     input: { accountId: string } & {
       readonly before?: Temporal.Instant;
+      readonly beforeId?: string;
       readonly pageSize?: number;
     },
   ): AsyncResult<readonly LedgerAccountEntry[]>;
@@ -452,6 +456,7 @@ export function createLedger(options: LedgerOptions): Ledger {
         {
           account_id: accountId,
           before: instantArg(list.before),
+          before_id: list.beforeId,
           page_size: list.pageSize ?? null,
         },
         (value) =>

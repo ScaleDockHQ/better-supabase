@@ -9,6 +9,7 @@ import { createDataLifecycle } from "../../src/blocks/data-lifecycle/index.ts";
 import { createImpersonation } from "../../src/blocks/impersonation/index.ts";
 import { createOptionSets } from "../../src/blocks/option-sets/index.ts";
 import { createSequences } from "../../src/blocks/sequences/index.ts";
+import { encodePageCursor } from "../../src/core/cursor.ts";
 import { fieldsTransport } from "./fields-transport.ts";
 
 interface Case {
@@ -179,7 +180,7 @@ describe.each(CASES)("list surface client of $label", (spec) => {
       .list(transport)
       .page({
         limit: 5,
-        after: ["x", "y"],
+        after: encodePageCursor(["x", "y"]),
         sort: { by: spec.sort, direction: "asc" },
         filters: { [spec.filter]: ["one", "two"] },
       })
@@ -188,7 +189,7 @@ describe.each(CASES)("list surface client of $label", (spec) => {
     expect(page).toEqual({
       items: [],
       hasMore: true,
-      nextCursor: ["a", "b"],
+      nextCursor: encodePageCursor(["a", "b"]),
       sorted: { applied: [{ by: spec.sort, direction: "asc" }], ignored: [] },
     });
 

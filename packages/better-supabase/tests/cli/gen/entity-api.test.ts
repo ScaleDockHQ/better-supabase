@@ -67,6 +67,8 @@ describe("resolveApiEntity", () => {
       update: false,
     });
 
+    // The contracts block declares no `entities.contract.permissions`.
+    expect(entity.permissions).toStrictEqual({});
     expect(entity.input?.export).toBe("contractInputSchema");
     expect(entity.change?.export).toBe("contractChangesSchema");
     expect(entity.list?.filters).toContain("status");
@@ -130,6 +132,12 @@ describe("emitEntityApi", () => {
     );
     expect(collection).toContain("{ requireTenant: true }");
     expect(collection).not.toContain("service");
+
+    // `createMcp` requires each tool's `permission`; a block that declares no
+    // key gets an explicit `null`, so its own checks and RLS decide.
+    const tools = files[5]?.contents ?? "";
+
+    expect(tools.match(/^ {4}permission: null,$/gm)).toHaveLength(4);
   });
 
   it("writes only the emitters the config names", () => {
@@ -161,14 +169,14 @@ describe("emitEntityApi", () => {
 });
 
 describe("entityApiOpenApi", () => {
-  it("validates against the OpenAPI 3.1 schema, with Problem Details errors", async () => {
+  it("validates against the OpenAPI 3.2 schema, with Problem Details errors", async () => {
     const context = entityApiContext(
       config({ entities: ["contracts.contract", "incidents.incident"] }),
     );
 
     const document = entityApiOpenApi(context);
 
-    expect(await validateDocument("openapi", "3.1", document)).toStrictEqual(
+    expect(await validateDocument("openapi", "3.2", document)).toStrictEqual(
       [],
     );
 
@@ -364,7 +372,7 @@ describe("a generated route", () => {
         update: () =>
           err(
             dbError("forbidden", "Needs contracts.write", {
-              hint: "CONTRACTS_FORBIDDEN",
+              code: "CONTRACTS_FORBIDDEN",
             }),
           ),
       },
@@ -444,7 +452,7 @@ describe("a generated route", () => {
 
     expect(await response.json()).toMatchObject({
       status: 403,
-      hint: "CONTRACTS_FORBIDDEN",
+      code: "CONTRACTS_FORBIDDEN",
     });
   });
 

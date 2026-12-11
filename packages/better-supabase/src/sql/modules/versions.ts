@@ -39,6 +39,7 @@ import {
 } from "../subjects.ts";
 import { aiDocumentSubject } from "./ai-files-names.ts";
 import { OPERATIONS } from "./permissions-model.ts";
+import { canonicalJsonSql } from "./versions-canonical-json.ts";
 
 const SUBJECT_PAYLOAD = ["organizationId", "subjectType", "subjectId"] as const;
 
@@ -73,7 +74,14 @@ const NAMES: BlockSqlNames = {
     versions: {
       name: "versions",
       app: {},
-      lifecycle: { tenant: "tenant", user: "createdBy", export: true },
+      lifecycle: {
+        tenant: "tenant",
+        user: "createdBy",
+        export: true,
+        // An erasure blanks what the version kept and leaves its hash, so the
+        // history still proves which content existed and when.
+        erase: { mode: "anonymize", personal: ["content", "storagePath"] },
+      },
       columns: {
         id: "id",
         tenant: "tenant_id",
@@ -362,18 +370,20 @@ function versionsTableDdl(ctx: BlockSqlContext): string {
   ${c("storagePath")} text,
   ${c("contentHash")} text not null,
   ${c("fileHash")} text check (${c("fileHash")} ~ '^[0-9a-f]{64}$'),
-  ${c("hashVersion")} smallint not null default 1 check (${c("hashVersion")} in (1, 2)),
+  ${c("hashVersion")} smallint not null default 1 check (${c("hashVersion")} in (1, 2, 3)),
   ${c("source")} text not null default 'manual' check (${c("source")} in ('manual', 'auto', 'restore')),
   ${c("frozen")} boolean not null default false,
   ${c("createdBy")} uuid,
   ${c("createdAt")} timestamptz not null default now(),
-  unique (${c("subjectType")}, ${c("subjectId")}, ${c("number")}),
-  check (${c("content")} is not null or ${c("storagePath")} is not null)
+  unique (${c("subjectType")}, ${c("subjectId")}, ${c("number")})
 );
--- A hash_version 1 version hashes its content and storage path; version 2
--- hashes its content and the SHA-256 of the file's bytes (file_hash).
+-- A hash_version 1 version hashes its content's jsonb text and storage path;
+-- version 2 its content's jsonb text and the SHA-256 of the file's bytes
+-- (file_hash); version 3 the RFC 8785 canonical JSON of its content and the
+-- file's SHA-256, else the storage path. An erased version keeps its hash and
+-- loses its content and path.
 alter table ${versions} add column if not exists ${c("fileHash")} text check (${c("fileHash")} ~ '^[0-9a-f]{64}$');
-alter table ${versions} add column if not exists ${c("hashVersion")} smallint not null default 1 check (${c("hashVersion")} in (1, 2));
+alter table ${versions} add column if not exists ${c("hashVersion")} smallint not null default 1 check (${c("hashVersion")} in (1, 2, 3));
 create index if not exists ${sqlIdent(`${ctx.tableName("versions").name}_tenant_idx`)} on ${versions} (${c("tenant")});`;
 }
 
@@ -515,6 +525,8 @@ ${renderPolicy(makePolicy({ table: versions, name: ctx.naming.rename("versions_r
 
   return `${schemaPreamble(ctx)}
 ${tables}
+${canonicalJsonSql(ctx)}
+
 -- Writes a version, numbered per subject. A version without a label whose
 -- content matches the latest is not written again; an auto snapshot within
 -- the debounce window of the previous auto snapshot replaces its content.
@@ -527,10 +539,8 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_hash text := case when version_insert.file_sha256 is null
-    then ${sha256HexSql("coalesce(version_insert.content::text, '') || coalesce(version_insert.storage_path, '')")}
-    else ${sha256HexSql("coalesce(version_insert.content::text, '') || version_insert.file_sha256")} end;
-  v_hash_version smallint := case when version_insert.file_sha256 is null then 1 else 2 end;
+  v_hash text := ${sha256HexSql(`coalesce(${fn("canonical_json")}(nullif(version_insert.content, 'null'::jsonb)), '') || coalesce(version_insert.file_sha256, version_insert.storage_path, '')`)};
+  v_hash_version smallint := 3;
   v_last_id uuid;
   v_last_number integer;
   v_last_hash text;
@@ -540,6 +550,9 @@ declare
   v_id uuid;
   v_number integer;
 begin
+  if version_insert.content is null and version_insert.storage_path is null then
+    ${fail("VERSION_CONTENT_REQUIRED", "a version keeps content or a storage path", "22023")}
+  end if;
   perform pg_advisory_xact_lock(hashtextextended('better_supabase.version:' || version_insert.subject_type || ':' || version_insert.subject_id, 0));
   select v.${c("id")}, v.${c("number")}, v.${c("contentHash")}, v.${c("label")} is null and not v.${c("frozen")}, v.${c("source")}, v.${c("createdAt")}
     into v_last_id, v_last_number, v_last_hash, v_last_open, v_last_source, v_last_at
@@ -656,7 +669,7 @@ ${userGrant(`${fn("list_versions")}(${ctx.idType}, text, text, integer, integer)
 
 -- A keyset page of versions without content, newest first (ADR 1077). filters
 -- is { subjectType, subjectId, source (each a value or a list), search, sort
--- (createdAt, number), direction, facet, count, limit, after, offset, paged,
+-- (createdAt, number), direction, facet, count, limit, after, paged,
 -- total, totalCap }. The caller sees the versions of the records they can read.
 create or replace function ${fn("page_versions")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb
@@ -785,11 +798,12 @@ declare
   v_subject_id text;
   v_number integer;
   v_content jsonb;
+  v_path text;
   v_current jsonb;
   v_result jsonb;
 begin
-  select ${c("tenant")}, ${c("subjectType")}, ${c("subjectId")}, ${c("number")}, ${c("content")}
-    into v_tenant, v_subject_type, v_subject_id, v_number, v_content
+  select ${c("tenant")}, ${c("subjectType")}, ${c("subjectId")}, ${c("number")}, ${c("content")}, ${c("storagePath")}
+    into v_tenant, v_subject_type, v_subject_id, v_number, v_content, v_path
     from ${versions} where ${c("id")} = restore_version.version_id;
   if v_subject_type is null then
     ${notFound}
@@ -797,6 +811,9 @@ begin
   ${hidden("v_tenant", "v_subject_type")}
   if not (${SERVICE_CALLER} or (${ctx.can("tenant", "v_tenant", restore)} and ${subjectReadable(ctx, subjects, { type: "v_subject_type", id: "v_subject_id", tenant: "v_tenant" })} and ${subjectWritable(ctx, subjects, { type: "v_subject_type", tenant: "v_tenant" })}${own("v_subject_type")})) then
     ${fail("VERSION_FORBIDDEN", "not allowed to restore this version")}
+  end if;
+  if v_content is null and v_path is null then
+    ${fail("VERSION_ERASED", "the version's content was erased; only its hash is kept", "22023")}
   end if;
   if v_content is null then
     ${fail("VERSION_RESTORE_UNSUPPORTED", "a version kept in Storage is restored by the app", "22023")}

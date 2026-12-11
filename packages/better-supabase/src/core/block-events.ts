@@ -275,6 +275,8 @@ export interface AgentEventData {
   readonly agentId: string;
   readonly slug?: string;
   readonly visibility?: string;
+  /** `agent.published`: the version readers run; `null` when made private first. */
+  readonly version?: number | null;
   /** `agent.installed` and `agent.uninstalled`: the member. */
   readonly userId?: string;
 }
@@ -1062,7 +1064,7 @@ export interface GuardrailEventData {
   readonly organizationId?: string | null;
   readonly decisionId: string;
   readonly agent: string;
-  /** `input` or `output`. */
+  /** `input`, `output`, `tool_input`, `tool_output` or `retrieval`. */
   readonly stage: string;
   /** The reasons the check blocked, such as `injection:ignore_instructions`. */
   readonly reasons: readonly unknown[];

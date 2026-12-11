@@ -4,9 +4,32 @@ import type {
   EInvoiceContext,
   EInvoiceDocument,
 } from "./channel.ts";
+import type { Checker, Tree } from "./ubl-tree.ts";
 
 import { isRecord, portOf } from "../core/block-helpers.ts";
 import { getXmlParser } from "../core/xml.ts";
+import {
+  abs,
+  attribute,
+  child,
+  children,
+  decimalOf,
+  roundCents,
+  SCALE,
+  show,
+  sum,
+  text,
+  textOf,
+} from "./ubl-tree.ts";
+import {
+  checkCategories,
+  checkDecimals,
+  checkPeppolDocument,
+  DECIMAL_RULE_TEXTS,
+  VAT_CATEGORY_RULES,
+} from "./validate-rules.ts";
+
+export { decimalOf } from "./ubl-tree.ts";
 
 /**
  * A set of business rules: the EN 16931 core rules (`BR-*`, `BR-CO-*`), the
@@ -80,8 +103,8 @@ export interface EInvoiceRule {
 
 /**
  * The rules `coreRulesValidator` checks: a subset of the official artefacts,
- * which have many more (code lists, every cardinality, every VAT category). The
- * access point's validator stays the authority (ADR 1337).
+ * which have many more (code lists, every cardinality). The access point's
+ * validator stays the authority (ADR 1337).
  */
 export const E_INVOICE_RULES: readonly EInvoiceRule[] = [
   { id: "BR-01", ruleSet: "en16931", text: "has a specification identifier" },
@@ -157,10 +180,17 @@ export const E_INVOICE_RULES: readonly EInvoiceRule[] = [
     ruleSet: "en16931",
     text: "a positive amount due has a due date or payment terms",
   },
+  ...VAT_CATEGORY_RULES,
+  ...DECIMAL_RULE_TEXTS,
   {
     id: "PEPPOL-EN16931-R001",
     ruleSet: "peppol-bis-3",
     text: "has a business process (ProfileID)",
+  },
+  {
+    id: "PEPPOL-EN16931-R003",
+    ruleSet: "peppol-bis-3",
+    text: "has a buyer reference or an order reference",
   },
   {
     id: "PEPPOL-EN16931-R004",
@@ -183,6 +213,16 @@ export const E_INVOICE_RULES: readonly EInvoiceRule[] = [
     text: "the seller has an electronic address",
   },
   {
+    id: "PEPPOL-EN16931-R051",
+    ruleSet: "peppol-bis-3",
+    text: "every currencyID is the document currency, except the VAT total in the tax currency",
+  },
+  {
+    id: "PEPPOL-EN16931-R053",
+    ruleSet: "peppol-bis-3",
+    text: "has exactly one tax total with tax subtotals",
+  },
+  {
     id: "PEPPOL-EN16931-R120",
     ruleSet: "peppol-bis-3",
     text: "each line net amount is quantity times price per base quantity, plus charges, minus allowances (within 0.02)",
@@ -191,6 +231,11 @@ export const E_INVOICE_RULES: readonly EInvoiceRule[] = [
     id: "PEPPOL-EN16931-R121",
     ruleSet: "peppol-bis-3",
     text: "each base quantity is positive",
+  },
+  {
+    id: "PEPPOL-EN16931-F001",
+    ruleSet: "peppol-bis-3",
+    text: "every date is formatted YYYY-MM-DD",
   },
   {
     id: "NL-R-001",
@@ -233,98 +278,6 @@ const RULE_TEXT: ReadonlyMap<string, EInvoiceRule> = new Map(
   E_INVOICE_RULES.map((rule) => [rule.id, rule]),
 );
 
-type Tree = Readonly<Record<string, unknown>>;
-
-const first = (value: unknown): unknown =>
-  Array.isArray(value) ? value[0] : value;
-
-function child(tree: unknown, key: string): Tree | undefined {
-  const found = first(isRecord(tree) ? tree[key] : undefined);
-
-  return isRecord(found) ? found : undefined;
-}
-
-function children(tree: unknown, key: string): Tree[] {
-  const found = isRecord(tree) ? tree[key] : undefined;
-  const all = Array.isArray(found) ? found : [found];
-
-  return all.filter(isRecord);
-}
-
-function textOf(value: unknown): string | undefined {
-  const found = first(value);
-
-  if (typeof found === "string" || typeof found === "number") {
-    const text = String(found).trim();
-
-    return text === "" ? undefined : text;
-  }
-
-  return isRecord(found) ? textOf(found["#text"]) : undefined;
-}
-
-const text = (tree: unknown, key: string): string | undefined =>
-  textOf(isRecord(tree) ? tree[key] : undefined);
-
-const attribute = (
-  tree: unknown,
-  key: string,
-  name: string,
-): string | undefined => {
-  const found = first(isRecord(tree) ? tree[key] : undefined);
-
-  return isRecord(found) ? textOf(found[`@${name}`]) : undefined;
-};
-
-/** Decimals as integers at this scale, so sums compare exactly. */
-const SCALE = 1_000_000n;
-
-/** A decimal as an integer at `SCALE`, or `undefined` when it is not one. */
-export function decimalOf(value: string | undefined): bigint | undefined {
-  if (value === undefined) {
-    return undefined;
-  }
-
-  const match = /^([+-]?)(\d+)(?:\.(\d{1,6}))?$/.exec(value.trim());
-
-  if (match === null) {
-    return undefined;
-  }
-
-  const [, sign = "", whole = "0", fraction = ""] = match;
-  const digits = BigInt(whole) * SCALE + BigInt(fraction.padEnd(6, "0"));
-
-  return sign === "-" ? -digits : digits;
-}
-
-/** Rounds a `SCALE` integer half away from zero to two decimals. */
-function roundCents(value: bigint): bigint {
-  const step = SCALE / 100n;
-  const half = step / 2n;
-  const magnitude = value < 0n ? -value : value;
-  const rounded = ((magnitude + half) / step) * step;
-
-  return value < 0n ? -rounded : rounded;
-}
-
-const abs = (value: bigint): bigint => (value < 0n ? -value : value);
-
-const show = (value: bigint): string => {
-  const negative = value < 0n;
-  const magnitude = abs(value);
-  const whole = magnitude / SCALE;
-
-  const fraction = (magnitude % SCALE)
-    .toString()
-    .padStart(6, "0")
-    .replace(/0+$/, "");
-
-  return `${negative ? "-" : ""}${whole}${fraction === "" ? "" : `.${fraction}`}`;
-};
-
-const sum = (values: readonly bigint[]): bigint =>
-  values.reduce((total, value) => total + value, 0n);
-
 /** Whether an element or any element under it is empty. */
 function hasEmptyElement(tree: unknown): boolean {
   if (Array.isArray(tree)) {
@@ -350,10 +303,6 @@ function hasEmptyElement(tree: unknown): boolean {
       ? textOf(tree[key]) === undefined
       : hasEmptyElement(tree[key]),
   );
-}
-
-interface Checker {
-  fatal(rule: string, detail?: string): void;
 }
 
 function checkCore(root: Tree, credit: boolean, check: Checker): void {
@@ -558,6 +507,9 @@ function checkCore(root: Tree, credit: boolean, check: Checker): void {
   ) {
     check.fatal("BR-CO-25");
   }
+
+  checkCategories(root, credit, check);
+  checkDecimals(root, credit, check);
 }
 
 function checkPeppol(
@@ -582,6 +534,8 @@ function checkPeppol(
   if (hasEmptyElement(root)) {
     check.fatal("PEPPOL-EN16931-R008");
   }
+
+  checkPeppolDocument(root, check);
 
   for (const [role, rule] of [
     ["AccountingCustomerParty", "PEPPOL-EN16931-R010"],

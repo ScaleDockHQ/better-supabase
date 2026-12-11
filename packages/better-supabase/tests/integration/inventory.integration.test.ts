@@ -355,7 +355,7 @@ describe.skipIf(!live)("inventory module in Postgres", () => {
 
     const page = await call<{ items: Record<string, unknown>[] }>(
       "better_supabase.page_stock_variants($1, $2::jsonb)",
-      [tenant, JSON.stringify({ search: "BOX", offset: 0, paged: true })],
+      [tenant, JSON.stringify({ search: "BOX", paged: true })],
     );
 
     expect(page.items).toEqual([

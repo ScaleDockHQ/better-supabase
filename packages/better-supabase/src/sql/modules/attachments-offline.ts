@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { fail, lockTable, SERVICE_CALLER } from "../shared.ts";
+import { mediaTypeEssenceSql } from "./attachments-app.ts";
 
 type Column = (logical: string) => string;
 
@@ -64,7 +65,7 @@ begin
   update ${t} a set
     ${c("uploadedAt")} = now(),
     ${c("size")} = coalesce((new.metadata ->> 'size')::bigint, a.${c("size")}),
-    ${c("mimeType")} = coalesce(lower(new.metadata ->> 'mimetype'), a.${c("mimeType")})${input.requireScan ? "" : `,\n    ${c("status")} = 'clean'`}
+    ${c("mimeType")} = coalesce(${mediaTypeEssenceSql("new.metadata ->> 'mimetype'")}, a.${c("mimeType")})${input.requireScan ? "" : `,\n    ${c("status")} = 'clean'`}
   where a.${c("bucket")} = new.bucket_id and ${atCurrent("a", "new.name")}
     and a.${c("uploadedAt")} is null
   returning * into v_row;

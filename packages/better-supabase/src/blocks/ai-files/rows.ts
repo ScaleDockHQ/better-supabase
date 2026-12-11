@@ -1,4 +1,5 @@
 import type {
+  AiFileC2paStatus,
   AiDocument,
   AiDocumentKind,
   AiDocumentVersion,
@@ -26,6 +27,13 @@ const FILE_SOURCES: readonly AiFileSource[] = [
   "provider",
 ];
 
+const C2PA_STATUSES: readonly AiFileC2paStatus[] = [
+  "absent",
+  "invalid",
+  "valid",
+  "trusted",
+];
+
 const DOCUMENT_KINDS: readonly AiDocumentKind[] = [
   "text",
   "code",
@@ -51,6 +59,12 @@ export function fileOf(value: unknown): AiFile {
     sha256: optionalText(row["sha256"]),
     status: oneOf(textOf(row["status"]), FILE_STATUSES, "failed"),
     source: oneOf(textOf(row["source"]), FILE_SOURCES, "upload"),
+    aiGenerated: row["ai_generated"] === true,
+    digitalSourceType: optionalText(row["digital_source_type"]),
+    c2paStatus:
+      row["c2pa_status"] === null || row["c2pa_status"] === undefined
+        ? undefined
+        : oneOf(textOf(row["c2pa_status"]), C2PA_STATUSES, "invalid"),
     createdAt: instantOf(row["created_at"]),
     uploadedAt: optionalInstant(row["uploaded_at"]),
     expiresAt: optionalInstant(row["expires_at"]),

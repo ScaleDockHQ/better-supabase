@@ -152,8 +152,14 @@ export interface PageOptions<K extends string = string> extends Omit<
   readonly subjectIds?: readonly string[];
   readonly anyOf?: readonly NotificationFilterGroup<K>[];
   readonly order?: NotificationOrder;
-  /** Skip this many items. Prefer `cursor`, which never reads skipped rows. */
-  readonly offset?: number;
+  /**
+   * Continue after this item, the last of the previous page, in the page's
+   * `order`. `newest` and `oldest` also take an instant; the other orders need
+   * the item.
+   */
+  readonly cursor?:
+    | Temporal.Instant
+    | Pick<NotificationItem, "createdAt" | "id">;
   /**
    * Stop counting `total` here (default 10,000). `null` counts every match,
    * which reads the whole inbox.
@@ -594,6 +600,11 @@ export interface Notifications<
     readonly enabled: boolean | null;
     /** One organization, or everywhere when omitted. */
     readonly tenant?: string;
+    /**
+     * Another member, for the service role (a one-click unsubscribe). Default:
+     * the caller.
+     */
+    readonly userId?: string;
   }): AsyncResult<void>;
   /** Sends pending deliveries through `channels`. Run it from a cron or a job. */
   deliver(options?: DeliverOptions): Promise<DeliverResult>;

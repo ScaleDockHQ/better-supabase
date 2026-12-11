@@ -36,6 +36,7 @@ import {
   subjectReadable,
   subjectsOption,
 } from "../subjects.ts";
+import { keysetBefore } from "./keyset.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 const PAYLOAD = [
@@ -60,7 +61,14 @@ const NAMES: BlockSqlNames = {
     items: {
       name: "trash_items",
       app: {},
-      lifecycle: { tenant: "tenant", user: "trashedBy", export: true },
+      lifecycle: {
+        tenant: "tenant",
+        user: "trashedBy",
+        export: true,
+        // The title copies the subject's name; an erasure blanks it and keeps
+        // the row, so a restore or purge of the subject still finds it.
+        erase: { mode: "anonymize", personal: ["title"], retention: "trash" },
+      },
       columns: {
         id: "id",
         tenant: "tenant_id",
@@ -486,7 +494,7 @@ function build(ctx: BlockSqlContext): string {
   ${c("purgeAfter")} timestamptz,
   unique (${c("subjectType")}, ${c("subjectId")})
 );
-create index if not exists ${sqlIdent(`${ctx.tableName("items").name}_tenant_idx`)} on ${items} (${c("tenant")}, ${c("trashedAt")} desc);
+create index if not exists ${sqlIdent(`${ctx.tableName("items").name}_tenant_idx`)} on ${items} (${c("tenant")}, ${c("trashedAt")} desc, ${c("id")} desc);
 create index if not exists ${sqlIdent(`${ctx.tableName("items").name}_batch_idx`)} on ${items} (${c("batch")});
 ${lockTable(items, { read: true })}
 ${renderPolicy(makePolicy({ table: items, name: "trash_items_read", command: "select", roles: ["authenticated"], using: ctx.scope.check(c("tenant"), read) }), { target: items })}
@@ -615,7 +623,10 @@ end;
 $$;
 ${userGrant(`${fn("restore_trash")}(uuid)`)}
 
-create or replace function ${fn("list_trash")}(tenant ${ctx.idType}, subject_type text default null, page_size integer default 50, before timestamptz default null)
+-- The trashed batches, newest first; before and before_id (the last item's
+-- trashedAt and id) page back.
+drop function if exists ${fn("list_trash")}(${ctx.idType}, text, integer, timestamptz);
+create or replace function ${fn("list_trash")}(tenant ${ctx.idType}, subject_type text default null, page_size integer default 50, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -628,7 +639,7 @@ begin
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", "list_trash.tenant", read)}) then
     ${fail("TRASH_FORBIDDEN", "not allowed to read this organization's trash")}
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', t.${c("id")}, 'subjectType', t.${c("subjectType")}, 'subjectId', t.${c("subjectId")}, 'title', t.${c("title")}, 'batchId', t.${c("batch")}, 'count', t.n, 'trashedBy', t.${c("trashedBy")}, 'trashedAt', t.${c("trashedAt")}, 'purgeAfter', t.${c("purgeAfter")}${extraFieldsJson("t", extras)}) order by t.${c("trashedAt")} desc, t.${c("id")}), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', t.${c("id")}, 'subjectType', t.${c("subjectType")}, 'subjectId', t.${c("subjectId")}, 'title', t.${c("title")}, 'batchId', t.${c("batch")}, 'count', t.n, 'trashedBy', t.${c("trashedBy")}, 'trashedAt', t.${c("trashedAt")}, 'purgeAfter', t.${c("purgeAfter")}${extraFieldsJson("t", extras)}) order by t.${c("trashedAt")} desc, t.${c("id")} desc), '[]'::jsonb)
     into v_rows
   from (
     select x.*, (select count(*) from ${items} b where b.${c("batch")} = x.${c("batch")})::integer as n
@@ -636,20 +647,20 @@ begin
     where x.${c("tenant")} = list_trash.tenant
       and x.${c("depth")} = 0
       and (list_trash.subject_type is null or x.${c("subjectType")} = list_trash.subject_type)
-      and (list_trash.before is null or x.${c("trashedAt")} < list_trash.before)
+      and ${keysetBefore(`x.${c("trashedAt")}`, `x.${c("id")}`, "list_trash.before", "list_trash.before_id")}
       and (${SERVICE_CALLER} or ${subjectReadable(ctx, subjects, { type: `x.${c("subjectType")}`, id: `x.${c("subjectId")}`, tenant: `x.${c("tenant")}` })})
-    order by x.${c("trashedAt")} desc, x.${c("id")}
+    order by x.${c("trashedAt")} desc, x.${c("id")} desc
     limit ${pageSize("list_trash.page_size", 50, 200)}
   ) t;
   return v_rows;
 end;
 $$;
-${userGrant(`${fn("list_trash")}(${ctx.idType}, text, integer, timestamptz)`)}
+${userGrant(`${fn("list_trash")}(${ctx.idType}, text, integer, timestamptz, uuid)`)}
 
 -- One trashed batch per row, newest first (ADR 1077). It runs as definer like
 -- list_trash and applies the same read checks. filters is { subjectType (a
 -- value or a list), search (title), sort (trashedAt, subjectType, purgeAfter),
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_trash")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

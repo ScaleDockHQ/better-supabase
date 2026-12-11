@@ -222,6 +222,7 @@ const supplierXml = toUbl(
   {
     kind: "invoice",
     identifier: "S-1",
+    buyerReference: "S-1",
     issuedOn: Temporal.PlainDate.from("2026-10-01"),
     dueOn: Temporal.PlainDate.from("2026-10-31"),
     currency: "EUR",
@@ -234,6 +235,7 @@ const supplierXml = toUbl(
         unitAmount: money(1000n, "EUR"),
         discountBps: 0,
         taxRateBps: 0,
+        taxCode: "Z",
       },
     ],
     totals: {

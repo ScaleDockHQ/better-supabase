@@ -47,7 +47,7 @@ export function orderImportFunctions(
     optional(
       has("email"),
       has("email") ? o("email") : "",
-      "v_data ->> 'email'",
+      "lower(nullif(trim(v_data ->> 'email'), ''))",
     ),
     [
       o("status"),

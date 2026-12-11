@@ -223,14 +223,17 @@ export function incidentsRegulatoryFunctions(ctx: BlockSqlContext): string {
       and not (x.${f("regime")} || ':' || x.${f("stage")} = any(v_keys))
   );`;
 
-  return `-- Plans the filings of an incident from its profile: the NIS2 early warning
--- (24 hours), notification (72 hours) and final report (one month after the
--- notification); the DORA initial notification (24 hours from awareness, or
--- 4 hours from classifying the incident as major), intermediate report (72
--- hours after the initial one) and final report (one month after the
--- intermediate one); and the CRA early warning (24 hours), notification (72
--- hours) and final report (14 days after a corrective measure is available).
--- Submitted filings keep their dates.
+  return `-- Plans the filings of an incident from its profile. NIS2 (Art. 23) applies
+-- to a significant incident: early warning (24 hours), notification (72 hours)
+-- and final report (one month after the notification). DORA (Art. 19) applies
+-- to a major incident: initial notification (4 hours from classifying it as
+-- major, at most 24 hours from awareness), intermediate report (72 hours after
+-- the initial one) and final report (one month after the intermediate one).
+-- CRA (Art. 14): early warning (24 hours) and notification (72 hours), then
+-- the final report 14 days after a corrective measure is available for an
+-- actively exploited vulnerability, or one month after the notification for a
+-- severe incident. An unsubmitted filing whose regime no longer applies is
+-- removed; submitted filings keep their dates.
 create or replace function ${fn("plan_incident_filings")}(incident_id uuid)
 returns void
 language plpgsql
@@ -250,6 +253,7 @@ declare
   v_inter_due timestamptz;
   v_inter_sub timestamptz;
   v_notice_sub timestamptz;
+  v_cra_notice_sub timestamptz;
   v_el jsonb;
   v_user uuid;
   v_at timestamptz;
@@ -261,7 +265,7 @@ begin
     return;
   end if;
   v_user := coalesce(${commander}, ${creator}, auth.uid());
-  if 'nis2' = any(v_p.${p("regimes")}) then
+  if 'nis2' = any(v_p.${p("regimes")}) and v_p.${p("significant")} then
     select x.${f("submittedAt")} into v_notice_sub from ${filings} x
     where x.${f("incident")} = v_inc.${i("id")} and x.${f("regime")} = 'nis2' and x.${f("stage")} = 'notification';
     v_plan := v_plan
@@ -269,9 +273,9 @@ begin
       || jsonb_build_array(jsonb_build_object('regime', 'nis2', 'stage', 'notification', 'due', v_p.${p("awareAt")} + interval '72 hours'))
       || jsonb_build_array(jsonb_build_object('regime', 'nis2', 'stage', 'final', 'due', coalesce(v_notice_sub, v_p.${p("awareAt")} + interval '72 hours') + interval '1 month'));
   end if;
-  if 'dora' = any(v_p.${p("regimes")}) then
+  if 'dora' = any(v_p.${p("regimes")}) and v_p.${p("classification")} = 'major' then
     v_initial_due := v_p.${p("awareAt")} + interval '24 hours';
-    if v_p.${p("classification")} = 'major' and v_p.${p("classifiedAt")} is not null then
+    if v_p.${p("classifiedAt")} is not null then
       v_initial_due := least(v_initial_due, v_p.${p("classifiedAt")} + interval '4 hours');
     end if;
     select x.${f("submittedAt")} into v_initial_sub from ${filings} x
@@ -288,7 +292,14 @@ begin
     v_plan := v_plan
       || jsonb_build_array(jsonb_build_object('regime', 'cra', 'stage', 'early_warning', 'due', v_p.${p("awareAt")} + interval '24 hours'))
       || jsonb_build_array(jsonb_build_object('regime', 'cra', 'stage', 'notification', 'due', v_p.${p("awareAt")} + interval '72 hours'));
-    if v_p.${p("measureAvailableAt")} is not null then
+    if not v_p.${p("activelyExploited")} then
+      -- A severe incident: one month after the notification (Art. 14(4)(c)).
+      select x.${f("submittedAt")} into v_cra_notice_sub from ${filings} x
+      where x.${f("incident")} = v_inc.${i("id")} and x.${f("regime")} = 'cra' and x.${f("stage")} = 'notification';
+      v_plan := v_plan || jsonb_build_array(jsonb_build_object('regime', 'cra', 'stage', 'final', 'due', coalesce(v_cra_notice_sub, v_p.${p("awareAt")} + interval '72 hours') + interval '1 month'));
+    elsif v_p.${p("measureAvailableAt")} is not null then
+      -- An actively exploited vulnerability: 14 days after a corrective or
+      -- mitigating measure is available (Art. 14(2)(c)).
       v_plan := v_plan || jsonb_build_array(jsonb_build_object('regime', 'cra', 'stage', 'final', 'due', v_p.${p("measureAvailableAt")} + interval '14 days'));
     end if;
   end if;

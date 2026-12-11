@@ -267,6 +267,39 @@ export interface AuthorizationPermission<Key extends string = string> {
 }
 
 /**
+ * What an operation changes: `read` and `write` records, `delete` them, call
+ * something `external`, `pay` (move money), `publish` to people outside the
+ * app, or change `access` (roles, grants, sharing).
+ */
+export type OperationEffect =
+  | "read"
+  | "write"
+  | "delete"
+  | "external"
+  | "pay"
+  | "publish"
+  | "access";
+
+/**
+ * The effects that make an agent's tool call wait for a human: destructive,
+ * outward and money-moving ones, and access changes.
+ */
+const APPROVAL_EFFECTS: ReadonlySet<string> = new Set<OperationEffect>([
+  "delete",
+  "external",
+  "pay",
+  "publish",
+  "access",
+]);
+
+/** Whether an operation with these effects needs a human's approval. */
+export function effectsNeedApproval(
+  effects: readonly string[] | undefined,
+): boolean {
+  return effects?.some((effect) => APPROVAL_EFFECTS.has(effect)) ?? false;
+}
+
+/**
  * One named operation: what workflow builder nodes, MCP tools, AI tools and
  * inbox commands with that name need. The provider supplies the table;
  * `blocks.<module>.permissions` still renames a module's own keys.
@@ -277,8 +310,12 @@ export interface AuthorizationOperation<Key extends string = string> {
   readonly meta?: {
     /** `low`, `medium` or `high`; a `high` operation can ask for approval. */
     readonly risk?: "low" | "medium" | "high";
-    /** What it changes: `read`, `write`, `delete`, `external`. */
-    readonly effects?: readonly ("read" | "write" | "delete" | "external")[];
+    /**
+     * What it changes. An agent's call to an operation with `delete`,
+     * `external`, `pay`, `publish` or `access` waits for the user's approval
+     * (`APPROVAL_EFFECTS`).
+     */
+    readonly effects?: readonly OperationEffect[];
     readonly title?: string;
   };
   /**
@@ -483,7 +520,7 @@ export interface AuthorizationTokenHook {
   /**
    * Where it reads the active organization from: the `auth.tenant.claim` key in
    * `app_metadata` (`"claim"`), a profile column, or the request (`"resolver"`:
-   * the tenant the server resolved and sent as `x-bsb-tenant`, also the default
+   * the tenant the server resolved and sent as `bsb-tenant`, also the default
    * of `blocks.permissions.activeTenant`). Doctor BS409 warns when
    * `switch_organization` writes it somewhere else
    * (`blocks.permissions.activeTenant`); a provider that states `"resolver"`

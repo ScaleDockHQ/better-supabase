@@ -13,6 +13,7 @@ export {
   type SequenceRunReport,
   type Sequences,
   type SequencesOptions,
+  type SequenceUnsubscribeOptions,
   type SequenceStatus,
   type SequenceStep,
   type SequenceTaskStep,

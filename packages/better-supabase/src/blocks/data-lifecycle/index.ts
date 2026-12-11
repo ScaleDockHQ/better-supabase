@@ -57,6 +57,7 @@ export {
 
 export {
   createRetention,
+  type ExpiredPurge,
   type LegalHold,
   type Retention,
   type RetentionKind,

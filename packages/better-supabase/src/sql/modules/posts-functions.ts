@@ -1,8 +1,10 @@
 import type { BlockSqlContext } from "../context.ts";
+import type { ListSortKey } from "../list-template.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { archiveRestoreFunctions } from "../archive-sql.ts";
 import { createdOrUpdated } from "../event-verbs.ts";
+import { keysetPredicate } from "../list-template.ts";
 import {
   pageSize,
   SERVICE_CALLER,
@@ -479,6 +481,49 @@ function postReads(ctx: BlockSqlContext): string {
   const scoreJoin = (row: string): string =>
     `left join ${reactions.table("scores")} s on s.${sc("tenant")} = ${row}.${p("tenant")} and s.${sc("subjectType")} = ${subject} and s.${sc("subjectId")} = ${row}.${p("id")}::text`;
 
+  // The keys of each sort of list_posts over x (the post) and s (its score),
+  // in the order the list reads them, for the keyset predicate of after.
+  const newest: readonly ListSortKey[] = [
+    { expr: `x.${p("createdAt")}`, dir: "desc", type: "timestamptz" },
+    { expr: `x.${p("id")}`, dir: "asc", type: "uuid" },
+  ];
+
+  const sortKeys: Readonly<
+    Record<"active" | "new" | "top", readonly ListSortKey[]>
+  > = {
+    active: [
+      ...(q.hasPost("pinnedAt")
+        ? [
+            {
+              expr: `coalesce(x.${p("pinnedAt")}, '-infinity'::timestamptz)`,
+              dir: "desc",
+              type: "timestamptz",
+            } as const,
+          ]
+        : []),
+      ...(q.hasPost("lastActivityAt")
+        ? [
+            {
+              expr: `x.${p("lastActivityAt")}`,
+              dir: "desc",
+              type: "timestamptz",
+            } as const,
+          ]
+        : []),
+      ...newest,
+    ],
+    new: newest,
+    top: [
+      { expr: `coalesce(s.${sc("score")}, 0)`, dir: "desc", type: "integer" },
+      ...newest,
+    ],
+  };
+
+  const cursorOf = (keys: readonly ListSortKey[]): string =>
+    `jsonb_build_array(${keys.map((key) => `(${key.expr})::text`).join(", ")})`;
+
+  const sorts = ["active", "new", "top"] as const;
+
   return `-- One post the caller reads, with its vote tally and the caller's vote, or
 -- null.
 create or replace function ${fn("get_post")}(post_id uuid)
@@ -496,10 +541,12 @@ $$;
 ${userGrant(`${fn("get_post")}(uuid)`)}
 
 -- Posts the caller reads. filter is { boardId?, status?, authorId?, sort?,
--- merged?, archived?, limit?, offset? }: sort active (pinned first, then the latest
--- activity; the default), new or top (most votes). Merged posts only with
--- merged true; archived posts are hidden unless archived is set (true lists
--- only the archived ones).
+-- merged?, archived?, limit?, after? }: sort active (pinned first, then the
+-- latest activity; the default), new or top (most votes). Merged posts only
+-- with merged true; archived posts are hidden unless archived is set (true
+-- lists only the archived ones). after is the id of the last post of the
+-- previous page, and the page continues strictly after it in the same sort
+-- (keyset, no offset).
 create or replace function ${fn("list_posts")}(tenant ${ctx.idType}, filter jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -511,9 +558,26 @@ as $$
 declare
   v_filter jsonb := coalesce(list_posts.filter, '{}'::jsonb);
   v_sort text := coalesce(v_filter ->> 'sort', 'active');
+  v_cursor jsonb;
 begin
   if v_sort not in ('active', 'new', 'top') then
     ${invalid("sort is active, new or top")}
+  end if;
+  if v_filter ? 'offset' then
+    ${invalid("offset paging was removed; pass after, the id of the last post of the previous page")}
+  end if;
+  if v_filter ->> 'after' is not null then
+    if v_filter ->> 'after' !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+      ${invalid("after is the id of the last post of the previous page")}
+    end if;
+    select case v_sort ${sorts.map((sort) => `when '${sort}' then ${cursorOf(sortKeys[sort])}`).join(" ")} end
+    into v_cursor
+    from ${posts} x
+    ${scoreJoin("x")}
+    where x.${p("tenant")} = list_posts.tenant and x.${p("id")} = (v_filter ->> 'after')::uuid;
+    if not found then
+      ${invalid("after is the id of a post of the organization")}
+    end if;
   end if;
   return (
     select coalesce(jsonb_agg(e.row order by e.n), '[]'::jsonb)
@@ -534,9 +598,9 @@ ${q.hasPost("pinnedAt") ? `          case when v_sort = 'active' then x.${p("pin
         and (case when v_filter ? 'archived' then (x.${p("archivedAt")} is not null) = (v_filter ->> 'archived')::boolean else x.${p("archivedAt")} is null end)`
             : ""
         }
+        and ${sorts.map((sort) => `(v_sort <> '${sort}' or ${keysetPredicate(sortKeys[sort], "v_cursor")})`).join("\n        and ")}
       order by n
       limit ${pageSize("(v_filter ->> 'limit')::integer", 50, 200)}
-      offset greatest(coalesce((v_filter ->> 'offset')::integer, 0), 0)
     ) e
   );
 end;

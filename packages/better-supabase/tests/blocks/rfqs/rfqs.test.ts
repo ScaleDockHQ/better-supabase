@@ -93,6 +93,33 @@ describe("createRfqs", () => {
     ]);
   });
 
+  it("stores a line unit as its Recommendation 20 code and refuses others", async () => {
+    const t = fieldsTransport({ create_rfq: () => ({ ...RFQ, lines: [] }) });
+    const rfqs = createRfqs({ transport: t, tenant: "org-1" });
+
+    await rfqs
+      .createRfq({
+        input: { title: "Pallets", currency: "EUR" },
+        lines: [{ description: "Pallet", quantity: 10, unit: "pieces" }],
+      })
+      .orThrow();
+
+    expect(t.calls[0]?.[1]).toMatchObject({
+      lines: [{ description: "Pallet", quantity: 10, unit: "H87" }],
+    });
+
+    const refused = await rfqs.updateRfq({
+      rfqId: "r1",
+      input: { title: "Pallets", currency: "EUR" },
+      lines: [{ description: "Pallet", quantity: 1, unit: "Stück" }],
+    });
+
+    expect(refused.ok ? undefined : refused.error.hint).toBe(
+      "RFQ_UNIT_INVALID",
+    );
+    expect(t.calls).toHaveLength(1);
+  });
+
   it("invites, opens and lists", async () => {
     const t = fieldsTransport({
       invite_rfq_supplier: () => ({

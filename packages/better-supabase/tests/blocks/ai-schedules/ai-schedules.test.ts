@@ -3,7 +3,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { AiTaskOutcome } from "../../../src/blocks/ai-schedules/index.ts";
 import type { BlockTransport } from "../../../src/core/block-transport.ts";
 
-import { createAiSchedules } from "../../../src/blocks/ai-schedules/index.ts";
+import {
+  aiTaskContext,
+  createAiSchedules,
+} from "../../../src/blocks/ai-schedules/index.ts";
 import { DbException } from "../../../src/core/errors.ts";
 
 const AT = "2026-01-01T00:00:00Z";
@@ -442,5 +445,36 @@ describe("mirrored tasks", () => {
         .unmirror(ref)
         .orThrow(),
     ).toBe(true);
+  });
+});
+
+describe("aiTaskContext", () => {
+  // SAFETY: aiTaskContext reads only the ids and the delegation.
+  const task = {
+    id: "t1",
+    organizationId: "org-1",
+    userId: "u1",
+  } as Parameters<typeof aiTaskContext>[0];
+
+  it("runs a task the user scheduled as the user", () => {
+    expect(aiTaskContext(task)).toEqual({
+      actor: { kind: "user", id: "u1" },
+      tenant: "org-1",
+      claims: { sub: "u1", role: "authenticated" },
+    });
+  });
+
+  it("keeps the delegation of the agent that scheduled it", () => {
+    const delegation = {
+      act: { sub: "agent-1", kind: "agent", tools: [] },
+      scope: "tasks:read",
+      bsb_permission_cap: ["tasks.read"],
+    };
+
+    expect(aiTaskContext({ ...task, delegation }).claims).toEqual({
+      sub: "u1",
+      role: "authenticated",
+      ...delegation,
+    });
   });
 });

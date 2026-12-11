@@ -1,6 +1,7 @@
 import type { CsvOptions } from "../core/csv.ts";
 
 import { toCsv } from "../core/csv.ts";
+import { contentDisposition } from "./content-disposition.ts";
 
 export interface CsvResponseOptions extends CsvOptions {
   /** The download name, such as `invoices.csv`. */
@@ -11,18 +12,6 @@ export interface CsvResponseOptions extends CsvOptions {
    */
   readonly headers?: ConstructorParameters<typeof Headers>[0];
   readonly status?: number;
-}
-
-function disposition(filename: string): string {
-  const safe = filename.replaceAll(/[\r\n]/g, " ");
-  const ascii = safe.replaceAll(/[^\u0020-\u007E]|["\\]/g, "_");
-
-  const encoded = encodeURIComponent(safe).replaceAll(
-    /['()*]/g,
-    (char) => `%${char.codePointAt(0)!.toString(16).toUpperCase()}`,
-  );
-
-  return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`;
 }
 
 /**
@@ -42,7 +31,7 @@ export function csvResponse(
   });
 
   response.headers.set("content-type", "text/csv; charset=utf-8");
-  response.headers.set("content-disposition", disposition(filename));
+  response.headers.set("content-disposition", contentDisposition(filename));
 
   return response;
 }

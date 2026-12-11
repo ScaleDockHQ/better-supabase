@@ -224,7 +224,6 @@ export interface MeetingListOptions {
   readonly search?: string;
   /** 1 to 200. Default 50. */
   readonly limit?: number;
-  readonly offset?: number;
 }
 
 export interface Meetings<F extends object = Record<never, never>> {
@@ -662,7 +661,6 @@ export function createMeetings<
               archived: list.archived,
               search: list.search,
               limit: list.limit,
-              offset: list.offset,
             }),
           },
           (value) =>

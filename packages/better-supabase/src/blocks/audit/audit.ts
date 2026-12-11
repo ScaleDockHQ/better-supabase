@@ -344,6 +344,185 @@ const API_ACTIVITY: readonly [RegExp, number, string][] = [
   [/(^|[._])(delete|deleted|remove|removed|revoke|revoked)$/, 4, "Delete"],
 ];
 
+/** The OCSF class and activity an audit event type maps to. */
+export interface OcsfClass {
+  readonly class_uid: 3002 | 3006 | 3007 | 3008 | 6003;
+  readonly class_name: string;
+  readonly category_uid: 3 | 6;
+  readonly category_name: string;
+  readonly activity_id: number;
+  /** The activity's name, or the event type itself for 99 (Other). */
+  readonly activity_name: string;
+}
+
+type Rule = readonly [RegExp, number, string];
+
+const IAM = "Identity & Access Management";
+
+/** Signing in and out, switching to another account and impersonating. */
+const AUTHENTICATION: readonly Rule[] = [
+  [/^(impersonation|support_session)\./, 7, "Account Switch"],
+  [/[._](signed_in|sign_in|logged_in|login|logon)$/, 1, "Logon"],
+  [/^session\.(created|started|refreshed)$/, 1, "Logon"],
+  [/[._](signed_out|sign_out|logged_out|logout|logoff)$/, 2, "Logoff"],
+  [/^session\.(ended|revoked|deleted|expired)$/, 2, "Logoff"],
+];
+
+/** Accounts, memberships, MFA factors and API keys: User Management. */
+const USER_MANAGEMENT: readonly Rule[] = [
+  [
+    /(^|[._])mfa[a-z_]*\.(enrolled|enabled|added|created|verified)$/,
+    12,
+    "Enable MFA Factors",
+  ],
+  [
+    /(^|[._])mfa[a-z_]*\.(unenrolled|disabled|removed|deleted|revoked)$/,
+    13,
+    "Disable MFA Factors",
+  ],
+  [/(^|[._])password_changed$/, 8, "Password Change"],
+  [/(^|[._])password_reset$/, 9, "Password Reset"],
+  [
+    /^(api_key|service_account_key|personal_access_token)\.(created|rotated|issued)$/,
+    18,
+    "Add Programmatic Credentials",
+  ],
+  [
+    /^(api_key|service_account_key|personal_access_token)\.(revoked|deleted|expired)$/,
+    19,
+    "Remove Programmatic Credentials",
+  ],
+  [/^organization\.member_added$/, 1, "Create"],
+  [/^organization\.member_(removed|left)$/, 3, "Delete"],
+  [/^organization\.member_suspended$/, 5, "Disable"],
+  [/^organization\.member_resumed$/, 4, "Enable"],
+  [
+    /^organization\.(role_added|role_changed|ownership_transferred)$/,
+    16,
+    "Assign Roles",
+  ],
+  [/^organization\.role_removed$/, 17, "Remove Roles"],
+  [/^invitation\.accepted$/, 1, "Create"],
+  [
+    /^(user|account|service_principal|service_account)\.(created|registered)$/,
+    1,
+    "Create",
+  ],
+  [/^(user|account|service_principal|service_account)\.updated$/, 2, "Update"],
+  [/^(user|account|service_principal|service_account)\.deleted$/, 3, "Delete"],
+  [
+    /^(user|account|service_principal|service_account)\.(enabled|resumed)$/,
+    4,
+    "Enable",
+  ],
+  [
+    /^(user|account|service_principal|service_account)\.(disabled|suspended)$/,
+    5,
+    "Disable",
+  ],
+  [/^(user|account)\.locked$/, 6, "Lock"],
+  [/^(user|account)\.unlocked$/, 7, "Unlock"],
+  [/^(service_principal|service_account)\.role_changed$/, 16, "Assign Roles"],
+];
+
+/**
+ * Event types User Management takes as Other (99) when no rule names the
+ * activity.
+ */
+const USER_MANAGEMENT_OTHER =
+  /^(organization\.member_|organization\.role_|invitation\.|user\.|account\.|service_principal\.|service_account\.|api_key\.|mfa)/;
+
+/** Role definitions and their permissions: Role Management. */
+const ROLE_MANAGEMENT: readonly Rule[] = [
+  [/^([a-z_]+_)?role\.(created|added)$/, 1, "Create"],
+  [/^([a-z_]+_)?role\.(updated|renamed)$/, 2, "Update"],
+  [/^([a-z_]+_)?role\.(deleted|removed)$/, 3, "Delete"],
+  [
+    /^([a-z_]+_)?role\.(permission_added|permissions_added|privilege_added|privileges_assigned)$/,
+    4,
+    "Assign Privileges",
+  ],
+  [
+    /^([a-z_]+_)?role\.(permission_removed|permissions_removed|privilege_removed|privileges_removed)$/,
+    5,
+    "Remove Privileges",
+  ],
+  [/^role_permission\.(created|added)$/, 4, "Assign Privileges"],
+  [/^role_permission\.(deleted|removed)$/, 5, "Remove Privileges"],
+];
+
+/** Team members: Group Management. */
+const GROUP_MANAGEMENT: readonly Rule[] = [
+  [/^team_member\.(added|created)$/, 3, "Add User"],
+  [/^team_member\.(removed|deleted)$/, 4, "Remove User"],
+];
+
+const iam = (
+  uid: 3002 | 3006 | 3007 | 3008,
+  name: string,
+  [, activity, activityName]: Rule,
+): OcsfClass => ({
+  class_uid: uid,
+  class_name: name,
+  category_uid: 3,
+  category_name: IAM,
+  activity_id: activity,
+  activity_name: activityName,
+});
+
+/**
+ * The OCSF 1.9 class of an audit event type: sign-in, sign-out and
+ * impersonation are Authentication (3002; impersonation and support sessions
+ * are Account Switch, 7); memberships, invitations accepted, MFA factors,
+ * passwords and API keys are User Management (3007); role definitions and their
+ * permissions are Role Management (3008); team members are Group Management
+ * (3006). Anything else is API Activity (6003), with the activity read from the
+ * type's last segment (`deal.created` is Create, 1).
+ */
+export function ocsfClassOf(eventType: string): OcsfClass {
+  const pick = (rules: readonly Rule[]): Rule | undefined =>
+    rules.find(([pattern]) => pattern.test(eventType));
+
+  const authentication = pick(AUTHENTICATION);
+
+  if (authentication) {
+    return iam(3002, "Authentication", authentication);
+  }
+
+  const user = pick(USER_MANAGEMENT);
+
+  if (user) {
+    return iam(3007, "User Management", user);
+  }
+
+  const role = pick(ROLE_MANAGEMENT);
+
+  if (role) {
+    return iam(3008, "Role Management", role);
+  }
+
+  const group = pick(GROUP_MANAGEMENT);
+
+  if (group) {
+    return iam(3006, "Group Management", group);
+  }
+
+  if (USER_MANAGEMENT_OTHER.test(eventType)) {
+    return iam(3007, "User Management", [USER_MANAGEMENT_OTHER, 99, eventType]);
+  }
+
+  const match = API_ACTIVITY.find(([pattern]) => pattern.test(eventType));
+
+  return {
+    class_uid: 6003,
+    class_name: "API Activity",
+    category_uid: 6,
+    category_name: "Application Activity",
+    activity_id: match ? match[1] : 99,
+    activity_name: match ? match[2] : eventType,
+  };
+}
+
 function status(outcome: string | undefined): {
   status_id: number;
   status: string;
@@ -369,8 +548,9 @@ function status(outcome: string | undefined): {
 
 /**
  * One entry as an OCSF event (`SPEC_PINS.ocsf`). Row changes are Entity
- * Management (3004); semantic events are API Activity (6003), with the activity
- * read from the event type's last segment (`deal.created` is Create).
+ * Management (3004). Semantic events take the class `ocsfClassOf` gives their
+ * event type: Authentication (3002), User Management (3007), Role Management
+ * (3008), Group Management (3006), or API Activity (6003) for the rest.
  */
 export function toOcsf(
   entry: AuditEntry,
@@ -420,21 +600,10 @@ export function toOcsf(
   }
 
   const operation = entry.eventType ?? entry.op;
-  const match = API_ACTIVITY.find(([pattern]) => pattern.test(operation));
-  const [activity, name] = match ? [match[1], match[2]] : [99, operation];
+  const kind = ocsfClassOf(operation);
 
-  return {
-    class_uid: 6003,
-    class_name: "API Activity",
-    category_uid: 6,
-    category_name: "Application Activity",
-    activity_id: activity,
-    activity_name: name,
-    type_uid: 6003 * 100 + activity,
-    ...base,
-    api: { operation },
-    src_endpoint: { name: entry.source ?? "database" },
-    ...(entry.record || entry.targetType
+  const resources =
+    entry.record || entry.targetType
       ? {
           resources: [
             {
@@ -443,16 +612,89 @@ export function toOcsf(
             },
           ],
         }
-      : {}),
-    ...(entry.metadata || entry.category
+      : {};
+
+  const unmapped =
+    entry.metadata || entry.category || kind.class_uid !== 6003
       ? {
           unmapped: {
+            ...(kind.class_uid === 6003 ? {} : { event_type: operation }),
             ...(entry.category ? { category: entry.category } : {}),
             ...(entry.metadata ? { metadata: entry.metadata } : {}),
           },
         }
-      : {}),
+      : {};
+
+  const head = {
+    ...kind,
+    type_uid: kind.class_uid * 100 + kind.activity_id,
+    ...base,
   };
+
+  const source = { src_endpoint: { name: entry.source ?? "database" } };
+
+  switch (kind.class_uid) {
+    case 3002: {
+      // The user who signed in, or who was switched to.
+      return {
+        ...head,
+        user: { uid: entry.record ?? entry.actor ?? "unknown" },
+        service: { name: entry.source ?? "database" },
+        ...source,
+        ...unmapped,
+      };
+    }
+
+    case 3006: {
+      return {
+        ...head,
+        group: { uid: entry.organizationId ?? "", type: "team" },
+        user: { uid: entry.record ?? "unknown" },
+        ...resources,
+        ...unmapped,
+      };
+    }
+
+    case 3007: {
+      return {
+        ...head,
+        user: {
+          uid: entry.record ?? entry.actor ?? "unknown",
+          ...(entry.targetType ? { type: entry.targetType } : {}),
+        },
+        ...resources,
+        ...unmapped,
+      };
+    }
+
+    case 3008: {
+      return {
+        ...head,
+        iam_role: {
+          uid: entry.record ?? "",
+          ...(entry.targetType ? { type: entry.targetType } : {}),
+        },
+        ...resources,
+        ...unmapped,
+      };
+    }
+
+    case 6003: {
+      return {
+        ...head,
+        api: { operation },
+        ...source,
+        ...resources,
+        ...unmapped,
+      };
+    }
+
+    default: {
+      const never: never = kind.class_uid;
+
+      throw new TypeError(`Unknown OCSF class ${String(never)}`);
+    }
+  }
 }
 
 export interface ExportAuditLogOptions extends BlockTemporalOptions {

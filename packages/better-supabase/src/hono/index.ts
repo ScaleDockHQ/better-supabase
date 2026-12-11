@@ -1,4 +1,9 @@
-import type { Context, ErrorHandler, MiddlewareHandler } from "hono";
+import type {
+  Context,
+  ErrorHandler,
+  MiddlewareHandler,
+  NotFoundHandler,
+} from "hono";
 
 import { withCors } from "@supabase/middleware/cors";
 import { Hono } from "hono";
@@ -34,7 +39,11 @@ import { snapshotOf } from "../auth/snapshot.ts";
 import { toSession } from "../auth/view.ts";
 import { honoMiddleware } from "../bridges/hono.ts";
 import { dbErrorOf } from "../core/errors.ts";
-import { problemResponse } from "../core/problem.ts";
+import {
+  problemNotFound,
+  problemResponse,
+  statusProblem,
+} from "../core/problem.ts";
 import { adapterBase } from "../server/adapter-base.ts";
 import { flushEvents, unexpectedResponse } from "../server/adapter.ts";
 import { withBetterSupabase } from "../server/composite.ts";
@@ -140,7 +149,10 @@ export interface BetterHono<
    * bsb.Env>`. Type only: `undefined` at runtime.
    */
   readonly Env: HonoEnv<M, F, E, C, P, B>;
-  /** `new Hono<typeof bsb.Env>()` with `onError(bsb.onError)` installed. */
+  /**
+   * `new Hono<typeof bsb.Env>()` with `onError(bsb.onError)` and
+   * `notFound(bsb.notFound)` installed.
+   */
   app(): Hono<HonoEnv<M, F, E, C, P, B>>;
   /**
    * Resolves the caller, enforces `allow` and sets `c.var.bsb`, `c.var.db`,
@@ -203,10 +215,13 @@ export interface BetterHono<
   ): (c: Context<HonoEnv<M, F, E, C, P, B>>) => Promise<Response>;
   /**
    * `app.onError(bsb.onError)`: `DbException`s (and errors caused by a
-   * `DbError`) become Problem Details, Hono's `HTTPException`s keep their own
-   * response, and anything else is a 500.
+   * `DbError`) become Problem Details, and so does Hono's `HTTPException`, with
+   * its status and message (one built with `res` keeps that response). Anything
+   * else is a 500.
    */
   readonly onError: ErrorHandler<HonoEnv<M, F, E, C, P, B>>;
+  /** `app.notFound(bsb.notFound)`: a problem `404` for an unmatched path. */
+  readonly notFound: NotFoundHandler<HonoEnv<M, F, E, C, P, B>>;
   /**
    * REST routes for a table matching the API model: the collection, the item
    * and each action's path. Mount with `app.route('/customers',
@@ -268,11 +283,19 @@ export function createHono<
   const { expose } = adapterBase(server, options);
 
   const onError: ErrorHandler<HonoEnv<M, F, E, C, P, B>> = (cause, c) => {
+    const instance = new URL(c.req.url).pathname;
+
     if (cause instanceof HTTPException) {
-      return cause.getResponse();
+      if (cause.res !== undefined) {
+        return cause.getResponse();
+      }
+
+      return statusProblem(cause.status, {
+        instance,
+        ...(cause.message === "" ? {} : { detail: cause.message }),
+      });
     }
 
-    const instance = new URL(c.req.url).pathname;
     const thrown = dbErrorOf(cause);
 
     if (thrown) {
@@ -281,6 +304,9 @@ export function createHono<
 
     return unexpectedResponse(cause, { instance, expose });
   };
+
+  const notFound: NotFoundHandler<HonoEnv<M, F, E, C, P, B>> = (c) =>
+    problemNotFound({ instance: new URL(c.req.url).pathname });
 
   const cors: CorsOptions | undefined =
     options.cors === true
@@ -320,9 +346,12 @@ export function createHono<
       // oxlint-disable-next-line anti-slop/no-chained-type-assertions -- a type-only marker has no runtime value to narrow.
       Env: undefined as unknown as HonoEnv<M, F, E, C, P, B>,
       onError,
+      notFound,
 
       app() {
-        const app = new Hono<HonoEnv<M, F, E, C, P, B>>().onError(onError);
+        const app = new Hono<HonoEnv<M, F, E, C, P, B>>()
+          .onError(onError)
+          .notFound(notFound);
 
         if (corsMiddleware) {
           app.use("*", corsMiddleware);

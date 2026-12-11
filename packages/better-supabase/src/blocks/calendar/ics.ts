@@ -2,6 +2,7 @@ import type { CalendarAlarm, CalendarReminder } from "./alarms.ts";
 import type { CalendarTransparency } from "./availability.ts";
 import type { ContentLine } from "./ics-text.ts";
 
+import { normalizeRrule, validateRrule } from "../../core/recurrence.ts";
 import { temporal } from "../../core/temporal-required.ts";
 import { alarmLines, getAlarm } from "./alarms.ts";
 import { compact, escapeText, pad, unescapeText, utc } from "./ics-text.ts";
@@ -498,6 +499,39 @@ export interface IcsSource {
   readonly updatedAt?: Temporal.Instant;
 }
 
+/** A `VTODO`'s status (RFC 5545 section 3.8.1.11). */
+export type IcsTodoStatus =
+  | "needs-action"
+  | "in-process"
+  | "completed"
+  | "cancelled";
+
+/**
+ * One to-do `toIcs` writes as a `VTODO`. Times are written in UTC; a plain date
+ * `due` is written as a `DATE`, and `startsAt` then as the date in `tz`,
+ * because `DTSTART` and `DUE` share a value type.
+ */
+export interface IcsTodo {
+  /** Stable across exports, so a client updates the to-do it has. */
+  readonly uid: string;
+  readonly title: string;
+  readonly description?: string;
+  readonly startsAt?: Temporal.Instant;
+  readonly due?: Temporal.Instant | Temporal.PlainDate;
+  /** The zone a date `startsAt` is taken in. Default `UTC`. */
+  readonly tz?: string;
+  readonly status: IcsTodoStatus;
+  /** When it was completed; written only for a completed to-do. */
+  readonly completedAt?: Temporal.Instant;
+  /** 1 highest to 9 lowest; 0 or missing is undefined. */
+  readonly priority?: number;
+  /** 0 to 100. */
+  readonly percentComplete?: number;
+  readonly categories?: readonly string[];
+  readonly url?: string;
+  readonly updatedAt?: Temporal.Instant;
+}
+
 export interface ToIcsOptions {
   readonly name?: string;
   /** `X-WR-TIMEZONE`. */
@@ -505,6 +539,8 @@ export interface ToIcsOptions {
   readonly prodId?: string;
   /** `DTSTAMP` for events without `updatedAt`. Default now. */
   readonly now?: Temporal.Instant;
+  /** To-dos to write as `VTODO`s after the events. */
+  readonly todos?: readonly IcsTodo[];
 }
 
 function day(instant: Temporal.Instant, tz: string): string {
@@ -639,6 +675,19 @@ function paramValue(value: string): string {
   return /[:;,]/.test(clean) ? `"${clean}"` : clean;
 }
 
+/**
+ * The event's rule as `normalizeRrule` writes it: FREQ first, and a date UNTIL
+ * for an all-day event. A rule `validateRrule` refuses is left out, so the
+ * event shows once, as it does in `expandOccurrences`.
+ */
+function icsRule(event: IcsSource): string | undefined {
+  if (event.rrule === undefined || validateRrule(event.rrule).length > 0) {
+    return undefined;
+  }
+
+  return normalizeRrule(event.rrule, { allDay: event.allDay, tz: event.tz });
+}
+
 function eventLines(event: IcsSource, stamp: Temporal.Instant): string[] {
   const lines = [
     "BEGIN:VEVENT",
@@ -652,8 +701,10 @@ function eventLines(event: IcsSource, stamp: Temporal.Instant): string[] {
     lines.push(timeProperty("RECURRENCE-ID", event.originalStart, event));
   }
 
-  if (event.rrule !== undefined) {
-    lines.push(`RRULE:${event.rrule}`);
+  const rrule = icsRule(event);
+
+  if (rrule !== undefined) {
+    lines.push(`RRULE:${rrule}`);
   }
 
   for (const exdate of event.exdates) {
@@ -702,10 +753,94 @@ function eventLines(event: IcsSource, stamp: Temporal.Instant): string[] {
   return lines;
 }
 
+const plainDate = (date: Temporal.PlainDate): string =>
+  `${pad(date.year, 4)}${pad(date.month)}${pad(date.day)}`;
+
+function todoLines(todo: IcsTodo, stamp: Temporal.Instant): string[] {
+  const lines = [
+    "BEGIN:VTODO",
+    `UID:${todo.uid}`,
+    `DTSTAMP:${utc(todo.updatedAt ?? stamp)}`,
+  ];
+
+  const time = temporal();
+  const dated = todo.due instanceof time.PlainDate;
+
+  if (todo.startsAt !== undefined) {
+    const start = dated
+      ? todo.startsAt.toZonedDateTimeISO(todo.tz ?? "UTC").toPlainDate()
+      : undefined;
+
+    // DUE has to come after DTSTART, so a start on or after it is left out.
+    const before =
+      todo.due === undefined ||
+      (todo.due instanceof time.PlainDate
+        ? start !== undefined && time.PlainDate.compare(start, todo.due) < 0
+        : time.Instant.compare(todo.startsAt, todo.due) < 0);
+
+    if (before) {
+      lines.push(
+        start === undefined
+          ? `DTSTART:${utc(todo.startsAt)}`
+          : `DTSTART;VALUE=DATE:${plainDate(start)}`,
+      );
+    }
+  }
+
+  if (todo.due instanceof time.PlainDate) {
+    lines.push(`DUE;VALUE=DATE:${plainDate(todo.due)}`);
+  } else if (todo.due !== undefined) {
+    lines.push(`DUE:${utc(todo.due)}`);
+  }
+
+  lines.push(`SUMMARY:${escapeText(todo.title)}`);
+
+  if (todo.description !== undefined) {
+    lines.push(`DESCRIPTION:${escapeText(todo.description)}`);
+  }
+
+  lines.push(`STATUS:${todo.status.toUpperCase()}`);
+
+  if (todo.status === "completed" && todo.completedAt !== undefined) {
+    lines.push(`COMPLETED:${utc(todo.completedAt)}`);
+  }
+
+  if (
+    todo.priority !== undefined &&
+    Number.isInteger(todo.priority) &&
+    todo.priority >= 0 &&
+    todo.priority <= 9
+  ) {
+    lines.push(`PRIORITY:${todo.priority}`);
+  }
+
+  if (
+    todo.percentComplete !== undefined &&
+    Number.isInteger(todo.percentComplete) &&
+    todo.percentComplete >= 0 &&
+    todo.percentComplete <= 100
+  ) {
+    lines.push(`PERCENT-COMPLETE:${todo.percentComplete}`);
+  }
+
+  if (todo.categories !== undefined && todo.categories.length > 0) {
+    lines.push(`CATEGORIES:${todo.categories.map(escapeText).join(",")}`);
+  }
+
+  if (todo.url !== undefined) {
+    lines.push(`URL:${todo.url}`);
+  }
+
+  lines.push("END:VTODO");
+
+  return lines;
+}
+
 /**
  * Writes events as an iCalendar file (RFC 5545): CRLF line ends, lines folded
  * at 75 octets, escaped TEXT, and a `VTIMEZONE` for every zone a timed event
- * uses, so recurrence keeps its wall-clock time across DST.
+ * uses, so recurrence keeps its wall-clock time across DST. `options.todos`
+ * adds `VTODO`s after the events.
  */
 export function toIcs(
   events: readonly IcsSource[],
@@ -765,6 +900,10 @@ export function toIcs(
 
   for (const event of events) {
     lines.push(...eventLines(event, stamp));
+  }
+
+  for (const todo of options.todos ?? []) {
+    lines.push(...todoLines(todo, stamp));
   }
 
   lines.push("END:VCALENDAR");

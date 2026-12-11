@@ -4,6 +4,7 @@ import type {
   ObservationDefinition,
   ObservationFlag,
   ObservationIngestItem,
+  ObservationIngestStatus,
   ObservationStatus,
   ObservationValue,
   ObservationValueType,
@@ -30,6 +31,7 @@ import {
   fhirTime,
   identifiers,
   instantOf,
+  isUcumUnit,
   Issues,
   notes,
   referenceId,
@@ -110,12 +112,13 @@ export interface FhirObservationOptions extends FhirSubjectOptions {
 
 function statusOf(status: ObservationStatus): FhirObservationStatus {
   switch (status) {
-    case "final": {
-      return "final";
-    }
-
-    case "amended": {
-      return "amended";
+    case "registered":
+    case "preliminary":
+    case "final":
+    case "amended":
+    case "corrected":
+    case "cancelled": {
+      return status;
     }
 
     case "entered_in_error": {
@@ -160,8 +163,16 @@ function interpretationOf(flag: ObservationFlag): string {
   }
 }
 
+/**
+ * A quantity in `unit`: a UCUM unit is also the `code` in the UCUM `system`,
+ * any other unit stays as the human-readable `unit` only.
+ */
 const quantity = (value: number, unit: string | undefined): FhirQuantity =>
-  unit === undefined ? { value } : { value, unit, system: UCUM, code: unit };
+  unit === undefined
+    ? { value }
+    : isUcumUnit(unit)
+      ? { value, unit, system: UCUM, code: unit }
+      : { value, unit };
 
 const concept = (
   system: string | undefined,
@@ -362,7 +373,19 @@ export interface FhirObservationImportOptions {
   readonly source?: "device" | "import";
 }
 
-const IMPORTABLE = new Set(["final", "amended", "corrected", "preliminary"]);
+/**
+ * The FHIR statuses an import stores, as the block's. FHIR `amended` (changed
+ * after it was final) is stored as `corrected`, because the block's `amended`
+ * marks a reading another one replaced.
+ */
+const IMPORTABLE: ReadonlyMap<string, ObservationIngestStatus> = new Map([
+  ["registered", "registered"],
+  ["preliminary", "preliminary"],
+  ["final", "final"],
+  ["amended", "corrected"],
+  ["corrected", "corrected"],
+  ["cancelled", "cancelled"],
+]);
 
 const codingsOf = (value: unknown): Untrusted<FhirCoding>[] =>
   itemsOf<FhirCoding>(fieldsOf<FhirCodeableConcept>(value).coding);
@@ -529,7 +552,9 @@ export function fromFhirObservation(
     return issues.failure("Observation");
   }
 
-  if (!IMPORTABLE.has(String(resource.status))) {
+  const status = IMPORTABLE.get(String(resource.status));
+
+  if (status === undefined) {
     issues.add(
       ["status"],
       `status ${String(resource.status)} is not a recorded value`,
@@ -599,6 +624,7 @@ export function fromFhirObservation(
       observedAt: time.Instant.from(observedAt),
       externalId,
       source: options.source ?? "import",
+      status,
       method,
       device: stringOf(fieldsOf<FhirReference>(resource.device).display),
       note,

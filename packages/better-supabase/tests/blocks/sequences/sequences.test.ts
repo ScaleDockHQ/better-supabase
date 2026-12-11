@@ -5,6 +5,7 @@ import type {
   MailSendDraft,
 } from "../../../src/blocks/mail-sync/mail-sync.ts";
 
+import { openUnsubscribeToken } from "../../../src/blocks/notifications/unsubscribe.ts";
 import {
   createSequences,
   fillPlaceholders,
@@ -19,6 +20,8 @@ import { AsyncResult } from "../../../src/core/result.ts";
 import { fakeTransport } from "../inbox/fixtures.ts";
 
 const AT = "2026-01-01T00:00:00Z";
+
+const SECRET = "s".repeat(32);
 
 const sequenceRow = {
   id: "s1",
@@ -86,6 +89,8 @@ const exited = {
 
 const email = (overrides: Record<string, unknown> = {}) => ({
   enrollmentId: "e1",
+  sequenceId: "s1",
+  organizationId: "org",
   accountId: "acc",
   threadId: "t1",
   to: { address: "ada@example.test", name: "Ada" },
@@ -284,6 +289,7 @@ describe("createSequences", () => {
       transport: fakeTransport({}).transport,
       service: service.transport,
       mailer: { send },
+      unsubscribe: { url: "https://app.test/api/unsubscribe", secret: SECRET },
     });
 
     expect(await sequences.runDue({ limit: 5 }).orThrow()).toEqual({
@@ -299,6 +305,13 @@ describe("createSequences", () => {
     expect(send).toHaveBeenCalledWith({
       accountId: "acc",
       draft: {
+        headers: {
+          "Auto-Submitted": "auto-generated",
+          "List-Unsubscribe": expect.stringMatching(
+            /^<https:\/\/app\.test\/api\/unsubscribe\?token=[\w-]+>$/,
+          ),
+          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+        },
         to: [{ address: "ada@example.test", name: "Ada" }],
         subject: "Hi Ada",
         text: "Hello Ada",
@@ -350,9 +363,71 @@ describe("createSequences", () => {
     const result = await createSequences({
       transport: broken.transport,
       mailer: { send: () => AsyncResult.ok(message) },
+      unsubscribe: { url: "https://app.test/u", secret: SECRET },
     }).runDue();
 
     expect(result.ok).toBe(false);
+  });
+
+  it("fails an email step without unsubscribe options, or with a bad URL", async () => {
+    const send = vi.fn(() => AsyncResult.ok(message));
+
+    for (const unsubscribe of [
+      undefined,
+      { url: "http://app.test/u", secret: SECRET },
+    ]) {
+      const { transport, call } = fakeTransport({
+        run_due_sequences: { emails: [email()] },
+        sequence_step_failed: true,
+      });
+
+      expect(
+        await createSequences({
+          transport,
+          mailer: { send },
+          ...(unsubscribe === undefined ? {} : { unsubscribe }),
+        })
+          .runDue()
+          .orThrow(),
+      ).toEqual({ ran: 0, sent: 0, failed: 1 });
+      expect(call).toHaveBeenLastCalledWith(
+        "better_supabase",
+        "sequence_step_failed",
+        expect.objectContaining({
+          error: expect.stringMatching(/unsubscribe/i),
+        }),
+      );
+    }
+
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("puts the recipient and the sequence in the unsubscribe token", async () => {
+    const send = vi.fn((_: { accountId: string; draft: MailSendDraft }) =>
+      AsyncResult.ok(message),
+    );
+
+    const { transport } = fakeTransport({
+      run_due_sequences: { emails: [email()] },
+      sequence_step_sent: true,
+    });
+
+    await createSequences({
+      transport,
+      mailer: { send },
+      unsubscribe: { url: "https://app.test/u", secret: SECRET },
+    })
+      .runDue()
+      .orThrow();
+
+    const header = send.mock.lastCall?.[0].draft.headers?.["List-Unsubscribe"];
+    const token = new URL(header?.slice(1, -1) ?? "").searchParams.get("token");
+
+    expect(await openUnsubscribeToken(SECRET, token ?? "")).toEqual({
+      address: "ada@example.test",
+      tenant: "org",
+      list: "sequence:s1",
+    });
   });
 });
 

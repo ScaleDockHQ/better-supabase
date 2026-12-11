@@ -647,6 +647,12 @@ describe("sameBlockFile", () => {
     expect(
       renderBlocks(["sessions"], { declaredTables: ["public.invoices"] })[0]!
         .contents,
+    ).toContain("bsb_session_active");
+    expect(
+      renderBlocks(["sessions"], {
+        declaredTables: ["public.invoices"],
+        modules: { sessions: { options: { policies: false } } },
+      })[0]!.contents,
     ).not.toContain("bsb_session_active");
   });
 
@@ -918,7 +924,13 @@ describe("vector search options", () => {
     expect(sql).toContain(
       'create or replace function "public"."search_chunks_scores"(query extensions.vector, k integer default 10)',
     );
-    expect(sql).toContain("returns table (id jsonb, score double precision)");
+    expect(sql).toContain(
+      "returns table (id jsonb, score double precision, rank bigint)",
+    );
+    // A signed-in caller gets 1 / rank; only the service role sees the score.
+    expect(sql).toContain(
+      "in ('service_role', 'postgres', 'supabase_admin') then r.score else 1.0::double precision / r.ord end, r.ord",
+    );
     expect(sql).toContain(
       'select t."id" as id, t."embedding" operator(extensions.<=>) query as distance',
     );
@@ -1370,5 +1382,19 @@ describe("modulePermissionKeys", () => {
     );
     expect(data([])).not.toContain("options.slugs");
     expect(() => data(["Bad Slug"])).toThrow(/is not a slug/);
+  });
+});
+
+describe("mfa_satisfied(phishing_resistant, max_age)", () => {
+  it("renders the overload that reads the amr entries", () => {
+    const sql = renderBlocks(["mfa"], {})[0]!.contents;
+
+    expect(sql).toContain(
+      "create or replace function better_supabase.mfa_satisfied(phishing_resistant boolean, max_age interval)",
+    );
+    expect(sql).toContain("where amr.method in ('mfa/webauthn', 'webauthn')");
+    expect(sql).toContain(
+      "grant execute on function better_supabase.mfa_satisfied(boolean, interval) to authenticated;",
+    );
   });
 });

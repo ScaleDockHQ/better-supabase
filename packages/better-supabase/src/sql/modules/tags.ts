@@ -11,6 +11,7 @@ import type { BlockContributes } from "../contributions.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 import type { SubjectTableBinding } from "../subjects.ts";
 
+import { TAG_SLUG_LETTERS, TAG_SLUG_MARKS } from "../../core/slug.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { inferredLink } from "../inferred-bindings.ts";
 import {
@@ -142,6 +143,28 @@ const SLUG = "'^[a-z0-9]+(-[a-z0-9]+)*$'";
 
 /** The keys the tag reads return next to the extra columns. */
 const RESERVED = ["fields"] as const;
+
+/**
+ * The slug SQL derives from a name, the same as `tagSlug`: compatibility
+ * decomposition (NFKD) so a fullwidth letter or a ligature reads as plain
+ * letters, combining marks dropped, the letters NFKD keeps whole (such as ø, ł
+ * and ß) spelled out, then lowercase ASCII letters and digits joined by single
+ * hyphens. "Café Ｎｏｉｒ" becomes cafe-noir.
+ */
+export function tagSlugSql(name: string): string {
+  const hex = (code: number): string =>
+    `\\u${code.toString(16).padStart(4, "0")}`;
+
+  const marks = `[${TAG_SLUG_MARKS.map(([low, high]) => `${hex(low)}-${hex(high)}`).join("")}]`;
+  const folded = `regexp_replace(normalize(${name}, nfkd), '${marks}', '', 'g')`;
+
+  const spelled = TAG_SLUG_LETTERS.reduce(
+    (expr, [from, to]) => `replace(${expr}, '${from}', '${to}')`,
+    folded,
+  );
+
+  return `trim(both '-' from regexp_replace(lower(${spelled}), '[^a-z0-9]+', '-', 'g'))`;
+}
 
 function subjects(ctx: BlockSqlContext) {
   const tags = ctx.table("tags");
@@ -361,8 +384,7 @@ function build(ctx: BlockSqlContext): string {
     invalid: (message: string) => fail("TAG_INVALID", message, "22023"),
   } as const;
 
-  const derivedSlug =
-    "trim(both '-' from regexp_replace(lower(create_tag.name), '[^a-z0-9]+', '-', 'g'))";
+  const derivedSlug = tagSlugSql("create_tag.name");
 
   const tables = ctx.manages
     ? `create table if not exists ${tags} (
@@ -681,7 +703,7 @@ ${userGrant(`${fn("list_tags")}(${ctx.idType}, text)`)}
 
 -- The tenant's tags as a keyset page, in rank order (ADR 1077). filters is
 -- { kind (a value or a list), search (name, slug, description), sort (rank,
--- name, kind, createdAt), direction, facet, count, limit, after, offset,
+-- name, kind, createdAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }.
 create or replace function ${fn("page_tags")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb

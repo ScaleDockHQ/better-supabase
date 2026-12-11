@@ -208,23 +208,20 @@ describe("createAudit", () => {
     expect(page.entries.map((each) => each.actorName)).toEqual(["Ada", null]);
   });
 
-  it("opens page N by offset, with a total, and starts an export there", async () => {
-    const { transport, calls } = fake([[entry("3")], [entry("2")], []]);
+  it("pages by cursor with a total and never sends an offset", async () => {
+    const { transport, calls } = fake([[entry("3")], [entry("2")]]);
     const audit = createAudit({ transport });
 
     const page = await audit
-      .list({ organizationId: "org", limit: 1, offset: 2, count: true })
+      .list({ organizationId: "org", limit: 1, count: true })
       .orThrow();
 
     expect(page).toMatchObject({ total: 3, entries: [{ id: "3" }] });
-    expect(calls[0]![1]).toMatchObject({ skip: 2, max_items: 1 });
-    await new Response(audit.export({ offset: 1, batch: 1 })).text();
-    expect(
-      calls
-        .filter(([fn]) => fn === "list_audit_events")
-        .slice(1)
-        .map(([, args]) => args["skip"]),
-    ).toEqual([1, undefined]);
+    expect(page.next).toMatchObject({ id: "3" });
+    expect(calls[0]![1]).toMatchObject({ max_items: 1 });
+    expect(calls[0]![1]).not.toHaveProperty("skip");
+    await audit.list({ organizationId: "org", cursor: page.next }).orThrow();
+    expect(calls.at(-1)![1]).toMatchObject({ cursor_id: "3" });
   });
 
   it("reverts entries and returns an undo token for the writes", async () => {

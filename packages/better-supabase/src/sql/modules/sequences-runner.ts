@@ -6,7 +6,23 @@ import {
   serviceGrant,
   triggerGrant,
 } from "../shared.ts";
+import { suppressing } from "./notifications-suppressions.ts";
 import { sequenceSql } from "./sequences-sql.ts";
+
+/** Notifications with its suppressions table, when it is installed. */
+function suppressionsOf(ctx: BlockSqlContext): BlockSqlContext | undefined {
+  if (!ctx.installed("notifications")) {
+    return undefined;
+  }
+
+  const notifications = ctx.of("notifications");
+
+  return suppressing(notifications) ? notifications : undefined;
+}
+
+/** The exit reason a suppression's reason ends a run with. */
+const exitReason = (reason: string): string =>
+  `case when ${reason} = 'bounce' then 'bounced' else 'unsubscribed' end`;
 
 /** How long a claimed email step waits for its result before it runs again. */
 const LEASE_MINUTES = 10;
@@ -56,6 +72,24 @@ function runner(ctx: BlockSqlContext): string {
         end if;`
     : "";
 
+  // An email step to an address the notifications block suppressed (an
+  // unsubscribe, a bounce or a complaint) ends the run instead of sending.
+  const notifications = suppressionsOf(ctx);
+
+  const n = (column: string): string =>
+    notifications?.col("suppressions", column) ?? column;
+
+  const suppressed =
+    notifications === undefined
+      ? ""
+      : `
+        select x.${n("reason")} into v_suppressed from ${notifications.table("suppressions")} x
+        where x.${n("channel")} = 'email' and x.${n("address")} = lower(btrim(v_row.${r("address")}));
+        if v_suppressed is not null then
+          perform ${fn("sequence_exit")}(v_due, ${exitReason("v_suppressed")});
+          continue;
+        end if;`;
+
   const forbidden = q.forbidden("only the service role runs sequences");
 
   // Loads the run into v_row; a stale result, for a run that moved on or
@@ -95,7 +129,7 @@ declare
   v_step jsonb;
   v_emails jsonb := '[]'::jsonb;
   v_ran integer := 0;
-  v_turns integer;
+  v_turns integer;${notifications === undefined ? "" : "\n  v_suppressed text;"}
 begin
   if not (${SERVICE_CALLER}) then
     ${forbidden}
@@ -125,7 +159,7 @@ begin
         perform ${fn("sequence_place")}(v_due);
         continue;
       end if;
-      if v_step ->> 'kind' = 'email' then${consent}
+      if v_step ->> 'kind' = 'email' then${suppressed}${consent}
         update ${q.done} y set ${d("dueAt")} = now() + interval '${String(LEASE_MINUTES)} minutes'
         where y.${d("enrollment")} = v_due and y.${d("completedAt")} is null;
         update ${q.enrollments} x
@@ -274,7 +308,57 @@ create trigger ${trigger}
 `;
 }
 
-/** The sequences module's runner functions and the reply trigger. */
+function suppressions(ctx: BlockSqlContext): string {
+  const notifications = suppressionsOf(ctx);
+
+  if (notifications === undefined) {
+    return "";
+  }
+
+  const q = sequenceSql(ctx);
+  const { fn, r, e } = q;
+
+  const n = (column: string): string =>
+    notifications.col("suppressions", column);
+
+  const trigger = ctx.trigger("suppressed");
+
+  return `
+-- A suppressed address (a one-click unsubscribe, a bounce or a complaint)
+-- ends every active run that mails it: unsubscribed, or bounced for a bounce.
+create or replace function ${fn("sequence_address_suppressed")}()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_run uuid;
+begin
+  for v_run in
+    select x.${e("id")} from ${q.enrollments} x
+    where x.${r("sequence")} is not null and x.${e("status")} = 'active'
+      and lower(btrim(x.${r("address")})) = new.${n("address")}
+    for update of x
+  loop
+    perform ${fn("sequence_exit")}(v_run, ${exitReason(`new.${n("reason")}`)});
+  end loop;
+  return null;
+end;
+$$;
+${triggerGrant(`${fn("sequence_address_suppressed")}()`)}
+drop trigger if exists ${trigger} on ${notifications.table("suppressions")};
+create trigger ${trigger}
+  after insert on ${notifications.table("suppressions")}
+  for each row when (new.${n("channel")} = 'email')
+  execute function ${fn("sequence_address_suppressed")}();
+`;
+}
+
+/**
+ * The sequences module's runner functions, the reply trigger and, with
+ * notifications, the trigger that ends runs to a suppressed address.
+ */
 export function sequenceRunner(ctx: BlockSqlContext): string {
-  return `${runner(ctx)}${replies(ctx)}`;
+  return `${runner(ctx)}${replies(ctx)}${suppressions(ctx)}`;
 }

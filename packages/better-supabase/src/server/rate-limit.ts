@@ -154,17 +154,24 @@ function refusal(
   verdict: RateLimitVerdict,
   policies: readonly RateLimitPolicy[],
   states: (retryAfter: number) => readonly RateLimitState[],
+  violated: string | undefined,
 ): RateLimitOutcome {
   const retryAfter = Math.max(1, Math.ceil(verdict.retryAfter));
   const headers = limitHeaders(policies, states(retryAfter));
   headers.set("retry-after", String(retryAfter));
+  const policy = policies.find((each) => each.name === violated);
 
   return {
     kind: "deny",
     error: dbError(
       "rate_limited",
       `Too many requests. Retry after ${retryAfter} seconds.`,
-      { retryAfter },
+      {
+        retryAfter,
+        ...(violated === undefined ? {} : { policy: violated }),
+        ...(policy === undefined ? {} : { quota: policy.quota }),
+        ...(policy?.window === undefined ? {} : { window: policy.window }),
+      },
     ),
     headers,
   };
@@ -209,9 +216,12 @@ function singleGate<I>(
       };
     }
 
-    return refusal(verdict, policies, (reset) => [
-      { policy, remaining: 0, reset },
-    ]);
+    return refusal(
+      verdict,
+      policies,
+      (reset) => [{ policy, remaining: 0, reset }],
+      policy,
+    );
   };
 }
 
@@ -265,7 +275,16 @@ function multiGate<I>(
       return { kind: "allow", headers: limitHeaders(policies, states()) };
     }
 
-    return refusal(verdict, policies, (retryAfter) => states(retryAfter));
+    const blocked = hits.find(
+      (_, index) => verdict.results[index]?.allowed === false,
+    );
+
+    return refusal(
+      verdict,
+      policies,
+      (retryAfter) => states(retryAfter),
+      blocked?.scope,
+    );
   };
 }
 

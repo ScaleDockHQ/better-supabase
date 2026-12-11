@@ -325,7 +325,7 @@ create table if not exists ${awards} (
   ${w("status")} text not null default 'active' check (${w("status")} in ${sqlList(AWARD_STATUSES)}),${opt("awards", "createdBy", () => `${w("createdBy")} uuid`)}${stamps("awards", ["createdAt", "updatedAt"])}
   check (${w("endsOn")} is null or ${w("endsOn")} >= ${w("startsOn")}),
   unique (${w("tenant")}, ${w("id")}),
-  foreign key (${w("tenant")}, ${w("product")}) references ${products} (${p("tenant")}, ${p("id")})
+  foreign key (${w("tenant")}, ${w("product")}) references ${products} (${p("tenant")}, ${p("id")}) on delete no action
 );${appKey("awards", "tenant_id", `${w("tenant")}, ${w("id")}`)}
 create index if not exists ${name("awards", "product_idx")} on ${awards} (${w("tenant")}, ${w("product")});
 create index if not exists ${name("awards", "subject_idx")} on ${awards} (${w("subjectType")}, ${w("subjectId")});
@@ -373,8 +373,8 @@ create table if not exists ${lines} (
   -- The funder's code for a rejected line.
   ${l("rejectionCode")} text check (${l("rejectionCode")} is null or length(${l("rejectionCode")}) <= 100),
   foreign key (${l("tenant")}, ${l("claim")}) references ${claims} (${c("tenant")}, ${c("id")}) on delete cascade,
-  foreign key (${l("tenant")}, ${l("award")}) references ${awards} (${w("tenant")}, ${w("id")}),
-  foreign key (${l("tenant")}, ${l("product")}) references ${products} (${p("tenant")}, ${p("id")})
+  foreign key (${l("tenant")}, ${l("award")}) references ${awards} (${w("tenant")}, ${w("id")}) on delete no action,
+  foreign key (${l("tenant")}, ${l("product")}) references ${products} (${p("tenant")}, ${p("id")}) on delete no action
 );
 create index if not exists ${name("claimLines", "claim_idx")} on ${lines} (${l("tenant")}, ${l("claim")});
 create index if not exists ${name("claimLines", "award_idx")} on ${lines} (${l("tenant")}, ${l("award")});

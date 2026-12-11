@@ -327,6 +327,43 @@ describe("data subject requests", () => {
     expect(refused.status).toBe("refused");
   });
 
+  it("lifts a restriction with the time the subject was told", async () => {
+    const { transport, calls } = fakeTransport({
+      lift_data_subject_restriction: requestRow({
+        kind: "restriction",
+        status: "fulfilled",
+        restricted_at: "2026-10-09T12:00:00Z",
+        lifted_at: "2026-10-12T12:00:00Z",
+        subject_notified_at: "2026-10-11T09:00:00Z",
+        lift_reason: "accuracy verified",
+      }),
+    });
+
+    const lifecycle = createDataLifecycle({ transport });
+
+    const lifted = await lifecycle
+      .liftDataSubjectRestriction({
+        requestId: "r1",
+        notifiedAt: Temporal.Instant.from("2026-10-11T09:00:00Z"),
+        reason: "accuracy verified",
+      })
+      .orThrow();
+
+    expect(calls[0]).toEqual([
+      "lift_data_subject_restriction",
+      {
+        id: "r1",
+        notified_at: "2026-10-11T09:00:00Z",
+        reason: "accuracy verified",
+      },
+    ]);
+    expect(lifted.kind).toBe("restriction");
+    expect(lifted.liftReason).toBe("accuracy verified");
+    expect(lifted.subjectNotifiedAt?.toString()).toBe("2026-10-11T09:00:00Z");
+    expect(lifted.restrictedAt).toBeDefined();
+    expect(lifted.liftedAt).toBeDefined();
+  });
+
   it("rejects an unknown request kind or status", async () => {
     const lifecycle = (row: Record<string, unknown>) =>
       createDataLifecycle({

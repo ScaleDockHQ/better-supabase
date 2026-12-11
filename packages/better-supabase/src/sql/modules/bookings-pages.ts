@@ -75,7 +75,7 @@ export function bookingPages(p: Parts): string {
 -- list), from, to (the first value counts: bookings that overlap the window),
 -- archived (true adds archived bookings), search (customer name, email), sort
 -- (startsAt, createdAt, customerName), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function ${fn("page_bookings")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

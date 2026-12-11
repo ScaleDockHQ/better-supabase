@@ -316,7 +316,7 @@ ${userGrant(`${fn("get_prescription")}(uuid)`)}
 
 -- The organization's prescriptions, newest first (ADR 0749). filters is {
 -- orderId, subjectType, subjectId, status, prescriberId (each a value or a list
--- of them), sort, direction, facet, count, limit, after, offset, paged, total,
+-- of them), sort, direction, facet, count, limit, after, paged, total,
 -- totalCap }. Needs e_prescribing.read.
 create or replace function ${fn("list_prescriptions")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb

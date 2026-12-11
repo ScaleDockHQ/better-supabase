@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:8f81a9b9caa86fea3334358560c6f1630000150b6cf2ff1820c480e181330975
+-- @bsb-hash sha256:bfdb2ab37cb6a9b5e5812fe95493e9a2e21c27980a747e0ac0ecbb4b020ed8c0
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -356,6 +356,33 @@ grant execute on function "better_supabase"."list_retention_policies"(text) to s
 grant execute on function "better_supabase"."place_legal_hold"(text, uuid, text) to service_role;
 grant execute on function "better_supabase"."release_legal_hold"(uuid) to service_role;
 grant execute on function "better_supabase"."list_legal_holds"(boolean) to service_role;
+
+-- Deletes the rows of the storage limitation kinds whose retention policy has
+-- run out (service role): rejected and withdrawn job applications, mail opens
+-- and clicks, call recordings and enrichment data, each only when its module is
+-- installed. At most batch rows per kind and call. A legal hold on the kind or a
+-- restriction of processing on the row's record keeps it. Returns { kind: rows,
+-- objects: [{ bucket, path }] }, the Storage objects of deleted recordings for
+-- the caller to remove.
+create or replace function "better_supabase"."purge_expired_records"(batch integer default 1000)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_objects jsonb := '[]'::jsonb;
+  v_done jsonb := '{}'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role purges expired records' using errcode = '42501', hint = 'DATA_PURGE_FORBIDDEN';
+  end if;
+  return v_done || jsonb_build_object('objects', v_objects);
+end;
+$$;
+revoke execute on function "better_supabase"."purge_expired_records"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."purge_expired_records"(integer) to service_role;
+
 -- Fiscal retention: how long each organization keeps its invoices, entries
 -- and payments, counted from the end of their fiscal year. extended is the
 -- 10-year flag (real estate, OSS supplies); the default is 7 years.
@@ -600,12 +627,15 @@ grant execute on function "better_supabase"."list_fiscal_archive"(text, text, uu
 grant execute on function "better_supabase"."purge_fiscal_archive"(integer) to service_role;
 
 
--- One row per data subject request (GDPR Arts. 15 to 20). due_at is 30 days
--- after receipt; extended_at records the single extension of two months.
+-- One row per data subject request (GDPR Arts. 15 to 18, 20 and 21). due_at
+-- is one month after receipt; extended_at records the single extension of two
+-- further months. restricted_at marks a fulfilled restriction request (Art.
+-- 18): erasure and purges leave the record alone until lifted_at, which needs
+-- subject_notified_at, the time the subject was told (Art. 18(3)).
 create table "better_supabase"."data_subject_requests" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
-  "kind" text not null constraint bsb_data_subject_requests_kind_check check ("kind" in ('access', 'erasure', 'rectification', 'portability')),
+  "kind" text not null constraint bsb_data_subject_requests_kind_check check ("kind" in ('access', 'erasure', 'rectification', 'portability', 'restriction', 'objection')),
   "requester" text not null constraint bsb_data_subject_requests_requester_check check (length("requester") >= 1 and length("requester") <= 320),
   "subject_type" text,
   "subject_id" text,
@@ -623,17 +653,26 @@ create table "better_supabase"."data_subject_requests" (
   "resolution" text,
   "closed_at" timestamptz,
   "closed_by" uuid,
-  constraint bsb_data_subject_requests_check check (("subject_type" is null) = ("subject_id" is null))
+  "restricted_at" timestamptz,
+  "lifted_at" timestamptz,
+  "lifted_by" uuid,
+  "subject_notified_at" timestamptz,
+  "lift_reason" text constraint bsb_data_subject_requests_lift_reason_check check ("lift_reason" is null or length("lift_reason") <= 2000),
+  constraint bsb_data_subject_requests_check check (("subject_type" is null) = ("subject_id" is null)),
+  constraint bsb_data_subject_requests_check1 check ("restricted_at" is null or "kind" = 'restriction'),
+  constraint bsb_data_subject_requests_check2 check ("lifted_at" is null or ("restricted_at" is not null and "subject_notified_at" is not null and "subject_notified_at" <= "lifted_at"))
 );
 create index data_subject_requests_open_idx on "better_supabase"."data_subject_requests" ("tenant_id", "due_at") where "closed_at" is null;
+create index data_subject_requests_restricted_idx on "better_supabase"."data_subject_requests" ("tenant_id", "subject_type", "subject_id") where "restricted_at" is not null and "lifted_at" is null;
 alter table "better_supabase"."data_subject_requests" enable row level security;
 revoke all on "better_supabase"."data_subject_requests" from public, anon, authenticated;
 grant all on "better_supabase"."data_subject_requests" to service_role;
 
--- Opens a request: kind is access, erasure, rectification or portability;
--- requester says who asked (an email address or a name). A request about a
--- record names it with subject_type and subject_id, which an access or
--- portability request needs to be fulfilled through the record export.
+-- Opens a request: kind is access, erasure, rectification, portability,
+-- restriction or objection; requester says who asked (an email address or a
+-- name). A request about a record names it with subject_type and subject_id,
+-- which an access, portability or restriction request needs to be fulfilled.
+-- The due date is one calendar month after receipt (Art. 12(3)).
 create or replace function "better_supabase"."open_data_subject_request"(tenant uuid, kind text, requester text, subject_type text default null, subject_id text default null, details text default null)
 returns jsonb
 language plpgsql
@@ -650,8 +689,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', open_data_subject_request.tenant, 'data_lifecycle.export'), false)) then
     raise exception 'You may not handle data subject requests here' using errcode = '42501', hint = 'DSAR_FORBIDDEN';
   end if;
-  if open_data_subject_request.kind is null or open_data_subject_request.kind not in ('access', 'erasure', 'rectification', 'portability') then
-    raise exception 'kind must be access, erasure, rectification or portability' using errcode = '22023', hint = 'DSAR_INVALID';
+  if open_data_subject_request.kind is null or open_data_subject_request.kind not in ('access', 'erasure', 'rectification', 'portability', 'restriction', 'objection') then
+    raise exception 'kind must be access, erasure, rectification, portability, restriction or objection' using errcode = '22023', hint = 'DSAR_INVALID';
   end if;
   if open_data_subject_request.requester is null or length(trim(open_data_subject_request.requester)) = 0 then
     raise exception 'requester is required' using errcode = '22023', hint = 'DSAR_INVALID';
@@ -659,8 +698,8 @@ begin
   if (open_data_subject_request.subject_type is null) <> (open_data_subject_request.subject_id is null) then
     raise exception 'subject_type and subject_id go together' using errcode = '22023', hint = 'DSAR_INVALID';
   end if;
-  insert into "better_supabase"."data_subject_requests" ("tenant_id", "kind", "requester", "subject_type", "subject_id", "details", "received_by", "due_at")
-  values (open_data_subject_request.tenant, open_data_subject_request.kind, trim(open_data_subject_request.requester), open_data_subject_request.subject_type, open_data_subject_request.subject_id, open_data_subject_request.details, auth.uid(), now() + interval '30 days')
+  insert into "better_supabase"."data_subject_requests" ("tenant_id", "kind", "requester", "subject_type", "subject_id", "details", "received_by", "received_at", "due_at")
+  values (open_data_subject_request.tenant, open_data_subject_request.kind, trim(open_data_subject_request.requester), open_data_subject_request.subject_type, open_data_subject_request.subject_id, open_data_subject_request.details, auth.uid(), now(), now() + interval '1 month')
   returning * into v_row;
   null;
   return to_jsonb(v_row);
@@ -703,8 +742,9 @@ begin
 end;
 $$;
 
--- Extends the due date by two months, once, when the request is complex or
--- there are many of them (Art. 12(3)). The reason is kept for the requester.
+-- Extends the due date by two further months, once, when the request is
+-- complex or there are many of them (Art. 12(3)): three calendar months after
+-- receipt. The reason is kept for the requester.
 create or replace function "better_supabase"."extend_data_subject_request"(id uuid, reason text)
 returns jsonb
 language plpgsql
@@ -746,7 +786,10 @@ $$;
 -- of the named record (request_subject_export) and keep its id; the export job
 -- writes the files. Erasure refuses while a legal hold covers every kind of
 -- record and otherwise records that the app deleted or anonymized the data;
--- rectification records what changed. resolution is required for both.
+-- rectification records what changed; restriction marks the named record
+-- restricted until lift_data_subject_restriction; objection records whether
+-- processing stopped or which compelling grounds override it (Art. 21(1)).
+-- resolution is required for all four.
 create or replace function "better_supabase"."fulfil_data_subject_request"(id uuid, resolution text default null)
 returns jsonb
 language plpgsql
@@ -788,8 +831,15 @@ begin
     if v_row."kind" = 'erasure' and "better_supabase"."is_held"('data_subject_request', v_row."tenant_id"::text) then
       raise exception 'a legal hold stops the erasure; refuse the request with its reason' using errcode = '55000', hint = 'DSAR_HELD';
     end if;
+    if v_row."kind" = 'erasure' and v_row."subject_type" is not null and "better_supabase"."is_subject_restricted"(v_row."tenant_id"::text, v_row."subject_type", v_row."subject_id") then
+      raise exception 'the record''s processing is restricted; lift the restriction first' using errcode = 'PT409', hint = 'DSAR_RESTRICTED';
+    end if;
+    if v_row."kind" = 'restriction' and v_row."subject_type" is null then
+      raise exception 'a restriction request names the record to restrict' using errcode = '22023', hint = 'DSAR_INVALID';
+    end if;
   end if;
-  update "better_supabase"."data_subject_requests" x set "status" = 'fulfilled', "closed_at" = now(), "closed_by" = auth.uid(), "export_id" = v_export_id, "resolution" = nullif(trim(fulfil_data_subject_request.resolution), '')
+  update "better_supabase"."data_subject_requests" x set "status" = 'fulfilled', "closed_at" = now(), "closed_by" = auth.uid(), "export_id" = v_export_id, "resolution" = nullif(trim(fulfil_data_subject_request.resolution), ''),
+    "restricted_at" = case when x."kind" = 'restriction' then now() end
   where x."id" = v_row."id"
   returning * into v_row;
   null;
@@ -833,6 +883,70 @@ begin
 end;
 $$;
 
+-- Lifts the restriction a fulfilled restriction request placed (Art. 18(3)).
+-- notified_at is when the subject was told that the restriction ends; it must
+-- not be in the future, so the subject always hears first. The reason says
+-- which ground ended (the accuracy was verified, the objection was decided).
+create or replace function "better_supabase"."lift_data_subject_restriction"(id uuid, notified_at timestamptz, reason text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."data_subject_requests";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."data_subject_requests" x where x."id" = lift_data_subject_restriction.id for update;
+  if v_row."id" is null then
+    raise exception 'request not found' using errcode = 'P0002', hint = 'DSAR_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'data_lifecycle.export'), false)) then
+    raise exception 'request not found' using errcode = 'P0002', hint = 'DSAR_NOT_FOUND';
+  end if;
+  if v_row."kind" <> 'restriction' or v_row."restricted_at" is null then
+    raise exception 'only a fulfilled restriction request is lifted' using errcode = 'PT409', hint = 'DSAR_NOT_RESTRICTED';
+  end if;
+  if v_row."lifted_at" is not null then
+    raise exception 'the restriction was already lifted' using errcode = 'PT409', hint = 'DSAR_LIFTED';
+  end if;
+  if lift_data_subject_restriction.notified_at is null or lift_data_subject_restriction.notified_at > now() then
+    raise exception 'tell the subject before the restriction is lifted (Art. 18(3)) and pass when' using errcode = '22023', hint = 'DSAR_NOT_NOTIFIED';
+  end if;
+  if lift_data_subject_restriction.reason is null or length(trim(lift_data_subject_restriction.reason)) = 0 then
+    raise exception 'reason is required' using errcode = '22023', hint = 'DSAR_INVALID';
+  end if;
+  update "better_supabase"."data_subject_requests" x set "lifted_at" = now(), "lifted_by" = auth.uid(), "subject_notified_at" = lift_data_subject_restriction.notified_at, "lift_reason" = trim(lift_data_subject_restriction.reason)
+  where x."id" = v_row."id"
+  returning * into v_row;
+  null;
+  return to_jsonb(v_row);
+end;
+$$;
+
+-- Whether the subject has an active restriction of processing in the tenant:
+-- a fulfilled restriction request that was not lifted. Erasure and the purges
+-- of the data-lifecycle module skip the subject's rows while it holds.
+create or replace function "better_supabase"."is_subject_restricted"(tenant text, subject_type text, subject_id text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from "better_supabase"."data_subject_requests" x
+    where x."tenant_id" = better_supabase.try_column_type(is_subject_restricted.tenant, (null::"better_supabase"."data_subject_requests")."tenant_id")
+      and x."subject_type" = is_subject_restricted.subject_type
+      and x."subject_id" = is_subject_restricted.subject_id
+      and x."restricted_at" is not null
+      and x."lifted_at" is null
+  )
+$$;
+
 -- The organization's requests, the nearest due date first. status filters by
 -- status; open_only leaves out fulfilled and refused ones. overdue is true for
 -- an open request past its due date.
@@ -863,7 +977,9 @@ revoke execute on function "better_supabase"."verify_data_subject_request"(uuid,
 revoke execute on function "better_supabase"."extend_data_subject_request"(uuid, text) from public, anon;
 revoke execute on function "better_supabase"."fulfil_data_subject_request"(uuid, text) from public, anon;
 revoke execute on function "better_supabase"."refuse_data_subject_request"(uuid, text) from public, anon;
--- The organization's data subject requests as a keyset page, the nearest due date first (ADR 1077). filters is { status, kind (each a value or a list), open (true leaves out fulfilled and refused ones), overdue (true keeps the open ones past their due date), search (subject id and requester), sort (dueAt, receivedAt), direction, facet, count, limit, after, offset, paged, total, totalCap }.
+revoke execute on function "better_supabase"."lift_data_subject_restriction"(uuid, timestamptz, text) from public, anon;
+revoke execute on function "better_supabase"."is_subject_restricted"(text, text, text) from public, anon, authenticated;
+-- The organization's data subject requests as a keyset page, the nearest due date first (ADR 1077). filters is { status, kind (each a value or a list), open (true leaves out fulfilled and refused ones), overdue (true keeps the open ones past their due date), search (subject id and requester), sort (dueAt, receivedAt), direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_data_subject_requests"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -877,7 +993,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -894,8 +1009,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_data_subject_requests.tenant, 'data_lifecycle.export'), false)) then
     raise exception 'You may not handle data subject requests here' using errcode = '42501', hint = 'DSAR_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DSAR_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DSAR_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'kind') then
@@ -959,7 +1074,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."due_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."due_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -982,7 +1097,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."due_at" <= (v_after ->> 0)::timestamptz and ((x."due_at" < (v_after ->> 0)::timestamptz) or (x."due_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."due_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'dueAt' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1005,7 +1120,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."due_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."due_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'dueAt' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1028,7 +1143,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."due_at" <= (v_after ->> 0)::timestamptz and ((x."due_at" < (v_after ->> 0)::timestamptz) or (x."due_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."due_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'receivedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1051,7 +1166,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."received_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."received_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'receivedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1074,7 +1189,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."received_at" <= (v_after ->> 0)::timestamptz and ((x."received_at" < (v_after ->> 0)::timestamptz) or (x."received_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."received_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1132,13 +1247,16 @@ grant execute on function "better_supabase"."verify_data_subject_request"(uuid, 
 grant execute on function "better_supabase"."extend_data_subject_request"(uuid, text) to authenticated, service_role;
 grant execute on function "better_supabase"."fulfil_data_subject_request"(uuid, text) to authenticated, service_role;
 grant execute on function "better_supabase"."refuse_data_subject_request"(uuid, text) to authenticated, service_role;
+grant execute on function "better_supabase"."lift_data_subject_restriction"(uuid, timestamptz, text) to authenticated, service_role;
+grant execute on function "better_supabase"."is_subject_restricted"(text, text, text) to service_role;
 grant execute on function "better_supabase"."list_data_subject_requests"(uuid, text, boolean) to authenticated, service_role;
 
 -- Erases the data of the request's person across the modules' tables that
 -- declare a lifecycle erase mode (ADR 0903). delete removes the rows, anonymize
 -- sets the personal columns to null and keeps the row, keep leaves it. A table
 -- under an active legal hold is untouched and listed under held. The request
--- must be a verified, open erasure; fulfil_data_subject_request closes it.
+-- must be a verified, open erasure of a record whose processing is not
+-- restricted (Art. 18); fulfil_data_subject_request closes it.
 create or replace function "better_supabase"."erase_data_subject"(request_id uuid)
 returns jsonb
 language plpgsql
@@ -1172,6 +1290,9 @@ begin
   end if;
   if v_row."subject_type" is null then
     raise exception 'an erasure request names the record to erase' using errcode = '22023', hint = 'DSAR_INVALID';
+  end if;
+  if "better_supabase"."is_subject_restricted"(v_row."tenant_id"::text, v_row."subject_type", v_row."subject_id") then
+    raise exception 'the record''s processing is restricted; lift the restriction first' using errcode = 'PT409', hint = 'DSAR_RESTRICTED';
   end if;
 
   if "better_supabase"."is_held"('audit', v_row."tenant_id"::text) then
@@ -2048,6 +2169,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."fiscal_archive" as r
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."retention_policies"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."fiscal_retention_settings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block-data data-lifecycle
@@ -2069,7 +2197,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:95038366fe65fe87f5c8f27e2cc1001c5b76e539167443f63488f5b2146d3ea5
+-- @bsb-hash sha256:da77c3c336a21d7446255bdadafd6251e25760d063ae5aa7fc68af28d367bb66
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2447,6 +2575,78 @@ grant execute on function "better_supabase"."list_retention_policies"(text) to s
 grant execute on function "better_supabase"."place_legal_hold"(text, uuid, text) to service_role;
 grant execute on function "better_supabase"."release_legal_hold"(uuid) to service_role;
 grant execute on function "better_supabase"."list_legal_holds"(boolean) to service_role;
+
+-- Deletes the rows of the storage limitation kinds whose retention policy has
+-- run out (service role): rejected and withdrawn job applications, mail opens
+-- and clicks, call recordings and enrichment data, each only when its module is
+-- installed. At most batch rows per kind and call. A legal hold on the kind or a
+-- restriction of processing on the row's record keeps it. Returns { kind: rows,
+-- objects: [{ bucket, path }] }, the Storage objects of deleted recordings for
+-- the caller to remove.
+create or replace function "better_supabase"."purge_expired_records"(batch integer default 1000)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_batch integer := greatest(1, least(coalesce(purge_expired_records.batch, 1000), 10000));
+  v_floor interval;
+  v_count bigint := 0;
+  v_objects jsonb := '[]'::jsonb;
+  v_done jsonb := '{}'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role purges expired records' using errcode = '42501', hint = 'DATA_PURGE_FORBIDDEN';
+  end if;
+  v_floor := "better_supabase"."retention_floor"('applications');
+  if v_floor is not null then
+    with doomed as (
+      select x."id" from "better_supabase"."applications" x
+      where x."state" in ('rejected', 'withdrawn')
+      and x."updated_at" < now() - v_floor
+      and x."updated_at" < now() - "better_supabase"."retention_for_memo"('applications', x."tenant_id"::text)
+      and not "better_supabase"."is_held_memo"('applications', x."tenant_id"::text)
+      and not "better_supabase"."is_subject_restricted"(x."tenant_id"::text, x."candidate_type", x."candidate_id"::text)
+      limit v_batch
+    )
+    delete from "better_supabase"."applications" d using doomed where d."id" = doomed."id";
+    get diagnostics v_count = row_count;
+    v_done := v_done || jsonb_build_object('applications', v_count);
+  end if;
+  v_floor := "better_supabase"."retention_floor"('mail_tracking');
+  if v_floor is not null then
+    with doomed as (
+      select x."id" from "better_supabase"."mail_tracking_events" x
+      where x."occurred_at" < now() - v_floor
+      and x."occurred_at" < now() - "better_supabase"."retention_for_memo"('mail_tracking', x."tenant_id"::text)
+      and not "better_supabase"."is_held_memo"('mail_tracking', x."tenant_id"::text)
+      limit v_batch
+    )
+    delete from "better_supabase"."mail_tracking_events" d using doomed where d."id" = doomed."id";
+    get diagnostics v_count = row_count;
+    v_done := v_done || jsonb_build_object('mail_tracking', v_count);
+  end if;
+  v_floor := "better_supabase"."retention_floor"('enrichments');
+  if v_floor is not null then
+    with doomed as (
+      select x."id" from "better_supabase"."enrichments" x
+      where x."fetched_at" < now() - v_floor
+      and x."fetched_at" < now() - "better_supabase"."retention_for_memo"('enrichments', x."tenant_id"::text)
+      and not "better_supabase"."is_held_memo"('enrichments', x."tenant_id"::text)
+      and not "better_supabase"."is_subject_restricted"(x."tenant_id"::text, case when x."person_id" is not null then 'person' else 'company' end, coalesce(x."person_id", x."company_id")::text)
+      limit v_batch
+    )
+    delete from "better_supabase"."enrichments" d using doomed where d."id" = doomed."id";
+    get diagnostics v_count = row_count;
+    v_done := v_done || jsonb_build_object('enrichments', v_count);
+  end if;
+  return v_done || jsonb_build_object('objects', v_objects);
+end;
+$$;
+revoke execute on function "better_supabase"."purge_expired_records"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."purge_expired_records"(integer) to service_role;
+
 -- Fiscal retention: how long each organization keeps its invoices, entries
 -- and payments, counted from the end of their fiscal year. extended is the
 -- 10-year flag (real estate, OSS supplies); the default is 7 years.
@@ -2864,12 +3064,15 @@ grant execute on function "better_supabase"."list_fiscal_archive"(text, text, uu
 grant execute on function "better_supabase"."purge_fiscal_archive"(integer) to service_role;
 
 
--- One row per data subject request (GDPR Arts. 15 to 20). due_at is 30 days
--- after receipt; extended_at records the single extension of two months.
+-- One row per data subject request (GDPR Arts. 15 to 18, 20 and 21). due_at
+-- is one month after receipt; extended_at records the single extension of two
+-- further months. restricted_at marks a fulfilled restriction request (Art.
+-- 18): erasure and purges leave the record alone until lifted_at, which needs
+-- subject_notified_at, the time the subject was told (Art. 18(3)).
 create table "better_supabase"."data_subject_requests" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
-  "kind" text not null constraint bsb_data_subject_requests_kind_check check ("kind" in ('access', 'erasure', 'rectification', 'portability')),
+  "kind" text not null constraint bsb_data_subject_requests_kind_check check ("kind" in ('access', 'erasure', 'rectification', 'portability', 'restriction', 'objection')),
   "requester" text not null constraint bsb_data_subject_requests_requester_check check (length("requester") >= 1 and length("requester") <= 320),
   "subject_type" text,
   "subject_id" text,
@@ -2887,17 +3090,26 @@ create table "better_supabase"."data_subject_requests" (
   "resolution" text,
   "closed_at" timestamptz,
   "closed_by" uuid,
-  constraint bsb_data_subject_requests_check check (("subject_type" is null) = ("subject_id" is null))
+  "restricted_at" timestamptz,
+  "lifted_at" timestamptz,
+  "lifted_by" uuid,
+  "subject_notified_at" timestamptz,
+  "lift_reason" text constraint bsb_data_subject_requests_lift_reason_check check ("lift_reason" is null or length("lift_reason") <= 2000),
+  constraint bsb_data_subject_requests_check check (("subject_type" is null) = ("subject_id" is null)),
+  constraint bsb_data_subject_requests_check1 check ("restricted_at" is null or "kind" = 'restriction'),
+  constraint bsb_data_subject_requests_check2 check ("lifted_at" is null or ("restricted_at" is not null and "subject_notified_at" is not null and "subject_notified_at" <= "lifted_at"))
 );
 create index data_subject_requests_open_idx on "better_supabase"."data_subject_requests" ("tenant_id", "due_at") where "closed_at" is null;
+create index data_subject_requests_restricted_idx on "better_supabase"."data_subject_requests" ("tenant_id", "subject_type", "subject_id") where "restricted_at" is not null and "lifted_at" is null;
 alter table "better_supabase"."data_subject_requests" enable row level security;
 revoke all on "better_supabase"."data_subject_requests" from public, anon, authenticated;
 grant all on "better_supabase"."data_subject_requests" to service_role;
 
--- Opens a request: kind is access, erasure, rectification or portability;
--- requester says who asked (an email address or a name). A request about a
--- record names it with subject_type and subject_id, which an access or
--- portability request needs to be fulfilled through the record export.
+-- Opens a request: kind is access, erasure, rectification, portability,
+-- restriction or objection; requester says who asked (an email address or a
+-- name). A request about a record names it with subject_type and subject_id,
+-- which an access, portability or restriction request needs to be fulfilled.
+-- The due date is one calendar month after receipt (Art. 12(3)).
 create or replace function "better_supabase"."open_data_subject_request"(tenant uuid, kind text, requester text, subject_type text default null, subject_id text default null, details text default null)
 returns jsonb
 language plpgsql
@@ -2914,8 +3126,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', open_data_subject_request.tenant, 'data_lifecycle.export'), false)) then
     raise exception 'You may not handle data subject requests here' using errcode = '42501', hint = 'DSAR_FORBIDDEN';
   end if;
-  if open_data_subject_request.kind is null or open_data_subject_request.kind not in ('access', 'erasure', 'rectification', 'portability') then
-    raise exception 'kind must be access, erasure, rectification or portability' using errcode = '22023', hint = 'DSAR_INVALID';
+  if open_data_subject_request.kind is null or open_data_subject_request.kind not in ('access', 'erasure', 'rectification', 'portability', 'restriction', 'objection') then
+    raise exception 'kind must be access, erasure, rectification, portability, restriction or objection' using errcode = '22023', hint = 'DSAR_INVALID';
   end if;
   if open_data_subject_request.requester is null or length(trim(open_data_subject_request.requester)) = 0 then
     raise exception 'requester is required' using errcode = '22023', hint = 'DSAR_INVALID';
@@ -2923,8 +3135,8 @@ begin
   if (open_data_subject_request.subject_type is null) <> (open_data_subject_request.subject_id is null) then
     raise exception 'subject_type and subject_id go together' using errcode = '22023', hint = 'DSAR_INVALID';
   end if;
-  insert into "better_supabase"."data_subject_requests" ("tenant_id", "kind", "requester", "subject_type", "subject_id", "details", "received_by", "due_at")
-  values (open_data_subject_request.tenant, open_data_subject_request.kind, trim(open_data_subject_request.requester), open_data_subject_request.subject_type, open_data_subject_request.subject_id, open_data_subject_request.details, auth.uid(), now() + interval '30 days')
+  insert into "better_supabase"."data_subject_requests" ("tenant_id", "kind", "requester", "subject_type", "subject_id", "details", "received_by", "received_at", "due_at")
+  values (open_data_subject_request.tenant, open_data_subject_request.kind, trim(open_data_subject_request.requester), open_data_subject_request.subject_type, open_data_subject_request.subject_id, open_data_subject_request.details, auth.uid(), now(), now() + interval '1 month')
   returning * into v_row;
   perform "better_supabase".emit_event('data_subject_request.received', jsonb_build_object('requestId', v_row."id", 'organizationId', v_row."tenant_id"::text, 'kind', v_row."kind"::text, 'status', v_row."status"::text, 'dueAt', v_row."due_at"), 'data-subject-requests/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/data-lifecycle');
   perform better_supabase.audit_event(
@@ -2983,8 +3195,9 @@ begin
 end;
 $$;
 
--- Extends the due date by two months, once, when the request is complex or
--- there are many of them (Art. 12(3)). The reason is kept for the requester.
+-- Extends the due date by two further months, once, when the request is
+-- complex or there are many of them (Art. 12(3)): three calendar months after
+-- receipt. The reason is kept for the requester.
 create or replace function "better_supabase"."extend_data_subject_request"(id uuid, reason text)
 returns jsonb
 language plpgsql
@@ -3034,7 +3247,10 @@ $$;
 -- of the named record (request_subject_export) and keep its id; the export job
 -- writes the files. Erasure refuses while a legal hold covers every kind of
 -- record and otherwise records that the app deleted or anonymized the data;
--- rectification records what changed. resolution is required for both.
+-- rectification records what changed; restriction marks the named record
+-- restricted until lift_data_subject_restriction; objection records whether
+-- processing stopped or which compelling grounds override it (Art. 21(1)).
+-- resolution is required for all four.
 create or replace function "better_supabase"."fulfil_data_subject_request"(id uuid, resolution text default null)
 returns jsonb
 language plpgsql
@@ -3076,8 +3292,15 @@ begin
     if v_row."kind" = 'erasure' and "better_supabase"."is_held"('data_subject_request', v_row."tenant_id"::text) then
       raise exception 'a legal hold stops the erasure; refuse the request with its reason' using errcode = '55000', hint = 'DSAR_HELD';
     end if;
+    if v_row."kind" = 'erasure' and v_row."subject_type" is not null and "better_supabase"."is_subject_restricted"(v_row."tenant_id"::text, v_row."subject_type", v_row."subject_id") then
+      raise exception 'the record''s processing is restricted; lift the restriction first' using errcode = 'PT409', hint = 'DSAR_RESTRICTED';
+    end if;
+    if v_row."kind" = 'restriction' and v_row."subject_type" is null then
+      raise exception 'a restriction request names the record to restrict' using errcode = '22023', hint = 'DSAR_INVALID';
+    end if;
   end if;
-  update "better_supabase"."data_subject_requests" x set "status" = 'fulfilled', "closed_at" = now(), "closed_by" = auth.uid(), "export_id" = v_export_id, "resolution" = nullif(trim(fulfil_data_subject_request.resolution), '')
+  update "better_supabase"."data_subject_requests" x set "status" = 'fulfilled', "closed_at" = now(), "closed_by" = auth.uid(), "export_id" = v_export_id, "resolution" = nullif(trim(fulfil_data_subject_request.resolution), ''),
+    "restricted_at" = case when x."kind" = 'restriction' then now() end
   where x."id" = v_row."id"
   returning * into v_row;
   perform "better_supabase".emit_event('data_subject_request.fulfilled', jsonb_build_object('requestId', v_row."id", 'organizationId', v_row."tenant_id"::text, 'kind', v_row."kind"::text, 'status', v_row."status"::text, 'dueAt', v_row."due_at"), 'data-subject-requests/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/data-lifecycle');
@@ -3137,6 +3360,78 @@ begin
 end;
 $$;
 
+-- Lifts the restriction a fulfilled restriction request placed (Art. 18(3)).
+-- notified_at is when the subject was told that the restriction ends; it must
+-- not be in the future, so the subject always hears first. The reason says
+-- which ground ended (the accuracy was verified, the objection was decided).
+create or replace function "better_supabase"."lift_data_subject_restriction"(id uuid, notified_at timestamptz, reason text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."data_subject_requests";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."data_subject_requests" x where x."id" = lift_data_subject_restriction.id for update;
+  if v_row."id" is null then
+    raise exception 'request not found' using errcode = 'P0002', hint = 'DSAR_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'data_lifecycle.export'), false)) then
+    raise exception 'request not found' using errcode = 'P0002', hint = 'DSAR_NOT_FOUND';
+  end if;
+  if v_row."kind" <> 'restriction' or v_row."restricted_at" is null then
+    raise exception 'only a fulfilled restriction request is lifted' using errcode = 'PT409', hint = 'DSAR_NOT_RESTRICTED';
+  end if;
+  if v_row."lifted_at" is not null then
+    raise exception 'the restriction was already lifted' using errcode = 'PT409', hint = 'DSAR_LIFTED';
+  end if;
+  if lift_data_subject_restriction.notified_at is null or lift_data_subject_restriction.notified_at > now() then
+    raise exception 'tell the subject before the restriction is lifted (Art. 18(3)) and pass when' using errcode = '22023', hint = 'DSAR_NOT_NOTIFIED';
+  end if;
+  if lift_data_subject_restriction.reason is null or length(trim(lift_data_subject_restriction.reason)) = 0 then
+    raise exception 'reason is required' using errcode = '22023', hint = 'DSAR_INVALID';
+  end if;
+  update "better_supabase"."data_subject_requests" x set "lifted_at" = now(), "lifted_by" = auth.uid(), "subject_notified_at" = lift_data_subject_restriction.notified_at, "lift_reason" = trim(lift_data_subject_restriction.reason)
+  where x."id" = v_row."id"
+  returning * into v_row;
+  perform "better_supabase".emit_event('data_subject_request.restriction_lifted', jsonb_build_object('requestId', v_row."id", 'organizationId', v_row."tenant_id"::text, 'kind', v_row."kind"::text, 'status', v_row."status"::text, 'dueAt', v_row."due_at"), 'data-subject-requests/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/data-lifecycle');
+  perform better_supabase.audit_event(
+    event_type => 'data_subject_request.restriction_lifted',
+    category => 'data',
+    target_type => 'data_subject_request',
+    record_id => v_row."id"::text,
+    tenant => (v_row."tenant_id")::uuid,
+    metadata => jsonb_build_object('requestId', v_row."id", 'organizationId', v_row."tenant_id"::text, 'kind', v_row."kind"::text, 'status', v_row."status"::text, 'dueAt', v_row."due_at")
+  );
+  return to_jsonb(v_row);
+end;
+$$;
+
+-- Whether the subject has an active restriction of processing in the tenant:
+-- a fulfilled restriction request that was not lifted. Erasure and the purges
+-- of the data-lifecycle module skip the subject's rows while it holds.
+create or replace function "better_supabase"."is_subject_restricted"(tenant text, subject_type text, subject_id text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from "better_supabase"."data_subject_requests" x
+    where x."tenant_id" = better_supabase.try_column_type(is_subject_restricted.tenant, (null::"better_supabase"."data_subject_requests")."tenant_id")
+      and x."subject_type" = is_subject_restricted.subject_type
+      and x."subject_id" = is_subject_restricted.subject_id
+      and x."restricted_at" is not null
+      and x."lifted_at" is null
+  )
+$$;
+
 -- The organization's requests, the nearest due date first. status filters by
 -- status; open_only leaves out fulfilled and refused ones. overdue is true for
 -- an open request past its due date.
@@ -3167,7 +3462,9 @@ revoke execute on function "better_supabase"."verify_data_subject_request"(uuid,
 revoke execute on function "better_supabase"."extend_data_subject_request"(uuid, text) from public, anon;
 revoke execute on function "better_supabase"."fulfil_data_subject_request"(uuid, text) from public, anon;
 revoke execute on function "better_supabase"."refuse_data_subject_request"(uuid, text) from public, anon;
--- The organization's data subject requests as a keyset page, the nearest due date first (ADR 1077). filters is { status, kind (each a value or a list), open (true leaves out fulfilled and refused ones), overdue (true keeps the open ones past their due date), search (subject id and requester), sort (dueAt, receivedAt), direction, facet, count, limit, after, offset, paged, total, totalCap }.
+revoke execute on function "better_supabase"."lift_data_subject_restriction"(uuid, timestamptz, text) from public, anon;
+revoke execute on function "better_supabase"."is_subject_restricted"(text, text, text) from public, anon, authenticated;
+-- The organization's data subject requests as a keyset page, the nearest due date first (ADR 1077). filters is { status, kind (each a value or a list), open (true leaves out fulfilled and refused ones), overdue (true keeps the open ones past their due date), search (subject id and requester), sort (dueAt, receivedAt), direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_data_subject_requests"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -3181,7 +3478,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -3198,8 +3494,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_data_subject_requests.tenant, 'data_lifecycle.export'), false)) then
     raise exception 'You may not handle data subject requests here' using errcode = '42501', hint = 'DSAR_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DSAR_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DSAR_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'kind') then
@@ -3263,7 +3559,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."due_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."due_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -3286,7 +3582,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."due_at" <= (v_after ->> 0)::timestamptz and ((x."due_at" < (v_after ->> 0)::timestamptz) or (x."due_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."due_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'dueAt' and coalesce(v_dir, 'asc') = 'asc' then
@@ -3309,7 +3605,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."due_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."due_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'dueAt' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3332,7 +3628,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."due_at" <= (v_after ->> 0)::timestamptz and ((x."due_at" < (v_after ->> 0)::timestamptz) or (x."due_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."due_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'receivedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3355,7 +3651,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."received_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."received_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'receivedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3378,7 +3674,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."received_at" <= (v_after ->> 0)::timestamptz and ((x."received_at" < (v_after ->> 0)::timestamptz) or (x."received_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."received_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -3436,13 +3732,16 @@ grant execute on function "better_supabase"."verify_data_subject_request"(uuid, 
 grant execute on function "better_supabase"."extend_data_subject_request"(uuid, text) to authenticated, service_role;
 grant execute on function "better_supabase"."fulfil_data_subject_request"(uuid, text) to authenticated, service_role;
 grant execute on function "better_supabase"."refuse_data_subject_request"(uuid, text) to authenticated, service_role;
+grant execute on function "better_supabase"."lift_data_subject_restriction"(uuid, timestamptz, text) to authenticated, service_role;
+grant execute on function "better_supabase"."is_subject_restricted"(text, text, text) to service_role;
 grant execute on function "better_supabase"."list_data_subject_requests"(uuid, text, boolean) to authenticated, service_role;
 
 -- Erases the data of the request's person across the modules' tables that
 -- declare a lifecycle erase mode (ADR 0903). delete removes the rows, anonymize
 -- sets the personal columns to null and keeps the row, keep leaves it. A table
 -- under an active legal hold is untouched and listed under held. The request
--- must be a verified, open erasure; fulfil_data_subject_request closes it.
+-- must be a verified, open erasure of a record whose processing is not
+-- restricted (Art. 18); fulfil_data_subject_request closes it.
 create or replace function "better_supabase"."erase_data_subject"(request_id uuid)
 returns jsonb
 language plpgsql
@@ -3480,6 +3779,9 @@ begin
   if v_row."subject_type" is null then
     raise exception 'an erasure request names the record to erase' using errcode = '22023', hint = 'DSAR_INVALID';
   end if;
+  if "better_supabase"."is_subject_restricted"(v_row."tenant_id"::text, v_row."subject_type", v_row."subject_id") then
+    raise exception 'the record''s processing is restricted; lift the restriction first' using errcode = 'PT409', hint = 'DSAR_RESTRICTED';
+  end if;
 
   if "better_supabase"."is_held"('audit', v_row."tenant_id"::text) then
     select count(*) into v_count from "better_supabase"."data_subject_requests" x where x."tenant_id"::text = v_row."tenant_id"::text and x."subject_type" = v_row."subject_type" and x."subject_id" = v_row."subject_id";
@@ -3487,6 +3789,22 @@ begin
   else
     select count(*) into v_count from "better_supabase"."data_subject_requests" x where x."tenant_id"::text = v_row."tenant_id"::text and x."subject_type" = v_row."subject_type" and x."subject_id" = v_row."subject_id";
       v_kept := v_kept || jsonb_build_object('better_supabase.data_subject_requests', v_count);
+  end if;
+
+  if "better_supabase"."is_held"('personal_data', v_row."tenant_id"::text) then
+    select count(*) into v_count from "better_supabase"."versions" x where x."tenant_id"::text = v_row."tenant_id"::text and x."subject_type" = v_row."subject_type" and x."subject_id" = v_row."subject_id";
+    v_held := v_held || jsonb_build_object('better_supabase.versions', v_count);
+  else
+    with blank as (update "better_supabase"."versions" x set "content" = null, "storage_path" = null where x."tenant_id"::text = v_row."tenant_id"::text and x."subject_type" = v_row."subject_type" and x."subject_id" = v_row."subject_id" returning 1) select count(*) into v_count from blank;
+      v_blanked := v_blanked || jsonb_build_object('better_supabase.versions', v_count);
+  end if;
+
+  if "better_supabase"."is_held"('trash', v_row."tenant_id"::text) then
+    select count(*) into v_count from "better_supabase"."trash_items" x where x."tenant_id"::text = v_row."tenant_id"::text and x."subject_type" = v_row."subject_type" and x."subject_id" = v_row."subject_id";
+    v_held := v_held || jsonb_build_object('better_supabase.trash_items', v_count);
+  else
+    with blank as (update "better_supabase"."trash_items" x set "title" = null where x."tenant_id"::text = v_row."tenant_id"::text and x."subject_type" = v_row."subject_type" and x."subject_id" = v_row."subject_id" returning 1) select count(*) into v_count from blank;
+      v_blanked := v_blanked || jsonb_build_object('better_supabase.trash_items', v_count);
   end if;
 
   if "better_supabase"."is_held"('audit', v_row."tenant_id"::text) then
@@ -3547,7 +3865,7 @@ begin
     select t.name, t.tbl, t.col, t.omit, to_regclass(t.tbl) as oid
     from "better_supabase"."data_lifecycle_tables"() t
     where t.subject = 'organization' and t.exported and to_regclass(t.tbl) is not null
-      and t.name <> all (array['better_supabase.access_requests', 'better_supabase.agent_installs', 'better_supabase.agent_mandates', 'better_supabase.agents', 'better_supabase.ai_batch_items', 'better_supabase.ai_batches', 'better_supabase.ai_provider_keys', 'better_supabase.api_keys', 'better_supabase.approval_decisions', 'better_supabase.approval_items', 'better_supabase.approval_links', 'better_supabase.approval_policies', 'better_supabase.approval_requests', 'better_supabase.audit_events', 'better_supabase.billing_customers', 'better_supabase.billing_native_subscriptions', 'better_supabase.billing_subscriptions', 'better_supabase.checkout_sessions', 'better_supabase.connector_grants', 'better_supabase.connector_servers', 'better_supabase.conversation_members', 'better_supabase.deal_members', 'better_supabase.drive_drive_grants', 'better_supabase.drive_grants', 'better_supabase.flag_overrides', 'better_supabase.guest_grants', 'better_supabase.guests', 'better_supabase.hostnames', 'better_supabase.import_chunks', 'better_supabase.import_dry_run_keys', 'better_supabase.import_records', 'better_supabase.import_runs', 'better_supabase.inspection_members', 'better_supabase.invitations', 'better_supabase.invoice_approval_levels', 'better_supabase.invoice_approvals', 'better_supabase.knowledge_collection_grants', 'better_supabase.memberships', 'better_supabase.outbox_events', 'better_supabase.permission_overrides', 'better_supabase.record_shares', 'better_supabase.scim_groups', 'better_supabase.scim_users', 'better_supabase.service_principals', 'better_supabase.share_links', 'better_supabase.sso_domains', 'better_supabase.sso_providers', 'better_supabase.subject_members', 'better_supabase.support_requests', 'better_supabase.support_sessions', 'better_supabase.team_members', 'better_supabase.teams', 'better_supabase.usage_billed_periods', 'better_supabase.usage_counters', 'better_supabase.usage_distinct', 'better_supabase.usage_events', 'better_supabase.usage_history', 'better_supabase.usage_quotas', 'better_supabase.webhook_endpoint_secrets', 'better_supabase.workflow_credentials']::text[])
+      and t.name <> all (array['better_supabase.access_requests', 'better_supabase.agent_installs', 'better_supabase.agent_mandates', 'better_supabase.agent_versions', 'better_supabase.agents', 'better_supabase.ai_batch_items', 'better_supabase.ai_batches', 'better_supabase.ai_provider_keys', 'better_supabase.ai_tool_approvals', 'better_supabase.api_keys', 'better_supabase.approval_decisions', 'better_supabase.approval_items', 'better_supabase.approval_links', 'better_supabase.approval_policies', 'better_supabase.approval_requests', 'better_supabase.audit_events', 'better_supabase.billing_customers', 'better_supabase.billing_native_subscriptions', 'better_supabase.billing_subscriptions', 'better_supabase.checkout_sessions', 'better_supabase.connector_grants', 'better_supabase.connector_servers', 'better_supabase.conversation_members', 'better_supabase.deal_members', 'better_supabase.drive_drive_grants', 'better_supabase.drive_grants', 'better_supabase.flag_overrides', 'better_supabase.guest_grants', 'better_supabase.guests', 'better_supabase.hostnames', 'better_supabase.import_chunks', 'better_supabase.import_dry_run_keys', 'better_supabase.import_records', 'better_supabase.import_runs', 'better_supabase.inspection_members', 'better_supabase.invitations', 'better_supabase.invoice_approval_levels', 'better_supabase.invoice_approvals', 'better_supabase.knowledge_collection_grants', 'better_supabase.memberships', 'better_supabase.outbox_events', 'better_supabase.permission_overrides', 'better_supabase.record_shares', 'better_supabase.scim_groups', 'better_supabase.scim_users', 'better_supabase.service_principals', 'better_supabase.share_links', 'better_supabase.sso_domains', 'better_supabase.sso_providers', 'better_supabase.subject_members', 'better_supabase.support_requests', 'better_supabase.support_sessions', 'better_supabase.team_members', 'better_supabase.teams', 'better_supabase.usage_billed_periods', 'better_supabase.usage_counters', 'better_supabase.usage_distinct', 'better_supabase.usage_events', 'better_supabase.usage_history', 'better_supabase.usage_quotas', 'better_supabase.webhook_endpoint_secrets', 'better_supabase.workflow_credentials']::text[])
   )
   select coalesce(jsonb_agg(jsonb_build_object(
     'name', l.name,
@@ -3967,6 +4285,8 @@ as $$
     ('organization', 'better_supabase.inbox_drafts', '"better_supabase"."inbox_drafts"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.ai_projects', '"better_supabase"."ai_projects"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.ai_chats', '"better_supabase"."ai_chats"', 'tenant_id', true, array['search_tsv']::text[], true),
+    ('organization', 'better_supabase.ai_runs', '"better_supabase"."ai_runs"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.ai_tool_approvals', '"better_supabase"."ai_tool_approvals"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.ai_tool_policies', '"better_supabase"."ai_tool_policies"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.ai_moderation_events', '"better_supabase"."ai_moderation_events"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.ai_sandboxes', '"better_supabase"."ai_sandboxes"', 'tenant_id', true, '{}'::text[], true),
@@ -3979,6 +4299,7 @@ as $$
     ('organization', 'better_supabase.memory_message_embeddings', '"better_supabase"."memory_message_embeddings"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.agents', '"better_supabase"."agents"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.agent_installs', '"better_supabase"."agent_installs"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.agent_versions', '"better_supabase"."agent_versions"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.connector_servers', '"better_supabase"."connector_servers"', 'tenant_id', true, array['credential_ref']::text[], true),
     ('organization', 'better_supabase.connector_grants', '"better_supabase"."connector_grants"', 'tenant_id', true, array['credential_ref']::text[], true),
     ('organization', 'better_supabase.ai_scheduled_tasks', '"better_supabase"."ai_scheduled_tasks"', 'tenant_id', true, '{}'::text[], true),
@@ -4426,6 +4747,7 @@ as $$
     ('organization', 'better_supabase.vex_statements', '"better_supabase"."vex_statements"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.advisories', '"better_supabase"."advisories"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.advisory_vulnerabilities', '"better_supabase"."advisory_vulnerabilities"', 'tenant_id', true, '{}'::text[], true),
+    ('organization', 'better_supabase.advisory_revisions', '"better_supabase"."advisory_revisions"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.prompt_versions', '"better_supabase"."prompt_versions"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.prompt_labels', '"better_supabase"."prompt_labels"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.eval_datasets', '"better_supabase"."eval_datasets"', 'tenant_id', true, '{}'::text[], true),
@@ -5589,6 +5911,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."fiscal_archive" as r
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."retention_policies"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."fiscal_retention_settings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block-data data-lifecycle
@@ -5610,7 +5939,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:9682458210210312b379d6e884c3d8dd973b837ac264f7292aa62a4497a142d7
+-- @bsb-hash sha256:7e018cb5cc7b48d0cdfbf4b47fe25aff304f46fdd61c316be1a2dc70603a9360
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5970,6 +6299,33 @@ grant execute on function "app_private"."list_retention_policies"(text) to servi
 grant execute on function "app_private"."place_legal_hold"(text, uuid, text) to service_role;
 grant execute on function "app_private"."release_legal_hold"(uuid) to service_role;
 grant execute on function "app_private"."list_legal_holds"(boolean) to service_role;
+
+-- Deletes the rows of the storage limitation kinds whose retention policy has
+-- run out (service role): rejected and withdrawn job applications, mail opens
+-- and clicks, call recordings and enrichment data, each only when its module is
+-- installed. At most batch rows per kind and call. A legal hold on the kind or a
+-- restriction of processing on the row's record keeps it. Returns { kind: rows,
+-- objects: [{ bucket, path }] }, the Storage objects of deleted recordings for
+-- the caller to remove.
+create or replace function "app_private"."purge_expired_records"(batch integer default 1000)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_objects jsonb := '[]'::jsonb;
+  v_done jsonb := '{}'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role purges expired records' using errcode = '42501', hint = 'DATA_PURGE_FORBIDDEN';
+  end if;
+  return v_done || jsonb_build_object('objects', v_objects);
+end;
+$$;
+revoke execute on function "app_private"."purge_expired_records"(integer) from public, anon, authenticated;
+grant execute on function "app_private"."purge_expired_records"(integer) to service_role;
+
 -- Fiscal retention: how long each organization keeps its invoices, entries
 -- and payments, counted from the end of their fiscal year. extended is the
 -- 10-year flag (real estate, OSS supplies); the default is 7 years.
@@ -6214,12 +6570,15 @@ grant execute on function "app_private"."list_fiscal_archive"(text, text, uuid, 
 grant execute on function "app_private"."purge_fiscal_archive"(integer) to service_role;
 
 
--- One row per data subject request (GDPR Arts. 15 to 20). due_at is 30 days
--- after receipt; extended_at records the single extension of two months.
+-- One row per data subject request (GDPR Arts. 15 to 18, 20 and 21). due_at
+-- is one month after receipt; extended_at records the single extension of two
+-- further months. restricted_at marks a fulfilled restriction request (Art.
+-- 18): erasure and purges leave the record alone until lifted_at, which needs
+-- subject_notified_at, the time the subject was told (Art. 18(3)).
 create table "app_private"."data_subject_requests" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
-  "kind" text not null constraint bsb_data_subject_requests_kind_check check ("kind" in ('access', 'erasure', 'rectification', 'portability')),
+  "kind" text not null constraint bsb_data_subject_requests_kind_check check ("kind" in ('access', 'erasure', 'rectification', 'portability', 'restriction', 'objection')),
   "requester" text not null constraint bsb_data_subject_requests_requester_check check (length("requester") >= 1 and length("requester") <= 320),
   "subject_type" text,
   "subject_id" text,
@@ -6237,17 +6596,26 @@ create table "app_private"."data_subject_requests" (
   "resolution" text,
   "closed_at" timestamptz,
   "closed_by" uuid,
-  constraint bsb_data_subject_requests_check check (("subject_type" is null) = ("subject_id" is null))
+  "restricted_at" timestamptz,
+  "lifted_at" timestamptz,
+  "lifted_by" uuid,
+  "subject_notified_at" timestamptz,
+  "lift_reason" text constraint bsb_data_subject_requests_lift_reason_check check ("lift_reason" is null or length("lift_reason") <= 2000),
+  constraint bsb_data_subject_requests_check check (("subject_type" is null) = ("subject_id" is null)),
+  constraint bsb_data_subject_requests_check1 check ("restricted_at" is null or "kind" = 'restriction'),
+  constraint bsb_data_subject_requests_check2 check ("lifted_at" is null or ("restricted_at" is not null and "subject_notified_at" is not null and "subject_notified_at" <= "lifted_at"))
 );
 create index data_subject_requests_open_idx on "app_private"."data_subject_requests" ("tenant_id", "due_at") where "closed_at" is null;
+create index data_subject_requests_restricted_idx on "app_private"."data_subject_requests" ("tenant_id", "subject_type", "subject_id") where "restricted_at" is not null and "lifted_at" is null;
 alter table "app_private"."data_subject_requests" enable row level security;
 revoke all on "app_private"."data_subject_requests" from public, anon, authenticated;
 grant all on "app_private"."data_subject_requests" to service_role;
 
--- Opens a request: kind is access, erasure, rectification or portability;
--- requester says who asked (an email address or a name). A request about a
--- record names it with subject_type and subject_id, which an access or
--- portability request needs to be fulfilled through the record export.
+-- Opens a request: kind is access, erasure, rectification, portability,
+-- restriction or objection; requester says who asked (an email address or a
+-- name). A request about a record names it with subject_type and subject_id,
+-- which an access, portability or restriction request needs to be fulfilled.
+-- The due date is one calendar month after receipt (Art. 12(3)).
 create or replace function "app_private"."open_data_subject_request"(tenant uuid, kind text, requester text, subject_type text default null, subject_id text default null, details text default null)
 returns jsonb
 language plpgsql
@@ -6264,8 +6632,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', open_data_subject_request.tenant, 'data_lifecycle.export'), false)) then
     raise exception 'You may not handle data subject requests here' using errcode = '42501', hint = 'DSAR_FORBIDDEN';
   end if;
-  if open_data_subject_request.kind is null or open_data_subject_request.kind not in ('access', 'erasure', 'rectification', 'portability') then
-    raise exception 'kind must be access, erasure, rectification or portability' using errcode = '22023', hint = 'DSAR_INVALID';
+  if open_data_subject_request.kind is null or open_data_subject_request.kind not in ('access', 'erasure', 'rectification', 'portability', 'restriction', 'objection') then
+    raise exception 'kind must be access, erasure, rectification, portability, restriction or objection' using errcode = '22023', hint = 'DSAR_INVALID';
   end if;
   if open_data_subject_request.requester is null or length(trim(open_data_subject_request.requester)) = 0 then
     raise exception 'requester is required' using errcode = '22023', hint = 'DSAR_INVALID';
@@ -6273,8 +6641,8 @@ begin
   if (open_data_subject_request.subject_type is null) <> (open_data_subject_request.subject_id is null) then
     raise exception 'subject_type and subject_id go together' using errcode = '22023', hint = 'DSAR_INVALID';
   end if;
-  insert into "app_private"."data_subject_requests" ("tenant_id", "kind", "requester", "subject_type", "subject_id", "details", "received_by", "due_at")
-  values (open_data_subject_request.tenant, open_data_subject_request.kind, trim(open_data_subject_request.requester), open_data_subject_request.subject_type, open_data_subject_request.subject_id, open_data_subject_request.details, auth.uid(), now() + interval '30 days')
+  insert into "app_private"."data_subject_requests" ("tenant_id", "kind", "requester", "subject_type", "subject_id", "details", "received_by", "received_at", "due_at")
+  values (open_data_subject_request.tenant, open_data_subject_request.kind, trim(open_data_subject_request.requester), open_data_subject_request.subject_type, open_data_subject_request.subject_id, open_data_subject_request.details, auth.uid(), now(), now() + interval '1 month')
   returning * into v_row;
   null;
   return to_jsonb(v_row);
@@ -6317,8 +6685,9 @@ begin
 end;
 $$;
 
--- Extends the due date by two months, once, when the request is complex or
--- there are many of them (Art. 12(3)). The reason is kept for the requester.
+-- Extends the due date by two further months, once, when the request is
+-- complex or there are many of them (Art. 12(3)): three calendar months after
+-- receipt. The reason is kept for the requester.
 create or replace function "app_private"."extend_data_subject_request"(id uuid, reason text)
 returns jsonb
 language plpgsql
@@ -6360,7 +6729,10 @@ $$;
 -- of the named record (request_subject_export) and keep its id; the export job
 -- writes the files. Erasure refuses while a legal hold covers every kind of
 -- record and otherwise records that the app deleted or anonymized the data;
--- rectification records what changed. resolution is required for both.
+-- rectification records what changed; restriction marks the named record
+-- restricted until lift_data_subject_restriction; objection records whether
+-- processing stopped or which compelling grounds override it (Art. 21(1)).
+-- resolution is required for all four.
 create or replace function "app_private"."fulfil_data_subject_request"(id uuid, resolution text default null)
 returns jsonb
 language plpgsql
@@ -6402,8 +6774,15 @@ begin
     if v_row."kind" = 'erasure' and "app_private"."is_held"('data_subject_request', v_row."tenant_id"::text) then
       raise exception 'a legal hold stops the erasure; refuse the request with its reason' using errcode = '55000', hint = 'DSAR_HELD';
     end if;
+    if v_row."kind" = 'erasure' and v_row."subject_type" is not null and "app_private"."is_subject_restricted"(v_row."tenant_id"::text, v_row."subject_type", v_row."subject_id") then
+      raise exception 'the record''s processing is restricted; lift the restriction first' using errcode = 'PT409', hint = 'DSAR_RESTRICTED';
+    end if;
+    if v_row."kind" = 'restriction' and v_row."subject_type" is null then
+      raise exception 'a restriction request names the record to restrict' using errcode = '22023', hint = 'DSAR_INVALID';
+    end if;
   end if;
-  update "app_private"."data_subject_requests" x set "status" = 'fulfilled', "closed_at" = now(), "closed_by" = auth.uid(), "export_id" = v_export_id, "resolution" = nullif(trim(fulfil_data_subject_request.resolution), '')
+  update "app_private"."data_subject_requests" x set "status" = 'fulfilled', "closed_at" = now(), "closed_by" = auth.uid(), "export_id" = v_export_id, "resolution" = nullif(trim(fulfil_data_subject_request.resolution), ''),
+    "restricted_at" = case when x."kind" = 'restriction' then now() end
   where x."id" = v_row."id"
   returning * into v_row;
   null;
@@ -6447,6 +6826,70 @@ begin
 end;
 $$;
 
+-- Lifts the restriction a fulfilled restriction request placed (Art. 18(3)).
+-- notified_at is when the subject was told that the restriction ends; it must
+-- not be in the future, so the subject always hears first. The reason says
+-- which ground ended (the accuracy was verified, the objection was decided).
+create or replace function "app_private"."lift_data_subject_restriction"(id uuid, notified_at timestamptz, reason text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "app_private"."data_subject_requests";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "app_private"."data_subject_requests" x where x."id" = lift_data_subject_restriction.id for update;
+  if v_row."id" is null then
+    raise exception 'request not found' using errcode = 'P0002', hint = 'DSAR_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'data_lifecycle.export'), false)) then
+    raise exception 'request not found' using errcode = 'P0002', hint = 'DSAR_NOT_FOUND';
+  end if;
+  if v_row."kind" <> 'restriction' or v_row."restricted_at" is null then
+    raise exception 'only a fulfilled restriction request is lifted' using errcode = 'PT409', hint = 'DSAR_NOT_RESTRICTED';
+  end if;
+  if v_row."lifted_at" is not null then
+    raise exception 'the restriction was already lifted' using errcode = 'PT409', hint = 'DSAR_LIFTED';
+  end if;
+  if lift_data_subject_restriction.notified_at is null or lift_data_subject_restriction.notified_at > now() then
+    raise exception 'tell the subject before the restriction is lifted (Art. 18(3)) and pass when' using errcode = '22023', hint = 'DSAR_NOT_NOTIFIED';
+  end if;
+  if lift_data_subject_restriction.reason is null or length(trim(lift_data_subject_restriction.reason)) = 0 then
+    raise exception 'reason is required' using errcode = '22023', hint = 'DSAR_INVALID';
+  end if;
+  update "app_private"."data_subject_requests" x set "lifted_at" = now(), "lifted_by" = auth.uid(), "subject_notified_at" = lift_data_subject_restriction.notified_at, "lift_reason" = trim(lift_data_subject_restriction.reason)
+  where x."id" = v_row."id"
+  returning * into v_row;
+  null;
+  return to_jsonb(v_row);
+end;
+$$;
+
+-- Whether the subject has an active restriction of processing in the tenant:
+-- a fulfilled restriction request that was not lifted. Erasure and the purges
+-- of the data-lifecycle module skip the subject's rows while it holds.
+create or replace function "app_private"."is_subject_restricted"(tenant text, subject_type text, subject_id text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from "app_private"."data_subject_requests" x
+    where x."tenant_id" = better_supabase.try_column_type(is_subject_restricted.tenant, (null::"app_private"."data_subject_requests")."tenant_id")
+      and x."subject_type" = is_subject_restricted.subject_type
+      and x."subject_id" = is_subject_restricted.subject_id
+      and x."restricted_at" is not null
+      and x."lifted_at" is null
+  )
+$$;
+
 -- The organization's requests, the nearest due date first. status filters by
 -- status; open_only leaves out fulfilled and refused ones. overdue is true for
 -- an open request past its due date.
@@ -6477,7 +6920,9 @@ revoke execute on function "app_private"."verify_data_subject_request"(uuid, tex
 revoke execute on function "app_private"."extend_data_subject_request"(uuid, text) from public, anon;
 revoke execute on function "app_private"."fulfil_data_subject_request"(uuid, text) from public, anon;
 revoke execute on function "app_private"."refuse_data_subject_request"(uuid, text) from public, anon;
--- The organization's data subject requests as a keyset page, the nearest due date first (ADR 1077). filters is { status, kind (each a value or a list), open (true leaves out fulfilled and refused ones), overdue (true keeps the open ones past their due date), search (subject id and requester), sort (dueAt, receivedAt), direction, facet, count, limit, after, offset, paged, total, totalCap }.
+revoke execute on function "app_private"."lift_data_subject_restriction"(uuid, timestamptz, text) from public, anon;
+revoke execute on function "app_private"."is_subject_restricted"(text, text, text) from public, anon, authenticated;
+-- The organization's data subject requests as a keyset page, the nearest due date first (ADR 1077). filters is { status, kind (each a value or a list), open (true leaves out fulfilled and refused ones), overdue (true keeps the open ones past their due date), search (subject id and requester), sort (dueAt, receivedAt), direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "app_private"."page_data_subject_requests"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -6491,7 +6936,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -6508,8 +6952,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_data_subject_requests.tenant, 'data_lifecycle.export'), false)) then
     raise exception 'You may not handle data subject requests here' using errcode = '42501', hint = 'DSAR_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DSAR_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DSAR_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'kind') then
@@ -6573,7 +7017,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."due_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."due_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -6596,7 +7040,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."due_at" <= (v_after ->> 0)::timestamptz and ((x."due_at" < (v_after ->> 0)::timestamptz) or (x."due_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."due_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'dueAt' and coalesce(v_dir, 'asc') = 'asc' then
@@ -6619,7 +7063,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."due_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."due_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'dueAt' and coalesce(v_dir, 'asc') = 'desc' then
@@ -6642,7 +7086,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."due_at" <= (v_after ->> 0)::timestamptz and ((x."due_at" < (v_after ->> 0)::timestamptz) or (x."due_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."due_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'receivedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -6665,7 +7109,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."received_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."received_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'receivedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -6688,7 +7132,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."received_at" <= (v_after ->> 0)::timestamptz and ((x."received_at" < (v_after ->> 0)::timestamptz) or (x."received_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."received_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -6746,13 +7190,16 @@ grant execute on function "app_private"."verify_data_subject_request"(uuid, text
 grant execute on function "app_private"."extend_data_subject_request"(uuid, text) to authenticated, service_role;
 grant execute on function "app_private"."fulfil_data_subject_request"(uuid, text) to authenticated, service_role;
 grant execute on function "app_private"."refuse_data_subject_request"(uuid, text) to authenticated, service_role;
+grant execute on function "app_private"."lift_data_subject_restriction"(uuid, timestamptz, text) to authenticated, service_role;
+grant execute on function "app_private"."is_subject_restricted"(text, text, text) to service_role;
 grant execute on function "app_private"."list_data_subject_requests"(uuid, text, boolean) to authenticated, service_role;
 
 -- Erases the data of the request's person across the modules' tables that
 -- declare a lifecycle erase mode (ADR 0903). delete removes the rows, anonymize
 -- sets the personal columns to null and keeps the row, keep leaves it. A table
 -- under an active legal hold is untouched and listed under held. The request
--- must be a verified, open erasure; fulfil_data_subject_request closes it.
+-- must be a verified, open erasure of a record whose processing is not
+-- restricted (Art. 18); fulfil_data_subject_request closes it.
 create or replace function "app_private"."erase_data_subject"(request_id uuid)
 returns jsonb
 language plpgsql
@@ -6786,6 +7233,9 @@ begin
   end if;
   if v_row."subject_type" is null then
     raise exception 'an erasure request names the record to erase' using errcode = '22023', hint = 'DSAR_INVALID';
+  end if;
+  if "app_private"."is_subject_restricted"(v_row."tenant_id"::text, v_row."subject_type", v_row."subject_id") then
+    raise exception 'the record''s processing is restricted; lift the restriction first' using errcode = 'PT409', hint = 'DSAR_RESTRICTED';
   end if;
 
   if "app_private"."is_held"('audit', v_row."tenant_id"::text) then
@@ -7662,6 +8112,13 @@ create policy bsb_tenant_scope_delete on "app_private"."fiscal_archive" as restr
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "app_private"."retention_policies"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."fiscal_retention_settings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block-data data-lifecycle
@@ -7683,7 +8140,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:b48d014b5b366ed2f67c13862e6b3bc159e984cd1190edcb7e48ffbde53ca95d
+-- @bsb-hash sha256:c731e9cb836499f84107f37ae15a90a74f4ae3df3c9dfe0272c314ab06947864
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8038,6 +8495,33 @@ grant execute on function "better_supabase"."list_retention_policies"(text) to s
 grant execute on function "better_supabase"."place_legal_hold"(text, uuid, text) to service_role;
 grant execute on function "better_supabase"."release_legal_hold"(uuid) to service_role;
 grant execute on function "better_supabase"."list_legal_holds"(boolean) to service_role;
+
+-- Deletes the rows of the storage limitation kinds whose retention policy has
+-- run out (service role): rejected and withdrawn job applications, mail opens
+-- and clicks, call recordings and enrichment data, each only when its module is
+-- installed. At most batch rows per kind and call. A legal hold on the kind or a
+-- restriction of processing on the row's record keeps it. Returns { kind: rows,
+-- objects: [{ bucket, path }] }, the Storage objects of deleted recordings for
+-- the caller to remove.
+create or replace function "better_supabase"."purge_expired_records"(batch integer default 1000)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_objects jsonb := '[]'::jsonb;
+  v_done jsonb := '{}'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role purges expired records' using errcode = '42501', hint = 'DATA_PURGE_FORBIDDEN';
+  end if;
+  return v_done || jsonb_build_object('objects', v_objects);
+end;
+$$;
+revoke execute on function "better_supabase"."purge_expired_records"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."purge_expired_records"(integer) to service_role;
+
 -- Fiscal retention: how long each organization keeps its invoices, entries
 -- and payments, counted from the end of their fiscal year. extended is the
 -- 10-year flag (real estate, OSS supplies); the default is 7 years.
@@ -8282,12 +8766,15 @@ grant execute on function "better_supabase"."list_fiscal_archive"(text, text, uu
 grant execute on function "better_supabase"."purge_fiscal_archive"(integer) to service_role;
 
 
--- One row per data subject request (GDPR Arts. 15 to 20). due_at is 30 days
--- after receipt; extended_at records the single extension of two months.
+-- One row per data subject request (GDPR Arts. 15 to 18, 20 and 21). due_at
+-- is one month after receipt; extended_at records the single extension of two
+-- further months. restricted_at marks a fulfilled restriction request (Art.
+-- 18): erasure and purges leave the record alone until lifted_at, which needs
+-- subject_notified_at, the time the subject was told (Art. 18(3)).
 create table "better_supabase"."data_subject_requests" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
-  "kind" text not null constraint bsb_data_subject_requests_kind_check check ("kind" in ('access', 'erasure', 'rectification', 'portability')),
+  "kind" text not null constraint bsb_data_subject_requests_kind_check check ("kind" in ('access', 'erasure', 'rectification', 'portability', 'restriction', 'objection')),
   "requester" text not null constraint bsb_data_subject_requests_requester_check check (length("requester") >= 1 and length("requester") <= 320),
   "subject_type" text,
   "subject_id" text,
@@ -8305,17 +8792,26 @@ create table "better_supabase"."data_subject_requests" (
   "resolution" text,
   "closed_at" timestamptz,
   "closed_by" uuid,
-  constraint bsb_data_subject_requests_check check (("subject_type" is null) = ("subject_id" is null))
+  "restricted_at" timestamptz,
+  "lifted_at" timestamptz,
+  "lifted_by" uuid,
+  "subject_notified_at" timestamptz,
+  "lift_reason" text constraint bsb_data_subject_requests_lift_reason_check check ("lift_reason" is null or length("lift_reason") <= 2000),
+  constraint bsb_data_subject_requests_check check (("subject_type" is null) = ("subject_id" is null)),
+  constraint bsb_data_subject_requests_check1 check ("restricted_at" is null or "kind" = 'restriction'),
+  constraint bsb_data_subject_requests_check2 check ("lifted_at" is null or ("restricted_at" is not null and "subject_notified_at" is not null and "subject_notified_at" <= "lifted_at"))
 );
 create index data_subject_requests_open_idx on "better_supabase"."data_subject_requests" ("tenant_id", "due_at") where "closed_at" is null;
+create index data_subject_requests_restricted_idx on "better_supabase"."data_subject_requests" ("tenant_id", "subject_type", "subject_id") where "restricted_at" is not null and "lifted_at" is null;
 alter table "better_supabase"."data_subject_requests" enable row level security;
 revoke all on "better_supabase"."data_subject_requests" from public, anon, authenticated;
 grant all on "better_supabase"."data_subject_requests" to service_role;
 
--- Opens a request: kind is access, erasure, rectification or portability;
--- requester says who asked (an email address or a name). A request about a
--- record names it with subject_type and subject_id, which an access or
--- portability request needs to be fulfilled through the record export.
+-- Opens a request: kind is access, erasure, rectification, portability,
+-- restriction or objection; requester says who asked (an email address or a
+-- name). A request about a record names it with subject_type and subject_id,
+-- which an access, portability or restriction request needs to be fulfilled.
+-- The due date is one calendar month after receipt (Art. 12(3)).
 create or replace function "better_supabase"."open_data_subject_request"(tenant uuid, kind text, requester text, subject_type text default null, subject_id text default null, details text default null)
 returns jsonb
 language plpgsql
@@ -8332,8 +8828,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', open_data_subject_request.tenant, 'data_lifecycle.export'), false)) then
     raise exception 'You may not handle data subject requests here' using errcode = '42501', hint = 'DSAR_FORBIDDEN';
   end if;
-  if open_data_subject_request.kind is null or open_data_subject_request.kind not in ('access', 'erasure', 'rectification', 'portability') then
-    raise exception 'kind must be access, erasure, rectification or portability' using errcode = '22023', hint = 'DSAR_INVALID';
+  if open_data_subject_request.kind is null or open_data_subject_request.kind not in ('access', 'erasure', 'rectification', 'portability', 'restriction', 'objection') then
+    raise exception 'kind must be access, erasure, rectification, portability, restriction or objection' using errcode = '22023', hint = 'DSAR_INVALID';
   end if;
   if open_data_subject_request.requester is null or length(trim(open_data_subject_request.requester)) = 0 then
     raise exception 'requester is required' using errcode = '22023', hint = 'DSAR_INVALID';
@@ -8341,8 +8837,8 @@ begin
   if (open_data_subject_request.subject_type is null) <> (open_data_subject_request.subject_id is null) then
     raise exception 'subject_type and subject_id go together' using errcode = '22023', hint = 'DSAR_INVALID';
   end if;
-  insert into "better_supabase"."data_subject_requests" ("tenant_id", "kind", "requester", "subject_type", "subject_id", "details", "received_by", "due_at")
-  values (open_data_subject_request.tenant, open_data_subject_request.kind, trim(open_data_subject_request.requester), open_data_subject_request.subject_type, open_data_subject_request.subject_id, open_data_subject_request.details, auth.uid(), now() + interval '30 days')
+  insert into "better_supabase"."data_subject_requests" ("tenant_id", "kind", "requester", "subject_type", "subject_id", "details", "received_by", "received_at", "due_at")
+  values (open_data_subject_request.tenant, open_data_subject_request.kind, trim(open_data_subject_request.requester), open_data_subject_request.subject_type, open_data_subject_request.subject_id, open_data_subject_request.details, auth.uid(), now(), now() + interval '1 month')
   returning * into v_row;
   null;
   return to_jsonb(v_row);
@@ -8385,8 +8881,9 @@ begin
 end;
 $$;
 
--- Extends the due date by two months, once, when the request is complex or
--- there are many of them (Art. 12(3)). The reason is kept for the requester.
+-- Extends the due date by two further months, once, when the request is
+-- complex or there are many of them (Art. 12(3)): three calendar months after
+-- receipt. The reason is kept for the requester.
 create or replace function "better_supabase"."extend_data_subject_request"(id uuid, reason text)
 returns jsonb
 language plpgsql
@@ -8428,7 +8925,10 @@ $$;
 -- of the named record (request_subject_export) and keep its id; the export job
 -- writes the files. Erasure refuses while a legal hold covers every kind of
 -- record and otherwise records that the app deleted or anonymized the data;
--- rectification records what changed. resolution is required for both.
+-- rectification records what changed; restriction marks the named record
+-- restricted until lift_data_subject_restriction; objection records whether
+-- processing stopped or which compelling grounds override it (Art. 21(1)).
+-- resolution is required for all four.
 create or replace function "better_supabase"."fulfil_data_subject_request"(id uuid, resolution text default null)
 returns jsonb
 language plpgsql
@@ -8470,8 +8970,15 @@ begin
     if v_row."kind" = 'erasure' and "better_supabase"."is_held"('data_subject_request', v_row."tenant_id"::text) then
       raise exception 'a legal hold stops the erasure; refuse the request with its reason' using errcode = '55000', hint = 'DSAR_HELD';
     end if;
+    if v_row."kind" = 'erasure' and v_row."subject_type" is not null and "better_supabase"."is_subject_restricted"(v_row."tenant_id"::text, v_row."subject_type", v_row."subject_id") then
+      raise exception 'the record''s processing is restricted; lift the restriction first' using errcode = 'PT409', hint = 'DSAR_RESTRICTED';
+    end if;
+    if v_row."kind" = 'restriction' and v_row."subject_type" is null then
+      raise exception 'a restriction request names the record to restrict' using errcode = '22023', hint = 'DSAR_INVALID';
+    end if;
   end if;
-  update "better_supabase"."data_subject_requests" x set "status" = 'fulfilled', "closed_at" = now(), "closed_by" = auth.uid(), "export_id" = v_export_id, "resolution" = nullif(trim(fulfil_data_subject_request.resolution), '')
+  update "better_supabase"."data_subject_requests" x set "status" = 'fulfilled', "closed_at" = now(), "closed_by" = auth.uid(), "export_id" = v_export_id, "resolution" = nullif(trim(fulfil_data_subject_request.resolution), ''),
+    "restricted_at" = case when x."kind" = 'restriction' then now() end
   where x."id" = v_row."id"
   returning * into v_row;
   null;
@@ -8515,6 +9022,70 @@ begin
 end;
 $$;
 
+-- Lifts the restriction a fulfilled restriction request placed (Art. 18(3)).
+-- notified_at is when the subject was told that the restriction ends; it must
+-- not be in the future, so the subject always hears first. The reason says
+-- which ground ended (the accuracy was verified, the objection was decided).
+create or replace function "better_supabase"."lift_data_subject_restriction"(id uuid, notified_at timestamptz, reason text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."data_subject_requests";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."data_subject_requests" x where x."id" = lift_data_subject_restriction.id for update;
+  if v_row."id" is null then
+    raise exception 'request not found' using errcode = 'P0002', hint = 'DSAR_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'data_lifecycle.export'), false)) then
+    raise exception 'request not found' using errcode = 'P0002', hint = 'DSAR_NOT_FOUND';
+  end if;
+  if v_row."kind" <> 'restriction' or v_row."restricted_at" is null then
+    raise exception 'only a fulfilled restriction request is lifted' using errcode = 'PT409', hint = 'DSAR_NOT_RESTRICTED';
+  end if;
+  if v_row."lifted_at" is not null then
+    raise exception 'the restriction was already lifted' using errcode = 'PT409', hint = 'DSAR_LIFTED';
+  end if;
+  if lift_data_subject_restriction.notified_at is null or lift_data_subject_restriction.notified_at > now() then
+    raise exception 'tell the subject before the restriction is lifted (Art. 18(3)) and pass when' using errcode = '22023', hint = 'DSAR_NOT_NOTIFIED';
+  end if;
+  if lift_data_subject_restriction.reason is null or length(trim(lift_data_subject_restriction.reason)) = 0 then
+    raise exception 'reason is required' using errcode = '22023', hint = 'DSAR_INVALID';
+  end if;
+  update "better_supabase"."data_subject_requests" x set "lifted_at" = now(), "lifted_by" = auth.uid(), "subject_notified_at" = lift_data_subject_restriction.notified_at, "lift_reason" = trim(lift_data_subject_restriction.reason)
+  where x."id" = v_row."id"
+  returning * into v_row;
+  null;
+  return to_jsonb(v_row);
+end;
+$$;
+
+-- Whether the subject has an active restriction of processing in the tenant:
+-- a fulfilled restriction request that was not lifted. Erasure and the purges
+-- of the data-lifecycle module skip the subject's rows while it holds.
+create or replace function "better_supabase"."is_subject_restricted"(tenant text, subject_type text, subject_id text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from "better_supabase"."data_subject_requests" x
+    where x."tenant_id" = better_supabase.try_column_type(is_subject_restricted.tenant, (null::"better_supabase"."data_subject_requests")."tenant_id")
+      and x."subject_type" = is_subject_restricted.subject_type
+      and x."subject_id" = is_subject_restricted.subject_id
+      and x."restricted_at" is not null
+      and x."lifted_at" is null
+  )
+$$;
+
 -- The organization's requests, the nearest due date first. status filters by
 -- status; open_only leaves out fulfilled and refused ones. overdue is true for
 -- an open request past its due date.
@@ -8545,7 +9116,9 @@ revoke execute on function "better_supabase"."verify_data_subject_request"(uuid,
 revoke execute on function "better_supabase"."extend_data_subject_request"(uuid, text) from public, anon;
 revoke execute on function "better_supabase"."fulfil_data_subject_request"(uuid, text) from public, anon;
 revoke execute on function "better_supabase"."refuse_data_subject_request"(uuid, text) from public, anon;
--- The organization's data subject requests as a keyset page, the nearest due date first (ADR 1077). filters is { status, kind (each a value or a list), open (true leaves out fulfilled and refused ones), overdue (true keeps the open ones past their due date), search (subject id and requester), sort (dueAt, receivedAt), direction, facet, count, limit, after, offset, paged, total, totalCap }.
+revoke execute on function "better_supabase"."lift_data_subject_restriction"(uuid, timestamptz, text) from public, anon;
+revoke execute on function "better_supabase"."is_subject_restricted"(text, text, text) from public, anon, authenticated;
+-- The organization's data subject requests as a keyset page, the nearest due date first (ADR 1077). filters is { status, kind (each a value or a list), open (true leaves out fulfilled and refused ones), overdue (true keeps the open ones past their due date), search (subject id and requester), sort (dueAt, receivedAt), direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_data_subject_requests"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -8559,7 +9132,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -8576,8 +9148,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_data_subject_requests.tenant, 'data_lifecycle.export'), false)) then
     raise exception 'You may not handle data subject requests here' using errcode = '42501', hint = 'DSAR_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DSAR_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DSAR_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'kind') then
@@ -8641,7 +9213,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."due_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."due_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -8664,7 +9236,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."due_at" <= (v_after ->> 0)::timestamptz and ((x."due_at" < (v_after ->> 0)::timestamptz) or (x."due_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."due_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'dueAt' and coalesce(v_dir, 'asc') = 'asc' then
@@ -8687,7 +9259,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."due_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."due_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'dueAt' and coalesce(v_dir, 'asc') = 'desc' then
@@ -8710,7 +9282,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."due_at" <= (v_after ->> 0)::timestamptz and ((x."due_at" < (v_after ->> 0)::timestamptz) or (x."due_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."due_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'receivedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -8733,7 +9305,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."received_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."received_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'receivedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -8756,7 +9328,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."received_at" <= (v_after ->> 0)::timestamptz and ((x."received_at" < (v_after ->> 0)::timestamptz) or (x."received_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."received_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -8814,13 +9386,16 @@ grant execute on function "better_supabase"."verify_data_subject_request"(uuid, 
 grant execute on function "better_supabase"."extend_data_subject_request"(uuid, text) to authenticated, service_role;
 grant execute on function "better_supabase"."fulfil_data_subject_request"(uuid, text) to authenticated, service_role;
 grant execute on function "better_supabase"."refuse_data_subject_request"(uuid, text) to authenticated, service_role;
+grant execute on function "better_supabase"."lift_data_subject_restriction"(uuid, timestamptz, text) to authenticated, service_role;
+grant execute on function "better_supabase"."is_subject_restricted"(text, text, text) to service_role;
 grant execute on function "better_supabase"."list_data_subject_requests"(uuid, text, boolean) to authenticated, service_role;
 
 -- Erases the data of the request's person across the modules' tables that
 -- declare a lifecycle erase mode (ADR 0903). delete removes the rows, anonymize
 -- sets the personal columns to null and keeps the row, keep leaves it. A table
 -- under an active legal hold is untouched and listed under held. The request
--- must be a verified, open erasure; fulfil_data_subject_request closes it.
+-- must be a verified, open erasure of a record whose processing is not
+-- restricted (Art. 18); fulfil_data_subject_request closes it.
 create or replace function "better_supabase"."erase_data_subject"(request_id uuid)
 returns jsonb
 language plpgsql
@@ -8854,6 +9429,9 @@ begin
   end if;
   if v_row."subject_type" is null then
     raise exception 'an erasure request names the record to erase' using errcode = '22023', hint = 'DSAR_INVALID';
+  end if;
+  if "better_supabase"."is_subject_restricted"(v_row."tenant_id"::text, v_row."subject_type", v_row."subject_id") then
+    raise exception 'the record''s processing is restricted; lift the restriction first' using errcode = 'PT409', hint = 'DSAR_RESTRICTED';
   end if;
 
   if "better_supabase"."is_held"('audit', v_row."tenant_id"::text) then
@@ -9730,6 +10308,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."fiscal_archive" as r
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."retention_policies"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."fiscal_retention_settings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.data-lifecycle.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -9850,6 +10435,15 @@ set search_path = ''
 as $$ select "better_supabase"."list_legal_holds"($1) $$;
 revoke execute on function "api"."list_legal_holds"(boolean) from public, anon, authenticated;
 grant execute on function "api"."list_legal_holds"(boolean) to service_role;
+
+create or replace function "api"."purge_expired_records"(batch integer default 1000)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."purge_expired_records"($1) $$;
+revoke execute on function "api"."purge_expired_records"(integer) from public, anon, authenticated;
+grant execute on function "api"."purge_expired_records"(integer) to service_role;
 
 create or replace function "api"."fiscal_retain_until"(tenant text, on_date date)
 returns date
@@ -9981,6 +10575,25 @@ set search_path = ''
 as $$ select "better_supabase"."refuse_data_subject_request"($1, $2) $$;
 revoke execute on function "api"."refuse_data_subject_request"(uuid, text) from public, anon;
 grant execute on function "api"."refuse_data_subject_request"(uuid, text) to authenticated, service_role;
+
+create or replace function "api"."lift_data_subject_restriction"(id uuid, notified_at timestamptz, reason text)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."lift_data_subject_restriction"($1, $2, $3) $$;
+revoke execute on function "api"."lift_data_subject_restriction"(uuid, timestamptz, text) from public, anon;
+grant execute on function "api"."lift_data_subject_restriction"(uuid, timestamptz, text) to authenticated, service_role;
+
+create or replace function "api"."is_subject_restricted"(tenant text, subject_type text, subject_id text)
+returns boolean
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."is_subject_restricted"($1, $2, $3) $$;
+revoke execute on function "api"."is_subject_restricted"(text, text, text) from public, anon, authenticated;
+grant execute on function "api"."is_subject_restricted"(text, text, text) to service_role;
 
 create or replace function "api"."list_data_subject_requests"(tenant uuid, status text default null, open_only boolean default false)
 returns jsonb
@@ -10230,7 +10843,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:5e1dd34396701aad932cb9b5ad770922da6d988092d67c6ea7f5714ad1011666
+-- @bsb-hash sha256:1297e5d108de80084499cd160d87b187f37d98fc9246de5d51a190184d07200e
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10566,6 +11179,33 @@ grant execute on function "better_supabase"."list_retention_policies"(text) to s
 grant execute on function "better_supabase"."place_legal_hold"(text, uuid, text) to service_role;
 grant execute on function "better_supabase"."release_legal_hold"(uuid) to service_role;
 grant execute on function "better_supabase"."list_legal_holds"(boolean) to service_role;
+
+-- Deletes the rows of the storage limitation kinds whose retention policy has
+-- run out (service role): rejected and withdrawn job applications, mail opens
+-- and clicks, call recordings and enrichment data, each only when its module is
+-- installed. At most batch rows per kind and call. A legal hold on the kind or a
+-- restriction of processing on the row's record keeps it. Returns { kind: rows,
+-- objects: [{ bucket, path }] }, the Storage objects of deleted recordings for
+-- the caller to remove.
+create or replace function "better_supabase"."purge_expired_records"(batch integer default 1000)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_objects jsonb := '[]'::jsonb;
+  v_done jsonb := '{}'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role purges expired records' using errcode = '42501', hint = 'DATA_PURGE_FORBIDDEN';
+  end if;
+  return v_done || jsonb_build_object('objects', v_objects);
+end;
+$$;
+revoke execute on function "better_supabase"."purge_expired_records"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."purge_expired_records"(integer) to service_role;
+
 -- Fiscal retention: how long each organization keeps its invoices, entries
 -- and payments, counted from the end of their fiscal year. extended is the
 -- 10-year flag (real estate, OSS supplies); the default is 7 years.
@@ -10805,12 +11445,15 @@ grant execute on function "better_supabase"."list_fiscal_archive"(text, text, uu
 grant execute on function "better_supabase"."purge_fiscal_archive"(integer) to service_role;
 
 
--- One row per data subject request (GDPR Arts. 15 to 20). due_at is 30 days
--- after receipt; extended_at records the single extension of two months.
+-- One row per data subject request (GDPR Arts. 15 to 18, 20 and 21). due_at
+-- is one month after receipt; extended_at records the single extension of two
+-- further months. restricted_at marks a fulfilled restriction request (Art.
+-- 18): erasure and purges leave the record alone until lifted_at, which needs
+-- subject_notified_at, the time the subject was told (Art. 18(3)).
 -- better_supabase.data_subject_requests is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."data_subject_requests" add column if not exists "id" uuid default gen_random_uuid();
 alter table "better_supabase"."data_subject_requests" add column if not exists "tenant_id" uuid;
-alter table "better_supabase"."data_subject_requests" add column if not exists "kind" text constraint bsb_data_subject_requests_kind_check check ("kind" in ('access', 'erasure', 'rectification', 'portability'));
+alter table "better_supabase"."data_subject_requests" add column if not exists "kind" text constraint bsb_data_subject_requests_kind_check check ("kind" in ('access', 'erasure', 'rectification', 'portability', 'restriction', 'objection'));
 alter table "better_supabase"."data_subject_requests" add column if not exists "requester" text constraint bsb_data_subject_requests_requester_check check (length("requester") >= 1 and length("requester") <= 320);
 alter table "better_supabase"."data_subject_requests" add column if not exists "subject_type" text;
 alter table "better_supabase"."data_subject_requests" add column if not exists "subject_id" text;
@@ -10828,14 +11471,21 @@ alter table "better_supabase"."data_subject_requests" add column if not exists "
 alter table "better_supabase"."data_subject_requests" add column if not exists "resolution" text;
 alter table "better_supabase"."data_subject_requests" add column if not exists "closed_at" timestamptz;
 alter table "better_supabase"."data_subject_requests" add column if not exists "closed_by" uuid;
+alter table "better_supabase"."data_subject_requests" add column if not exists "restricted_at" timestamptz;
+alter table "better_supabase"."data_subject_requests" add column if not exists "lifted_at" timestamptz;
+alter table "better_supabase"."data_subject_requests" add column if not exists "lifted_by" uuid;
+alter table "better_supabase"."data_subject_requests" add column if not exists "subject_notified_at" timestamptz;
+alter table "better_supabase"."data_subject_requests" add column if not exists "lift_reason" text constraint bsb_data_subject_requests_lift_reason_check check ("lift_reason" is null or length("lift_reason") <= 2000);
 create index if not exists data_subject_requests_open_idx on "better_supabase"."data_subject_requests" ("tenant_id", "due_at") where "closed_at" is null;
+create index if not exists data_subject_requests_restricted_idx on "better_supabase"."data_subject_requests" ("tenant_id", "subject_type", "subject_id") where "restricted_at" is not null and "lifted_at" is null;
 alter table "better_supabase"."data_subject_requests" enable row level security;
 grant all on "better_supabase"."data_subject_requests" to service_role;
 
--- Opens a request: kind is access, erasure, rectification or portability;
--- requester says who asked (an email address or a name). A request about a
--- record names it with subject_type and subject_id, which an access or
--- portability request needs to be fulfilled through the record export.
+-- Opens a request: kind is access, erasure, rectification, portability,
+-- restriction or objection; requester says who asked (an email address or a
+-- name). A request about a record names it with subject_type and subject_id,
+-- which an access, portability or restriction request needs to be fulfilled.
+-- The due date is one calendar month after receipt (Art. 12(3)).
 create or replace function "better_supabase"."open_data_subject_request"(tenant uuid, kind text, requester text, subject_type text default null, subject_id text default null, details text default null)
 returns jsonb
 language plpgsql
@@ -10852,8 +11502,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', open_data_subject_request.tenant, 'data_lifecycle.export'), false)) then
     raise exception 'You may not handle data subject requests here' using errcode = '42501', hint = 'DSAR_FORBIDDEN';
   end if;
-  if open_data_subject_request.kind is null or open_data_subject_request.kind not in ('access', 'erasure', 'rectification', 'portability') then
-    raise exception 'kind must be access, erasure, rectification or portability' using errcode = '22023', hint = 'DSAR_INVALID';
+  if open_data_subject_request.kind is null or open_data_subject_request.kind not in ('access', 'erasure', 'rectification', 'portability', 'restriction', 'objection') then
+    raise exception 'kind must be access, erasure, rectification, portability, restriction or objection' using errcode = '22023', hint = 'DSAR_INVALID';
   end if;
   if open_data_subject_request.requester is null or length(trim(open_data_subject_request.requester)) = 0 then
     raise exception 'requester is required' using errcode = '22023', hint = 'DSAR_INVALID';
@@ -10861,11 +11511,11 @@ begin
   if (open_data_subject_request.subject_type is null) <> (open_data_subject_request.subject_id is null) then
     raise exception 'subject_type and subject_id go together' using errcode = '22023', hint = 'DSAR_INVALID';
   end if;
-  insert into "better_supabase"."data_subject_requests" ("tenant_id", "kind", "requester", "subject_type", "subject_id", "details", "received_by", "due_at")
-  values (open_data_subject_request.tenant, open_data_subject_request.kind, trim(open_data_subject_request.requester), open_data_subject_request.subject_type, open_data_subject_request.subject_id, open_data_subject_request.details, auth.uid(), now() + interval '30 days')
+  insert into "better_supabase"."data_subject_requests" ("tenant_id", "kind", "requester", "subject_type", "subject_id", "details", "received_by", "received_at", "due_at")
+  values (open_data_subject_request.tenant, open_data_subject_request.kind, trim(open_data_subject_request.requester), open_data_subject_request.subject_type, open_data_subject_request.subject_id, open_data_subject_request.details, auth.uid(), now(), now() + interval '1 month')
   returning * into v_row;
   null;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'kind', v_row."kind", 'requester', v_row."requester", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'details', v_row."details", 'status', v_row."status", 'received_at', v_row."received_at", 'received_by', v_row."received_by", 'due_at', v_row."due_at", 'extended_at', v_row."extended_at", 'extension_reason', v_row."extension_reason", 'verified_at', v_row."verified_at", 'verified_by', v_row."verified_by", 'verification_method', v_row."verification_method", 'export_id', v_row."export_id", 'resolution', v_row."resolution", 'closed_at', v_row."closed_at", 'closed_by', v_row."closed_by");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'kind', v_row."kind", 'requester', v_row."requester", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'details', v_row."details", 'status', v_row."status", 'received_at', v_row."received_at", 'received_by', v_row."received_by", 'due_at', v_row."due_at", 'extended_at', v_row."extended_at", 'extension_reason', v_row."extension_reason", 'verified_at', v_row."verified_at", 'verified_by', v_row."verified_by", 'verification_method', v_row."verification_method", 'export_id', v_row."export_id", 'resolution', v_row."resolution", 'closed_at', v_row."closed_at", 'closed_by', v_row."closed_by", 'restricted_at', v_row."restricted_at", 'lifted_at', v_row."lifted_at", 'lifted_by', v_row."lifted_by", 'subject_notified_at', v_row."subject_notified_at", 'lift_reason', v_row."lift_reason");
 end;
 $$;
 
@@ -10901,12 +11551,13 @@ begin
   where x."id" = v_row."id"
   returning * into v_row;
   null;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'kind', v_row."kind", 'requester', v_row."requester", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'details', v_row."details", 'status', v_row."status", 'received_at', v_row."received_at", 'received_by', v_row."received_by", 'due_at', v_row."due_at", 'extended_at', v_row."extended_at", 'extension_reason', v_row."extension_reason", 'verified_at', v_row."verified_at", 'verified_by', v_row."verified_by", 'verification_method', v_row."verification_method", 'export_id', v_row."export_id", 'resolution', v_row."resolution", 'closed_at', v_row."closed_at", 'closed_by', v_row."closed_by");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'kind', v_row."kind", 'requester', v_row."requester", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'details', v_row."details", 'status', v_row."status", 'received_at', v_row."received_at", 'received_by', v_row."received_by", 'due_at', v_row."due_at", 'extended_at', v_row."extended_at", 'extension_reason', v_row."extension_reason", 'verified_at', v_row."verified_at", 'verified_by', v_row."verified_by", 'verification_method', v_row."verification_method", 'export_id', v_row."export_id", 'resolution', v_row."resolution", 'closed_at', v_row."closed_at", 'closed_by', v_row."closed_by", 'restricted_at', v_row."restricted_at", 'lifted_at', v_row."lifted_at", 'lifted_by', v_row."lifted_by", 'subject_notified_at', v_row."subject_notified_at", 'lift_reason', v_row."lift_reason");
 end;
 $$;
 
--- Extends the due date by two months, once, when the request is complex or
--- there are many of them (Art. 12(3)). The reason is kept for the requester.
+-- Extends the due date by two further months, once, when the request is
+-- complex or there are many of them (Art. 12(3)): three calendar months after
+-- receipt. The reason is kept for the requester.
 create or replace function "better_supabase"."extend_data_subject_request"(id uuid, reason text)
 returns jsonb
 language plpgsql
@@ -10940,7 +11591,7 @@ begin
   where x."id" = v_row."id"
   returning * into v_row;
   null;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'kind', v_row."kind", 'requester', v_row."requester", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'details', v_row."details", 'status', v_row."status", 'received_at', v_row."received_at", 'received_by', v_row."received_by", 'due_at', v_row."due_at", 'extended_at', v_row."extended_at", 'extension_reason', v_row."extension_reason", 'verified_at', v_row."verified_at", 'verified_by', v_row."verified_by", 'verification_method', v_row."verification_method", 'export_id', v_row."export_id", 'resolution', v_row."resolution", 'closed_at', v_row."closed_at", 'closed_by', v_row."closed_by");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'kind', v_row."kind", 'requester', v_row."requester", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'details', v_row."details", 'status', v_row."status", 'received_at', v_row."received_at", 'received_by', v_row."received_by", 'due_at', v_row."due_at", 'extended_at', v_row."extended_at", 'extension_reason', v_row."extension_reason", 'verified_at', v_row."verified_at", 'verified_by', v_row."verified_by", 'verification_method', v_row."verification_method", 'export_id', v_row."export_id", 'resolution', v_row."resolution", 'closed_at', v_row."closed_at", 'closed_by', v_row."closed_by", 'restricted_at', v_row."restricted_at", 'lifted_at', v_row."lifted_at", 'lifted_by', v_row."lifted_by", 'subject_notified_at', v_row."subject_notified_at", 'lift_reason', v_row."lift_reason");
 end;
 $$;
 
@@ -10948,7 +11599,10 @@ $$;
 -- of the named record (request_subject_export) and keep its id; the export job
 -- writes the files. Erasure refuses while a legal hold covers every kind of
 -- record and otherwise records that the app deleted or anonymized the data;
--- rectification records what changed. resolution is required for both.
+-- rectification records what changed; restriction marks the named record
+-- restricted until lift_data_subject_restriction; objection records whether
+-- processing stopped or which compelling grounds override it (Art. 21(1)).
+-- resolution is required for all four.
 create or replace function "better_supabase"."fulfil_data_subject_request"(id uuid, resolution text default null)
 returns jsonb
 language plpgsql
@@ -10990,12 +11644,19 @@ begin
     if v_row."kind" = 'erasure' and "better_supabase"."is_held"('data_subject_request', v_row."tenant_id"::text) then
       raise exception 'a legal hold stops the erasure; refuse the request with its reason' using errcode = '55000', hint = 'DSAR_HELD';
     end if;
+    if v_row."kind" = 'erasure' and v_row."subject_type" is not null and "better_supabase"."is_subject_restricted"(v_row."tenant_id"::text, v_row."subject_type", v_row."subject_id") then
+      raise exception 'the record''s processing is restricted; lift the restriction first' using errcode = 'PT409', hint = 'DSAR_RESTRICTED';
+    end if;
+    if v_row."kind" = 'restriction' and v_row."subject_type" is null then
+      raise exception 'a restriction request names the record to restrict' using errcode = '22023', hint = 'DSAR_INVALID';
+    end if;
   end if;
-  update "better_supabase"."data_subject_requests" x set "status" = 'fulfilled', "closed_at" = now(), "closed_by" = auth.uid(), "export_id" = v_export_id, "resolution" = nullif(trim(fulfil_data_subject_request.resolution), '')
+  update "better_supabase"."data_subject_requests" x set "status" = 'fulfilled', "closed_at" = now(), "closed_by" = auth.uid(), "export_id" = v_export_id, "resolution" = nullif(trim(fulfil_data_subject_request.resolution), ''),
+    "restricted_at" = case when x."kind" = 'restriction' then now() end
   where x."id" = v_row."id"
   returning * into v_row;
   null;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'kind', v_row."kind", 'requester', v_row."requester", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'details', v_row."details", 'status', v_row."status", 'received_at', v_row."received_at", 'received_by', v_row."received_by", 'due_at', v_row."due_at", 'extended_at', v_row."extended_at", 'extension_reason', v_row."extension_reason", 'verified_at', v_row."verified_at", 'verified_by', v_row."verified_by", 'verification_method', v_row."verification_method", 'export_id', v_row."export_id", 'resolution', v_row."resolution", 'closed_at', v_row."closed_at", 'closed_by', v_row."closed_by");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'kind', v_row."kind", 'requester', v_row."requester", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'details', v_row."details", 'status', v_row."status", 'received_at', v_row."received_at", 'received_by', v_row."received_by", 'due_at', v_row."due_at", 'extended_at', v_row."extended_at", 'extension_reason', v_row."extension_reason", 'verified_at', v_row."verified_at", 'verified_by', v_row."verified_by", 'verification_method', v_row."verification_method", 'export_id', v_row."export_id", 'resolution', v_row."resolution", 'closed_at', v_row."closed_at", 'closed_by', v_row."closed_by", 'restricted_at', v_row."restricted_at", 'lifted_at', v_row."lifted_at", 'lifted_by', v_row."lifted_by", 'subject_notified_at', v_row."subject_notified_at", 'lift_reason', v_row."lift_reason");
 end;
 $$;
 
@@ -11031,8 +11692,72 @@ begin
   where x."id" = v_row."id"
   returning * into v_row;
   null;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'kind', v_row."kind", 'requester', v_row."requester", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'details', v_row."details", 'status', v_row."status", 'received_at', v_row."received_at", 'received_by', v_row."received_by", 'due_at', v_row."due_at", 'extended_at', v_row."extended_at", 'extension_reason', v_row."extension_reason", 'verified_at', v_row."verified_at", 'verified_by', v_row."verified_by", 'verification_method', v_row."verification_method", 'export_id', v_row."export_id", 'resolution', v_row."resolution", 'closed_at', v_row."closed_at", 'closed_by', v_row."closed_by");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'kind', v_row."kind", 'requester', v_row."requester", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'details', v_row."details", 'status', v_row."status", 'received_at', v_row."received_at", 'received_by', v_row."received_by", 'due_at', v_row."due_at", 'extended_at', v_row."extended_at", 'extension_reason', v_row."extension_reason", 'verified_at', v_row."verified_at", 'verified_by', v_row."verified_by", 'verification_method', v_row."verification_method", 'export_id', v_row."export_id", 'resolution', v_row."resolution", 'closed_at', v_row."closed_at", 'closed_by', v_row."closed_by", 'restricted_at', v_row."restricted_at", 'lifted_at', v_row."lifted_at", 'lifted_by', v_row."lifted_by", 'subject_notified_at', v_row."subject_notified_at", 'lift_reason', v_row."lift_reason");
 end;
+$$;
+
+-- Lifts the restriction a fulfilled restriction request placed (Art. 18(3)).
+-- notified_at is when the subject was told that the restriction ends; it must
+-- not be in the future, so the subject always hears first. The reason says
+-- which ground ended (the accuracy was verified, the objection was decided).
+create or replace function "better_supabase"."lift_data_subject_restriction"(id uuid, notified_at timestamptz, reason text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."data_subject_requests";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."data_subject_requests" x where x."id" = lift_data_subject_restriction.id for update;
+  if v_row."id" is null then
+    raise exception 'request not found' using errcode = 'P0002', hint = 'DSAR_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'data_lifecycle.export'), false)) then
+    raise exception 'request not found' using errcode = 'P0002', hint = 'DSAR_NOT_FOUND';
+  end if;
+  if v_row."kind" <> 'restriction' or v_row."restricted_at" is null then
+    raise exception 'only a fulfilled restriction request is lifted' using errcode = 'PT409', hint = 'DSAR_NOT_RESTRICTED';
+  end if;
+  if v_row."lifted_at" is not null then
+    raise exception 'the restriction was already lifted' using errcode = 'PT409', hint = 'DSAR_LIFTED';
+  end if;
+  if lift_data_subject_restriction.notified_at is null or lift_data_subject_restriction.notified_at > now() then
+    raise exception 'tell the subject before the restriction is lifted (Art. 18(3)) and pass when' using errcode = '22023', hint = 'DSAR_NOT_NOTIFIED';
+  end if;
+  if lift_data_subject_restriction.reason is null or length(trim(lift_data_subject_restriction.reason)) = 0 then
+    raise exception 'reason is required' using errcode = '22023', hint = 'DSAR_INVALID';
+  end if;
+  update "better_supabase"."data_subject_requests" x set "lifted_at" = now(), "lifted_by" = auth.uid(), "subject_notified_at" = lift_data_subject_restriction.notified_at, "lift_reason" = trim(lift_data_subject_restriction.reason)
+  where x."id" = v_row."id"
+  returning * into v_row;
+  null;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'kind', v_row."kind", 'requester', v_row."requester", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'details', v_row."details", 'status', v_row."status", 'received_at', v_row."received_at", 'received_by', v_row."received_by", 'due_at', v_row."due_at", 'extended_at', v_row."extended_at", 'extension_reason', v_row."extension_reason", 'verified_at', v_row."verified_at", 'verified_by', v_row."verified_by", 'verification_method', v_row."verification_method", 'export_id', v_row."export_id", 'resolution', v_row."resolution", 'closed_at', v_row."closed_at", 'closed_by', v_row."closed_by", 'restricted_at', v_row."restricted_at", 'lifted_at', v_row."lifted_at", 'lifted_by', v_row."lifted_by", 'subject_notified_at', v_row."subject_notified_at", 'lift_reason', v_row."lift_reason");
+end;
+$$;
+
+-- Whether the subject has an active restriction of processing in the tenant:
+-- a fulfilled restriction request that was not lifted. Erasure and the purges
+-- of the data-lifecycle module skip the subject's rows while it holds.
+create or replace function "better_supabase"."is_subject_restricted"(tenant text, subject_type text, subject_id text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from "better_supabase"."data_subject_requests" x
+    where x."tenant_id" = better_supabase.try_column_type(is_subject_restricted.tenant, (null::"better_supabase"."data_subject_requests")."tenant_id")
+      and x."subject_type" = is_subject_restricted.subject_type
+      and x."subject_id" = is_subject_restricted.subject_id
+      and x."restricted_at" is not null
+      and x."lifted_at" is null
+  )
 $$;
 
 -- The organization's requests, the nearest due date first. status filters by
@@ -11051,7 +11776,7 @@ begin
     raise exception 'You may not handle data subject requests here' using errcode = '42501', hint = 'DSAR_FORBIDDEN';
   end if;
   return coalesce((
-    select jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'kind', x."kind", 'requester', x."requester", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'details', x."details", 'status', x."status", 'received_at', x."received_at", 'received_by', x."received_by", 'due_at', x."due_at", 'extended_at', x."extended_at", 'extension_reason', x."extension_reason", 'verified_at', x."verified_at", 'verified_by', x."verified_by", 'verification_method', x."verification_method", 'export_id', x."export_id", 'resolution', x."resolution", 'closed_at', x."closed_at", 'closed_by', x."closed_by") || jsonb_build_object('overdue', x."closed_at" is null and x."due_at" < now()) order by x."due_at", x."id")
+    select jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'kind', x."kind", 'requester', x."requester", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'details', x."details", 'status', x."status", 'received_at', x."received_at", 'received_by', x."received_by", 'due_at', x."due_at", 'extended_at', x."extended_at", 'extension_reason', x."extension_reason", 'verified_at', x."verified_at", 'verified_by', x."verified_by", 'verification_method', x."verification_method", 'export_id', x."export_id", 'resolution', x."resolution", 'closed_at', x."closed_at", 'closed_by', x."closed_by", 'restricted_at', x."restricted_at", 'lifted_at', x."lifted_at", 'lifted_by', x."lifted_by", 'subject_notified_at', x."subject_notified_at", 'lift_reason', x."lift_reason") || jsonb_build_object('overdue', x."closed_at" is null and x."due_at" < now()) order by x."due_at", x."id")
     from "better_supabase"."data_subject_requests" x
     where x."tenant_id" = list_data_subject_requests.tenant
       and (list_data_subject_requests.status is null or x."status" = list_data_subject_requests.status)
@@ -11065,7 +11790,9 @@ revoke execute on function "better_supabase"."verify_data_subject_request"(uuid,
 revoke execute on function "better_supabase"."extend_data_subject_request"(uuid, text) from public, anon;
 revoke execute on function "better_supabase"."fulfil_data_subject_request"(uuid, text) from public, anon;
 revoke execute on function "better_supabase"."refuse_data_subject_request"(uuid, text) from public, anon;
--- The organization's data subject requests as a keyset page, the nearest due date first (ADR 1077). filters is { status, kind (each a value or a list), open (true leaves out fulfilled and refused ones), overdue (true keeps the open ones past their due date), search (subject id and requester), sort (dueAt, receivedAt), direction, facet, count, limit, after, offset, paged, total, totalCap }.
+revoke execute on function "better_supabase"."lift_data_subject_restriction"(uuid, timestamptz, text) from public, anon;
+revoke execute on function "better_supabase"."is_subject_restricted"(text, text, text) from public, anon, authenticated;
+-- The organization's data subject requests as a keyset page, the nearest due date first (ADR 1077). filters is { status, kind (each a value or a list), open (true leaves out fulfilled and refused ones), overdue (true keeps the open ones past their due date), search (subject id and requester), sort (dueAt, receivedAt), direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_data_subject_requests"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -11079,7 +11806,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -11096,8 +11822,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_data_subject_requests.tenant, 'data_lifecycle.export'), false)) then
     raise exception 'You may not handle data subject requests here' using errcode = '42501', hint = 'DSAR_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DSAR_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DSAR_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'kind') then
@@ -11150,7 +11876,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'kind', x."kind", 'requester', x."requester", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'details', x."details", 'status', x."status", 'received_at', x."received_at", 'received_by', x."received_by", 'due_at', x."due_at", 'extended_at', x."extended_at", 'extension_reason', x."extension_reason", 'verified_at', x."verified_at", 'verified_by', x."verified_by", 'verification_method', x."verification_method", 'export_id', x."export_id", 'resolution', x."resolution", 'closed_at', x."closed_at", 'closed_by', x."closed_by") || jsonb_build_object('overdue', x."closed_at" is null and x."due_at" < now()) as j, jsonb_build_array((x."due_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'kind', x."kind", 'requester', x."requester", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'details', x."details", 'status', x."status", 'received_at', x."received_at", 'received_by', x."received_by", 'due_at', x."due_at", 'extended_at', x."extended_at", 'extension_reason', x."extension_reason", 'verified_at', x."verified_at", 'verified_by', x."verified_by", 'verification_method', x."verification_method", 'export_id', x."export_id", 'resolution', x."resolution", 'closed_at', x."closed_at", 'closed_by', x."closed_by", 'restricted_at', x."restricted_at", 'lifted_at', x."lifted_at", 'lifted_by', x."lifted_by", 'subject_notified_at', x."subject_notified_at", 'lift_reason', x."lift_reason") || jsonb_build_object('overdue', x."closed_at" is null and x."due_at" < now()) as j, jsonb_build_array((x."due_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."data_subject_requests" x
       where x."tenant_id" = page_data_subject_requests.tenant
@@ -11161,7 +11887,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."due_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."due_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -11173,7 +11899,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'kind', x."kind", 'requester', x."requester", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'details', x."details", 'status', x."status", 'received_at', x."received_at", 'received_by', x."received_by", 'due_at', x."due_at", 'extended_at', x."extended_at", 'extension_reason', x."extension_reason", 'verified_at', x."verified_at", 'verified_by', x."verified_by", 'verification_method', x."verification_method", 'export_id', x."export_id", 'resolution', x."resolution", 'closed_at', x."closed_at", 'closed_by', x."closed_by") || jsonb_build_object('overdue', x."closed_at" is null and x."due_at" < now()) as j, jsonb_build_array((x."due_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'kind', x."kind", 'requester', x."requester", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'details', x."details", 'status', x."status", 'received_at', x."received_at", 'received_by', x."received_by", 'due_at', x."due_at", 'extended_at', x."extended_at", 'extension_reason', x."extension_reason", 'verified_at', x."verified_at", 'verified_by', x."verified_by", 'verification_method', x."verification_method", 'export_id', x."export_id", 'resolution', x."resolution", 'closed_at', x."closed_at", 'closed_by', x."closed_by", 'restricted_at', x."restricted_at", 'lifted_at', x."lifted_at", 'lifted_by', x."lifted_by", 'subject_notified_at', x."subject_notified_at", 'lift_reason', x."lift_reason") || jsonb_build_object('overdue', x."closed_at" is null and x."due_at" < now()) as j, jsonb_build_array((x."due_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."data_subject_requests" x
       where x."tenant_id" = page_data_subject_requests.tenant
@@ -11184,7 +11910,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."due_at" <= (v_after ->> 0)::timestamptz and ((x."due_at" < (v_after ->> 0)::timestamptz) or (x."due_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."due_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'dueAt' and coalesce(v_dir, 'asc') = 'asc' then
@@ -11196,7 +11922,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'kind', x."kind", 'requester', x."requester", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'details', x."details", 'status', x."status", 'received_at', x."received_at", 'received_by', x."received_by", 'due_at', x."due_at", 'extended_at', x."extended_at", 'extension_reason', x."extension_reason", 'verified_at', x."verified_at", 'verified_by', x."verified_by", 'verification_method', x."verification_method", 'export_id', x."export_id", 'resolution', x."resolution", 'closed_at', x."closed_at", 'closed_by', x."closed_by") || jsonb_build_object('overdue', x."closed_at" is null and x."due_at" < now()) as j, jsonb_build_array((x."due_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'kind', x."kind", 'requester', x."requester", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'details', x."details", 'status', x."status", 'received_at', x."received_at", 'received_by', x."received_by", 'due_at', x."due_at", 'extended_at', x."extended_at", 'extension_reason', x."extension_reason", 'verified_at', x."verified_at", 'verified_by', x."verified_by", 'verification_method', x."verification_method", 'export_id', x."export_id", 'resolution', x."resolution", 'closed_at', x."closed_at", 'closed_by', x."closed_by", 'restricted_at', x."restricted_at", 'lifted_at', x."lifted_at", 'lifted_by', x."lifted_by", 'subject_notified_at', x."subject_notified_at", 'lift_reason', x."lift_reason") || jsonb_build_object('overdue', x."closed_at" is null and x."due_at" < now()) as j, jsonb_build_array((x."due_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."data_subject_requests" x
       where x."tenant_id" = page_data_subject_requests.tenant
@@ -11207,7 +11933,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."due_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."due_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'dueAt' and coalesce(v_dir, 'asc') = 'desc' then
@@ -11219,7 +11945,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'kind', x."kind", 'requester', x."requester", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'details', x."details", 'status', x."status", 'received_at', x."received_at", 'received_by', x."received_by", 'due_at', x."due_at", 'extended_at', x."extended_at", 'extension_reason', x."extension_reason", 'verified_at', x."verified_at", 'verified_by', x."verified_by", 'verification_method', x."verification_method", 'export_id', x."export_id", 'resolution', x."resolution", 'closed_at', x."closed_at", 'closed_by', x."closed_by") || jsonb_build_object('overdue', x."closed_at" is null and x."due_at" < now()) as j, jsonb_build_array((x."due_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'kind', x."kind", 'requester', x."requester", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'details', x."details", 'status', x."status", 'received_at', x."received_at", 'received_by', x."received_by", 'due_at', x."due_at", 'extended_at', x."extended_at", 'extension_reason', x."extension_reason", 'verified_at', x."verified_at", 'verified_by', x."verified_by", 'verification_method', x."verification_method", 'export_id', x."export_id", 'resolution', x."resolution", 'closed_at', x."closed_at", 'closed_by', x."closed_by", 'restricted_at', x."restricted_at", 'lifted_at', x."lifted_at", 'lifted_by', x."lifted_by", 'subject_notified_at', x."subject_notified_at", 'lift_reason', x."lift_reason") || jsonb_build_object('overdue', x."closed_at" is null and x."due_at" < now()) as j, jsonb_build_array((x."due_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."data_subject_requests" x
       where x."tenant_id" = page_data_subject_requests.tenant
@@ -11230,7 +11956,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."due_at" <= (v_after ->> 0)::timestamptz and ((x."due_at" < (v_after ->> 0)::timestamptz) or (x."due_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."due_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'receivedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -11242,7 +11968,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'kind', x."kind", 'requester', x."requester", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'details', x."details", 'status', x."status", 'received_at', x."received_at", 'received_by', x."received_by", 'due_at', x."due_at", 'extended_at', x."extended_at", 'extension_reason', x."extension_reason", 'verified_at', x."verified_at", 'verified_by', x."verified_by", 'verification_method', x."verification_method", 'export_id', x."export_id", 'resolution', x."resolution", 'closed_at', x."closed_at", 'closed_by', x."closed_by") || jsonb_build_object('overdue', x."closed_at" is null and x."due_at" < now()) as j, jsonb_build_array((x."received_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'kind', x."kind", 'requester', x."requester", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'details', x."details", 'status', x."status", 'received_at', x."received_at", 'received_by', x."received_by", 'due_at', x."due_at", 'extended_at', x."extended_at", 'extension_reason', x."extension_reason", 'verified_at', x."verified_at", 'verified_by', x."verified_by", 'verification_method', x."verification_method", 'export_id', x."export_id", 'resolution', x."resolution", 'closed_at', x."closed_at", 'closed_by', x."closed_by", 'restricted_at', x."restricted_at", 'lifted_at', x."lifted_at", 'lifted_by', x."lifted_by", 'subject_notified_at', x."subject_notified_at", 'lift_reason', x."lift_reason") || jsonb_build_object('overdue', x."closed_at" is null and x."due_at" < now()) as j, jsonb_build_array((x."received_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."data_subject_requests" x
       where x."tenant_id" = page_data_subject_requests.tenant
@@ -11253,7 +11979,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."received_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."received_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'receivedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -11265,7 +11991,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'kind', x."kind", 'requester', x."requester", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'details', x."details", 'status', x."status", 'received_at', x."received_at", 'received_by', x."received_by", 'due_at', x."due_at", 'extended_at', x."extended_at", 'extension_reason', x."extension_reason", 'verified_at', x."verified_at", 'verified_by', x."verified_by", 'verification_method', x."verification_method", 'export_id', x."export_id", 'resolution', x."resolution", 'closed_at', x."closed_at", 'closed_by', x."closed_by") || jsonb_build_object('overdue', x."closed_at" is null and x."due_at" < now()) as j, jsonb_build_array((x."received_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'kind', x."kind", 'requester', x."requester", 'subject_type', x."subject_type", 'subject_id', x."subject_id", 'details', x."details", 'status', x."status", 'received_at', x."received_at", 'received_by', x."received_by", 'due_at', x."due_at", 'extended_at', x."extended_at", 'extension_reason', x."extension_reason", 'verified_at', x."verified_at", 'verified_by', x."verified_by", 'verification_method', x."verification_method", 'export_id', x."export_id", 'resolution', x."resolution", 'closed_at', x."closed_at", 'closed_by', x."closed_by", 'restricted_at', x."restricted_at", 'lifted_at', x."lifted_at", 'lifted_by', x."lifted_by", 'subject_notified_at', x."subject_notified_at", 'lift_reason', x."lift_reason") || jsonb_build_object('overdue', x."closed_at" is null and x."due_at" < now()) as j, jsonb_build_array((x."received_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."data_subject_requests" x
       where x."tenant_id" = page_data_subject_requests.tenant
@@ -11276,7 +12002,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."received_at" <= (v_after ->> 0)::timestamptz and ((x."received_at" < (v_after ->> 0)::timestamptz) or (x."received_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."received_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -11322,7 +12048,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'data_lifecycle.export'), false)) then
     raise exception 'data subject request not found' using errcode = 'P0002', hint = 'DSAR_NOT_FOUND';
   end if;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'kind', v_row."kind", 'requester', v_row."requester", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'details', v_row."details", 'status', v_row."status", 'received_at', v_row."received_at", 'received_by', v_row."received_by", 'due_at', v_row."due_at", 'extended_at', v_row."extended_at", 'extension_reason', v_row."extension_reason", 'verified_at', v_row."verified_at", 'verified_by', v_row."verified_by", 'verification_method', v_row."verification_method", 'export_id', v_row."export_id", 'resolution', v_row."resolution", 'closed_at', v_row."closed_at", 'closed_by', v_row."closed_by") || jsonb_build_object('overdue', v_row."closed_at" is null and v_row."due_at" < now());
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'kind', v_row."kind", 'requester', v_row."requester", 'subject_type', v_row."subject_type", 'subject_id', v_row."subject_id", 'details', v_row."details", 'status', v_row."status", 'received_at', v_row."received_at", 'received_by', v_row."received_by", 'due_at', v_row."due_at", 'extended_at', v_row."extended_at", 'extension_reason', v_row."extension_reason", 'verified_at', v_row."verified_at", 'verified_by', v_row."verified_by", 'verification_method', v_row."verification_method", 'export_id', v_row."export_id", 'resolution', v_row."resolution", 'closed_at', v_row."closed_at", 'closed_by', v_row."closed_by", 'restricted_at', v_row."restricted_at", 'lifted_at', v_row."lifted_at", 'lifted_by', v_row."lifted_by", 'subject_notified_at', v_row."subject_notified_at", 'lift_reason', v_row."lift_reason") || jsonb_build_object('overdue', v_row."closed_at" is null and v_row."due_at" < now());
 end;
 $$;
 revoke execute on function "better_supabase"."get_data_subject_request"(uuid) from public, anon;
@@ -11334,13 +12060,16 @@ grant execute on function "better_supabase"."verify_data_subject_request"(uuid, 
 grant execute on function "better_supabase"."extend_data_subject_request"(uuid, text) to authenticated, service_role;
 grant execute on function "better_supabase"."fulfil_data_subject_request"(uuid, text) to authenticated, service_role;
 grant execute on function "better_supabase"."refuse_data_subject_request"(uuid, text) to authenticated, service_role;
+grant execute on function "better_supabase"."lift_data_subject_restriction"(uuid, timestamptz, text) to authenticated, service_role;
+grant execute on function "better_supabase"."is_subject_restricted"(text, text, text) to service_role;
 grant execute on function "better_supabase"."list_data_subject_requests"(uuid, text, boolean) to authenticated, service_role;
 
 -- Erases the data of the request's person across the modules' tables that
 -- declare a lifecycle erase mode (ADR 0903). delete removes the rows, anonymize
 -- sets the personal columns to null and keeps the row, keep leaves it. A table
 -- under an active legal hold is untouched and listed under held. The request
--- must be a verified, open erasure; fulfil_data_subject_request closes it.
+-- must be a verified, open erasure of a record whose processing is not
+-- restricted (Art. 18); fulfil_data_subject_request closes it.
 create or replace function "better_supabase"."erase_data_subject"(request_id uuid)
 returns jsonb
 language plpgsql
@@ -11374,6 +12103,9 @@ begin
   end if;
   if v_row."subject_type" is null then
     raise exception 'an erasure request names the record to erase' using errcode = '22023', hint = 'DSAR_INVALID';
+  end if;
+  if "better_supabase"."is_subject_restricted"(v_row."tenant_id"::text, v_row."subject_type", v_row."subject_id") then
+    raise exception 'the record''s processing is restricted; lift the restriction first' using errcode = 'PT409', hint = 'DSAR_RESTRICTED';
   end if;
 
   if "better_supabase"."is_held"('audit', v_row."tenant_id"::text) then
@@ -12248,6 +12980,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."fiscal_archive" as r
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."retention_policies"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."fiscal_retention_settings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block-data data-lifecycle
@@ -12269,7 +13008,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:ec464b0a27de76ca39884cdc2ba30eb33ef357154f9b648314d20149a064ca8d
+-- @bsb-hash sha256:9b0af0bf55d6a93665bffa4cc88e09a7b430c1c177db24cc1d5f6d0990893ce3
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12624,6 +13363,33 @@ grant execute on function "better_supabase"."list_retention_policies"(text) to s
 grant execute on function "better_supabase"."place_legal_hold"(text, uuid, text) to service_role;
 grant execute on function "better_supabase"."release_legal_hold"(uuid) to service_role;
 grant execute on function "better_supabase"."list_legal_holds"(boolean) to service_role;
+
+-- Deletes the rows of the storage limitation kinds whose retention policy has
+-- run out (service role): rejected and withdrawn job applications, mail opens
+-- and clicks, call recordings and enrichment data, each only when its module is
+-- installed. At most batch rows per kind and call. A legal hold on the kind or a
+-- restriction of processing on the row's record keeps it. Returns { kind: rows,
+-- objects: [{ bucket, path }] }, the Storage objects of deleted recordings for
+-- the caller to remove.
+create or replace function "better_supabase"."purge_expired_records"(batch integer default 1000)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_objects jsonb := '[]'::jsonb;
+  v_done jsonb := '{}'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role purges expired records' using errcode = '42501', hint = 'DATA_PURGE_FORBIDDEN';
+  end if;
+  return v_done || jsonb_build_object('objects', v_objects);
+end;
+$$;
+revoke execute on function "better_supabase"."purge_expired_records"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."purge_expired_records"(integer) to service_role;
+
 -- Fiscal retention: how long each organization keeps its invoices, entries
 -- and payments, counted from the end of their fiscal year. extended is the
 -- 10-year flag (real estate, OSS supplies); the default is 7 years.
@@ -12868,12 +13634,15 @@ grant execute on function "better_supabase"."list_fiscal_archive"(text, text, uu
 grant execute on function "better_supabase"."purge_fiscal_archive"(integer) to service_role;
 
 
--- One row per data subject request (GDPR Arts. 15 to 20). due_at is 30 days
--- after receipt; extended_at records the single extension of two months.
+-- One row per data subject request (GDPR Arts. 15 to 18, 20 and 21). due_at
+-- is one month after receipt; extended_at records the single extension of two
+-- further months. restricted_at marks a fulfilled restriction request (Art.
+-- 18): erasure and purges leave the record alone until lifted_at, which needs
+-- subject_notified_at, the time the subject was told (Art. 18(3)).
 create table "better_supabase"."data_subject_requests" (
   "id" uuid primary key default gen_random_uuid(),
   "org_id" uuid not null,
-  "kind" text not null constraint bsb_data_subject_requests_kind_check check ("kind" in ('access', 'erasure', 'rectification', 'portability')),
+  "kind" text not null constraint bsb_data_subject_requests_kind_check check ("kind" in ('access', 'erasure', 'rectification', 'portability', 'restriction', 'objection')),
   "requester" text not null constraint bsb_data_subject_requests_requester_check check (length("requester") >= 1 and length("requester") <= 320),
   "subject_type" text,
   "subject_id" text,
@@ -12891,17 +13660,26 @@ create table "better_supabase"."data_subject_requests" (
   "resolution" text,
   "closed_at" timestamptz,
   "closed_by" uuid,
-  constraint bsb_data_subject_requests_check check (("subject_type" is null) = ("subject_id" is null))
+  "restricted_at" timestamptz,
+  "lifted_at" timestamptz,
+  "lifted_by" uuid,
+  "subject_notified_at" timestamptz,
+  "lift_reason" text constraint bsb_data_subject_requests_lift_reason_check check ("lift_reason" is null or length("lift_reason") <= 2000),
+  constraint bsb_data_subject_requests_check check (("subject_type" is null) = ("subject_id" is null)),
+  constraint bsb_data_subject_requests_check1 check ("restricted_at" is null or "kind" = 'restriction'),
+  constraint bsb_data_subject_requests_check2 check ("lifted_at" is null or ("restricted_at" is not null and "subject_notified_at" is not null and "subject_notified_at" <= "lifted_at"))
 );
 create index data_subject_requests_open_idx on "better_supabase"."data_subject_requests" ("org_id", "due_at") where "closed_at" is null;
+create index data_subject_requests_restricted_idx on "better_supabase"."data_subject_requests" ("org_id", "subject_type", "subject_id") where "restricted_at" is not null and "lifted_at" is null;
 alter table "better_supabase"."data_subject_requests" enable row level security;
 revoke all on "better_supabase"."data_subject_requests" from public, anon, authenticated;
 grant all on "better_supabase"."data_subject_requests" to service_role;
 
--- Opens a request: kind is access, erasure, rectification or portability;
--- requester says who asked (an email address or a name). A request about a
--- record names it with subject_type and subject_id, which an access or
--- portability request needs to be fulfilled through the record export.
+-- Opens a request: kind is access, erasure, rectification, portability,
+-- restriction or objection; requester says who asked (an email address or a
+-- name). A request about a record names it with subject_type and subject_id,
+-- which an access, portability or restriction request needs to be fulfilled.
+-- The due date is one calendar month after receipt (Art. 12(3)).
 create or replace function "better_supabase"."open_data_subject_request"(tenant uuid, kind text, requester text, subject_type text default null, subject_id text default null, details text default null)
 returns jsonb
 language plpgsql
@@ -12918,8 +13696,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', open_data_subject_request.tenant, 'data_lifecycle.export'), false)) then
     raise exception 'You may not handle data subject requests here' using errcode = '42501', hint = 'DSAR_FORBIDDEN';
   end if;
-  if open_data_subject_request.kind is null or open_data_subject_request.kind not in ('access', 'erasure', 'rectification', 'portability') then
-    raise exception 'kind must be access, erasure, rectification or portability' using errcode = '22023', hint = 'DSAR_INVALID';
+  if open_data_subject_request.kind is null or open_data_subject_request.kind not in ('access', 'erasure', 'rectification', 'portability', 'restriction', 'objection') then
+    raise exception 'kind must be access, erasure, rectification, portability, restriction or objection' using errcode = '22023', hint = 'DSAR_INVALID';
   end if;
   if open_data_subject_request.requester is null or length(trim(open_data_subject_request.requester)) = 0 then
     raise exception 'requester is required' using errcode = '22023', hint = 'DSAR_INVALID';
@@ -12927,8 +13705,8 @@ begin
   if (open_data_subject_request.subject_type is null) <> (open_data_subject_request.subject_id is null) then
     raise exception 'subject_type and subject_id go together' using errcode = '22023', hint = 'DSAR_INVALID';
   end if;
-  insert into "better_supabase"."data_subject_requests" ("org_id", "kind", "requester", "subject_type", "subject_id", "details", "received_by", "due_at")
-  values (open_data_subject_request.tenant, open_data_subject_request.kind, trim(open_data_subject_request.requester), open_data_subject_request.subject_type, open_data_subject_request.subject_id, open_data_subject_request.details, auth.uid(), now() + interval '30 days')
+  insert into "better_supabase"."data_subject_requests" ("org_id", "kind", "requester", "subject_type", "subject_id", "details", "received_by", "received_at", "due_at")
+  values (open_data_subject_request.tenant, open_data_subject_request.kind, trim(open_data_subject_request.requester), open_data_subject_request.subject_type, open_data_subject_request.subject_id, open_data_subject_request.details, auth.uid(), now(), now() + interval '1 month')
   returning * into v_row;
   null;
   return to_jsonb(v_row);
@@ -12971,8 +13749,9 @@ begin
 end;
 $$;
 
--- Extends the due date by two months, once, when the request is complex or
--- there are many of them (Art. 12(3)). The reason is kept for the requester.
+-- Extends the due date by two further months, once, when the request is
+-- complex or there are many of them (Art. 12(3)): three calendar months after
+-- receipt. The reason is kept for the requester.
 create or replace function "better_supabase"."extend_data_subject_request"(id uuid, reason text)
 returns jsonb
 language plpgsql
@@ -13014,7 +13793,10 @@ $$;
 -- of the named record (request_subject_export) and keep its id; the export job
 -- writes the files. Erasure refuses while a legal hold covers every kind of
 -- record and otherwise records that the app deleted or anonymized the data;
--- rectification records what changed. resolution is required for both.
+-- rectification records what changed; restriction marks the named record
+-- restricted until lift_data_subject_restriction; objection records whether
+-- processing stopped or which compelling grounds override it (Art. 21(1)).
+-- resolution is required for all four.
 create or replace function "better_supabase"."fulfil_data_subject_request"(id uuid, resolution text default null)
 returns jsonb
 language plpgsql
@@ -13056,8 +13838,15 @@ begin
     if v_row."kind" = 'erasure' and "better_supabase"."is_held"('data_subject_request', v_row."org_id"::text) then
       raise exception 'a legal hold stops the erasure; refuse the request with its reason' using errcode = '55000', hint = 'DSAR_HELD';
     end if;
+    if v_row."kind" = 'erasure' and v_row."subject_type" is not null and "better_supabase"."is_subject_restricted"(v_row."org_id"::text, v_row."subject_type", v_row."subject_id") then
+      raise exception 'the record''s processing is restricted; lift the restriction first' using errcode = 'PT409', hint = 'DSAR_RESTRICTED';
+    end if;
+    if v_row."kind" = 'restriction' and v_row."subject_type" is null then
+      raise exception 'a restriction request names the record to restrict' using errcode = '22023', hint = 'DSAR_INVALID';
+    end if;
   end if;
-  update "better_supabase"."data_subject_requests" x set "status" = 'fulfilled', "closed_at" = now(), "closed_by" = auth.uid(), "export_id" = v_export_id, "resolution" = nullif(trim(fulfil_data_subject_request.resolution), '')
+  update "better_supabase"."data_subject_requests" x set "status" = 'fulfilled', "closed_at" = now(), "closed_by" = auth.uid(), "export_id" = v_export_id, "resolution" = nullif(trim(fulfil_data_subject_request.resolution), ''),
+    "restricted_at" = case when x."kind" = 'restriction' then now() end
   where x."id" = v_row."id"
   returning * into v_row;
   null;
@@ -13101,6 +13890,70 @@ begin
 end;
 $$;
 
+-- Lifts the restriction a fulfilled restriction request placed (Art. 18(3)).
+-- notified_at is when the subject was told that the restriction ends; it must
+-- not be in the future, so the subject always hears first. The reason says
+-- which ground ended (the accuracy was verified, the objection was decided).
+create or replace function "better_supabase"."lift_data_subject_restriction"(id uuid, notified_at timestamptz, reason text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row "better_supabase"."data_subject_requests";
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_row from "better_supabase"."data_subject_requests" x where x."id" = lift_data_subject_restriction.id for update;
+  if v_row."id" is null then
+    raise exception 'request not found' using errcode = 'P0002', hint = 'DSAR_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'data_lifecycle.export'), false)) then
+    raise exception 'request not found' using errcode = 'P0002', hint = 'DSAR_NOT_FOUND';
+  end if;
+  if v_row."kind" <> 'restriction' or v_row."restricted_at" is null then
+    raise exception 'only a fulfilled restriction request is lifted' using errcode = 'PT409', hint = 'DSAR_NOT_RESTRICTED';
+  end if;
+  if v_row."lifted_at" is not null then
+    raise exception 'the restriction was already lifted' using errcode = 'PT409', hint = 'DSAR_LIFTED';
+  end if;
+  if lift_data_subject_restriction.notified_at is null or lift_data_subject_restriction.notified_at > now() then
+    raise exception 'tell the subject before the restriction is lifted (Art. 18(3)) and pass when' using errcode = '22023', hint = 'DSAR_NOT_NOTIFIED';
+  end if;
+  if lift_data_subject_restriction.reason is null or length(trim(lift_data_subject_restriction.reason)) = 0 then
+    raise exception 'reason is required' using errcode = '22023', hint = 'DSAR_INVALID';
+  end if;
+  update "better_supabase"."data_subject_requests" x set "lifted_at" = now(), "lifted_by" = auth.uid(), "subject_notified_at" = lift_data_subject_restriction.notified_at, "lift_reason" = trim(lift_data_subject_restriction.reason)
+  where x."id" = v_row."id"
+  returning * into v_row;
+  null;
+  return to_jsonb(v_row);
+end;
+$$;
+
+-- Whether the subject has an active restriction of processing in the tenant:
+-- a fulfilled restriction request that was not lifted. Erasure and the purges
+-- of the data-lifecycle module skip the subject's rows while it holds.
+create or replace function "better_supabase"."is_subject_restricted"(tenant text, subject_type text, subject_id text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1 from "better_supabase"."data_subject_requests" x
+    where x."org_id" = better_supabase.try_column_type(is_subject_restricted.tenant, (null::"better_supabase"."data_subject_requests")."org_id")
+      and x."subject_type" = is_subject_restricted.subject_type
+      and x."subject_id" = is_subject_restricted.subject_id
+      and x."restricted_at" is not null
+      and x."lifted_at" is null
+  )
+$$;
+
 -- The organization's requests, the nearest due date first. status filters by
 -- status; open_only leaves out fulfilled and refused ones. overdue is true for
 -- an open request past its due date.
@@ -13131,7 +13984,9 @@ revoke execute on function "better_supabase"."verify_data_subject_request"(uuid,
 revoke execute on function "better_supabase"."extend_data_subject_request"(uuid, text) from public, anon;
 revoke execute on function "better_supabase"."fulfil_data_subject_request"(uuid, text) from public, anon;
 revoke execute on function "better_supabase"."refuse_data_subject_request"(uuid, text) from public, anon;
--- The organization's data subject requests as a keyset page, the nearest due date first (ADR 1077). filters is { status, kind (each a value or a list), open (true leaves out fulfilled and refused ones), overdue (true keeps the open ones past their due date), search (subject id and requester), sort (dueAt, receivedAt), direction, facet, count, limit, after, offset, paged, total, totalCap }.
+revoke execute on function "better_supabase"."lift_data_subject_restriction"(uuid, timestamptz, text) from public, anon;
+revoke execute on function "better_supabase"."is_subject_restricted"(text, text, text) from public, anon, authenticated;
+-- The organization's data subject requests as a keyset page, the nearest due date first (ADR 1077). filters is { status, kind (each a value or a list), open (true leaves out fulfilled and refused ones), overdue (true keeps the open ones past their due date), search (subject id and requester), sort (dueAt, receivedAt), direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_data_subject_requests"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -13145,7 +14000,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -13162,8 +14016,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_data_subject_requests.tenant, 'data_lifecycle.export'), false)) then
     raise exception 'You may not handle data subject requests here' using errcode = '42501', hint = 'DSAR_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DSAR_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DSAR_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'kind') then
@@ -13227,7 +14081,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."due_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."due_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -13250,7 +14104,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."due_at" <= (v_after ->> 0)::timestamptz and ((x."due_at" < (v_after ->> 0)::timestamptz) or (x."due_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."due_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'dueAt' and coalesce(v_dir, 'asc') = 'asc' then
@@ -13273,7 +14127,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."due_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."due_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'dueAt' and coalesce(v_dir, 'asc') = 'desc' then
@@ -13296,7 +14150,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."due_at" <= (v_after ->> 0)::timestamptz and ((x."due_at" < (v_after ->> 0)::timestamptz) or (x."due_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."due_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'receivedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -13319,7 +14173,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."received_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."received_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'receivedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -13342,7 +14196,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."requester"::text ilike v_search)
         and (v_after is null or (x."received_at" <= (v_after ->> 0)::timestamptz and ((x."received_at" < (v_after ->> 0)::timestamptz) or (x."received_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."received_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -13400,13 +14254,16 @@ grant execute on function "better_supabase"."verify_data_subject_request"(uuid, 
 grant execute on function "better_supabase"."extend_data_subject_request"(uuid, text) to authenticated, service_role;
 grant execute on function "better_supabase"."fulfil_data_subject_request"(uuid, text) to authenticated, service_role;
 grant execute on function "better_supabase"."refuse_data_subject_request"(uuid, text) to authenticated, service_role;
+grant execute on function "better_supabase"."lift_data_subject_restriction"(uuid, timestamptz, text) to authenticated, service_role;
+grant execute on function "better_supabase"."is_subject_restricted"(text, text, text) to service_role;
 grant execute on function "better_supabase"."list_data_subject_requests"(uuid, text, boolean) to authenticated, service_role;
 
 -- Erases the data of the request's person across the modules' tables that
 -- declare a lifecycle erase mode (ADR 0903). delete removes the rows, anonymize
 -- sets the personal columns to null and keeps the row, keep leaves it. A table
 -- under an active legal hold is untouched and listed under held. The request
--- must be a verified, open erasure; fulfil_data_subject_request closes it.
+-- must be a verified, open erasure of a record whose processing is not
+-- restricted (Art. 18); fulfil_data_subject_request closes it.
 create or replace function "better_supabase"."erase_data_subject"(request_id uuid)
 returns jsonb
 language plpgsql
@@ -13440,6 +14297,9 @@ begin
   end if;
   if v_row."subject_type" is null then
     raise exception 'an erasure request names the record to erase' using errcode = '22023', hint = 'DSAR_INVALID';
+  end if;
+  if "better_supabase"."is_subject_restricted"(v_row."org_id"::text, v_row."subject_type", v_row."subject_id") then
+    raise exception 'the record''s processing is restricted; lift the restriction first' using errcode = 'PT409', hint = 'DSAR_RESTRICTED';
   end if;
 
   if "better_supabase"."is_held"('audit', v_row."org_id"::text) then
@@ -14315,6 +15175,13 @@ create policy bsb_tenant_scope_update on "better_supabase"."fiscal_archive" as r
 create policy bsb_tenant_scope_delete on "better_supabase"."fiscal_archive" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."retention_policies"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."fiscal_retention_settings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle

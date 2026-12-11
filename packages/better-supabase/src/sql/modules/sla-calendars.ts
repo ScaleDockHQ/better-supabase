@@ -40,7 +40,20 @@ as $$
   select ${policyHas("calendar") ? `(select coalesce(array_agg((h ->> 'on')::date), '{}'::date[]) from ${t("calendars")} c cross join lateral jsonb_array_elements(c.${c("holidays")}) h where c.${c("id")} = sla_holidays.calendar)` : "null::date[]"}
 $$;
 revoke execute on function ${fn("sla_holidays")}(uuid) from public, anon, authenticated;
-grant execute on function ${fn("sla_holidays")}(uuid) to service_role;`;
+grant execute on function ${fn("sla_holidays")}(uuid) to service_role;
+
+-- The time zone of a holiday calendar, or null for the configured one.
+create or replace function ${fn("sla_time_zone")}(calendar uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select ${policyHas("calendar") ? `(select c.${c("timeZone")} from ${t("calendars")} c where c.${c("id")} = sla_time_zone.calendar)` : "null::text"}
+$$;
+revoke execute on function ${fn("sla_time_zone")}(uuid) from public, anon, authenticated;
+grant execute on function ${fn("sla_time_zone")}(uuid) to service_role;`;
 }
 
 /**
@@ -57,8 +70,10 @@ export function calendarSql(ctx: BlockSqlContext, checks: SlaChecks): string {
 
   return `${
     policyHas("calendar")
-      ? `-- Creates or changes a holiday calendar: attrs is { name, holidays } with
--- holidays as [{ on: 'YYYY-MM-DD', name }]; holidays replaces the list.
+      ? `-- Creates or changes a holiday calendar: attrs is { name, holidays, timeZone }
+-- with holidays as [{ on: 'YYYY-MM-DD', name }]; holidays replaces the list.
+-- timeZone is an IANA zone for its business hours, or null for the
+-- configured one.
 create or replace function ${fn("upsert_sla_calendar")}(tenant ${ctx.idType}, calendar uuid, attrs jsonb)
 returns jsonb
 language plpgsql
@@ -84,15 +99,21 @@ begin
   ) then
     ${fail("SLA_CALENDAR_INVALID", "holidays are a list of { on: YYYY-MM-DD, name }", "22023")}
   end if;
+  if nullif(upsert_sla_calendar.attrs ->> 'timeZone', '') is not null and not exists (
+    select 1 from pg_catalog.pg_timezone_names z where z.name = upsert_sla_calendar.attrs ->> 'timeZone'
+  ) then
+    ${fail("SLA_CALENDAR_TIME_ZONE_INVALID", "timeZone must be an IANA time zone, such as Europe/Amsterdam", "22023")}
+  end if;
   begin
     if v_id is null then
-      insert into ${t("calendars")} (${c("tenant")}, ${c("name")}, ${c("holidays")})
-      values (upsert_sla_calendar.tenant, upsert_sla_calendar.attrs ->> 'name', coalesce(upsert_sla_calendar.attrs -> 'holidays', '[]'::jsonb))
+      insert into ${t("calendars")} (${c("tenant")}, ${c("name")}, ${c("holidays")}, ${c("timeZone")})
+      values (upsert_sla_calendar.tenant, upsert_sla_calendar.attrs ->> 'name', coalesce(upsert_sla_calendar.attrs -> 'holidays', '[]'::jsonb), nullif(upsert_sla_calendar.attrs ->> 'timeZone', ''))
       returning ${c("id")} into v_id;
     else
       update ${t("calendars")} x set
         ${c("name")} = coalesce(upsert_sla_calendar.attrs ->> 'name', x.${c("name")}),
         ${c("holidays")} = coalesce(upsert_sla_calendar.attrs -> 'holidays', x.${c("holidays")}),
+        ${c("timeZone")} = case when upsert_sla_calendar.attrs ? 'timeZone' then nullif(upsert_sla_calendar.attrs ->> 'timeZone', '') else x.${c("timeZone")} end,
         ${c("updatedAt")} = now()
       where x.${c("id")} = v_id and x.${c("tenant")} = upsert_sla_calendar.tenant;
       if not found then

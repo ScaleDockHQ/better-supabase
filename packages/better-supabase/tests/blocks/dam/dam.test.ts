@@ -248,7 +248,7 @@ describe("createDam", () => {
     expect(uploads).toEqual(["org-1/n1/thumbnail"]);
     expect(t.calls[0]?.[1]["input"]).toEqual({
       status: "ready",
-      format: "webp",
+      format: "image/webp",
       sizeBytes: 4,
       path: "org-1/n1/thumbnail",
     });

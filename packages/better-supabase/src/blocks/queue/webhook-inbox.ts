@@ -20,7 +20,7 @@ import { withBlockHooks } from "../../core/block-hooks.ts";
 import { dbError } from "../../core/errors.ts";
 import { kicker, kickHooks } from "../../core/kick.ts";
 import { consoleLogger } from "../../core/logger.ts";
-import { problemResponse } from "../../core/problem.ts";
+import { methodNotAllowed, problemResponse } from "../../core/problem.ts";
 import { ok } from "../../core/result.ts";
 import { verifyWebhook } from "../../core/signatures.ts";
 import {
@@ -518,7 +518,7 @@ export function createWebhookInbox<
       const instance = new URL(request.url).pathname;
 
       if (request.method !== "POST") {
-        return new Response(null, { status: 405, headers: { allow: "POST" } });
+        return methodNotAllowed(["POST"], { instance, format });
       }
 
       if (!options.verify && !options.secrets) {

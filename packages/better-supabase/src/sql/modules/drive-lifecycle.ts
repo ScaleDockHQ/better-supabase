@@ -130,8 +130,20 @@ export function driveChangesSql(kit: DriveKit): string {
     return "";
   }
 
-  const bin = binColumn
-    ? `
+  // The shared `bsb_updated_at` trigger stamps every update of a table the
+  // block creates when the `updated-at` module is installed, so the bin
+  // trigger is only needed without it; with it, an upgrade drops the old one.
+  const stamped =
+    ctx.installedModules.includes("updated-at") && ctx.owns("nodes");
+
+  const bin =
+    binColumn && stamped
+      ? `
+drop trigger if exists ${ctx.trigger("drive_node_bin_touch")} on ${T};
+drop function if exists ${fn("drive_node_bin_touch")}();
+`
+      : binColumn
+        ? `
 -- Moving a node into the bin or back changes it for the feed and for retention.
 create or replace function ${fn("drive_node_bin_touch")}()
 returns trigger
@@ -150,7 +162,7 @@ create trigger ${ctx.trigger("drive_node_bin_touch")}
   before update of ${n("deletedAt")} on ${T}
   for each row execute function ${fn("drive_node_bin_touch")}();
 `
-    : "";
+        : "";
 
   const item = binColumn
     ? `case when v_row.${n("deletedAt")} is not null

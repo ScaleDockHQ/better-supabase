@@ -156,7 +156,6 @@ export interface TillSessionListOptions {
   readonly status?: TillSessionStatus;
   /** 1 to 200. Default 50. */
   readonly limit?: number;
-  readonly offset?: number;
 }
 
 /** The end-of-day count: denominations or a total. */

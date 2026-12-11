@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { createSignatures } from "../../../src/blocks/signatures/index.ts";
+import {
+  createSignatures,
+  signatureEvidence,
+  signatureEvidenceHash,
+  verifySignature,
+} from "../../../src/blocks/signatures/index.ts";
 
 function transport(results: Record<string, (args: unknown) => unknown>) {
   const calls: [string, unknown][] = [];
@@ -49,6 +54,9 @@ const SIGNATURE = {
   typedName: "Ada",
   imageAttachmentId: null,
   signedHash: "f".repeat(64),
+  hashAlg: "sha-256-jcs",
+  aal: "aal2",
+  amr: ["password", "totp"],
   ip: "203.0.113.7",
   userAgent: "test",
   signedAt: AT,
@@ -230,6 +238,7 @@ describe("signatures client", () => {
           mine: false,
           page_size: null,
           before: null,
+          before_id: null,
         },
       ],
       [
@@ -242,6 +251,7 @@ describe("signatures client", () => {
           mine: true,
           page_size: 10,
           before: AT,
+          before_id: null,
         },
       ],
     ]);
@@ -277,6 +287,76 @@ describe("signatures client", () => {
     });
 
     expect((await signatures.get("r1")).ok).toBe(false);
+  });
+});
+
+describe("signature evidence", () => {
+  const input = {
+    requestId: "11111111-1111-1111-1111-111111111111",
+    contentHash: "abc",
+    signer: "22222222-2222-2222-2222-222222222222",
+    method: "typed" as const,
+    typedName: 'Jo "Q" \n é',
+    signedAt: Temporal.Instant.from("2026-12-10T10:00:00.123456Z"),
+    aal: "aal2",
+    amr: ["password", "totp"],
+  };
+
+  it("is RFC 8785 canonical JSON, the text sign_signature hashes", () => {
+    expect(signatureEvidence(input)).toBe(
+      '{"aal":"aal2","amr":["password","totp"],"contentHash":"abc","imageAttachmentId":null,"method":"typed","requestId":"11111111-1111-1111-1111-111111111111","signedAt":"2026-12-10T10:00:00.123456Z","signer":"22222222-2222-2222-2222-222222222222","typedName":"Jo \\"Q\\" \\n é"}',
+    );
+  });
+
+  it("verifies a signature against its hash and refuses a changed one", async () => {
+    const signedHash = await signatureEvidenceHash(input);
+
+    const signature = {
+      ...input,
+      id: "s1",
+      signedHash,
+      hashAlg: "sha-256-jcs" as const,
+    };
+
+    expect(await verifySignature(signature, "abc")).toBe(true);
+    expect(await verifySignature(signature, "abd")).toBe(false);
+    expect(
+      await verifySignature({ ...signature, hashAlg: "sha-256-concat" }, "abc"),
+    ).toBe(false);
+  });
+
+  it("seals a new signature through the sealer port", async () => {
+    const fake = transport({
+      sign_signature: () => ({ ...SIGNATURE, requestStatus: "completed" }),
+      get_signature_request: () => REQUEST,
+      seal_signature: () => ({ ...SIGNATURE, timestampToken: "tst" }),
+    });
+
+    const seen: string[] = [];
+
+    const signed = await createSignatures({
+      transport: fake,
+      sealer: {
+        apiVersion: 1,
+        seal: async ({ hash, evidence }) => {
+          seen.push(hash, evidence);
+
+          return { timestampToken: "tst" };
+        },
+      },
+    })
+      .sign({ requestId: "r1", input: { method: "typed", typedName: "Ada" } })
+      .orThrow();
+
+    expect(signed).toMatchObject({
+      timestampToken: "tst",
+      requestStatus: "completed",
+    });
+    expect(seen[0]).toMatch(/^[0-9a-f]{64}$/);
+    expect(fake.calls.at(-1)).toEqual([
+      "seal_signature",
+      { signature_id: "s1", seal: null, timestamp_token: "tst" },
+    ]);
   });
 });
 

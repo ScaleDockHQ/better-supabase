@@ -38,7 +38,7 @@ const client = createFlagClient({
       defaultVariant: "off",
       enabled: true,
       rules: [{ variant: "on", roles: ["admin"] }],
-      rolloutPercentage: 0,
+      rolloutBps: 0,
       rolloutVariants: [],
       overrides: [],
     },

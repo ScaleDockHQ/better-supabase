@@ -99,7 +99,7 @@ export function attachmentPageSql(
 -- A keyset page of files, newest first (ADR 1077). Row security decides what
 -- the caller sees. filters is { subjectType, subjectId, status${has("documentType") ? ", documentTypeId" : ""} (each a value
 -- or a list), search, sort (createdAt, name, size), direction, facet, count,
--- limit, after, offset, paged, total, totalCap }.
+-- limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_attachments")}(tenant ${id}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

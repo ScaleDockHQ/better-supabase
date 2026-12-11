@@ -53,6 +53,24 @@ export type RetentionScope =
   | { readonly plan: string; readonly organizationId?: never }
   | { readonly organizationId?: never; readonly plan?: never };
 
+/** What `purgeExpired` deleted. */
+export interface ExpiredPurge {
+  /**
+   * Rows deleted per storage limitation kind (`applications`, `mail_tracking`,
+   * `recordings`, `enrichments`), for the kinds whose module is installed and
+   * that a policy names.
+   */
+  readonly deleted: Readonly<Record<string, number>>;
+  /**
+   * The Storage objects of the deleted recordings. Remove them with
+   * `storage.from(bucket).remove([path])`: SQL cannot delete Storage objects.
+   */
+  readonly objects: readonly {
+    readonly bucket: string;
+    readonly path: string;
+  }[];
+}
+
 export interface RetentionOptions extends BlockTemporalOptions {
   /** A service-role transport: the functions are granted to `service_role` only. */
   readonly transport: BlockTransport;
@@ -91,6 +109,41 @@ export interface Retention {
   holds(options?: {
     readonly includeReleased?: boolean;
   }): AsyncResult<readonly LegalHold[]>;
+  /**
+   * Storage limitation (GDPR Art. 5(1)(e)): deletes at most `batch` (default 1000)
+   * expired rows per kind of the `applications`, `mail_tracking`, `recordings`
+   * and `enrichments` kinds whose module is installed. A kind without a policy
+   * keeps its rows; a legal hold on the kind or a restriction of processing on
+   * the row's record keeps the row. Run it from a cron.
+   */
+  purgeExpired(options?: {
+    readonly batch?: number;
+  }): AsyncResult<ExpiredPurge>;
+}
+
+function purgeOf(value: unknown): ExpiredPurge {
+  const row = recordOf(value, "purge_expired_records");
+  const deleted: Record<string, number> = {};
+  const objects: { bucket: string; path: string }[] = [];
+
+  for (const [key, item] of Object.entries(row)) {
+    if (key === "objects") {
+      if (Array.isArray(item)) {
+        for (const object of item) {
+          const entry = recordOf(object, "purge_expired_records.objects");
+
+          objects.push({
+            bucket: textOf(entry["bucket"]),
+            path: textOf(entry["path"]),
+          });
+        }
+      }
+    } else {
+      deleted[key] = Number(item);
+    }
+  }
+
+  return { deleted, objects };
 }
 
 function policyOf(value: unknown): RetentionPolicy {
@@ -164,5 +217,7 @@ export function createRetention(options: RetentionOptions): Retention {
         { include_released: request.includeReleased ?? false },
         (value) => recordsOf(value, "list_legal_holds").map(holdOf),
       ),
+    purgeExpired: (request = {}) =>
+      call("purge_expired_records", { batch: request.batch ?? 1000 }, purgeOf),
   };
 }

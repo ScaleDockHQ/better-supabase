@@ -14,6 +14,14 @@ export {
 } from "./reactions.ts";
 
 export {
+  EMOJI_SHORTCODE,
+  isRgiEmoji,
+  normalizeEmoji,
+} from "../../text/emoji.ts";
+
+export { EMOJI_UNICODE_VERSION } from "../../text/emoji-data.ts";
+
+export {
   dbTransport,
   rpcTransport,
   sqlTransport,

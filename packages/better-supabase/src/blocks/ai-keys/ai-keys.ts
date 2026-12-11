@@ -1,5 +1,6 @@
 import type { RequiredTenantOption } from "../../core/entity-list.ts";
 import type { CredentialRef } from "../../credentials/provider.ts";
+import type { AllowUrl } from "../webhooks/url-policy.ts";
 import type {
   AiBatch,
   AiProviderKey,
@@ -30,6 +31,7 @@ import {
   recordsOf,
   pageOf,
 } from "../shared.ts";
+import { publicUrl } from "../webhooks/url-policy.ts";
 import { batchListSurface, keyListSurface } from "./lists.ts";
 import { batchOf, itemOf, keyOf, refOf } from "./rows.ts";
 
@@ -52,6 +54,98 @@ export type {
 const sameRef = (a: CredentialRef, b: CredentialRef): boolean =>
   JSON.stringify(a) === JSON.stringify(b);
 
+/**
+ * A settings key whose name says it holds a secret. The SQL function refuses
+ * the same names at any depth.
+ */
+const SECRET_SETTING = /key|token|secret|passw|authorization/i;
+
+const BASE_URL = /^base_?url$/i;
+
+/** The first settings key, at any depth, named like a secret. */
+function secretSetting(value: unknown): string | undefined {
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = secretSetting(item);
+
+      if (found !== undefined) {
+        return found;
+      }
+    }
+
+    return undefined;
+  }
+
+  if (!isRecord(value)) {
+    return undefined;
+  }
+
+  for (const [name, item] of Object.entries(value)) {
+    if (SECRET_SETTING.test(name)) {
+      return name;
+    }
+
+    const found = secretSetting(item);
+
+    if (found !== undefined) {
+      return found;
+    }
+  }
+
+  return undefined;
+}
+
+const invalidSettings = (hint: string, message: string) =>
+  err(dbError("invalid_input", message, { hint }));
+
+/**
+ * Refuses settings that hold a secret, and a base URL outside `allowUrl` (by
+ * default `publicUrl()`: HTTPS, no credentials, public addresses only).
+ */
+function checkSettings(
+  settings: Readonly<Record<string, unknown>> | undefined,
+  allowUrl: () => AllowUrl,
+): AsyncResult<true> {
+  return AsyncResult.from(async () => {
+    if (settings === undefined) {
+      return ok(true as const);
+    }
+
+    const secret = secretSetting(settings);
+
+    if (secret !== undefined) {
+      return invalidSettings(
+        "AI_PROVIDER_KEY_SETTINGS_SECRET",
+        `settings.${secret} looks like a secret: store it in the credential`,
+      );
+    }
+
+    for (const [name, value] of Object.entries(settings)) {
+      if (!BASE_URL.test(name) || value === undefined) {
+        continue;
+      }
+
+      const url = typeof value === "string" ? URL.parse(value) : null;
+      let allowed = false;
+
+      try {
+        allowed = url !== null && (await allowUrl()(url));
+      } catch {
+        allowed = false;
+      }
+
+      if (!allowed) {
+        return invalidSettings(
+          "AI_PROVIDER_KEY_BASE_URL_UNSAFE",
+          `settings.${name} must be a public https URL`,
+        );
+      }
+    }
+
+    return ok(true as const);
+  });
+}
+
 /** Per-tenant provider keys and provider batch jobs. */
 export function createAiKeys(options: AiKeysOptions): AiKeys {
   applyTemporal(options);
@@ -64,6 +158,13 @@ export function createAiKeys(options: AiKeysOptions): AiKeys {
   );
 
   const credentials = options.credentials;
+  let allowUrl: AllowUrl | undefined = options.allowBaseUrl;
+
+  const baseUrlPolicy = (): AllowUrl => {
+    allowUrl ??= publicUrl();
+
+    return allowUrl;
+  };
 
   const revoke = (
     ref: CredentialRef,
@@ -123,26 +224,30 @@ export function createAiKeys(options: AiKeysOptions): AiKeys {
             : rows.slice(0, options.limit);
         }),
       upsert: ({ organizationId, key }) =>
-        call(
-          "upsert_ai_provider_key",
-          {
-            tenant: organizationId,
-            provider: key.provider,
-            credential_ref: key.credentialRef,
-            name: key.name,
-            settings: key.settings,
-            enabled: key.enabled,
-          },
-          (value) => recordOf(value, "upsert_ai_provider_key"),
-        ).andThen((saved) => {
-          const stored = keyOf(saved["key"]);
-          const replaced = saved["replaced"];
+        checkSettings(key.settings, baseUrlPolicy)
+          .andThen(() =>
+            call(
+              "upsert_ai_provider_key",
+              {
+                tenant: organizationId,
+                provider: key.provider,
+                credential_ref: key.credentialRef,
+                name: key.name,
+                settings: key.settings,
+                enabled: key.enabled,
+              },
+              (value) => recordOf(value, "upsert_ai_provider_key"),
+            ),
+          )
+          .andThen((saved) => {
+            const stored = keyOf(saved["key"]);
+            const replaced = saved["replaced"];
 
-          return isRecord(replaced) &&
-            !sameRef(refOf(replaced), stored.credentialRef)
-            ? revoke(refOf(replaced), stored.organizationId).map(() => stored)
-            : AsyncResult.ok(stored);
-        }),
+            return isRecord(replaced) &&
+              !sameRef(refOf(replaced), stored.credentialRef)
+              ? revoke(refOf(replaced), stored.organizationId).map(() => stored)
+              : AsyncResult.ok(stored);
+          }),
       remove: (keyId) =>
         call("delete_ai_provider_key", { id: keyId }, (value) =>
           value === null || value === undefined ? undefined : keyOf(value),

@@ -198,7 +198,6 @@ export interface AppraisalListOptions {
   readonly mine?: boolean;
   /** 1 to 200. Default 50. */
   readonly limit?: number;
-  readonly offset?: number;
 }
 
 export interface Appraisals {

@@ -182,6 +182,7 @@ describe("state machine block", () => {
         subject: { type: "quote", id: "q1" },
         page: {
           cursor: Temporal.Instant.from("2026-10-03T00:00:00Z"),
+          cursorId: "h3",
           limit: 10,
         },
       })
@@ -200,6 +201,7 @@ describe("state machine block", () => {
       subject_type: "quote",
       subject_id: "q1",
       before: "2026-10-03T00:00:00Z",
+      before_id: "h3",
       max_rows: 10,
     });
   });

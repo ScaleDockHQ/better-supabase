@@ -33,6 +33,10 @@ import {
   voidDeposit,
 } from "./bookings-capacity.ts";
 import { contract } from "./bookings-contract.ts";
+import {
+  customerEmailChecks,
+  customerEmailUpgrade,
+} from "./bookings-emails.ts";
 import { catalogLists, customerList } from "./bookings-lists.ts";
 import { bookingPages } from "./bookings-pages.ts";
 import {
@@ -987,7 +991,8 @@ function build(ctx: BlockSqlContext): string {
   };
 
   return `${schemaPreamble(ctx)}
-${tables(p)}${seatFunctions(p)}${setup(p)}${slots(p)}${lifecycle(p)}${capacityFunctions(p)}${catalogLists(p)}${customerList(p)}${bookingPages(p)}${publicBooking(p)}${recurringOn(ctx) ? seriesFunctions(p) : ""}${bookWithReminder(ctx)}`;
+${tables(p)}${customerEmailChecks(ctx)}
+${seatFunctions(p)}${setup(p)}${slots(p)}${lifecycle(p)}${capacityFunctions(p)}${catalogLists(p)}${customerList(p)}${bookingPages(p)}${publicBooking(p)}${recurringOn(ctx) ? seriesFunctions(p) : ""}${bookWithReminder(ctx)}`;
 }
 
 export const BOOKINGS: BlockSqlDefinition = {
@@ -1008,7 +1013,8 @@ export const BOOKINGS: BlockSqlDefinition = {
   ],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 1,
+  version: 2,
+  upgrades: [customerEmailUpgrade],
   names: NAMES,
   contract,
   build,

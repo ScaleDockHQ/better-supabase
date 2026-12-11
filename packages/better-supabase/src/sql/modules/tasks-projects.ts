@@ -31,6 +31,7 @@ export function projectWorkSql(ctx: BlockSqlContext): string {
   alter("items", "milestone", "uuid");
   alter("items", "duplicateOf", "uuid");
   alter("items", "snoozedUntil", "timestamptz");
+  alter("items", "dueOn", "date");
   alter("projects", "template", "boolean not null default false");
   alter("iterations", "number", "integer");
   alter("iterations", "description", "text");

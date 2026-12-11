@@ -17,6 +17,7 @@ import {
   pledgeInputSchema,
 } from "../../../src/blocks/donations/index.ts";
 import { money } from "../../../src/commerce/money.ts";
+import { encodePageCursor } from "../../../src/core/cursor.ts";
 import { dbError } from "../../../src/core/errors.ts";
 import { AsyncResult } from "../../../src/core/result.ts";
 import { fieldsTransport } from "../fields-transport.ts";
@@ -1449,7 +1450,7 @@ describe("gift fields", () => {
     const refused = await donations.giftPage({ filters: { amount: ["1"] } });
 
     expect(gifts.items).toHaveLength(1);
-    expect(pledges.nextCursor).toEqual(["a"]);
+    expect(pledges.nextCursor).toEqual(encodePageCursor(["a"]));
     expect(t.calls[0]?.[1]).toEqual({
       tenant: "org-1",
       filters: {

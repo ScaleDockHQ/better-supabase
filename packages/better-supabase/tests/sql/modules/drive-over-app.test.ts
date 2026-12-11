@@ -227,6 +227,7 @@ declare
   v_drive uuid;
   v_folder jsonb;
   v_child jsonb;
+  v_page jsonb;
   v_connection jsonb;
   v_mirror uuid;
   v_count integer;
@@ -248,6 +249,7 @@ begin
   if v_child ->> 'kind' <> 'folder' then
     raise exception 'folder %', v_child;
   end if;
+  perform better_supabase.drive_create_folder('${TENANT}', (v_folder ->> 'id')::uuid, 'Zed', null, null, v_drive);
   perform better_supabase.drive_share((v_folder ->> 'id')::uuid, 'user', '${BOB}', 'editor');
   if (select role from public.file_node_grants where user_id = '${BOB}') <> 'editor' then
     raise exception 'node grant';
@@ -258,9 +260,20 @@ begin
   if not better_supabase.drive_can((v_child ->> 'id')::uuid, 'editor') then
     raise exception 'can';
   end if;
-  if jsonb_array_length(better_supabase.drive_list('${TENANT}', (v_folder ->> 'id')::uuid, 50, 0, v_drive) -> 'items') <> 1 then
-    raise exception 'list %', better_supabase.drive_list('${TENANT}', (v_folder ->> 'id')::uuid, 50, 0, v_drive);
+  v_page := better_supabase.drive_list('${TENANT}', (v_folder ->> 'id')::uuid, 1, null, v_drive);
+  if jsonb_array_length(v_page) <> 1 or v_page -> 0 ->> 'name' <> 'Inner' then
+    raise exception 'list %', v_page;
   end if;
+  v_page := better_supabase.drive_list('${TENANT}', (v_folder ->> 'id')::uuid, 1, (v_page -> 0 ->> 'id')::uuid, v_drive);
+  if jsonb_array_length(v_page) <> 1 or v_page -> 0 ->> 'name' <> 'Zed' then
+    raise exception 'next page %', v_page;
+  end if;
+  begin
+    perform better_supabase.drive_list('${TENANT}', (v_folder ->> 'id')::uuid, 1, gen_random_uuid(), v_drive);
+    raise exception 'an unknown after was accepted';
+  exception when invalid_parameter_value then
+    null;
+  end;
   perform better_supabase.drive_rename((v_child ->> 'id')::uuid, 'Renamed');
   perform better_supabase.drive_move((v_child ->> 'id')::uuid, null);
   perform better_supabase.drive_unshare((v_folder ->> 'id')::uuid, 'user', '${BOB}');
@@ -281,6 +294,11 @@ begin
   ${AS_ALICE}
   if jsonb_array_length(better_supabase.drive_list_drives('${TENANT}')) <> 2 then
     raise exception 'drives';
+  end if;
+  v_page := better_supabase.drive_list_drives('${TENANT}', 1);
+  if jsonb_array_length(better_supabase.drive_list_drives('${TENANT}', 1, (v_page -> 0 ->> 'id')::uuid)) <> 1
+    or better_supabase.drive_list_drives('${TENANT}', 1, (v_page -> 0 ->> 'id')::uuid) -> 0 ->> 'id' = v_page -> 0 ->> 'id' then
+    raise exception 'drive pages %', v_page;
   end if;
   perform better_supabase.drive_disconnect((v_connection ->> 'id')::uuid);
   perform better_supabase.drive_delete((v_folder ->> 'id')::uuid);

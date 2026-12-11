@@ -126,7 +126,7 @@ grant execute on function ${signature} to authenticated, service_role;`;
 -- { channel (${CHANNELS.join(", ")}), botMode (${BOT_MODES.join(", ")}), archived
 -- (true lists only the archived ones; archived inboxes are hidden by default),
 -- search (name and address), sort (name, createdAt), direction, facet (channel,
--- botMode), count, limit, after, offset, paged, total, totalCap }.
+-- botMode), count, limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_inboxes")}(tenant ${id}, filters jsonb default '{}'::jsonb)
 returns jsonb
 language plpgsql
@@ -169,7 +169,7 @@ ${authed(`${fn("get_inbox")}(uuid)`)}
 -- The message templates of a tenant as a keyset page (ADR 1077), by name.
 -- filters is { channel, language, inboxId (each a value or a list), search
 -- (name and body), sort (name, createdAt), direction, facet (channel,
--- language), count, limit, after, offset, paged, total, totalCap }.
+-- language), count, limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_message_templates")}(tenant ${id}, filters jsonb default '{}'::jsonb)
 returns jsonb
 language plpgsql

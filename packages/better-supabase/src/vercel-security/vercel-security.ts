@@ -260,7 +260,7 @@ export function botIdCheck(
 }
 
 /**
- * A guard that refuses bots with a `problem+json` 403 and the hint
+ * A guard that refuses bots with a `problem+json` 403 and the code
  * `BOT_DETECTED`. It passes the request's headers to `checkBotId`, which reads
  * them only where it has no Vercel request context (local development); on
  * Vercel it reads the request itself.
@@ -281,7 +281,7 @@ export function botIdGuard(options: BotIdGuardOptions): VercelGuard {
 /**
  * A guard on a Vercel Firewall rate limit rule. A limited request gets a
  * `problem+json` 429 with `Retry-After`, and one the Firewall blocked a 403
- * with the hint `FIREWALL_BLOCKED`. A rule id the Firewall doesn't know, or a
+ * with the code `FIREWALL_BLOCKED`. A rule id the Firewall doesn't know, or a
  * failed check, follows `onError`.
  */
 export function firewallRateLimit(

@@ -54,6 +54,14 @@ export type {
 
 export { emailChannel } from "./email.ts";
 
+export {
+  createUnsubscribeHandler,
+  unsubscribeTarget,
+  type UnsubscribeHandlerOptions,
+  type UnsubscribeScope,
+  type UnsubscribeTargetOptions,
+} from "./unsubscribe.ts";
+
 export type { ComposedEmail, EmailChannelOptions } from "./email.ts";
 
 export {

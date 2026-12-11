@@ -58,7 +58,7 @@ begin
       ${n("error")} = excluded.${n("error")}, ${n("updatedAt")} = now()
     returning * into v_row;
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
-    ${q.invalid("a rendition has a format of up to 20 characters, a width and height above 0, a size of 0 or more and a path of up to 1000 characters")}
+    ${q.invalid("a rendition has a media type such as image/webp as its format, a width and height above 0, a size of 0 or more and a path of up to 1000 characters")}
   end;
   ${ctx.record({
     type: "dam_rendition.recorded",
@@ -169,7 +169,7 @@ begin
   begin
     insert into ${rights} (${u("tenant")}, ${u("node")}, ${u("licensee")}, ${u("territory")}, ${u("channel")}, ${u("startsOn")}, ${u("expiresOn")}, ${u("note")}, ${u("createdBy")})
     values (grant_usage_right.tenant, (grant_usage_right.input ->> 'nodeId')::uuid, trim(grant_usage_right.input ->> 'licensee'),
-      nullif(trim(grant_usage_right.input ->> 'territory'), ''), nullif(trim(grant_usage_right.input ->> 'channel'), ''),
+      nullif(upper(trim(grant_usage_right.input ->> 'territory')), ''), nullif(trim(grant_usage_right.input ->> 'channel'), ''),
       coalesce((grant_usage_right.input ->> 'startsOn')::date, current_date), (grant_usage_right.input ->> 'expiresOn')::date,
       nullif(trim(grant_usage_right.input ->> 'note'), ''), auth.uid())
     returning * into v_row;
@@ -233,8 +233,8 @@ ${userGrant(`${fn("get_usage_right")}(uuid)`)}
 
 -- Usage rights, soonest expiry first. filters is { nodeId, status: 'upcoming'
 -- | 'active' | 'expired' | 'revoked' (nodeId and status each a value or a list of
--- them), expiringWithinDays, sort, direction, facet, count, limit, after, offset,
--- paged, total, totalCap } (ADR 0749).
+-- them), expiringWithinDays, sort, direction, facet, count, limit, after, paged,
+-- total, totalCap } (ADR 0749).
 create or replace function ${fn("list_usage_rights")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -279,7 +279,7 @@ begin
   select * into v_row from ${rights} x
   where x.${u("tenant")} = check_usage.tenant and x.${u("node")} = check_usage.node_id
     and ${q.rightStatus("x", "v_day")} = 'active'
-    and (x.${u("territory")} is null or x.${u("territory")} = v_filters ->> 'territory')
+    and (x.${u("territory")} is null or x.${u("territory")} = upper(v_filters ->> 'territory'))
     and (x.${u("channel")} is null or x.${u("channel")} = v_filters ->> 'channel')
   order by x.${u("expiresOn")} desc nulls first, x.${u("id")}
   limit 1;

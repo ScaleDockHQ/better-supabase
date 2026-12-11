@@ -20,6 +20,7 @@ import {
 } from "../subjects.ts";
 import { inlineSubjectReadable } from "./attachments-app.ts";
 import { OPERATIONS } from "./permissions-model.ts";
+import { reactionEmojiFunction } from "./reactions-emoji.ts";
 
 const PAYLOAD = [
   "organizationId",
@@ -337,7 +338,15 @@ drop trigger if exists ${ctx.trigger("reactions_check")} on ${reactions};
 drop trigger if exists ${ctx.trigger("reactions_tally")} on ${reactions};
 drop trigger if exists ${ctx.trigger("reactions_changed")} on ${reactions};
 
--- A custom emoji's :shortcode: must exist in the reaction's tenant.
+-- The canonical form of an emoji reaction: NFC and the fully qualified RGI
+-- sequence (Unicode emoji-test.txt), or a :shortcode:; null for anything else.
+-- normalizeEmoji in better-supabase/blocks/reactions computes the same.
+${reactionEmojiFunction(fn("reaction_emoji"))}
+${userGrant(`${fn("reaction_emoji")}(text)`)}
+
+-- An emoji reaction is stored in its canonical form, so the same emoji in
+-- another qualification counts once. A custom emoji's :shortcode: must exist
+-- in the reaction's tenant.
 create or replace function ${fn("reactions_check")}()
 returns trigger
 language plpgsql
@@ -345,6 +354,12 @@ security definer
 set search_path = ''
 as $$
 begin
+  if new.${c("kind")} = 'emoji' then
+    new.${c("emoji")} := ${fn("reaction_emoji")}(new.${c("emoji")});
+    if new.${c("emoji")} is null then
+      ${fail("REACTION_INVALID", "emoji must be one RGI emoji or a :shortcode:", "22023")}
+    end if;
+  end if;
   if new.${c("emoji")} ~ ${sqlString(SHORTCODE)} and not exists (
     select 1 from ${emojiTable} x
     where x.${e("tenant")} = new.${c("tenant")} and x.${e("shortcode")} = trim(both ':' from new.${c("emoji")})
@@ -468,6 +483,7 @@ as $$
 declare
   v_actor text;
   v_user uuid;
+  v_emoji text := ${fn("reaction_emoji")}(react.emoji);
 begin
   if ${SERVICE_CALLER} then
     v_actor := coalesce(react.actor, 'service');
@@ -479,19 +495,19 @@ begin
     v_user := (select auth.uid());
     v_actor := v_user::text;
   end if;
-  if react.emoji is null or length(react.emoji) not between 1 and 64 or react.emoji ~ '\\s' then
-    ${fail("REACTION_INVALID", "emoji must be 1 to 64 characters without spaces", "22023")}
+  if v_emoji is null or length(v_emoji) > 64 then
+    ${fail("REACTION_INVALID", "emoji must be one RGI emoji or a :shortcode:", "22023")}
   end if;
   ${ctx.hook("before_react", [
     [ctx.idType, "react.tenant"],
     ["text", "react.subject_type"],
     ["text", "react.subject_id"],
-    ["text", "react.emoji"],
+    ["text", "v_emoji"],
     ["boolean", "coalesce(react.present, true)"],
   ])}
   if coalesce(react.present, true) then
     insert into ${reactions} (${c("tenant")}, ${c("subjectType")}, ${c("subjectId")}, ${c("actor")}, ${c("user")}, ${c("emoji")}${emojiKind.column})
-    values (react.tenant, react.subject_type, react.subject_id, v_actor, v_user, react.emoji${emojiKind.value})
+    values (react.tenant, react.subject_type, react.subject_id, v_actor, v_user, v_emoji${emojiKind.value})
     on conflict do nothing;
   else
     delete from ${reactions} r
@@ -500,13 +516,13 @@ begin
       and r.${c("tenant")} = react.tenant
       and r.${c("actor")} = v_actor
       and r.${c("kind")} = 'emoji'
-      and r.${c("emoji")} = react.emoji;
+      and r.${c("emoji")} = v_emoji;
   end if;
   ${ctx.hook("after_react", [
     [ctx.idType, "react.tenant"],
     ["text", "react.subject_type"],
     ["text", "react.subject_id"],
-    ["text", "react.emoji"],
+    ["text", "v_emoji"],
     ["boolean", "coalesce(react.present, true)"],
   ])}
   return ${fn("reaction_list")}(react.tenant, react.subject_type, react.subject_id);
@@ -728,6 +744,33 @@ function contract(): readonly BlockSqlContractFunction[] {
   ];
 }
 
+/** The upgrade step from version 2: stored emoji in canonical form, merged. */
+function reactionEmojiUpgradeSql(ctx: BlockSqlContext): string {
+  if (ctx.mode === "custom") {
+    return "";
+  }
+
+  const t = ctx.table("reactions");
+  const c = (column: string): string => ctx.col("reactions", column);
+
+  const canonical = (value: string): string =>
+    `${ctx.fn("reaction_emoji")}(${value})`;
+
+  return `${reactionEmojiFunction(ctx.fn("reaction_emoji"))}
+delete from ${t} r using (
+  select x.${c("id")} as id, row_number() over (
+    partition by x.${c("subjectType")}, x.${c("subjectId")}, x.${c("actor")}, ${canonical(`x.${c("emoji")}`)}
+    order by (x.${c("emoji")} = ${canonical(`x.${c("emoji")}`)}) desc, x.${c("id")}
+  ) as position
+  from ${t} x
+  where x.${c("kind")} = 'emoji' and ${canonical(`x.${c("emoji")}`)} is not null
+) d
+where r.${c("id")} = d.id and d.position > 1;
+update ${t} x set ${c("emoji")} = ${canonical(`x.${c("emoji")}`)}
+where x.${c("kind")} = 'emoji' and ${canonical(`x.${c("emoji")}`)} is not null
+  and ${canonical(`x.${c("emoji")}`)} <> x.${c("emoji")};`;
+}
+
 export const REACTIONS: BlockSqlDefinition = {
   internal: ["reaction_subject_visible"],
   name: "reactions",
@@ -739,7 +782,15 @@ export const REACTIONS: BlockSqlDefinition = {
   integrates: ["outbox", "messaging"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 2,
+  version: 3,
+  upgrades: [
+    {
+      from: 2,
+      description:
+        "Emoji reactions are stored in NFC and their fully qualified RGI form, and react() and inserts refuse anything else but a :shortcode:. The step rewrites stored reactions and keeps one of each actor's reactions that become the same emoji; a stored value that is neither stays as it is.",
+      sql: reactionEmojiUpgradeSql,
+    },
+  ],
   names: NAMES,
   topics: (ctx) => [`${topicOf(ctx)}:{tenant}`],
   contract,

@@ -156,7 +156,11 @@ export interface PostsFilter {
   readonly archived?: boolean;
   /** 1 to 200. Default 50. */
   readonly limit?: number;
-  readonly offset?: number;
+  /**
+   * The id of the last post of the previous page: the page continues strictly
+   * after it in the same `sort` (keyset paging, there is no offset).
+   */
+  readonly after?: string;
 }
 
 export interface Posts<F extends object = Record<never, never>> {

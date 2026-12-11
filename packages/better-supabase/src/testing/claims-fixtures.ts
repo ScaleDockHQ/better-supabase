@@ -50,6 +50,7 @@ const agentAct = {
   kind: "agent",
   sub: "agent-7",
   tools: ["search_knowledge"],
+  read_only: false,
   act: chain,
 } as const;
 
@@ -68,7 +69,7 @@ const agentActReadOnly = {
  * scopes `openid` and `email` are left out of the delegation), `agentChain` an
  * RFC 8693 chain without `kind`, and `agentRun` and `agentRunReadOnly` what
  * `agentClaims` mints over that chain (`act.kind: "agent"`, with `readOnly:
- * true` for the second).
+ * false` for the first and the default `readOnly: true` for the second).
  */
 export const supabaseClaimFixtures: Readonly<
   Record<SupabaseClaimFixtureName, SupabaseClaimFixture>

@@ -356,10 +356,11 @@ export function powersyncNotificationsTransport(
 
       case "notification_page": {
         const all = await list(args);
-        const skip = Math.max(Number(args["skip"] ?? 0), 0);
 
+        // The page continues from its before/before_id cursor; there is no
+        // offset (ADR 1340).
         return {
-          items: all.slice(skip, skip + limit(args["max_items"], 1)),
+          items: all.slice(0, limit(args["max_items"], 1)),
           total: all.length,
         };
       }

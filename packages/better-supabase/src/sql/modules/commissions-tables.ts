@@ -142,8 +142,8 @@ create table if not exists ${entries} (
   ${c("reversedAt")} timestamptz,
   ${c("createdAt")} timestamptz not null default now(),
   unique (${c("tenant")}, ${c("sourceType")}, ${c("sourceId")}, ${c("seller")}),
-  foreign key (${c("tenant")}, ${c("plan")}) references ${plans} (${p("tenant")}, ${p("id")}),
-  foreign key (${c("tenant")}, ${c("statement")}) references ${statements} (${s("tenant")}, ${s("id")})
+  foreign key (${c("tenant")}, ${c("plan")}) references ${plans} (${p("tenant")}, ${p("id")}) on delete no action,
+  foreign key (${c("tenant")}, ${c("statement")}) references ${statements} (${s("tenant")}, ${s("id")}) on delete no action
 );
 create index if not exists ${name("entries", "seller_idx")} on ${entries} (${c("tenant")}, ${c("seller")}, ${c("currency")}, ${c("occurredOn")});
 create index if not exists ${name("entries", "statement_idx")} on ${entries} (${c("tenant")}, ${c("statement")});

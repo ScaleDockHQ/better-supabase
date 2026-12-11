@@ -1101,7 +1101,15 @@
                       "effects": {
                         "type": "array",
                         "items": {
-                          "enum": ["read", "write", "delete", "external"],
+                          "enum": [
+                            "read",
+                            "write",
+                            "delete",
+                            "external",
+                            "pay",
+                            "publish",
+                            "access"
+                          ],
                           "type": "string"
                         }
                       },
@@ -5358,6 +5366,7 @@
                 "type": "number",
                 "default": 600
               },
+              "moderationRetention": {},
               "meterUsage": {
                 "type": "boolean",
                 "default": true
@@ -7589,6 +7598,10 @@
                 "type": "string",
                 "default": "array"
               },
+              "claimLimit": {
+                "type": "number",
+                "default": 50
+              },
               "roleThrough": {},
               "sameTenant": {},
               "roles": {}
@@ -8552,6 +8565,10 @@
               "noOverlap": {
                 "type": "boolean",
                 "default": false
+              },
+              "timeZone": {
+                "type": "string",
+                "default": "UTC"
               }
             }
           }
@@ -8712,6 +8729,10 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
+              "appWideStreams": {
+                "type": "boolean",
+                "default": false
+              },
               "retention": {
                 "type": "string",
                 "default": "7 days"
@@ -8800,7 +8821,7 @@
               "hook": {},
               "policies": {
                 "type": "boolean",
-                "default": false
+                "default": true
               }
             }
           }
@@ -8888,6 +8909,9 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "requireAal": {
+                "type": "string"
               }
             }
           }
@@ -9290,7 +9314,7 @@
             "properties": {
               "currency": {
                 "type": "string",
-                "default": "usd"
+                "default": "USD"
               }
             }
           }

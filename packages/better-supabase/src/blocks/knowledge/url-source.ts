@@ -1,4 +1,5 @@
 import type { ListPage } from "../../core/block-helpers.ts";
+import type { ContentUsage } from "./content-usage.ts";
 import type { KnowledgeExtractor } from "./extractors.ts";
 import type {
   Knowledge,
@@ -9,12 +10,16 @@ import type {
 import { dbError } from "../../core/errors.ts";
 import { AsyncResult, err, ok } from "../../core/result.ts";
 import { errorText } from "../shared.ts";
+import { contentUsageOf } from "./content-usage.ts";
 import { chunk, textExtract } from "./knowledge.ts";
 
 const DEFAULT_MAX_BYTES = 5 * 1024 * 1024;
 const DEFAULT_TIMEOUT_MS = 15_000;
 const MAX_REDIRECTS = 5;
 const HTML_TYPE = /^(text\/html|application\/xhtml\+xml)$/;
+
+/** RFC 9309 asks crawlers to parse at least 500 KiB of robots.txt. */
+const ROBOTS_MAX_BYTES = 500 * 1024;
 
 export interface UrlSourceOptions {
   readonly knowledge: Knowledge;
@@ -37,6 +42,19 @@ export interface UrlSourceOptions {
   readonly extract?: KnowledgeExtractor;
   /** Sent with each request, such as a `User-Agent`. */
   readonly headers?: Readonly<Record<string, string>>;
+  /**
+   * Refuses a page whose AI usage preferences (IETF aipref) disallow AI use
+   * (`ai-use=n`) with the hint `KNOWLEDGE_URL_AI_USE_REFUSED`. Default `true`.
+   * The preferences are stored on the document either way, under
+   * `metadata.contentUsage`; an unknown preference is ingested.
+   */
+  readonly respectContentUsage?: boolean;
+  /**
+   * Also reads the site's robots.txt `Content-Usage` rules for this crawler,
+   * named by its product token, and combines them with the header (the more
+   * restrictive wins). Without it only the `Content-Usage` header counts.
+   */
+  readonly robotsTxt?: { readonly productToken: string };
 }
 
 export interface UrlIngestInput {
@@ -323,6 +341,7 @@ export function createUrlSource(options: UrlSourceOptions): UrlSource {
     readonly title: string | undefined;
     readonly text: string;
     readonly url: string;
+    readonly contentUsage: ContentUsage;
   }> =>
     AsyncResult.from(async () => {
       const timeout = AbortSignal.timeout(timeoutMs);
@@ -385,6 +404,32 @@ export function createUrlSource(options: UrlSourceOptions): UrlSource {
           );
         }
 
+        const contentUsage = contentUsageOf(
+          response.headers,
+          options.robotsTxt === undefined
+            ? undefined
+            : {
+                text: await robotsTxtOf(current, both),
+                path: `${current.pathname}${current.search}`,
+                productToken: options.robotsTxt.productToken,
+              },
+        );
+
+        if (
+          options.respectContentUsage !== false &&
+          contentUsage["ai-use"] === "disallowed"
+        ) {
+          await response.body?.cancel();
+
+          return err(
+            dbError(
+              "invalid_request",
+              `${current.href} states ai-use=n in its Content-Usage preferences`,
+              { hint: "KNOWLEDGE_URL_AI_USE_REFUSED" },
+            ),
+          );
+        }
+
         const mediaType =
           (response.headers.get("content-type") ?? "text/plain")
             .split(";")[0]
@@ -397,13 +442,14 @@ export function createUrlSource(options: UrlSourceOptions): UrlSource {
           if (HTML_TYPE.test(mediaType)) {
             const { title, text } = htmlToText(new TextDecoder().decode(data));
 
-            return ok({ title, text, url: current.href });
+            return ok({ title, text, url: current.href, contentUsage });
           }
 
           return ok({
             title: undefined,
             text: await extract({ mediaType }, data),
             url: current.href,
+            contentUsage,
           });
         } catch (cause) {
           return err(
@@ -416,6 +462,38 @@ export function createUrlSource(options: UrlSourceOptions): UrlSource {
 
       return err(refuse(`More than ${MAX_REDIRECTS} redirects`));
     });
+
+  // The robots.txt of the page's origin, or "" when there is none. It is not
+  // redirected, so it can't leave the checked host.
+  async function robotsTxtOf(page: URL, signal: AbortSignal): Promise<string> {
+    const address = new URL("/robots.txt", page);
+
+    if (refusedUrl(address, options.allowedHosts) !== undefined) {
+      return "";
+    }
+
+    try {
+      const response = await doFetch(address, {
+        redirect: "manual",
+        signal,
+        headers: { accept: "text/plain", ...options.headers },
+      });
+
+      if (!response.ok) {
+        await response.body?.cancel();
+
+        return "";
+      }
+
+      const data = await getCapped(response, ROBOTS_MAX_BYTES).catch(
+        () => new Uint8Array(),
+      );
+
+      return new TextDecoder().decode(data);
+    } catch {
+      return "";
+    }
+  }
 
   const ingest = (input: UrlIngestInput): AsyncResult<KnowledgeDocument> =>
     load(input.url, input.signal).andThen((page) =>
@@ -430,6 +508,7 @@ export function createUrlSource(options: UrlSourceOptions): UrlSource {
             kind: "url",
             url: input.url,
             fetchedAt: new Date().toISOString(),
+            contentUsage: page.contentUsage,
           },
           text: page.text,
         },
@@ -479,7 +558,7 @@ export function createUrlSource(options: UrlSourceOptions): UrlSource {
   }) =>
     AsyncResult.from(async () => {
       const found: KnowledgeDocument[] = [];
-      let after: readonly string[] | undefined;
+      let after: string | undefined;
 
       while (found.length < limit) {
         const page: Awaited<ReturnType<Knowledge["documents"]["page"]>> =

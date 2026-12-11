@@ -71,7 +71,7 @@ export function pipelinePageFunctions(idType: string, names: Names): string {
 -- Runs with the caller's rights, so row level security decides what shows.
 -- filters is { subjectType, key, scopeId (each a value or a list), search
 -- (name, key), sort (rank, name, key), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function ${fn("page_pipelines")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

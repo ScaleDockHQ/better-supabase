@@ -35,9 +35,20 @@ describe("sla module", () => {
       },
     });
 
-    expect(sql).toContain("at time zone 'Europe/Amsterdam'");
+    expect(sql).toContain("coalesce(sla_due_at.time_zone, 'Europe/Amsterdam')");
     expect(sql).toContain("'08:30'::time");
     expect(sql).toContain("'{1,2,3,4}'::integer[]");
+  });
+
+  it("counts a calendar's clocks in the calendar's own zone", () => {
+    const sql = body("sla", {});
+
+    expect(sql).toMatch(/"time_zone" text/u);
+    expect(sql).toContain("pg_catalog.pg_timezone_names");
+    expect(sql).toContain("SLA_CALENDAR_TIME_ZONE_INVALID");
+    expect(sql).toContain(
+      '"sla_holidays"(v_policy."calendar_id"), "better_supabase"."sla_time_zone"(v_policy."calendar_id"))',
+    );
   });
 
   it("binds a record's status and priority to its clocks", () => {

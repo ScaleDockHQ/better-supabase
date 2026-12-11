@@ -52,7 +52,8 @@ describe.skipIf(!live)("domains module", () => {
       expect(added.verification_token).toBeUndefined();
       expect(added.record?.name).toBe(`_better-supabase.${name}`);
       expect(added.record?.value).toMatch(
-        /^better-supabase-hostname-verification=[0-9a-f]{32}$/,
+        // Verification tokens are 32 random bytes (64 hex digits).
+        /^better-supabase-hostname-verification=[0-9a-f]{64}$/,
       );
       expect(
         (

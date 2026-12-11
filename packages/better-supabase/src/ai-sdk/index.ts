@@ -49,6 +49,11 @@ export {
   gatewayRunRelease,
   type GenerationInfo,
   type GenerationInfoClient,
+  TOKEN_USAGE_ATTRIBUTES,
+  TOKEN_USAGE_METERS,
+  type TokenUsage,
+  type TokenUsageSource,
+  tokenUsageOf,
 } from "./gateway-cost.ts";
 
 export {

@@ -71,7 +71,7 @@ const PLAN = {
   locationId: "l1",
   everyDays: 30,
   variantIds: ["v1"],
-  varianceLimitPct: "5.00",
+  varianceLimitBps: 500,
   nextRunOn: "2026-11-01",
   lastRunAt: AT,
   lastCountId: "k1",
@@ -205,8 +205,8 @@ describe("createWarehouse", () => {
       get_cycle_count_variance: () => ({
         countId: "k2",
         planId: "c1",
-        limitPct: "5.00",
-        maxVariancePct: "12.50",
+        limitBps: 500,
+        maxVarianceBps: 1250,
         overLimit: true,
         lines: [
           {
@@ -215,7 +215,7 @@ describe("createWarehouse", () => {
             expected: "8.000000",
             counted: "7.000000",
             variance: "-1.000000",
-            variancePct: "12.50",
+            varianceBps: 1250,
           },
         ],
       }),
@@ -239,12 +239,12 @@ describe("createWarehouse", () => {
 
     await warehouse.postCycleCount({ countId: "k2" }).orThrow();
 
-    expect(plan).toMatchObject({ everyDays: 30, varianceLimitPct: "5.00" });
+    expect(plan).toMatchObject({ everyDays: 30, varianceLimitBps: 500 });
     expect(plans[1]?.variantIds).toEqual([]);
     expect(run.countId).toBe("k2");
     expect(due).toEqual([{ planId: "c1", countId: "k2" }]);
     expect(variance.overLimit).toBe(true);
-    expect(variance.lines[0]?.variancePct).toBe("12.50");
+    expect(variance.lines[0]?.varianceBps).toBe(1250);
     expect(posted).toMatchObject({ approved: true });
     expect(t.calls).toContainEqual([
       "post_cycle_count",

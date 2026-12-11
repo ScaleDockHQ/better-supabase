@@ -407,7 +407,8 @@ create table if not exists ${assets} (
 );
 create index if not exists ${name("assets", "location_idx")} on ${assets} (${s("location")}, ${s("tenant")});
 create index if not exists ${name("assets", "assignee_idx")} on ${assets} (${s("tenant")}, ${s("assigneeType")}, ${s("assigneeId")}) where ${s("assigneeType")} is not null;
-create index if not exists ${name("assets", "kind_idx")} on ${assets} (${s("tenant")}, ${s("kind")}, ${s("status")});${ctx.has("assets", "parent") ? `\ncreate index if not exists ${name("assets", "parent_idx")} on ${assets} (${s("parent")}) where ${s("parent")} is not null;` : ""}${tracked ? `\ncreate index if not exists ${name("assets", "coordinates_idx")} on ${assets} (${s("tenant")}, ${s("latitude")}, ${s("longitude")}) where ${s("latitude")} is not null;` : ""}
+create index if not exists ${name("assets", "kind_idx")} on ${assets} (${s("tenant")}, ${s("kind")}, ${s("status")});
+create index if not exists ${name("assets", "created_idx")} on ${assets} (${s("tenant")}, ${s("createdAt")} desc, ${s("id")} desc);${ctx.has("assets", "parent") ? `\ncreate index if not exists ${name("assets", "parent_idx")} on ${assets} (${s("parent")}) where ${s("parent")} is not null;` : ""}${tracked ? `\ncreate index if not exists ${name("assets", "coordinates_idx")} on ${assets} (${s("tenant")}, ${s("latitude")}, ${s("longitude")}) where ${s("latitude")} is not null;` : ""}
 ${postgis && tracked ? `create index if not exists ${name("assets", "point_idx")} on ${assets} using gist (point);\n` : ""}
 create table if not exists ${assignments} (
   ${g("id")} uuid primary key default gen_random_uuid(),
@@ -583,6 +584,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
         "text",
         "text",
         "timestamptz",
+        "uuid",
         "integer",
       ],
       returns: "jsonb",

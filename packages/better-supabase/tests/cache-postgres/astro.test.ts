@@ -250,7 +250,7 @@ describe("astroPostgresCacheProvider", () => {
     });
 
     expect(() => provider.invalidate({ path: "/" })).toThrow(
-      "The Postgres Astro cache needs the project URL and the service role key in the env",
+      "The Postgres Astro cache needs the project URL (SUPABASE_URL) and the secret key (SUPABASE_SECRET_KEY) in the env",
     );
     vi.unstubAllEnvs();
   });

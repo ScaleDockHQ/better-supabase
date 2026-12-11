@@ -1,9 +1,10 @@
 import type { BlockMethodHooks } from "../core/block-hooks.ts";
 import type { DbError } from "../core/errors.ts";
-import type { Usage } from "./usage/usage.ts";
+import type { Usage, UsageStatus } from "./usage/usage.ts";
 
 import { dbError } from "../core/errors.ts";
 import { isRecord } from "../core/guards.ts";
+import { nowInstant } from "../core/temporal.ts";
 
 /**
  * The one shape of a `quota` option: the usage meter a feature counts against
@@ -62,6 +63,28 @@ function tenantOf(args: readonly unknown[], key = "organizationId") {
   return typeof value === "string" ? value : undefined;
 }
 
+/**
+ * The limit, the seconds until the period resets (`Retry-After`) and the
+ * period's length of a meter's status, for the RateLimit fields of the 429.
+ */
+function quotaWindow(
+  status: Pick<UsageStatus, "limit" | "startsAt" | "resetsAt">,
+): { limit?: number; retryAfter: number; window?: number } {
+  const now = nowInstant().epochMilliseconds;
+  const resets = status.resetsAt.epochMilliseconds;
+
+  const window =
+    status.startsAt === undefined
+      ? undefined
+      : Math.ceil((resets - status.startsAt.epochMilliseconds) / 1000);
+
+  return {
+    ...(status.limit === undefined ? {} : { limit: status.limit }),
+    retryAfter: Math.max(1, Math.ceil((resets - now) / 1000)),
+    ...(window !== undefined && window > 0 ? { window } : {}),
+  };
+}
+
 /** The hooks that apply a block's `limits` and `meters`, by method name. */
 export function meteringHooks(
   block: string,
@@ -111,9 +134,7 @@ export function meteringHooks(
           `The ${limit.meter} limit is reached.`,
           {
             meter: limit.meter,
-            ...(status.ok && status.data.limit !== undefined
-              ? { limit: status.data.limit }
-              : {}),
+            ...(status.ok ? quotaWindow(status.data) : {}),
           },
         );
       },

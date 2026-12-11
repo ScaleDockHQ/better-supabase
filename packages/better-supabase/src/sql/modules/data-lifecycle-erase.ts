@@ -90,8 +90,10 @@ function eraseAllowed(ctx: BlockSqlContext, tenant: string): string {
  * removed, blanked, kept and held, each by table. A table under an active legal
  * hold on its retention kind is left untouched and reported under `held`; a
  * hold on every kind holds them all. It never deletes a table that declares
- * `anonymize` or `keep`, and it reaches only the request's own tenant. The
- * request stays open: `fulfil_data_subject_request` closes it.
+ * `anonymize` or `keep`, and it reaches only the request's own tenant. A record
+ * under an active restriction of processing (Art. 18) is refused until the
+ * restriction is lifted. The request stays open: `fulfil_data_subject_request`
+ * closes it.
  */
 export function eraseSql(ctx: BlockSqlContext): string {
   const entries = eraseEntries(ctx);
@@ -164,7 +166,8 @@ export function eraseSql(ctx: BlockSqlContext): string {
 -- declare a lifecycle erase mode (ADR 0903). delete removes the rows, anonymize
 -- sets the personal columns to null and keeps the row, keep leaves it. A table
 -- under an active legal hold is untouched and listed under held. The request
--- must be a verified, open erasure; fulfil_data_subject_request closes it.
+-- must be a verified, open erasure of a record whose processing is not
+-- restricted (Art. 18); fulfil_data_subject_request closes it.
 create or replace function ${fn("erase_data_subject")}(request_id uuid)
 returns jsonb
 language plpgsql
@@ -198,6 +201,9 @@ begin
   end if;
   if v_row.${c("subjectType")} is null then
     ${fail("DSAR_INVALID", "an erasure request names the record to erase", "22023")}
+  end if;
+  if ${fn("is_subject_restricted")}(v_row.${c("tenant")}::text, v_row.${c("subjectType")}, v_row.${c("subjectId")}) then
+    ${conflict("DSAR_RESTRICTED", "the record's processing is restricted; lift the restriction first")}
   end if;
 ${steps.join("\n")}${fiscal.join("")}
   return jsonb_build_object('removed', v_removed, 'blanked', v_blanked, 'kept', v_kept, 'held', v_held);

@@ -133,8 +133,6 @@ export interface LimsSampleListOptions {
   readonly status?: LimsSampleStatus;
   /** 1 to 200. Default 50. */
   readonly limit?: number;
-  /** Pages by number. Use `after` through `samplePage` to page by keyset. */
-  readonly offset?: number;
 }
 
 /** The answer of {@link Lims.instrumentStatus}. */

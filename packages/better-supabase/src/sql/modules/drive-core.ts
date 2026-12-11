@@ -10,7 +10,7 @@ import {
   SERVICE_CALLER,
   userGrant,
 } from "../shared.ts";
-import { driveDrivesSql } from "./drive-drives.ts";
+import { driveDrivesSql, nodeListKeyset } from "./drive-drives.ts";
 import { driveGrantsSql } from "./drive-grants.ts";
 import { driveHoldsSql } from "./drive-holds.ts";
 import { CONFLICTS, deleteKey, READ_ONLY_GUARD } from "./drive-kit.ts";
@@ -680,8 +680,10 @@ $$;
 ${userGrant(`${fn("drive_get")}(uuid)`)}
 
 -- A folder's children, folders first${ranked ? ", then in rank order" : ", then by name"}. Without parent, the
--- root items of drive, or of every drive the caller can read.
-create or replace function ${fn("drive_list")}(tenant ${ctx.idType}, parent uuid default null, page_size integer default 100, skip integer default 0, drive uuid default null)
+-- root items of drive, or of every drive the caller can read. after, the id of
+-- the previous page's last item, pages by keyset; there is no offset.
+drop function if exists ${fn("drive_list")}(${ctx.idType}, uuid, integer, integer, uuid);
+create or replace function ${fn("drive_list")}(tenant ${ctx.idType}, parent uuid default null, page_size integer default 100, after uuid default null, drive uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -689,6 +691,7 @@ security definer
 set search_path = ''
 as $$
 #variable_conflict use_column
+${nodeListKeyset(kit).declare}
 begin
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", "drive_list.tenant", read)}) then
     ${forbidden("read this organization's drive")}
@@ -706,6 +709,7 @@ begin
   end if;`
       : ""
   }
+  ${nodeListKeyset(kit).lookup}
   return (
     select coalesce(jsonb_agg(${withRole("c.r")} order by ${orderBy("(c.r)")}), '[]'::jsonb)
     from (
@@ -717,14 +721,14 @@ begin
           : ""
       }
         and (drive_list.parent is not null or ${SERVICE_CALLER} or ${canRead(`x.${n("id")}`)})
+        and ${nodeListKeyset(kit).predicate}
       order by ${orderBy("x")}
       limit ${pageSize("drive_list.page_size", 100, 500)}
-      offset greatest(coalesce(drive_list.skip, 0), 0)
     ) c
   );
 end;
 $$;
-${userGrant(`${fn("drive_list")}(${ctx.idType}, uuid, integer, integer, uuid)`)}
+${userGrant(`${fn("drive_list")}(${ctx.idType}, uuid, integer, uuid, uuid)`)}
 
 -- Nodes whose name, or stored text, contains the query, that the caller can
 -- read, folders first then by name. An empty query returns nothing.

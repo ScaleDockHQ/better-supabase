@@ -665,7 +665,7 @@ ${userGrant(`${fn("list_expense_categories")}(${idType}, boolean)`)}
 -- The organization's expense categories as a keyset page, by name (ADR 1077).
 -- filters is { currency (a value or a list), archived (["true"] lists the
 -- archived ones), search (name), sort (name, createdAt), direction, facet,
--- count, limit, after, offset, paged, total, totalCap }.
+-- count, limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_expense_categories")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -1069,7 +1069,7 @@ ${userGrant(`${fn("list_expense_reports")}(${idType}, uuid, text, boolean, integ
 -- Reports as a keyset page, newest first: the caller's, or everyone's with
 -- expenses.read unless filters.mine is true (ADR 1077). filters is { userId,
 -- status, currency (each a value or a list), mine (["true"]), search (title),
--- sort (createdAt, title), direction, facet, count, limit, after, offset,
+-- sort (createdAt, title), direction, facet, count, limit, after,
 -- paged, total, totalCap }.
 create or replace function ${fn("page_expense_reports")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb

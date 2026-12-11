@@ -407,6 +407,7 @@ describe("createMcpAuth guard options", () => {
     const open = createMcpAuth(betterSupabase, {
       env,
       auth: { jwks: signer.jwks },
+      allowedOrigins: ["https://app.test"],
     });
 
     const serve = open.serve({
@@ -421,12 +422,25 @@ describe("createMcpAuth guard options", () => {
     );
 
     expect(preflight.status).toBe(204);
+    expect(preflight.headers.get("access-control-allow-origin")).toBe(
+      "https://app.test",
+    );
     expect(preflight.headers.get("access-control-allow-headers")).toContain(
       "Authorization",
     );
+
+    const foreign = await serve(
+      new Request(ENDPOINT, {
+        method: "POST",
+        headers: { origin: "https://evil.test" },
+      }),
+    );
+
+    expect(foreign.status).toBe(403);
+
     const challenge = await serve(new Request(ENDPOINT, { method: "POST" }));
     expect(challenge.status).toBe(401);
-    expect(challenge.headers.get("access-control-allow-origin")).toBe("*");
+    expect(challenge.headers.get("access-control-allow-origin")).toBeNull();
     expect(challenge.headers.get("access-control-expose-headers")).toBe(
       "WWW-Authenticate",
     );

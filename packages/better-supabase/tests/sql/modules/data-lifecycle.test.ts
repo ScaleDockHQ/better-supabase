@@ -604,15 +604,16 @@ describe("data-lifecycle module", () => {
         'create table "better_supabase"."data_subject_requests"',
       );
       expect(unnamedChecks(sql)).toContain(
-        `"kind" text not null check ("kind" in ('access', 'erasure', 'rectification', 'portability'))`,
+        `"kind" text not null check ("kind" in ('access', 'erasure', 'rectification', 'portability', 'restriction', 'objection'))`,
       );
       expect(sql).toContain(
         'alter table "better_supabase"."data_subject_requests" enable row level security;',
       );
     });
 
-    it("sets the due date 30 days out and extends it once to three months", () => {
-      expect(sql).toContain("now() + interval '30 days'");
+    it("sets the due date one month after receipt and extends it once to three months", () => {
+      expect(sql).toContain("now(), now() + interval '1 month'");
+      expect(sql).not.toContain("interval '30 days')");
       expect(sql).toContain(`x."received_at" + interval '3 months'`);
       expect(sql).toContain("the due date was already extended once");
     });
@@ -625,6 +626,32 @@ describe("data-lifecycle module", () => {
         `"better_supabase"."is_held"('data_subject_request', v_row."tenant_id"::text)`,
       );
       expect(sql).toContain("verify the requester''s identity first");
+    });
+
+    it("restricts a record on a fulfilled restriction and lifts it only after the subject was told", () => {
+      expect(sql).toContain(
+        `"restricted_at" = case when x."kind" = 'restriction' then now() end`,
+      );
+      expect(sql).toContain(
+        'create or replace function "better_supabase"."lift_data_subject_restriction"(id uuid, notified_at timestamptz, reason text)',
+      );
+      expect(sql).toContain(
+        "lift_data_subject_restriction.notified_at is null or lift_data_subject_restriction.notified_at > now()",
+      );
+      expect(sql).toContain("hint = 'DSAR_NOT_NOTIFIED'");
+      expect(sql).toContain(
+        `check ("lifted_at" is null or ("restricted_at" is not null and "subject_notified_at" is not null and "subject_notified_at" <= "lifted_at"))`,
+      );
+    });
+
+    it("refuses an erasure of a restricted record", () => {
+      expect(sql).toContain(
+        `"better_supabase"."is_subject_restricted"(v_row."tenant_id"::text, v_row."subject_type", v_row."subject_id")`,
+      );
+      expect(sql).toContain("hint = 'DSAR_RESTRICTED'");
+      expect(sql).toContain(
+        'grant execute on function "better_supabase"."is_subject_restricted"(text, text, text) to service_role;',
+      );
     });
 
     it("keeps the workflow from anonymous callers", () => {

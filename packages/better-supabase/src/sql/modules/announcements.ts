@@ -416,7 +416,7 @@ $$;
 -- platform), newest start first (ADR 1077). filters is { severity, audience
 -- (each a value or a list), archived (true adds archived ones), search (title,
 -- body), sort (startsAt, title, createdAt), direction, facet, count, limit,
--- after, offset, paged, total, totalCap }.
+-- after, paged, total, totalCap }.
 create or replace function ${fn("page_announcements")}(filters jsonb default '{}')
 returns jsonb
 language plpgsql

@@ -15,12 +15,13 @@ import {
   agentScopes,
   agentTools,
   agentToolApproval,
+  catalogModelAuthorizer,
   createAgentRuntime,
   mergeGatewayOptions,
   ModerationBlockedError,
   moderationMiddleware,
 } from "../../../src/ai-sdk/agents/index.ts";
-import { DbException } from "../../../src/core/errors.ts";
+import { dbError, DbException } from "../../../src/core/errors.ts";
 import { AsyncResult } from "../../../src/core/result.ts";
 import { fakeChats } from "../chat/fakes.ts";
 
@@ -35,12 +36,15 @@ const agent = (over: Partial<Agent> = {}): Agent => ({
   description: "",
   instructions: "Be brief",
   model: "openai/gpt-5",
-  tools: [],
+  tools: ["a", "b", "c", "search_knowledge"],
   connectorIds: [],
   knowledgeScopes: [],
   starters: [],
   visibility: "private",
   publishedAt: undefined,
+  publishedVersion: undefined,
+  version: undefined,
+  hasUnpublishedChanges: false,
   installCount: 0,
   ratingCount: 0,
   rating: undefined,
@@ -143,6 +147,7 @@ describe("createAgentRuntime", () => {
     const knowledge = { search } as unknown as Knowledge;
 
     const runtime = createAgentRuntime({
+      authorizeModel: false,
       agent: agent({ knowledgeScopes: [{ scope: "agent" }] }),
       model: pick,
       tools: { a: echo("a") },
@@ -168,6 +173,7 @@ describe("createAgentRuntime", () => {
     const steps: string[] = [];
 
     const runtime = createAgentRuntime({
+      authorizeModel: false,
       agent: agent(),
       model: () => mock,
       caller: { userId: "u1", organizationId: "o1" },
@@ -212,6 +218,7 @@ describe("createAgentRuntime", () => {
     const execute = vi.fn(() => Promise.resolve("ran"));
 
     const runtime = createAgentRuntime({
+      authorizeModel: false,
       agent: agent(),
       model: () =>
         new MockLanguageModelV4({
@@ -293,6 +300,7 @@ describe("createAgentRuntime", () => {
       const execute = vi.fn(() => Promise.resolve("ran"));
 
       const runtime = createAgentRuntime({
+        authorizeModel: false,
         agent: agent(),
         model: calling,
         tools: {
@@ -353,6 +361,7 @@ describe("createAgentRuntime", () => {
 
   it("skips knowledge without scopes and empty instructions", () => {
     const runtime = createAgentRuntime({
+      authorizeModel: false,
       agent: agent({ instructions: "" }),
       model: () => model("x"),
       knowledge: { knowledge: {} as Knowledge, organizationId: "o1" },
@@ -397,6 +406,7 @@ describe("mergeGatewayOptions", () => {
     const mock = model("ok");
 
     const runtime = createAgentRuntime({
+      authorizeModel: false,
       agent: agent(),
       model: () => mock,
       caller: { userId: "u1", organizationId: "o1" },
@@ -538,5 +548,40 @@ describe("moderationMiddleware", () => {
     ).rejects.toSatisfy(
       (error) => error instanceof DbException && error.message === "down",
     );
+  });
+});
+
+describe("catalogModelAuthorizer", () => {
+  // SAFETY: the check reads only the organization.
+  const run = { organizationId: "org-1" } as Parameters<
+    ReturnType<typeof catalogModelAuthorizer>
+  >[1];
+
+  const chats = (ids: readonly string[] | undefined) => ({
+    models: {
+      allowed: () =>
+        ids === undefined
+          ? AsyncResult.err(dbError("unexpected", "down"))
+          : AsyncResult.ok(ids.map((id) => ({ id }))),
+    },
+  });
+
+  it("allows only the models the organization's catalog lists", async () => {
+    // SAFETY: the double implements the one method the check calls.
+    const check = catalogModelAuthorizer(chats(["openai/gpt-5"]) as never);
+
+    expect(await check("openai/gpt-5", run)).toBe(true);
+    expect(await check("other/model", run)).toBe(false);
+  });
+
+  it("fails closed when the catalog cannot be read", async () => {
+    // SAFETY: the double implements the one method the check calls.
+    const check = catalogModelAuthorizer(chats(undefined) as never);
+
+    expect(await check("openai/gpt-5", run)).toBe(false);
+  });
+
+  it("asks for chats, an authorizer or an explicit opt-out", () => {
+    expect(() => catalogModelAuthorizer(undefined)).toThrow(TypeError);
   });
 });

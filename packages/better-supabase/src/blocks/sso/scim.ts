@@ -1,5 +1,6 @@
 import type { BlockTransport } from "../../core/block-transport.ts";
 import type { DbError } from "../../core/errors.ts";
+import type { Logger } from "../../core/logger.ts";
 import type { ApiKeys } from "../api-keys/api-keys.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
 import type { ScimFilter } from "./scim-filter.ts";
@@ -11,7 +12,8 @@ import type {
   ScimSyncOperation,
 } from "./scim-store.ts";
 
-import { isRecord, optionalText, applyTemporal } from "../shared.ts";
+import { consoleLogger } from "../../core/logger.ts";
+import { errorText, isRecord, optionalText, applyTemporal } from "../shared.ts";
 import { matches, parseFilter, ScimFilterError } from "./scim-filter.ts";
 import { applyPatch, ScimPatchError } from "./scim-patch.ts";
 import {
@@ -28,13 +30,42 @@ import {
 } from "./scim-schema.ts";
 import { sqlScimStore } from "./scim-store.ts";
 
+/** A SCIM user the identity provider deactivated or deleted. */
+export interface ScimDeprovisionEvent {
+  /** The organization the API key belongs to. */
+  readonly tenant: string;
+  /** The SCIM user's id. */
+  readonly scimUserId: string;
+  /** The linked `auth.users` id, when the user had signed in. */
+  readonly account: string | undefined;
+  readonly reason: "deactivated" | "deleted";
+}
+
 interface ScimHandlerBaseOptions extends BlockTemporalOptions {
-  /** Verifies the bearer token: an organization API key with the `scim` scope. */
+  /**
+   * Verifies the bearer token: an organization API key that lists the `scim`
+   * scope by name. A `*` key is refused.
+   */
   readonly keys: Pick<ApiKeys, "verify">;
   /** The path the handler is mounted at, such as `/scim/v2`. Default empty. */
   readonly basePath?: string;
-  /** The API key scope SCIM needs. Default `scim`. */
+  /** The API key scope SCIM needs, listed by name. Default `scim`. */
   readonly scope?: string;
+  /**
+   * Runs after a user is deactivated (`active: false`) or deleted. The default
+   * store has already deprovisioned them in the same transaction
+   * (`deprovision_member`: the membership is gone, so their authorization
+   * version moved and their pending approvals in the organization were
+   * cancelled, and with the sessions block their sessions ended). Use it for
+   * effects outside the database, such as revoking tokens another system
+   * issued. A throw is logged and the SCIM answer stays a success. Default:
+   * nothing more.
+   */
+  readonly onDeprovision?: (
+    event: ScimDeprovisionEvent,
+  ) => void | Promise<void>;
+  /** Receives `onDeprovision` failures. Default: `consoleLogger`. */
+  readonly logger?: Logger;
   /** Page size and the largest `count`. Default 100. */
   readonly maxResults?: number;
   readonly documentationUri?: string;
@@ -107,6 +138,14 @@ function errorResponse(error: ScimError): Response {
 }
 
 function fromDbError(error: DbError): ScimError {
+  if (error.hint === "SCIM_SOLE_OWNER") {
+    return new ScimError(
+      409,
+      "The user is the organization's only owner; transfer ownership first",
+      "mutability",
+    );
+  }
+
   if (error.hint === "SCIM_NOT_FOUND" || error.kind === "not_found") {
     return new ScimError(404, error.message);
   }
@@ -486,6 +525,7 @@ export function scimHandler(
     ((request: Request) => request.headers.get("x-request-id") ?? undefined);
 
   const basePath = (options.basePath ?? "").replace(/\/+$/, "");
+  const logger = options.logger ?? consoleLogger;
   const scope = options.scope ?? "scim";
   const maxResults = options.maxResults ?? 100;
 
@@ -511,6 +551,11 @@ export function scimHandler(
   const authenticate = async (request: Request): Promise<string> => {
     const challenge = { "www-authenticate": 'Bearer realm="SCIM"' };
 
+    const invalidToken = {
+      "www-authenticate":
+        'Bearer realm="SCIM", error="invalid_token", error_description="The token is not valid"',
+    };
+
     const token = request.headers
       .get("authorization")
       ?.match(/^Bearer\s+(.+)$/i)?.[1]
@@ -534,7 +579,7 @@ export function scimHandler(
           401,
           "The token is not valid",
           undefined,
-          challenge,
+          invalidToken,
         );
       }
 
@@ -551,7 +596,9 @@ export function scimHandler(
           throw new ScimError(403, "SCIM needs an organization API key");
         }
 
-        if (!key.scopes.includes(scope) && !key.scopes.includes("*")) {
+        // SCIM changes who belongs to the organization, so a key must name
+        // the scope; a `*` key does not carry it.
+        if (!key.scopes.includes(scope)) {
           throw new ScimError(403, `The key lacks the ${scope} scope`);
         }
 
@@ -705,6 +752,43 @@ export function scimHandler(
     return present(kind, saved, base);
   };
 
+  const deprovisioned = async (event: ScimDeprovisionEvent): Promise<void> => {
+    if (options.onDeprovision === undefined) {
+      return;
+    }
+
+    try {
+      await options.onDeprovision(event);
+    } catch (cause) {
+      logger.error("sso: onDeprovision failed", {
+        error: errorText(cause),
+        tenant: event.tenant,
+        scimUserId: event.scimUserId,
+      });
+    }
+  };
+
+  /** Calls `onDeprovision` when a write turned an active user inactive. */
+  const afterSave = async (
+    kind: Kind,
+    tenant: string,
+    before: ScimStoredResource,
+    saved: Doc,
+  ): Promise<void> => {
+    if (
+      kind === "User" &&
+      before.resource["active"] !== false &&
+      saved["active"] === false
+    ) {
+      await deprovisioned({
+        tenant,
+        scimUserId: before.id,
+        account: before.account,
+        reason: "deactivated",
+      });
+    }
+  };
+
   const respond = (
     status: number,
     doc: Doc,
@@ -844,12 +928,10 @@ export function scimHandler(
 
       case "PUT": {
         const doc = resourceBody(await getBody(request), spec.urn);
+        const saved = await save(kind, tenant, id, doc, currentVersion, base);
+        await afterSave(kind, tenant, stored, saved);
 
-        return respond(
-          200,
-          await save(kind, tenant, id, doc, currentVersion, base),
-          url,
-        );
+        return respond(200, saved, url);
       }
 
       case "PATCH": {
@@ -872,11 +954,18 @@ export function scimHandler(
           throw cause;
         }
 
-        return respond(
-          200,
-          await save(kind, tenant, id, patched, currentVersion, base),
-          url,
+        const saved = await save(
+          kind,
+          tenant,
+          id,
+          patched,
+          currentVersion,
+          base,
         );
+
+        await afterSave(kind, tenant, stored, saved);
+
+        return respond(200, saved, url);
       }
 
       case "DELETE": {
@@ -884,6 +973,15 @@ export function scimHandler(
 
         if (!removed) {
           throw new ScimError(404, `No ${kind} ${id}`);
+        }
+
+        if (kind === "User") {
+          await deprovisioned({
+            tenant,
+            scimUserId: stored.id,
+            account: stored.account,
+            reason: "deleted",
+          });
         }
 
         return new Response(null, { status: 204 });

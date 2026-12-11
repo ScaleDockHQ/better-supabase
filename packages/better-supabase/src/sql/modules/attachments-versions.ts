@@ -3,7 +3,11 @@ import type { BlockSqlContext } from "../context.ts";
 import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { fail, revokeTable } from "../shared.ts";
-import { namedRowJson, statusFrom } from "./attachments-app.ts";
+import {
+  mediaTypeEssenceSql,
+  namedRowJson,
+  statusFrom,
+} from "./attachments-app.ts";
 
 type Column = (logical: string) => string;
 
@@ -229,7 +233,7 @@ begin
     ${[
       `${c("version")} = v_next`,
       `${c("name")} = replace_attachment.name`,
-      `${c("mimeType")} = lower(replace_attachment.mime_type)`,
+      `${c("mimeType")} = ${mediaTypeEssenceSql("replace_attachment.mime_type")}`,
       `${c("size")} = replace_attachment.size`,
       ...["width", "height", "pages"].flatMap((logical) =>
         optional(logical, `replace_attachment.${logical}`),
@@ -241,6 +245,7 @@ begin
       ...optional("scannedAt", "null"),
       ...optional("sha256", "null"),
       ...optional("hashVerifiedAt", "null"),
+      ...optional("detectedMimeType", "null"),
     ].join(",\n    ")}
   where a.${c("id")} = v_row.${c("id")}
   returning * into v_row;

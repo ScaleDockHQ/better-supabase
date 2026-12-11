@@ -58,10 +58,25 @@ const COLUMNS = [
   "quantity",
 ] as const;
 
-/** One CSV cell: formula characters neutralised, quoted when it needs it. */
+/**
+ * The characters a spreadsheet reads as the start of a formula, per the OWASP
+ * CSV injection guidance: `=`, `+`, `-`, `@`, tab and carriage return.
+ */
+const FORMULA_START = /^[=+\-@\t\r]/u;
+
+/** A plain number, such as `-1.50` or `-1,50`, which no sheet runs. */
+const PLAIN_NUMBER = /^-?\d+(?:[.,]\d+)?$/u;
+
+/**
+ * One CSV cell: a value that starts with a formula character gets a leading `'`
+ * so a spreadsheet shows it as text, and the cell is quoted when it needs it. A
+ * plain number, such as a negative quantity, stays a number.
+ */
 export function csvCell(value: string, delimiter: string): string {
-  // A cell that starts with a formula character would run in a spreadsheet.
-  const safe = /^[=+@-]/.test(value) ? `'${value}` : value;
+  const safe =
+    FORMULA_START.test(value) && !PLAIN_NUMBER.test(value)
+      ? `'${value}`
+      : value;
 
   return /["\r\n]/.test(safe) || safe.includes(delimiter)
     ? `"${safe.replaceAll('"', '""')}"`

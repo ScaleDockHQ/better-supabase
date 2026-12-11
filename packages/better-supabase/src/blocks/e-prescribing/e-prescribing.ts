@@ -107,9 +107,8 @@ export interface PrescriptionListOptions {
   readonly subject?: RecordRef;
   readonly status?: PrescriptionStatus;
   readonly prescriberId?: string;
-  /** 1 to 200. Default 50. */
+  /** 1 to 200. Default 50. Use `page` and its `nextCursor` for more. */
   readonly limit?: number;
-  readonly offset?: number;
 }
 
 /** What a gateway gets to deliver. */
@@ -534,7 +533,6 @@ export function createEPrescribing(
               status: list.status,
               prescriberId: list.prescriberId,
               limit: list.limit,
-              offset: list.offset,
             }),
           },
           (value) =>

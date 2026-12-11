@@ -687,7 +687,7 @@ ${userGrant(`${fn("get_shipment")}(uuid)`)}
 
 -- A tenant's shipments, newest first. filters is { status, carrier (each a
 -- value or a list), subjectType, subjectId, before, sort, direction, facet,
--- count, limit, after, offset, paged, total, totalCap } (ADR 0749).
+-- count, limit, after, paged, total, totalCap } (ADR 0749).
 create or replace function ${fn("list_shipments")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

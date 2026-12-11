@@ -144,11 +144,16 @@ describe.skipIf(!live)(
         organizationId: ACME,
       });
 
+      // fetchHandler answers RFC 9457 Problem Details, not oRPC's error body.
       const hidden = await call(OTHER, `/api/customers/${row.id}`);
       expect(hidden.status).toBe(404);
+      expect(hidden.headers.get("content-type")).toContain(
+        "application/problem+json",
+      );
       expect(await hidden.json()).toMatchObject({
-        code: "NOT_FOUND",
-        data: { kind: "not_found" },
+        status: 404,
+        title: "Not Found",
+        kind: "not_found",
       });
 
       const denied = await call(OTHER, "/api/customers", {
@@ -158,8 +163,9 @@ describe.skipIf(!live)(
 
       expect(denied.status).toBe(403);
       expect(await denied.json()).toMatchObject({
-        code: "FORBIDDEN",
-        data: { kind: "forbidden", status: 403 },
+        status: 403,
+        title: "Forbidden",
+        kind: "forbidden",
       });
     });
   },

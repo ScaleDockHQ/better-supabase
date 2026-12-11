@@ -85,4 +85,8 @@ export const DATA_LIFECYCLE_EVENTS: BlockSqlEvents<DataLifecycleEvents> = {
     subject: "data-subject-requests",
     payload: ["requestId", "organizationId", "kind", "status", "dueAt"],
   },
+  "data_subject_request.restriction_lifted": {
+    subject: "data-subject-requests",
+    payload: ["requestId", "organizationId", "kind", "status", "dueAt"],
+  },
 };

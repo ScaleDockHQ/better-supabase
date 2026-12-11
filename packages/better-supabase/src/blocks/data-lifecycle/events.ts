@@ -11,7 +11,10 @@ import { defineEvents, event } from "../../core/event-map.ts";
 export interface DataSubjectRequestEventData {
   readonly requestId: string;
   readonly organizationId: string;
-  /** `access`, `erasure`, `rectification` or `portability`. */
+  /**
+   * `access`, `erasure`, `rectification`, `portability`, `restriction` or
+   * `objection`.
+   */
   readonly kind: string;
   /** `received`, `verified`, `fulfilled` or `refused`, after the change. */
   readonly status: string;
@@ -33,6 +36,7 @@ export type DataLifecycleEvents = {
   readonly "data_subject_request.extended": DataSubjectRequestEventData;
   readonly "data_subject_request.fulfilled": DataSubjectRequestEventData;
   readonly "data_subject_request.refused": DataSubjectRequestEventData;
+  readonly "data_subject_request.restriction_lifted": DataSubjectRequestEventData;
 };
 
 /**
@@ -53,4 +57,6 @@ export const dataLifecycleEvents: Events<DataLifecycleEvents> = defineEvents({
   "data_subject_request.extended": event<DataSubjectRequestEventData>(),
   "data_subject_request.fulfilled": event<DataSubjectRequestEventData>(),
   "data_subject_request.refused": event<DataSubjectRequestEventData>(),
+  "data_subject_request.restriction_lifted":
+    event<DataSubjectRequestEventData>(),
 });

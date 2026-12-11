@@ -120,3 +120,31 @@ export {
   type TaxReverseInput,
   type TaxTransaction,
 } from "./tax.ts";
+
+export {
+  GS1_RESOLVER,
+  gs1CheckDigit,
+  gs1DigitalLink,
+  type Gs1DigitalLinkInput,
+  isGln,
+  isSscc,
+  parseGtin,
+} from "./gs1.ts";
+
+export {
+  aggregateRatingJsonLd,
+  type AggregateRatingJsonLdInput,
+  type JsonLd,
+  jsonLdScript,
+  type OfferAvailability,
+  type OfferCondition,
+  offerJsonLd,
+  type OfferJsonLdInput,
+  type OrderJsonLdInput,
+  type OrderJsonLdStatus,
+  orderJsonLd,
+  productJsonLd,
+  type ProductJsonLdInput,
+} from "./json-ld.ts";
+
+export { isUnitCode, type UnitCode, UNECE_REC20, unitCodeOf } from "./units.ts";

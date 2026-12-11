@@ -223,6 +223,11 @@ export interface TimesheetListOptions {
   readonly pageSize?: number;
   /** Weeks before this one, for the next page. */
   readonly before?: Temporal.PlainDate;
+  /**
+   * The previous page's last timesheet id, with `before`, so the timesheets of
+   * one week are neither skipped nor repeated across pages.
+   */
+  readonly beforeId?: string;
 }
 
 /**
@@ -780,6 +785,7 @@ export function createTimeEntries<
             status: list.status ?? null,
             page_size: list.pageSize ?? null,
             before: list.before?.toString() ?? null,
+            ...optional("before_id", list.beforeId),
             ...optional("employee_id", list.employeeId),
           },
           (value) =>

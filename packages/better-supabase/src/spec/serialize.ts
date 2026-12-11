@@ -1,4 +1,5 @@
 import { isPlainObject } from "../core/clone.ts";
+import { etagMatches, strongEtag } from "../core/etag.ts";
 import { methodNotAllowed } from "../core/problem.ts";
 
 export interface SerializeOptions {
@@ -81,19 +82,6 @@ interface Encoded {
 
 const encoded = new WeakMap<object, Map<string, Encoded>>();
 
-function base64url(bytes: ArrayBuffer): string {
-  let binary = "";
-
-  for (const byte of new Uint8Array(bytes)) {
-    binary += String.fromCodePoint(byte);
-  }
-
-  return btoa(binary)
-    .replaceAll("+", "-")
-    .replaceAll("/", "_")
-    .replace(/[=]+$/, "");
-}
-
 function encode(document: object, indent: number): Encoded {
   let byIndent = encoded.get(document);
 
@@ -108,23 +96,13 @@ function encode(document: object, indent: number): Encoded {
   if (!hit) {
     const body = serializeDocument(document, { indent });
 
-    const etag = crypto.subtle
-      .digest("SHA-256", new TextEncoder().encode(body))
-      .then((digest) => `"${base64url(digest)}"`);
+    const etag = strongEtag(body);
 
     hit = { body, etag };
     byIndent.set(key, hit);
   }
 
   return hit;
-}
-
-/** RFC 9110 section 13.1.2: weak comparison, so `W/` prefixes match too. */
-function matches(header: string, etag: string): boolean {
-  return header
-    .split(",")
-    .map((tag) => tag.trim().replace(/^W\//, ""))
-    .some((tag) => tag === "*" || tag === etag);
 }
 
 /**
@@ -157,7 +135,7 @@ export async function specResponse(
 
   const ifNoneMatch = request?.headers.get("if-none-match");
 
-  if (ifNoneMatch && matches(ifNoneMatch, tag)) {
+  if (ifNoneMatch && etagMatches(ifNoneMatch, tag, "weak")) {
     return new Response(null, { status: 304, headers });
   }
 

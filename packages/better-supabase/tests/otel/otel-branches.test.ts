@@ -8,8 +8,10 @@ import { dbError } from "../../src/core/errors.ts";
 import { EventHub } from "../../src/core/events.ts";
 import { err, ok } from "../../src/core/result.ts";
 import {
+  decisionAttributes,
   otel,
   traceAuth,
+  traceToolCalls,
   tracedFetch,
   traceBlockEvents,
 } from "../../src/otel/index.ts";
@@ -344,5 +346,52 @@ describe("otel on a non-postgres executor", () => {
         "db.response.returned_rows"
       ],
     ).toBe(2);
+  });
+});
+
+describe("otel tool calls", () => {
+  it("wraps a tool call in an execute_tool span", async () => {
+    const { tracer, spans } = memoryTracer();
+    const traced = traceToolCalls({ tracer });
+
+    await expect(
+      traced({ name: "search", callId: "c1" }, () => Promise.resolve(3)),
+    ).resolves.toBe(3);
+
+    await expect(
+      traced({ name: "delete" }, () => Promise.reject(new TypeError("no"))),
+    ).rejects.toThrow("no");
+
+    expect(spans.map((span) => span.name)).toEqual([
+      "execute_tool search",
+      "execute_tool delete",
+    ]);
+    expect(spans[0]?.attributes).toMatchObject({
+      "gen_ai.operation.name": "execute_tool",
+      "gen_ai.tool.name": "search",
+      "gen_ai.tool.call.id": "c1",
+    });
+    expect(spans[1]?.status?.code).toBe(SpanStatusCode.ERROR);
+    expect(spans[1]?.attributes["error.type"]).toBe("TypeError");
+  });
+
+  it("keeps the principal and the actor apart in decision attributes", () => {
+    expect(
+      decisionAttributes({
+        principal: "u1",
+        actor: { kind: "agent", id: "a1", clientId: "c1" },
+        permission: "posts.delete",
+        outcome: "approval-required",
+        tool: "delete_post",
+      }),
+    ).toEqual({
+      "gen_ai.tool.name": "delete_post",
+      "better_supabase.decision.outcome": "approval-required",
+      "better_supabase.decision.permission": "posts.delete",
+      "enduser.id": "u1",
+      "better_supabase.actor.kind": "agent",
+      "better_supabase.actor.id": "a1",
+      "better_supabase.actor.client_id": "c1",
+    });
   });
 });

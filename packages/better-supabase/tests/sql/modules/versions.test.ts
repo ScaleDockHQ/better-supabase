@@ -181,4 +181,28 @@ describe("versions module", () => {
       `after insert or update of "name" on "public"."projects"`,
     );
   });
+
+  it("hashes new versions over RFC 8785 canonical JSON as hash_version 3", () => {
+    const sql = sqlOf();
+
+    expect(sql).toContain(
+      `"better_supabase"."canonical_json"(nullif(version_insert.content, 'null'::jsonb)), '') || coalesce(version_insert.file_sha256, version_insert.storage_path, '')`,
+    );
+    expect(sql).toContain("v_hash_version smallint := 3;");
+    expect(sql).toContain(`check ("hash_version" in (1, 2, 3))`);
+    expect(sql).toContain(
+      `create or replace function "better_supabase"."canonical_json"(value jsonb)`,
+    );
+    expect(sql).toContain("set extra_float_digits = 1");
+  });
+
+  it("lets an erasure blank a version's content and keep its hash", () => {
+    const sql = sqlOf();
+
+    expect(sql).not.toContain(
+      `check ("content" is not null or "storage_path" is not null)`,
+    );
+    expect(sql).toContain("hint = 'VERSION_CONTENT_REQUIRED'");
+    expect(sql).toContain("hint = 'VERSION_ERASED'");
+  });
 });

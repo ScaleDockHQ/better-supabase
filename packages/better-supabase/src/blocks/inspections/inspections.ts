@@ -205,9 +205,8 @@ export interface InspectionListOptions {
   readonly auditee?: InspectionAuditee;
   /** Matches the title, number, scope or summary. */
   readonly search?: string;
-  /** 1 to 200. Default 50. */
+  /** 1 to 200. Default 50. Use `page` and its `nextCursor` for more. */
   readonly limit?: number;
-  readonly offset?: number;
 }
 
 export interface Inspections<F extends object = Record<never, never>> {
@@ -633,7 +632,6 @@ export function createInspections<
               auditeeId: list.auditee?.id,
               search: list.search,
               limit: list.limit,
-              offset: list.offset,
             }),
           },
           (value) =>

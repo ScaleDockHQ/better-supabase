@@ -25,6 +25,8 @@ export const PROBLEM_SCHEMA: Record<string, unknown> = {
     instance: { type: "string" },
     kind: { type: "string" },
     code: { type: "string" },
+    sqlstate: { type: "string", pattern: "^[0-9A-Z]{5}$" },
+    "violated-policies": { type: "array", items: { type: "string" } },
     hint: { type: "string" },
     constraint: { type: "string" },
     column: { type: "string" },

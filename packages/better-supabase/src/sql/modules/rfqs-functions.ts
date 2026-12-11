@@ -237,8 +237,7 @@ $$;
 ${userGrant(`${fn("get_rfq")}(uuid)`)}
 
 -- Requests, newest first. filters is { status (a value or a list of them), sort,
--- direction, facet, count, limit, after, offset, paged, total, totalCap } (ADR
--- 0749).
+-- direction, facet, count, limit, after, paged, total, totalCap } (ADR 0749).
 create or replace function ${fn("list_rfqs")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

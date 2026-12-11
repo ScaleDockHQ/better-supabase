@@ -12,8 +12,9 @@ describe("the list contract types", () => {
     expectTypeOf<PageOptions["filters"]>().toEqualTypeOf<
       Readonly<Record<string, readonly string[]>> | undefined
     >();
-    expectTypeOf<PageOptions["after"]>().toEqualTypeOf<
-      readonly string[] | undefined
+    expectTypeOf<PageOptions["after"]>().toEqualTypeOf<string | undefined>();
+    expectTypeOf<ListPage<unknown>["nextCursor"]>().toEqualTypeOf<
+      string | null
     >();
   });
 

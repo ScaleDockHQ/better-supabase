@@ -33,7 +33,13 @@ const ADDED: Readonly<Record<string, readonly string[]>> = {
   qms: ["lims"],
   isms: ["advisories"],
   "ai-agents": ["ai-evals", "ai-guardrails", "prompts"],
-  filings: ["deadlines"],
+  // Reminders expand and check their rules with the recurrence module.
+  filings: ["deadlines", "recurrence"],
+  projects: ["recurrence"],
+  psa: ["recurrence"],
+  property: ["recurrence"],
+  contracts: ["recurrence"],
+  "customer-success": ["recurrence"],
   // Bookings expand a series with `rrule_occurrences` (ADR 0719).
   events: ["recurrence"],
   pos: ["recurrence"],

@@ -352,7 +352,7 @@ ${userGrant(`${fn("get_commission_statement")}(uuid)`)}
 
 -- An organization's statements, newest first. filters is { seller (a value or a
 -- list), status (a value or a list), sort, direction, facet, count, limit,
--- after, offset, paged, total, totalCap } (ADR 0749). Needs commissions.read;
+-- after, paged, total, totalCap } (ADR 0749). Needs commissions.read;
 -- without it a member sees their own.
 create or replace function ${fn("list_commission_statements")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
@@ -374,7 +374,7 @@ ${userGrant(`${fn("list_commission_statements")}(${idType}, jsonb)`)}
 
 -- An organization's accrued commissions, newest first. filters is { seller (a
 -- value or a list), status (a value or a list), sort, direction, facet, count,
--- limit, after, offset, paged, total, totalCap } (ADR 0749). Needs
+-- limit, after, paged, total, totalCap } (ADR 0749). Needs
 -- commissions.read; without it a member sees their own.
 create or replace function ${fn("list_commissions")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
@@ -395,7 +395,7 @@ $$;
 ${userGrant(`${fn("list_commissions")}(${idType}, jsonb)`)}
 
 -- An organization's plans and the assignments of each, newest first. filters
--- is { archived, sort, direction, facet, count, limit, after, offset, paged,
+-- is { archived, sort, direction, facet, count, limit, after, paged,
 -- total, totalCap } (ADR 0749). Needs commissions.read.
 create or replace function ${fn("list_commission_plans")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb

@@ -37,11 +37,16 @@ export interface C2paManifest {
   readonly actions: readonly C2paAction[];
   readonly ingredients: readonly C2paIngredient[];
   /**
-   * Whether the reader validated the signature, the certificate chain and the
-   * content hashes. A reader that cannot check a trust list reports `false` for
-   * an untrusted signer.
+   * Whether the reader validated the signature and the content hashes: the
+   * manifest is well formed and the file is what was signed.
    */
   readonly valid: boolean;
+  /**
+   * Whether the signing certificate chains to a trust list the reader checked
+   * (the C2PA trust list or the app's own). A reader without a trust list
+   * leaves it out, and a valid manifest then reads `valid`, not `trusted`.
+   */
+  readonly trusted?: boolean;
   /**
    * The reader's validation status codes, such as
    * `assertion.dataHash.mismatch`.
@@ -72,15 +77,28 @@ export function c2paReaderOf(reader: C2paReader): C2paReader {
   return reader;
 }
 
+/**
+ * `absent`: no manifest. `invalid`: there is one and it failed validation, so
+ * none of its claims holds. `valid`: the signature and hashes check out but the
+ * signer is not on a trust list the reader checked. `trusted`: valid and signed
+ * by a trusted signer.
+ */
+export type C2paStatus = "absent" | "invalid" | "valid" | "trusted";
+
 /** What the DAM keeps about a file's provenance. */
 export interface C2paReading {
+  readonly status: C2paStatus;
   /**
-   * `absent`: no manifest. `valid`: the manifest validated. `invalid`: there is
-   * one and it failed validation, so its claims are not to be trusted.
+   * The manifest, only when it validated. An invalid manifest's signer, title
+   * and actions are claims nobody vouches for, so they are left out.
    */
-  readonly status: "absent" | "valid" | "invalid";
   readonly manifest?: C2paManifest;
-  /** The manifest says the media was generated or composited by a model. */
+  /** The validation status codes of an invalid manifest. */
+  readonly validationErrors: readonly string[];
+  /**
+   * The manifest says the media was generated or composited by a model. An
+   * invalid manifest keeps the flag: a tampered file can still say so.
+   */
   readonly aiGenerated: boolean;
   /** The actions, but only from a valid manifest. */
   readonly actions: readonly C2paAction[];
@@ -100,7 +118,7 @@ export function c2paIsAiGenerated(manifest: C2paManifest): boolean {
  * gives an `unexpected` error and never a guess: the caller decides whether an
  * unreadable file blocks an upload. An invalid manifest keeps its `aiGenerated`
  * flag, since a tampered file can still say it was generated, but reports no
- * actions.
+ * manifest and no actions, only its validation errors.
  */
 export async function getC2paManifest(
   reader: C2paReader,
@@ -120,13 +138,28 @@ export async function getC2paManifest(
   }
 
   if (manifest === undefined) {
-    return ok({ status: "absent", aiGenerated: false, actions: [] });
+    return ok({
+      status: "absent",
+      validationErrors: [],
+      aiGenerated: false,
+      actions: [],
+    });
+  }
+
+  if (!manifest.valid) {
+    return ok({
+      status: "invalid",
+      validationErrors: manifest.validationErrors,
+      aiGenerated: c2paIsAiGenerated(manifest),
+      actions: [],
+    });
   }
 
   return ok({
-    status: manifest.valid ? "valid" : "invalid",
+    status: manifest.trusted === true ? "trusted" : "valid",
     manifest,
+    validationErrors: [],
     aiGenerated: c2paIsAiGenerated(manifest),
-    actions: manifest.valid ? manifest.actions : [],
+    actions: manifest.actions,
   });
 }

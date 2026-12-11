@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { customContracts, renderBlocks } from "../../../src/sql/render.ts";
+import { upgradePlan } from "../../../src/sql/upgrade.ts";
 
 const sqlOf = (
   options: Record<string, unknown> = {},
@@ -96,6 +97,36 @@ describe("activities module, recordings", () => {
     expect(sqlOf({ recordings: true }, ["queue"])).toContain(
       "'activities.transcribe:' || v_recording::text",
     );
+  });
+
+  it("gates transcription on a lawful basis and a notice time", () => {
+    const sql = sqlOf({ recordings: true }, ["queue"]);
+
+    expect(sql).toContain(
+      `"consent_basis" text constraint "bsb_activity_recordings_consent_basis_check" check ("consent_basis" is null or "consent_basis" in ('consent', 'contract', 'legal_obligation', 'vital_interest', 'public_task', 'legitimate_interest'))`,
+    );
+    expect(sql).toContain('"notified_at" timestamptz');
+    expect(sql).toContain(
+      'function "better_supabase"."set_activity_recording_consent"',
+    );
+    expect(sql).toContain("hint = 'ACTIVITY_RECORDING_CONSENT_MISSING'");
+    expect(sql).toMatch(/if v_ready then\s+perform/u);
+    expect(sql).toContain(
+      'and rx."consent_basis" is not null and rx."notified_at" is not null',
+    );
+  });
+
+  it("adds the consent columns when upgrading from version 5, keeping null", () => {
+    const step = (options: Record<string, unknown>) =>
+      upgradePlan([{ module: "activities", version: 5 }], {
+        modules: { activities: { options } },
+      })[0]?.steps.find((each) => each.from === 5)?.sql;
+
+    expect(step({ recordings: true })).toContain(
+      'alter table if exists "better_supabase"."activity_recordings" add column if not exists "notified_at" timestamptz;',
+    );
+    expect(step({ recordings: true })).not.toContain("update ");
+    expect(step({})).toBe("");
   });
 
   it("needs a managed ai-files block", () => {

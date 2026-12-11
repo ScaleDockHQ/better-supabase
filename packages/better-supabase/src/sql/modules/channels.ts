@@ -388,7 +388,7 @@ ${userGrant(`${fn("list_channels")}(${id}, boolean, boolean)`)}
 -- { browse (true reads every channel the caller can see, not only theirs),
 -- includeArchived, visibility (a value or a list), search (name, topic,
 -- purpose), sort (name, createdAt, lastMessageAt), direction, facet, count,
--- limit, after, offset, paged, total, totalCap }.
+-- limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_channels")}(tenant ${id}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

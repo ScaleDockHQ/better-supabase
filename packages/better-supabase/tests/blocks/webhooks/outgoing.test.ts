@@ -281,7 +281,12 @@ describe("createWebhooks: deliver", () => {
     expect(retryAt - before).toBeLessThan(6000);
     expect(last).toMatchObject({ status: "dead", attempt: 8 });
     expect(last).not.toHaveProperty("retry_at");
-    expect(gone).toMatchObject({ status: "dead", response_status: 410 });
+    expect(gone).toMatchObject({
+      status: "dead",
+      response_status: 410,
+      gone: true,
+    });
+    expect(retry).not.toHaveProperty("gone");
     expect(seen.map((event) => event.type)).toEqual([
       "webhook_endpoint.failed",
       "webhook_endpoint.failed",

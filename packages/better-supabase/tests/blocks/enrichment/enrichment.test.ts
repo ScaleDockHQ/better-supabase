@@ -65,6 +65,11 @@ function fakeProvider(
   };
 }
 
+const people = (objected = false) => ({
+  objected: vi.fn(() => AsyncResult.ok(objected)),
+  notice: vi.fn(() => AsyncResult.ok(null)),
+});
+
 const json = (body: unknown, status = 200, headers: HeadersInit = {}) =>
   Response.json(body, { status, headers });
 
@@ -325,7 +330,12 @@ describe("createEnrichment", () => {
       },
     });
 
-    const enrichment = createEnrichment({ transport, provider, fill: false });
+    const enrichment = createEnrichment({
+      transport,
+      provider,
+      fill: false,
+      people: people(),
+    });
 
     const result = await enrichment
       .enrich({ subject: { type: "person", id: "p1" }, signal })
@@ -363,13 +373,60 @@ describe("createEnrichment", () => {
       record_enrichment: resultRow("matched"),
     });
 
-    const enrichment = createEnrichment({ transport, provider, fill: false });
+    const consent = people();
 
-    await enrichment
+    const enrichment = createEnrichment({
+      transport,
+      provider,
+      fill: false,
+      people: consent,
+    });
+
+    const result = await enrichment
       .enrich({ subject: { type: "person", id: "p2" }, fill: true })
       .orThrow();
+
     expect(provider.person).toHaveBeenCalledWith({ name: "Bo" });
     expect(call.mock.calls.at(-1)?.[2]).toMatchObject({ fill: true });
+    expect(consent.objected).toHaveBeenCalledWith({ type: "person", id: "p2" });
+    expect(consent.notice).toHaveBeenCalledWith(result);
+  });
+
+  it("refuses a person without the people option or after an objection", async () => {
+    const provider = fakeProvider();
+
+    const { transport, call } = fakeTransport({
+      enrichment_target: {
+        kind: "person",
+        subjectType: "person",
+        subjectId: "p3",
+        name: "Cy",
+      },
+      record_enrichment: resultRow("matched"),
+    });
+
+    const off = await createEnrichment({ transport, provider }).enrich({
+      subject: { type: "person", id: "p3" },
+    });
+
+    const objected = await createEnrichment({
+      transport,
+      provider,
+      people: people(true),
+    }).enrich({ subject: { type: "person", id: "p3" } });
+
+    expect(off.error).toMatchObject({
+      kind: "invalid_request",
+      hint: "ENRICHMENT_PEOPLE_OFF",
+    });
+    expect(objected.error).toMatchObject({
+      kind: "forbidden",
+      hint: "ENRICHMENT_OBJECTED",
+    });
+    expect(provider.person).not.toHaveBeenCalled();
+    expect(
+      call.mock.calls.some((args) => args[1] === "record_enrichment"),
+    ).toBe(false);
   });
 
   it("stores nothing when the target or the provider fails", async () => {

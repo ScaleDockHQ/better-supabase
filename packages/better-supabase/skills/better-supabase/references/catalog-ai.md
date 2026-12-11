@@ -124,12 +124,14 @@ A tenant's own provider keys as credential_ref rows, and a registry of provider 
 
 ## prompts
 
-Versioned prompt templates by name, per tenant or for the whole system, with labels such as production that point at one version; only the service role reads and writes them.
+Versioned prompt templates by name, per tenant or for the whole system, with labels such as production that point at one version; a label that moves records prompt_label.changed. Only the service role reads and writes them.
 
 - Title: Prompts
 - Docs: https://bettersupabase.com/docs/blocks/prompts
 - Client: `promptsBlock` from `better-supabase/blocks/prompts`
 - Modes: `managed`
+- Works with: `outbox`, `audit`
+- Events (`PromptsEvents`): `prompt_label.changed`
 
 ## ai-evals
 

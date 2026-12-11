@@ -12,6 +12,14 @@ import {
   outlookMessage,
   parseAddresses,
 } from "../../../src/blocks/mail-sync/index.ts";
+import {
+  displayName,
+  encodedWords,
+  foldHeader,
+  mailDate,
+  mailHeadersProblem,
+  referencesOf,
+} from "../../../src/blocks/mail-sync/providers.ts";
 
 const token = { token: "t", headers: { authorization: "Bearer t" } };
 
@@ -112,6 +120,7 @@ describe("buildMime", () => {
 
     expect(mime).toContain("From: =?UTF-8?B?");
     expect(mime).toContain("To: bob@globex.test");
+    expect(mime).toContain("References: <m1@acme.test>");
     expect(mime).toContain("Cc: Carol <c@globex.test>");
     expect(mime).toContain("Bcc: d@globex.test");
     expect(mime).toContain("In-Reply-To: <m1@acme.test>");
@@ -131,6 +140,138 @@ describe("buildMime", () => {
     expect(mime).not.toContain("Cc:");
     expect(mime).not.toContain("In-Reply-To");
     expect(mime).not.toContain("text/html");
+  });
+
+  it("writes a Date, chained References and extra headers", () => {
+    const mime = buildMime({
+      from: { address: "me@acme.test" },
+      draft: {
+        to: [{ address: "bob@globex.test" }],
+        subject: "Re: Plan",
+        headers: {
+          "List-Unsubscribe": "<https://app.test/u?t=x>",
+          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+        },
+      },
+      messageId: "<id@acme.test>",
+      date: Temporal.Instant.from("2026-12-10T09:05:03Z"),
+      reply: {
+        threadId: "t1",
+        externalId: "g2",
+        messageId: "<m2@acme.test>",
+        references: ["<m0@acme.test>", "<m1@acme.test>", "not an id"],
+      },
+    });
+
+    expect(mime).toContain("Date: Thu, 10 Dec 2026 09:05:03 +0000\r\n");
+    expect(mime).toContain(
+      "References: <m0@acme.test> <m1@acme.test> <m2@acme.test>\r\n",
+    );
+    expect(mime).toContain("In-Reply-To: <m2@acme.test>\r\n");
+    expect(mime).toContain(
+      "List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n",
+    );
+  });
+
+  it("refuses draft headers the message sets itself", () => {
+    expect(() =>
+      buildMime({
+        from: { address: "me@acme.test" },
+        draft: {
+          to: [{ address: "bob@globex.test" }],
+          subject: "Hi",
+          headers: { "message-id": "<x@y>" },
+        },
+        messageId: "<id@acme.test>",
+      }),
+    ).toThrow(TypeError);
+    expect(mailHeadersProblem({ "Bad Name": "x" })).toMatch(/field name/);
+    expect(mailHeadersProblem({ "X-Campaign": "q4" })).toBeUndefined();
+    expect(mailHeadersProblem(undefined)).toBeUndefined();
+  });
+
+  it("quotes a display-name with specials and encodes a non-ASCII one", () => {
+    expect(displayName("Ada Lovelace")).toBe("Ada Lovelace");
+    expect(displayName("Lovelace, Ada")).toBe('"Lovelace, Ada"');
+    expect(displayName('Ada "AL" L.')).toBe('"Ada \\"AL\\" L."');
+    expect(displayName("a\\b")).toBe('"a\\\\b"');
+    expect(displayName("Zoë")).toMatch(/^=\?UTF-8\?B\?[A-Za-z0-9+/=]+\?=$/);
+
+    const mime = buildMime({
+      from: { address: "me@acme.test", name: "Acme <Sales>" },
+      draft: {
+        to: [{ address: "bob@globex.test", name: "  " }],
+        subject: "Hi",
+      },
+      messageId: "<id@acme.test>",
+    });
+
+    expect(mime).toContain('From: "Acme <Sales>" <me@acme.test>');
+    expect(mime).toContain("To: bob@globex.test\r\n");
+  });
+
+  it("splits encoded-words at 75 characters on whole characters", () => {
+    const value = "Ünïcödé ✓ ".repeat(12);
+    const words = encodedWords(value).split(" ");
+    const decoder = new TextDecoder("utf-8", { fatal: true });
+
+    expect(words.length).toBeGreaterThan(1);
+
+    const decoded = words
+      .map((word) => {
+        expect(word.length).toBeLessThanOrEqual(75);
+
+        const body = /^=\?UTF-8\?B\?(.+)\?=$/.exec(word)?.[1] ?? "";
+
+        return decoder.decode(
+          Uint8Array.from(atob(body), (char) => char.codePointAt(0) ?? 0),
+        );
+      })
+      .join("");
+
+    expect(decoded).toBe(value);
+    expect(encodedWords("plain\r\ntext")).toBe("plain text");
+  });
+
+  it("folds long fields at spaces within 78 characters", () => {
+    const to = Array.from(
+      { length: 8 },
+      (_, index) => `person${String(index)}@globex.test`,
+    ).join(", ");
+
+    const folded = foldHeader(`To: ${to}`);
+    const lines = folded.split("\r\n");
+
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.every((line) => line.length <= 78)).toBe(true);
+    expect(lines.slice(1).every((line) => line.startsWith(" "))).toBe(true);
+    expect(folded.replaceAll("\r\n", "")).toBe(`To: ${to}`);
+    expect(foldHeader("Message-ID: <short@x>")).toBe("Message-ID: <short@x>");
+
+    const subject = buildMime({
+      from: { address: "me@acme.test" },
+      draft: { to: [{ address: "b@g.test" }], subject: "é".repeat(80) },
+      messageId: "<id@acme.test>",
+    })
+      .split("\r\n\r\n")[0]
+      ?.split("\r\n");
+
+    expect(subject?.every((line) => line.length <= 78)).toBe(true);
+  });
+
+  it("dates in UTC and chains references once", () => {
+    expect(mailDate(Temporal.Instant.from("2027-01-03T23:59:59.9Z"))).toBe(
+      "Sun, 03 Jan 2027 23:59:59 +0000",
+    );
+    expect(
+      referencesOf({
+        threadId: "t",
+        externalId: "e",
+        messageId: "<b@x>",
+        references: ["<a@x>", "<b@x>"],
+      }),
+    ).toEqual(["<a@x>", "<b@x>"]);
+    expect(referencesOf({ threadId: "t", externalId: "e" })).toEqual([]);
   });
 
   it("puts a message id on the sender's domain", () => {
@@ -533,5 +674,49 @@ describe("outlookMail", () => {
       .orThrow();
 
     expect(blank.externalId).toBe("");
+  });
+
+  it("creates a message with its own headers from MIME", async () => {
+    const fetch = fakeFetch({
+      "/me/messages": () => ({ id: "n2", conversationId: "c2" }),
+      "/send": () => undefined,
+    });
+
+    const sent = await outlookMail({ fetch })
+      .send({
+        token,
+        from: { address: "me@acme.test" },
+        draft: {
+          to: [{ address: "bob@globex.test" }],
+          subject: "Hi",
+          text: "Hello",
+          headers: { "List-Unsubscribe": "<https://app.test/u?t=x>" },
+        },
+        reply: { threadId: "c1", externalId: "o1", messageId: "<p@x.test>" },
+      })
+      .orThrow();
+
+    expect(sent.externalId).toBe("n2");
+
+    const init = fetch.mock.calls[0]?.[1];
+    const headers = init?.headers as Record<string, string>;
+
+    expect(String(fetch.mock.calls[0]?.[0])).toMatch(/\/me\/messages$/);
+    expect(headers["content-type"]).toBe("text/plain");
+
+    const mime = atob(String(init?.body));
+
+    expect(mime).toContain("List-Unsubscribe: <https://app.test/u?t=x>");
+    expect(mime).toContain("In-Reply-To: <p@x.test>");
+
+    const refused = await outlookMail({ fetch }).send({
+      token,
+      from: { address: "me@acme.test" },
+      draft: { to: [], subject: "x", headers: { To: "evil@x.test" } },
+    });
+
+    expect(refused.ok ? undefined : refused.error.hint).toBe(
+      "MAIL_HEADER_INVALID",
+    );
   });
 });

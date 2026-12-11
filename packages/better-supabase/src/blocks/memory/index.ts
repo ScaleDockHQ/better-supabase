@@ -8,6 +8,7 @@ export {
   type MemoryNamespace,
   type MemoryHooks,
   type MemoryOptions,
+  type MemoryOrigin,
   type MemoryRecord,
   type MemorySaveOptions,
   type MemoryScope,

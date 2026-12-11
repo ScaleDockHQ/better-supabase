@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
--- @bsb-block drive@2 managed
--- @bsb-hash sha256:78fe7cb9a2c73778c16555dcecc4fde6fc3247810439742f84fe2153e3321f8a
+-- @bsb-block drive@3 managed
+-- @bsb-hash sha256:58f26cc058c7d33496b2e525fe77fa98235f9c406f8b0d70c2781cc0222f0eb8
 -- Folders and files on the attachments module: access granted to users, teams or roles and inherited down the tree, enforced by storage policies too; moves and renames with a name-conflict policy; revisions through versions, a bin through trash, starred and recent items through share-links' user state, and folder share links.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -342,6 +342,26 @@ create policy bsb_drive_nodes_read on "better_supabase"."drive_nodes"
   for select to authenticated
   using ("archived_at" is null and "id" = any(array(select "better_supabase"."drive_readable_ids"())));
 
+-- Stores every name in NFC and refuses control and format characters (bidi
+-- overrides, zero width spaces), whichever writer sets it, so the sibling
+-- index compares names as people read them.
+create or replace function "better_supabase"."drive_node_name"()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new."name" := normalize(new."name", NFC);
+  if regexp_replace(regexp_replace(new."name", '(?<=[\u00A9\u00AE\u203C\u2049\u2122\u2139\u2190-\u2BFF\u3030\u303D\u3297\u3299\U0001F000-\U0001FAFF\uFE0F])\u200D(?=[\u00A9\u00AE\u203C\u2049\u2122\u2139\u2190-\u2BFF\u3030\u303D\u3297\u3299\U0001F000-\U0001FAFF])', '', 'g'), '\U0001F3F4[\U000E0020-\U000E007E]+\U000E007F', '', 'g') ~ '[\u0001-\u001F\u007F-\u009F\u00AD\u0600-\u0605\u061C\u06DD\u070F\u0890-\u0891\u08E2\u180E\u200B-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB\U000110BD\U000110CD\U00013430-\U0001343F\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0001\U000E0020-\U000E007F]' then
+    raise exception 'a file name can''t hold control or format characters such as bidi overrides' using errcode = '22023', hint = 'DRIVE_NAME_INVALID';
+  end if;
+  return new;
+end;
+$$;
+create trigger "bsb_drive_node_name"
+  before insert or update of "name" on "better_supabase"."drive_nodes"
+  for each row execute function "better_supabase"."drive_node_name"();
+
 -- Keeps path, the ids from the root to the node, in step with parent, so
 -- any writer (a function, the service role, a migration) stays consistent.
 create or replace function "better_supabase"."drive_node_path"()
@@ -618,8 +638,10 @@ revoke execute on function "better_supabase"."drive_get"(uuid) from public, anon
 grant execute on function "better_supabase"."drive_get"(uuid) to authenticated, service_role;
 
 -- A folder's children, folders first, then in rank order. Without parent, the
--- root items of drive, or of every drive the caller can read.
-create or replace function "better_supabase"."drive_list"(tenant uuid, parent uuid default null, page_size integer default 100, skip integer default 0, drive uuid default null)
+-- root items of drive, or of every drive the caller can read. after, the id of
+-- the previous page's last item, pages by keyset; there is no offset.
+
+create or replace function "better_supabase"."drive_list"(tenant uuid, parent uuid default null, page_size integer default 100, after uuid default null, drive uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -627,6 +649,10 @@ security definer
 set search_path = ''
 as $$
 #variable_conflict use_column
+declare
+  v_folder boolean;
+  v_rank text collate "C";
+  v_name text;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', drive_list.tenant, 'drive.read'), false)) then
     raise exception 'not allowed to read this organization''s drive' using errcode = '42501', hint = 'DRIVE_FORBIDDEN';
@@ -637,21 +663,31 @@ begin
   ) then
     raise exception 'drive item not found' using errcode = 'P0002', hint = 'DRIVE_NOT_FOUND';
   end if;
+  if drive_list.after is not null then
+    select x."kind" = 'folder', x."rank", lower(x."name") into v_folder, v_rank, v_name
+    from "better_supabase"."drive_nodes" x
+    where x."id" = drive_list.after and x."tenant_id" = drive_list.tenant;
+    if not found then
+      raise exception 'after is the id of the last item of the previous page' using errcode = '22023', hint = 'DRIVE_CURSOR_INVALID';
+    end if;
+  end if;
   return (
     select coalesce(jsonb_agg(("better_supabase"."drive_node_json"(c.r) || jsonb_build_object('role', "better_supabase"."drive_role"((c.r)."id"), 'readOnly', (coalesce((c.r)."source"::text, 'internal') not in ('internal', 'request') or false), 'held', "better_supabase"."drive_node_held"((c.r)."id"), 'downloadable', "better_supabase"."drive_can_download"((c.r)."id"))) order by ((c.r)."kind" = 'folder') desc, (c.r)."rank", lower((c.r)."name"), (c.r)."id"), '[]'::jsonb)
     from (
       select x as r from "better_supabase"."drive_nodes" x
       where x."tenant_id" = drive_list.tenant and x."parent_id" is not distinct from drive_list.parent and x."archived_at" is null
         and (drive_list.parent is not null or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
+        and (drive_list.after is null
+          or (x."kind" = 'folder') < v_folder
+          or ((x."kind" = 'folder') = v_folder and (x."rank", lower(x."name"), x."id") > (v_rank, v_name, drive_list.after)))
       order by (x."kind" = 'folder') desc, x."rank", lower(x."name"), x."id"
       limit least(greatest(coalesce(drive_list.page_size, 100), 1), 500)
-      offset greatest(coalesce(drive_list.skip, 0), 0)
     ) c
   );
 end;
 $$;
-revoke execute on function "better_supabase"."drive_list"(uuid, uuid, integer, integer, uuid) from public, anon;
-grant execute on function "better_supabase"."drive_list"(uuid, uuid, integer, integer, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."drive_list"(uuid, uuid, integer, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."drive_list"(uuid, uuid, integer, uuid, uuid) to authenticated, service_role;
 
 -- Nodes whose name, or stored text, contains the query, that the caller can
 -- read, folders first then by name. An empty query returns nothing.
@@ -1495,24 +1531,28 @@ create policy bsb_tenant_scope_delete on "better_supabase"."drive_node_texts" as
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."drive_nodes"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
 -- @bsb-block-data drive
--- @bsb-hash sha256:456861a8de132fa0ec1a416d10fa30a61c07cbd9e9db22f20aecfdab2ba94bab
+-- @bsb-hash sha256:99176eddac011a876e3fb186da8eb8530a90acb036e8e956d07546bab5caefeb
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('drive', 2, 'managed')
+values ('drive', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
--- @bsb-block drive@2 managed
--- @bsb-hash sha256:e3ec65d9667195b91bbddc64e5419e16acec2471e1532c5640486babe80deb9c
+-- @bsb-block drive@3 managed
+-- @bsb-hash sha256:dc688e71c82f5e404c5c9d33d6c11bdf6510275a51ffe53701a019b918e7badd
 -- Folders and files on the attachments module: access granted to users, teams or roles and inherited down the tree, enforced by storage policies too; moves and renames with a name-conflict policy; revisions through versions, a bin through trash, starred and recent items through share-links' user state, and folder share links.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1856,6 +1896,26 @@ create policy bsb_drive_nodes_read on "better_supabase"."drive_nodes"
   for select to authenticated
   using ("archived_at" is null and "id" = any(array(select "better_supabase"."drive_readable_ids"())));
 
+-- Stores every name in NFC and refuses control and format characters (bidi
+-- overrides, zero width spaces), whichever writer sets it, so the sibling
+-- index compares names as people read them.
+create or replace function "better_supabase"."drive_node_name"()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new."name" := normalize(new."name", NFC);
+  if regexp_replace(regexp_replace(new."name", '(?<=[\u00A9\u00AE\u203C\u2049\u2122\u2139\u2190-\u2BFF\u3030\u303D\u3297\u3299\U0001F000-\U0001FAFF\uFE0F])\u200D(?=[\u00A9\u00AE\u203C\u2049\u2122\u2139\u2190-\u2BFF\u3030\u303D\u3297\u3299\U0001F000-\U0001FAFF])', '', 'g'), '\U0001F3F4[\U000E0020-\U000E007E]+\U000E007F', '', 'g') ~ '[\u0001-\u001F\u007F-\u009F\u00AD\u0600-\u0605\u061C\u06DD\u070F\u0890-\u0891\u08E2\u180E\u200B-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB\U000110BD\U000110CD\U00013430-\U0001343F\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0001\U000E0020-\U000E007F]' then
+    raise exception 'a file name can''t hold control or format characters such as bidi overrides' using errcode = '22023', hint = 'DRIVE_NAME_INVALID';
+  end if;
+  return new;
+end;
+$$;
+create trigger "bsb_drive_node_name"
+  before insert or update of "name" on "better_supabase"."drive_nodes"
+  for each row execute function "better_supabase"."drive_node_name"();
+
 -- Keeps path, the ids from the root to the node, in step with parent, so
 -- any writer (a function, the service role, a migration) stays consistent.
 create or replace function "better_supabase"."drive_node_path"()
@@ -2142,8 +2202,10 @@ revoke execute on function "better_supabase"."drive_get"(uuid) from public, anon
 grant execute on function "better_supabase"."drive_get"(uuid) to authenticated, service_role;
 
 -- A folder's children, folders first, then in rank order. Without parent, the
--- root items of drive, or of every drive the caller can read.
-create or replace function "better_supabase"."drive_list"(tenant uuid, parent uuid default null, page_size integer default 100, skip integer default 0, drive uuid default null)
+-- root items of drive, or of every drive the caller can read. after, the id of
+-- the previous page's last item, pages by keyset; there is no offset.
+
+create or replace function "better_supabase"."drive_list"(tenant uuid, parent uuid default null, page_size integer default 100, after uuid default null, drive uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -2151,6 +2213,10 @@ security definer
 set search_path = ''
 as $$
 #variable_conflict use_column
+declare
+  v_folder boolean;
+  v_rank text collate "C";
+  v_name text;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', drive_list.tenant, 'drive.read'), false)) then
     raise exception 'not allowed to read this organization''s drive' using errcode = '42501', hint = 'DRIVE_FORBIDDEN';
@@ -2161,21 +2227,31 @@ begin
   ) then
     raise exception 'drive item not found' using errcode = 'P0002', hint = 'DRIVE_NOT_FOUND';
   end if;
+  if drive_list.after is not null then
+    select x."kind" = 'folder', x."rank", lower(x."name") into v_folder, v_rank, v_name
+    from "better_supabase"."drive_nodes" x
+    where x."id" = drive_list.after and x."tenant_id" = drive_list.tenant;
+    if not found then
+      raise exception 'after is the id of the last item of the previous page' using errcode = '22023', hint = 'DRIVE_CURSOR_INVALID';
+    end if;
+  end if;
   return (
     select coalesce(jsonb_agg(("better_supabase"."drive_node_json"(c.r) || jsonb_build_object('role', "better_supabase"."drive_role"((c.r)."id"), 'readOnly', (coalesce((c.r)."source"::text, 'internal') not in ('internal', 'request') or false), 'held', "better_supabase"."drive_node_held"((c.r)."id"), 'downloadable', "better_supabase"."drive_can_download"((c.r)."id"))) order by ((c.r)."kind" = 'folder') desc, (c.r)."rank", lower((c.r)."name"), (c.r)."id"), '[]'::jsonb)
     from (
       select x as r from "better_supabase"."drive_nodes" x
       where x."tenant_id" = drive_list.tenant and x."parent_id" is not distinct from drive_list.parent and x."archived_at" is null
         and (drive_list.parent is not null or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
+        and (drive_list.after is null
+          or (x."kind" = 'folder') < v_folder
+          or ((x."kind" = 'folder') = v_folder and (x."rank", lower(x."name"), x."id") > (v_rank, v_name, drive_list.after)))
       order by (x."kind" = 'folder') desc, x."rank", lower(x."name"), x."id"
       limit least(greatest(coalesce(drive_list.page_size, 100), 1), 500)
-      offset greatest(coalesce(drive_list.skip, 0), 0)
     ) c
   );
 end;
 $$;
-revoke execute on function "better_supabase"."drive_list"(uuid, uuid, integer, integer, uuid) from public, anon;
-grant execute on function "better_supabase"."drive_list"(uuid, uuid, integer, integer, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."drive_list"(uuid, uuid, integer, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."drive_list"(uuid, uuid, integer, uuid, uuid) to authenticated, service_role;
 
 -- Nodes whose name, or stored text, contains the query, that the caller can
 -- read, folders first then by name. An empty query returns nothing.
@@ -3152,27 +3228,31 @@ create policy bsb_tenant_scope_delete on "better_supabase"."drive_node_texts" as
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."drive_nodes"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.drive_nodes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"drive_node","event_prefix":"drive_node"}');
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
 -- @bsb-block-data drive
--- @bsb-hash sha256:456861a8de132fa0ec1a416d10fa30a61c07cbd9e9db22f20aecfdab2ba94bab
+-- @bsb-hash sha256:99176eddac011a876e3fb186da8eb8530a90acb036e8e956d07546bab5caefeb
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('drive', 2, 'managed')
+values ('drive', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
--- @bsb-block drive@2 managed
--- @bsb-hash sha256:80c91e61b1d66ccff77e384355358f6d5df8278cb580b0396170bd1f51c06a1d
+-- @bsb-block drive@3 managed
+-- @bsb-hash sha256:85f8190dfe350435cb0e4b7333a403ac5709522a4fc2a321c7aa15855fc6c1b2
 -- Folders and files on the attachments module: access granted to users, teams or roles and inherited down the tree, enforced by storage policies too; moves and renames with a name-conflict policy; revisions through versions, a bin through trash, starred and recent items through share-links' user state, and folder share links.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3518,6 +3598,26 @@ create policy bsb_drive_nodes_read on "app_private"."drive_nodes"
   for select to authenticated
   using ("archived_at" is null and "id" = any(array(select "app_private"."drive_readable_ids"())));
 
+-- Stores every name in NFC and refuses control and format characters (bidi
+-- overrides, zero width spaces), whichever writer sets it, so the sibling
+-- index compares names as people read them.
+create or replace function "app_private"."drive_node_name"()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new."name" := normalize(new."name", NFC);
+  if regexp_replace(regexp_replace(new."name", '(?<=[\u00A9\u00AE\u203C\u2049\u2122\u2139\u2190-\u2BFF\u3030\u303D\u3297\u3299\U0001F000-\U0001FAFF\uFE0F])\u200D(?=[\u00A9\u00AE\u203C\u2049\u2122\u2139\u2190-\u2BFF\u3030\u303D\u3297\u3299\U0001F000-\U0001FAFF])', '', 'g'), '\U0001F3F4[\U000E0020-\U000E007E]+\U000E007F', '', 'g') ~ '[\u0001-\u001F\u007F-\u009F\u00AD\u0600-\u0605\u061C\u06DD\u070F\u0890-\u0891\u08E2\u180E\u200B-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB\U000110BD\U000110CD\U00013430-\U0001343F\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0001\U000E0020-\U000E007F]' then
+    raise exception 'a file name can''t hold control or format characters such as bidi overrides' using errcode = '22023', hint = 'DRIVE_NAME_INVALID';
+  end if;
+  return new;
+end;
+$$;
+create trigger "bsb_drive_node_name"
+  before insert or update of "name" on "app_private"."drive_nodes"
+  for each row execute function "app_private"."drive_node_name"();
+
 -- Keeps path, the ids from the root to the node, in step with parent, so
 -- any writer (a function, the service role, a migration) stays consistent.
 create or replace function "app_private"."drive_node_path"()
@@ -3794,8 +3894,10 @@ revoke execute on function "app_private"."drive_get"(uuid) from public, anon;
 grant execute on function "app_private"."drive_get"(uuid) to authenticated, service_role;
 
 -- A folder's children, folders first, then in rank order. Without parent, the
--- root items of drive, or of every drive the caller can read.
-create or replace function "app_private"."drive_list"(tenant uuid, parent uuid default null, page_size integer default 100, skip integer default 0, drive uuid default null)
+-- root items of drive, or of every drive the caller can read. after, the id of
+-- the previous page's last item, pages by keyset; there is no offset.
+
+create or replace function "app_private"."drive_list"(tenant uuid, parent uuid default null, page_size integer default 100, after uuid default null, drive uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -3803,6 +3905,10 @@ security definer
 set search_path = ''
 as $$
 #variable_conflict use_column
+declare
+  v_folder boolean;
+  v_rank text collate "C";
+  v_name text;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', drive_list.tenant, 'drive.read'), false)) then
     raise exception 'not allowed to read this organization''s drive' using errcode = '42501', hint = 'DRIVE_FORBIDDEN';
@@ -3813,21 +3919,31 @@ begin
   ) then
     raise exception 'drive item not found' using errcode = 'P0002', hint = 'DRIVE_NOT_FOUND';
   end if;
+  if drive_list.after is not null then
+    select x."kind" = 'folder', x."rank", lower(x."name") into v_folder, v_rank, v_name
+    from "app_private"."drive_nodes" x
+    where x."id" = drive_list.after and x."tenant_id" = drive_list.tenant;
+    if not found then
+      raise exception 'after is the id of the last item of the previous page' using errcode = '22023', hint = 'DRIVE_CURSOR_INVALID';
+    end if;
+  end if;
   return (
     select coalesce(jsonb_agg(("app_private"."drive_node_json"(c.r) || jsonb_build_object('role', "app_private"."drive_role"((c.r)."id"), 'readOnly', (coalesce((c.r)."source"::text, 'internal') not in ('internal', 'request') or false), 'held', "app_private"."drive_node_held"((c.r)."id"), 'downloadable', "app_private"."drive_can_download"((c.r)."id"))) order by ((c.r)."kind" = 'folder') desc, (c.r)."rank", lower((c.r)."name"), (c.r)."id"), '[]'::jsonb)
     from (
       select x as r from "app_private"."drive_nodes" x
       where x."tenant_id" = drive_list.tenant and x."parent_id" is not distinct from drive_list.parent and x."archived_at" is null
         and (drive_list.parent is not null or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "app_private"."drive_can"(x."id", 'viewer'))
+        and (drive_list.after is null
+          or (x."kind" = 'folder') < v_folder
+          or ((x."kind" = 'folder') = v_folder and (x."rank", lower(x."name"), x."id") > (v_rank, v_name, drive_list.after)))
       order by (x."kind" = 'folder') desc, x."rank", lower(x."name"), x."id"
       limit least(greatest(coalesce(drive_list.page_size, 100), 1), 500)
-      offset greatest(coalesce(drive_list.skip, 0), 0)
     ) c
   );
 end;
 $$;
-revoke execute on function "app_private"."drive_list"(uuid, uuid, integer, integer, uuid) from public, anon;
-grant execute on function "app_private"."drive_list"(uuid, uuid, integer, integer, uuid) to authenticated, service_role;
+revoke execute on function "app_private"."drive_list"(uuid, uuid, integer, uuid, uuid) from public, anon;
+grant execute on function "app_private"."drive_list"(uuid, uuid, integer, uuid, uuid) to authenticated, service_role;
 
 -- Nodes whose name, or stored text, contains the query, that the caller can
 -- read, folders first then by name. An empty query returns nothing.
@@ -4671,24 +4787,28 @@ create policy bsb_tenant_scope_delete on "app_private"."drive_node_texts" as res
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "app_private"."drive_nodes"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
 -- @bsb-block-data drive
--- @bsb-hash sha256:456861a8de132fa0ec1a416d10fa30a61c07cbd9e9db22f20aecfdab2ba94bab
+-- @bsb-hash sha256:99176eddac011a876e3fb186da8eb8530a90acb036e8e956d07546bab5caefeb
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('drive', 2, 'managed')
+values ('drive', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
--- @bsb-block drive@2 managed
--- @bsb-hash sha256:3fc568712b6449728ec46e978df09111c73870783b8bca1ab3a0ce225e97c46a
+-- @bsb-block drive@3 managed
+-- @bsb-hash sha256:5c7243e09d342b69ae0985624dfe01dc3a0544d177f8f750bfeab5dfe04bc335
 -- Folders and files on the attachments module: access granted to users, teams or roles and inherited down the tree, enforced by storage policies too; moves and renames with a name-conflict policy; revisions through versions, a bin through trash, starred and recent items through share-links' user state, and folder share links.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5029,6 +5149,26 @@ create policy bsb_drive_nodes_read on "better_supabase"."drive_nodes"
   for select to authenticated
   using ("archived_at" is null and "id" = any(array(select "better_supabase"."drive_readable_ids"())));
 
+-- Stores every name in NFC and refuses control and format characters (bidi
+-- overrides, zero width spaces), whichever writer sets it, so the sibling
+-- index compares names as people read them.
+create or replace function "better_supabase"."drive_node_name"()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new."name" := normalize(new."name", NFC);
+  if regexp_replace(regexp_replace(new."name", '(?<=[\u00A9\u00AE\u203C\u2049\u2122\u2139\u2190-\u2BFF\u3030\u303D\u3297\u3299\U0001F000-\U0001FAFF\uFE0F])\u200D(?=[\u00A9\u00AE\u203C\u2049\u2122\u2139\u2190-\u2BFF\u3030\u303D\u3297\u3299\U0001F000-\U0001FAFF])', '', 'g'), '\U0001F3F4[\U000E0020-\U000E007E]+\U000E007F', '', 'g') ~ '[\u0001-\u001F\u007F-\u009F\u00AD\u0600-\u0605\u061C\u06DD\u070F\u0890-\u0891\u08E2\u180E\u200B-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB\U000110BD\U000110CD\U00013430-\U0001343F\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0001\U000E0020-\U000E007F]' then
+    raise exception 'a file name can''t hold control or format characters such as bidi overrides' using errcode = '22023', hint = 'DRIVE_NAME_INVALID';
+  end if;
+  return new;
+end;
+$$;
+create trigger "bsb_drive_node_name"
+  before insert or update of "name" on "better_supabase"."drive_nodes"
+  for each row execute function "better_supabase"."drive_node_name"();
+
 -- Keeps path, the ids from the root to the node, in step with parent, so
 -- any writer (a function, the service role, a migration) stays consistent.
 create or replace function "better_supabase"."drive_node_path"()
@@ -5305,8 +5445,10 @@ revoke execute on function "better_supabase"."drive_get"(uuid) from public, anon
 grant execute on function "better_supabase"."drive_get"(uuid) to authenticated, service_role;
 
 -- A folder's children, folders first, then in rank order. Without parent, the
--- root items of drive, or of every drive the caller can read.
-create or replace function "better_supabase"."drive_list"(tenant uuid, parent uuid default null, page_size integer default 100, skip integer default 0, drive uuid default null)
+-- root items of drive, or of every drive the caller can read. after, the id of
+-- the previous page's last item, pages by keyset; there is no offset.
+
+create or replace function "better_supabase"."drive_list"(tenant uuid, parent uuid default null, page_size integer default 100, after uuid default null, drive uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -5314,6 +5456,10 @@ security definer
 set search_path = ''
 as $$
 #variable_conflict use_column
+declare
+  v_folder boolean;
+  v_rank text collate "C";
+  v_name text;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', drive_list.tenant, 'drive.read'), false)) then
     raise exception 'not allowed to read this organization''s drive' using errcode = '42501', hint = 'DRIVE_FORBIDDEN';
@@ -5324,21 +5470,31 @@ begin
   ) then
     raise exception 'drive item not found' using errcode = 'P0002', hint = 'DRIVE_NOT_FOUND';
   end if;
+  if drive_list.after is not null then
+    select x."kind" = 'folder', x."rank", lower(x."name") into v_folder, v_rank, v_name
+    from "better_supabase"."drive_nodes" x
+    where x."id" = drive_list.after and x."tenant_id" = drive_list.tenant;
+    if not found then
+      raise exception 'after is the id of the last item of the previous page' using errcode = '22023', hint = 'DRIVE_CURSOR_INVALID';
+    end if;
+  end if;
   return (
     select coalesce(jsonb_agg(("better_supabase"."drive_node_json"(c.r) || jsonb_build_object('role', "better_supabase"."drive_role"((c.r)."id"), 'readOnly', (coalesce((c.r)."source"::text, 'internal') not in ('internal', 'request') or false), 'held', "better_supabase"."drive_node_held"((c.r)."id"), 'downloadable', "better_supabase"."drive_can_download"((c.r)."id"))) order by ((c.r)."kind" = 'folder') desc, (c.r)."rank", lower((c.r)."name"), (c.r)."id"), '[]'::jsonb)
     from (
       select x as r from "better_supabase"."drive_nodes" x
       where x."tenant_id" = drive_list.tenant and x."parent_id" is not distinct from drive_list.parent and x."archived_at" is null
         and (drive_list.parent is not null or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
+        and (drive_list.after is null
+          or (x."kind" = 'folder') < v_folder
+          or ((x."kind" = 'folder') = v_folder and (x."rank", lower(x."name"), x."id") > (v_rank, v_name, drive_list.after)))
       order by (x."kind" = 'folder') desc, x."rank", lower(x."name"), x."id"
       limit least(greatest(coalesce(drive_list.page_size, 100), 1), 500)
-      offset greatest(coalesce(drive_list.skip, 0), 0)
     ) c
   );
 end;
 $$;
-revoke execute on function "better_supabase"."drive_list"(uuid, uuid, integer, integer, uuid) from public, anon;
-grant execute on function "better_supabase"."drive_list"(uuid, uuid, integer, integer, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."drive_list"(uuid, uuid, integer, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."drive_list"(uuid, uuid, integer, uuid, uuid) to authenticated, service_role;
 
 -- Nodes whose name, or stored text, contains the query, that the caller can
 -- read, folders first then by name. An empty query returns nothing.
@@ -6182,6 +6338,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."drive_node_texts" as
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."drive_nodes"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.drive.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -6325,15 +6485,15 @@ as $$ select "better_supabase"."drive_get"($1) $$;
 revoke execute on function "api"."drive_get"(uuid) from public, anon;
 grant execute on function "api"."drive_get"(uuid) to authenticated, service_role;
 
-create or replace function "api"."drive_list"(tenant uuid, parent uuid default null, page_size integer default 100, skip integer default 0, drive uuid default null)
+create or replace function "api"."drive_list"(tenant uuid, parent uuid default null, page_size integer default 100, after uuid default null, drive uuid default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
 as $$ select "better_supabase"."drive_list"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."drive_list"(uuid, uuid, integer, integer, uuid) from public, anon;
-grant execute on function "api"."drive_list"(uuid, uuid, integer, integer, uuid) to authenticated, service_role;
+revoke execute on function "api"."drive_list"(uuid, uuid, integer, uuid, uuid) from public, anon;
+grant execute on function "api"."drive_list"(uuid, uuid, integer, uuid, uuid) to authenticated, service_role;
 
 create or replace function "api"."drive_search"(tenant uuid, query text, page_size integer default 25)
 returns jsonb
@@ -6477,21 +6637,21 @@ grant execute on function "api"."drive_transfer_ownership"(uuid, uuid, uuid) to 
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
 -- @bsb-block-data drive
--- @bsb-hash sha256:456861a8de132fa0ec1a416d10fa30a61c07cbd9e9db22f20aecfdab2ba94bab
+-- @bsb-hash sha256:99176eddac011a876e3fb186da8eb8530a90acb036e8e956d07546bab5caefeb
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('drive', 2, 'managed')
+values ('drive', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
--- @bsb-block drive@2 managed
--- @bsb-hash sha256:67e3099fbfacde96a10576ba55df21a2a7e19d2818171c397b8858c63f6626f9
+-- @bsb-block drive@3 managed
+-- @bsb-hash sha256:ee5f43faccc1525f8b74a499280f160d5c7faa52a1c765ab72afcfeb3d692181
 -- Folders and files on the attachments module: access granted to users, teams or roles and inherited down the tree, enforced by storage policies too; moves and renames with a name-conflict policy; revisions through versions, a bin through trash, starred and recent items through share-links' user state, and folder share links.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6775,6 +6935,26 @@ create policy bsb_drive_nodes_select on "better_supabase"."drive_nodes"
   for select to authenticated
   using ("archived_at" is null and "id" in (select "better_supabase"."drive_readable_ids"()));
 
+-- Stores every name in NFC and refuses control and format characters (bidi
+-- overrides, zero width spaces), whichever writer sets it, so the sibling
+-- index compares names as people read them.
+create or replace function "better_supabase"."drive_node_name"()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new."name" := normalize(new."name", NFC);
+  if regexp_replace(regexp_replace(new."name", '(?<=[\u00A9\u00AE\u203C\u2049\u2122\u2139\u2190-\u2BFF\u3030\u303D\u3297\u3299\U0001F000-\U0001FAFF\uFE0F])\u200D(?=[\u00A9\u00AE\u203C\u2049\u2122\u2139\u2190-\u2BFF\u3030\u303D\u3297\u3299\U0001F000-\U0001FAFF])', '', 'g'), '\U0001F3F4[\U000E0020-\U000E007E]+\U000E007F', '', 'g') ~ '[\u0001-\u001F\u007F-\u009F\u00AD\u0600-\u0605\u061C\u06DD\u070F\u0890-\u0891\u08E2\u180E\u200B-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB\U000110BD\U000110CD\U00013430-\U0001343F\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0001\U000E0020-\U000E007F]' then
+    raise exception 'a file name can''t hold control or format characters such as bidi overrides' using errcode = '22023', hint = 'DRIVE_NAME_INVALID';
+  end if;
+  return new;
+end;
+$$;
+create trigger "bsb_drive_node_name"
+  before insert or update of "name" on "better_supabase"."drive_nodes"
+  for each row execute function "better_supabase"."drive_node_name"();
+
 -- Keeps path, the ids from the root to the node, in step with parent, so
 -- any writer (a function, the service role, a migration) stays consistent.
 create or replace function "better_supabase"."drive_node_path"()
@@ -7054,8 +7234,10 @@ revoke execute on function "better_supabase"."drive_get"(uuid) from public, anon
 grant execute on function "better_supabase"."drive_get"(uuid) to authenticated, service_role;
 
 -- A folder's children, folders first, then in rank order. Without parent, the
--- root items of drive, or of every drive the caller can read.
-create or replace function "better_supabase"."drive_list"(tenant uuid, parent uuid default null, page_size integer default 100, skip integer default 0, drive uuid default null)
+-- root items of drive, or of every drive the caller can read. after, the id of
+-- the previous page's last item, pages by keyset; there is no offset.
+
+create or replace function "better_supabase"."drive_list"(tenant uuid, parent uuid default null, page_size integer default 100, after uuid default null, drive uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -7063,6 +7245,10 @@ security definer
 set search_path = ''
 as $$
 #variable_conflict use_column
+declare
+  v_folder boolean;
+  v_rank text collate "C";
+  v_name text;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', drive_list.tenant, 'drive.read'), false)) then
     raise exception 'not allowed to read this organization''s drive' using errcode = '42501', hint = 'DRIVE_FORBIDDEN';
@@ -7073,21 +7259,31 @@ begin
   ) then
     raise exception 'drive item not found' using errcode = 'P0002', hint = 'DRIVE_NOT_FOUND';
   end if;
+  if drive_list.after is not null then
+    select x."kind" = 'folder', x."rank", lower(x."name") into v_folder, v_rank, v_name
+    from "better_supabase"."drive_nodes" x
+    where x."id" = drive_list.after and x."tenant_id" = drive_list.tenant;
+    if not found then
+      raise exception 'after is the id of the last item of the previous page' using errcode = '22023', hint = 'DRIVE_CURSOR_INVALID';
+    end if;
+  end if;
   return (
     select coalesce(jsonb_agg(("better_supabase"."drive_node_json"(c.r) || jsonb_build_object('role', "better_supabase"."drive_role"((c.r)."id"), 'readOnly', (coalesce((c.r)."source"::text, 'internal') not in ('internal', 'request') or false), 'held', "better_supabase"."drive_node_held"((c.r)."id"), 'downloadable', "better_supabase"."drive_can_download"((c.r)."id"))) order by ((c.r)."kind" = 'folder') desc, (c.r)."rank", lower((c.r)."name"), (c.r)."id"), '[]'::jsonb)
     from (
       select x as r from "better_supabase"."drive_nodes" x
       where x."tenant_id" = drive_list.tenant and x."parent_id" is not distinct from drive_list.parent and x."archived_at" is null
         and (drive_list.parent is not null or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
+        and (drive_list.after is null
+          or (x."kind" = 'folder') < v_folder
+          or ((x."kind" = 'folder') = v_folder and (x."rank", lower(x."name"), x."id") > (v_rank, v_name, drive_list.after)))
       order by (x."kind" = 'folder') desc, x."rank", lower(x."name"), x."id"
       limit least(greatest(coalesce(drive_list.page_size, 100), 1), 500)
-      offset greatest(coalesce(drive_list.skip, 0), 0)
     ) c
   );
 end;
 $$;
-revoke execute on function "better_supabase"."drive_list"(uuid, uuid, integer, integer, uuid) from public, anon;
-grant execute on function "better_supabase"."drive_list"(uuid, uuid, integer, integer, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."drive_list"(uuid, uuid, integer, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."drive_list"(uuid, uuid, integer, uuid, uuid) to authenticated, service_role;
 
 -- Nodes whose name, or stored text, contains the query, that the caller can
 -- read, folders first then by name. An empty query returns nothing.
@@ -7903,21 +8099,21 @@ create policy bsb_tenant_scope_delete on "better_supabase"."drive_nodes" as rest
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
 -- @bsb-block-data drive
--- @bsb-hash sha256:456861a8de132fa0ec1a416d10fa30a61c07cbd9e9db22f20aecfdab2ba94bab
+-- @bsb-hash sha256:99176eddac011a876e3fb186da8eb8530a90acb036e8e956d07546bab5caefeb
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('drive', 2, 'managed')
+values ('drive', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
--- @bsb-block drive@2 managed
--- @bsb-hash sha256:14ae0b8bba12682a296d305a422dab1f82328b86cff523c1df2452233d51eefb
+-- @bsb-block drive@3 managed
+-- @bsb-hash sha256:73f6bb101aabb942c322b877c9b4c43e88d8433a5fe4d76f117214ea36b1b06e
 -- Folders and files on the attachments module: access granted to users, teams or roles and inherited down the tree, enforced by storage policies too; moves and renames with a name-conflict policy; revisions through versions, a bin through trash, starred and recent items through share-links' user state, and folder share links.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8258,6 +8454,26 @@ create policy bsb_drive_nodes_read on "better_supabase"."drive_nodes"
   for select to authenticated
   using ("archived_at" is null and "id" = any(array(select "better_supabase"."drive_readable_ids"())));
 
+-- Stores every name in NFC and refuses control and format characters (bidi
+-- overrides, zero width spaces), whichever writer sets it, so the sibling
+-- index compares names as people read them.
+create or replace function "better_supabase"."drive_node_name"()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new."name" := normalize(new."name", NFC);
+  if regexp_replace(regexp_replace(new."name", '(?<=[\u00A9\u00AE\u203C\u2049\u2122\u2139\u2190-\u2BFF\u3030\u303D\u3297\u3299\U0001F000-\U0001FAFF\uFE0F])\u200D(?=[\u00A9\u00AE\u203C\u2049\u2122\u2139\u2190-\u2BFF\u3030\u303D\u3297\u3299\U0001F000-\U0001FAFF])', '', 'g'), '\U0001F3F4[\U000E0020-\U000E007E]+\U000E007F', '', 'g') ~ '[\u0001-\u001F\u007F-\u009F\u00AD\u0600-\u0605\u061C\u06DD\u070F\u0890-\u0891\u08E2\u180E\u200B-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB\U000110BD\U000110CD\U00013430-\U0001343F\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0001\U000E0020-\U000E007F]' then
+    raise exception 'a file name can''t hold control or format characters such as bidi overrides' using errcode = '22023', hint = 'DRIVE_NAME_INVALID';
+  end if;
+  return new;
+end;
+$$;
+create trigger "bsb_drive_node_name"
+  before insert or update of "name" on "better_supabase"."drive_nodes"
+  for each row execute function "better_supabase"."drive_node_name"();
+
 -- Keeps path, the ids from the root to the node, in step with parent, so
 -- any writer (a function, the service role, a migration) stays consistent.
 create or replace function "better_supabase"."drive_node_path"()
@@ -8534,8 +8750,10 @@ revoke execute on function "better_supabase"."drive_get"(uuid) from public, anon
 grant execute on function "better_supabase"."drive_get"(uuid) to authenticated, service_role;
 
 -- A folder's children, folders first, then in rank order. Without parent, the
--- root items of drive, or of every drive the caller can read.
-create or replace function "better_supabase"."drive_list"(tenant uuid, parent uuid default null, page_size integer default 100, skip integer default 0, drive uuid default null)
+-- root items of drive, or of every drive the caller can read. after, the id of
+-- the previous page's last item, pages by keyset; there is no offset.
+
+create or replace function "better_supabase"."drive_list"(tenant uuid, parent uuid default null, page_size integer default 100, after uuid default null, drive uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -8543,6 +8761,10 @@ security definer
 set search_path = ''
 as $$
 #variable_conflict use_column
+declare
+  v_folder boolean;
+  v_rank text collate "C";
+  v_name text;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', drive_list.tenant, 'drive.read'), false)) then
     raise exception 'not allowed to read this organization''s drive' using errcode = '42501', hint = 'DRIVE_FORBIDDEN';
@@ -8553,21 +8775,31 @@ begin
   ) then
     raise exception 'drive item not found' using errcode = 'P0002', hint = 'DRIVE_NOT_FOUND';
   end if;
+  if drive_list.after is not null then
+    select x."kind" = 'folder', x."rank", lower(x."name") into v_folder, v_rank, v_name
+    from "better_supabase"."drive_nodes" x
+    where x."id" = drive_list.after and x."org_id" = drive_list.tenant;
+    if not found then
+      raise exception 'after is the id of the last item of the previous page' using errcode = '22023', hint = 'DRIVE_CURSOR_INVALID';
+    end if;
+  end if;
   return (
     select coalesce(jsonb_agg(("better_supabase"."drive_node_json"(c.r) || jsonb_build_object('role', "better_supabase"."drive_role"((c.r)."id"), 'readOnly', (coalesce((c.r)."source"::text, 'internal') not in ('internal', 'request') or false), 'held', "better_supabase"."drive_node_held"((c.r)."id"), 'downloadable', "better_supabase"."drive_can_download"((c.r)."id"))) order by ((c.r)."kind" = 'folder') desc, (c.r)."rank", lower((c.r)."name"), (c.r)."id"), '[]'::jsonb)
     from (
       select x as r from "better_supabase"."drive_nodes" x
       where x."org_id" = drive_list.tenant and x."parent_id" is not distinct from drive_list.parent and x."archived_at" is null
         and (drive_list.parent is not null or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
+        and (drive_list.after is null
+          or (x."kind" = 'folder') < v_folder
+          or ((x."kind" = 'folder') = v_folder and (x."rank", lower(x."name"), x."id") > (v_rank, v_name, drive_list.after)))
       order by (x."kind" = 'folder') desc, x."rank", lower(x."name"), x."id"
       limit least(greatest(coalesce(drive_list.page_size, 100), 1), 500)
-      offset greatest(coalesce(drive_list.skip, 0), 0)
     ) c
   );
 end;
 $$;
-revoke execute on function "better_supabase"."drive_list"(uuid, uuid, integer, integer, uuid) from public, anon;
-grant execute on function "better_supabase"."drive_list"(uuid, uuid, integer, integer, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."drive_list"(uuid, uuid, integer, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."drive_list"(uuid, uuid, integer, uuid, uuid) to authenticated, service_role;
 
 -- Nodes whose name, or stored text, contains the query, that the caller can
 -- read, folders first then by name. An empty query returns nothing.
@@ -9411,16 +9643,20 @@ create policy bsb_tenant_scope_delete on "better_supabase"."drive_node_texts" as
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."drive_nodes"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_032_drive.sql
 -- better-supabase module: drive
 -- @bsb-block-data drive
--- @bsb-hash sha256:456861a8de132fa0ec1a416d10fa30a61c07cbd9e9db22f20aecfdab2ba94bab
+-- @bsb-hash sha256:99176eddac011a876e3fb186da8eb8530a90acb036e8e956d07546bab5caefeb
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('drive', 2, 'managed')
+values ('drive', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

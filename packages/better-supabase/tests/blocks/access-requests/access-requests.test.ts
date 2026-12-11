@@ -242,6 +242,7 @@ describe("access requests client", () => {
         unreviewed: false,
         pageSize: 10,
         before: temporal().Instant.from("2026-10-03T00:00:00Z"),
+        beforeId: "r9",
       })
       .orThrow();
     await access.requestRecord({
@@ -281,7 +282,13 @@ describe("access requests client", () => {
       ],
       [
         "list_emergency_access",
-        { tenant: "o", unreviewed: true, page_size: null, before: null },
+        {
+          tenant: "o",
+          unreviewed: true,
+          page_size: null,
+          before: null,
+          before_id: null,
+        },
       ],
       [
         "list_emergency_access",
@@ -290,6 +297,7 @@ describe("access requests client", () => {
           unreviewed: false,
           page_size: 10,
           before: "2026-10-03T00:00:00Z",
+          before_id: "r9",
         },
       ],
       [

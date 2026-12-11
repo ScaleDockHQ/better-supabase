@@ -55,13 +55,12 @@ describe("booking recurrence rules", () => {
   it("reads the RRULE subset a series supports", () => {
     expect(
       parseRecurrence(
-        "RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;COUNT=6;UNTIL=20300601T000000Z",
+        "RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;UNTIL=20300601T000000Z",
       ),
     ).toEqual({
       freq: "weekly",
       interval: 2,
       weekdays: [1, 3],
-      count: 6,
       until: at("2030-06-01T00:00:00Z"),
     });
     expect(parseRecurrence("freq=daily;count=3")).toEqual({
@@ -76,14 +75,17 @@ describe("booking recurrence rules", () => {
       /Unsupported RRULE parts: BYSETPOS/,
     );
     expect(() => parseRecurrence("FREQ=WEEKLY;BYDAY=1MO")).toThrow(
-      /BYDAY value "1MO"/,
+      /BYDAY ordinals need FREQ=MONTHLY or YEARLY/,
     );
     expect(() => parseRecurrence("FREQ=WEEKLY;COUNT=-1")).toThrow(
-      /COUNT must be a positive integer/,
+      /COUNT must be a whole number/,
     );
     expect(() => parseRecurrence("FREQ=WEEKLY;COUNT")).toThrow(
-      /Invalid RRULE part/,
+      /is not NAME=VALUE/,
     );
+    expect(() =>
+      parseRecurrence("FREQ=WEEKLY;COUNT=2;UNTIL=20300601T000000Z"),
+    ).toThrow(/COUNT and UNTIL can't be used together/);
   });
 
   it("writes a rule back as an RRULE", () => {
@@ -91,12 +93,11 @@ describe("booking recurrence rules", () => {
       freq: "weekly",
       interval: 2,
       weekdays: [1, 5],
-      count: 4,
       until: at("2030-06-01T00:00:00Z"),
     } as const;
 
     expect(formatRecurrence(rule)).toBe(
-      "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR;COUNT=4;UNTIL=20300601T000000Z",
+      "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,FR;UNTIL=20300601T000000Z",
     );
     expect(parseRecurrence(formatRecurrence(rule))).toEqual(rule);
     expect(formatRecurrence({ freq: "daily", weekdays: [], count: 2 })).toBe(

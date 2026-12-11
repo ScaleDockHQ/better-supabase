@@ -240,7 +240,7 @@ describe("createIncomingWebhooks", () => {
     expect(fake.calls[0]!.values.slice(5)).toEqual(["workflow", "w1"]);
 
     const listed = await hooks
-      .list({ tenant: "t", subject: { type: "workflow" } })
+      .list({ tenant: "t", subject: { type: "workflow" }, after: "e0" })
       .orThrow();
 
     expect(listed[0]).toMatchObject({
@@ -254,7 +254,7 @@ describe("createIncomingWebhooks", () => {
       "workflow",
       null,
       null,
-      0,
+      "e0",
       false,
     ]);
   });
@@ -337,24 +337,21 @@ describe("createIncomingWebhooks", () => {
 
     const hooks = createIncomingWebhooks({
       sql: fake.sql,
-      keepHeaders: ["x-webhook-secret", "X-Token", "x-request-id"],
+      keepHeaders: ["webhook-secret", "X-Token", "x-request-id"],
     });
 
     const status = async (token: string, headers: Record<string, string>) =>
       (await hooks.receive({ request: post("{}", headers), token })).status;
 
     expect(
-      await status("tok", {
-        "x-webhook-secret": "s3cret",
-        "x-request-id": "r1",
-      }),
+      await status("tok", { "webhook-secret": "s3cret", "x-request-id": "r1" }),
     ).toBe(202);
-    expect(await status("tok", { "x-webhook-secret": "s3cre" })).toBe(401);
+    expect(await status("tok", { "webhook-secret": "s3cre" })).toBe(401);
     expect(await status("tok", {})).toBe(401);
     expect(await status("custom", { "x-token": "s3cret" })).toBe(202);
-    expect(await status("custom", { "x-webhook-secret": "s3cret" })).toBe(401);
-    expect(await status("grace", { "x-webhook-secret": "old" })).toBe(202);
-    expect(await status("tok", { "x-webhook-secret": "old" })).toBe(401);
+    expect(await status("custom", { "webhook-secret": "s3cret" })).toBe(401);
+    expect(await status("grace", { "webhook-secret": "old" })).toBe(202);
+    expect(await status("tok", { "webhook-secret": "old" })).toBe(401);
 
     const stored = fake.calls
       .filter((call) => call.text.includes("receive_webhook"))

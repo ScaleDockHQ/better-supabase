@@ -367,7 +367,7 @@ end;
 $$;
 ${userGrant(`${fn("list_compliance_policies")}(${idType}, boolean)`)}
 
--- The policies as a keyset page, by title, with the caller's acknowledgement of each current version (ADR 1077). filters is { ownerId, requiresAcknowledgement (each a value or a list), archived, search (title and key), sort (title, publishedAt), direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- The policies as a keyset page, by title, with the caller's acknowledgement of each current version (ADR 1077). filters is { ownerId, requiresAcknowledgement (each a value or a list), archived, search (title and key), sort (title, publishedAt), direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_compliance_policies")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

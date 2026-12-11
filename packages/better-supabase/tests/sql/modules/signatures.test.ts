@@ -72,6 +72,7 @@ describe("signatures module", () => {
     expect(contract?.functions.map((fn) => fn.name)).toEqual([
       "create_signature_request",
       "sign_signature",
+      "seal_signature",
       "get_signature_request",
       "page_signature_requests",
     ]);

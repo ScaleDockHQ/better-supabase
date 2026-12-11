@@ -43,6 +43,38 @@ async function verified(
   return row.id;
 }
 
+/** A SAML provider of the organization, registered for its verified domain. */
+async function samlProvider(
+  s: BlockSession,
+  tenant: string,
+  owner: { id: string },
+  name: string,
+): Promise<string> {
+  const provider = crypto.randomUUID();
+
+  await s.service();
+  await s.value(
+    "better_supabase.register_sso_provider($1, $2, $3, 'https://idp.test/m', $4)",
+    [tenant, provider, [name], owner.id],
+  );
+
+  return provider;
+}
+
+/** The identity GoTrue writes when `user` signs in through a SAML provider. */
+async function samlSignIn(
+  s: BlockSession,
+  user: string,
+  provider: string,
+  nameId: string,
+): Promise<void> {
+  await s.service();
+  await s.rows(
+    "insert into auth.identities (provider_id, user_id, identity_data, provider, created_at, updated_at) values ($1, $2, jsonb_build_object('sub', $1::text), $3, now(), now())",
+    [nameId, user, `sso:${provider}`],
+  );
+}
+
 describe.skipIf(!live)("sso", () => {
   const pool = new Pool({ connectionString: dbUrl, max: 2 });
 
@@ -196,23 +228,26 @@ describe.skipIf(!live)("sso", () => {
         [id],
       );
 
+      const provider = await samlProvider(s, tenant, owner, name);
+
+      // Only a SAML sign-in through the organization's provider joins; a
+      // confirmed email at the verified domain alone no longer does.
       await s.service();
       const joined = await s.user("new", name);
+      expect(await roleOf(s, tenant, joined.id)).toBeNull();
+      await samlSignIn(s, joined.id, provider, "new");
       expect(await roleOf(s, tenant, joined.id)).toBe("member");
       const outsider = await s.user("outsider");
       expect(await roleOf(s, tenant, outsider.id)).toBeNull();
 
-      const pendingId = crypto.randomUUID();
-      await s.rows(
-        `insert into auth.users (id, email, aud, role, instance_id) values ($1, $2, 'authenticated', 'authenticated', '00000000-0000-0000-0000-000000000000')`,
-        [pendingId, `pending@${name}`],
-      );
-      expect(await roleOf(s, tenant, pendingId)).toBeNull();
-      await s.rows(
-        "update auth.users set email_confirmed_at = now() where id = $1",
-        [pendingId],
-      );
-      expect(await roleOf(s, tenant, pendingId)).toBe("member");
+      // A SAML identity of a provider registered nowhere joins nothing.
+      const stranger = await s.user("stranger", name);
+      await samlSignIn(s, stranger.id, crypto.randomUUID(), "stranger");
+      expect(await roleOf(s, tenant, stranger.id)).toBeNull();
+
+      const late = await s.user("late", name);
+      await samlSignIn(s, late.id, provider, "late");
+      expect(await roleOf(s, tenant, late.id)).toBe("member");
 
       const check = (user: string, extra: object) =>
         s.value<Record<string, unknown>>(
@@ -228,14 +263,23 @@ describe.skipIf(!live)("sso", () => {
           message: "Sign in with your organization's single sign-on",
         },
       });
+      // The amr entry must name one of the organization's providers.
       expect(
         await check(joined.id, {
           claims: { amr: [{ method: "sso/saml", timestamp: 1 }] },
         }),
+      ).toHaveProperty("error.http_code", 403);
+      expect(
+        await check(joined.id, {
+          claims: { amr: [{ method: "sso/saml", timestamp: 1, provider }] },
+        }),
       ).toEqual({
         user_id: joined.id,
-        claims: { amr: [{ method: "sso/saml", timestamp: 1 }] },
+        claims: { amr: [{ method: "sso/saml", timestamp: 1, provider }] },
       });
+      expect(
+        await check(joined.id, { authentication_method: "sso/saml" }),
+      ).toMatchObject({ user_id: joined.id });
       expect(
         await check(outsider.id, { authentication_method: "password" }),
       ).toMatchObject({ user_id: outsider.id });
@@ -339,6 +383,7 @@ describe.skipIf(!live)("sso", () => {
       const owner = await s.user("owner", name);
       const tenant = await s.organization(owner);
       await verified(s, tenant, owner, name);
+      const provider = await samlProvider(s, tenant, owner, name);
       const outsider = await s.user("outsider");
 
       await s.service();
@@ -400,6 +445,9 @@ describe.skipIf(!live)("sso", () => {
         `insert into auth.users (id, email, aud, role, instance_id, email_confirmed_at) values ($1, $2, 'authenticated', 'authenticated', '00000000-0000-0000-0000-000000000000', now())`,
         [adaId, `ada@${name}`],
       );
+      // The waiting SCIM user links on the SAML sign-in, not on the email.
+      expect(await roleOf(s, tenant, adaId)).toBeNull();
+      await samlSignIn(s, adaId, provider, `ada@${name}`);
       expect(await roleOf(s, tenant, adaId)).toBe("member");
 
       const foreign = await send("POST", "/Users", {

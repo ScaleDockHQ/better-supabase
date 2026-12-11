@@ -43,6 +43,7 @@ const mcp = createMcp(betterSupabase, {
     defineTool({
       name: "echo",
       description: "Echoes a message.",
+      permission: null,
       input: toStandardJsonSchema(
         v.object({ message: v.pipe(v.string(), v.minLength(1)) }),
       ),

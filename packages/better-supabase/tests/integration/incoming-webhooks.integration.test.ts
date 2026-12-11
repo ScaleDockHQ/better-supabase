@@ -574,7 +574,7 @@ describe.skipIf(!live)("incoming webhook endpoints", () => {
         await hooks
           .update({ id: plain.id, input: { verify: "shared-secret" } })
           .orThrow(),
-      ).toMatchObject({ signatureHeader: "x-webhook-secret" });
+      ).toMatchObject({ signatureHeader: "webhook-secret" });
 
       const post = async (headers: Record<string, string>) =>
         (
@@ -591,7 +591,7 @@ describe.skipIf(!live)("incoming webhook endpoints", () => {
       await s.service();
       expect(await post({ "x-api-key": created.secret! })).toBe(202);
       expect(await post({ "x-api-key": "wrong" })).toBe(401);
-      expect(await post({ "x-webhook-secret": created.secret! })).toBe(401);
+      expect(await post({ "webhook-secret": created.secret! })).toBe(401);
       expect(
         await s.value<number>(
           "(select count(*)::int from better_supabase.webhook_inbox where headers::text like '%' || $1 || '%')",

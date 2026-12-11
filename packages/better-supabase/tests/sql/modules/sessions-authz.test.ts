@@ -44,4 +44,39 @@ describe("role authorization bumps", () => {
       /rolePermissions is required/,
     );
   });
+
+  it("bumps a member's version when a membership is added, removed or changed", () => {
+    const sql = sessionsSql();
+
+    expect(sql).toContain("create trigger bsb_membership_authz_version");
+    expect(sql).toMatch(
+      /after insert or delete or update of "role"(, "disabled_at")? on "better_supabase"\."memberships"/,
+    );
+    expect(sql).toContain(
+      "execute function better_supabase.bump_authz_version('user_id')",
+    );
+  });
+
+  it("moves the version when sessions end, one or all", () => {
+    const sql = sessionsSql();
+
+    expect(sql).toContain(
+      "create or replace function better_supabase.end_session(p_session uuid)",
+    );
+    expect(sql).toContain(
+      "perform better_supabase.bump_authz_versions(array[end_sessions.p_user]);",
+    );
+    expect(sql).toContain(
+      "perform better_supabase.bump_authz_versions(array[v_user]);",
+    );
+
+    const plain = renderBlocks(["sessions"])
+      .filter((file) => file.module === "sessions")
+      .map((file) => file.contents)
+      .join("\n");
+
+    expect(plain).toContain("better_supabase.end_session(p_session uuid)");
+    expect(plain).not.toContain("bump_authz_versions(array[");
+    expect(plain).not.toContain("bsb_membership_authz_version");
+  });
 });

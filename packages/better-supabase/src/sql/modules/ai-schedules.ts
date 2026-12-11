@@ -40,9 +40,25 @@ const TASKS = {
   lastRunAt: "last_run_at",
   source: "source",
   externalId: "external_id",
+  delegation: "delegation",
   createdAt: "created_at",
   updatedAt: "updated_at",
 } as const;
+
+/**
+ * The delegation claims of a caller that acts for the user (an agent or OAuth
+ * client: `act`, `client_id`, `scope`, `authorization_details` and the
+ * permission cap), or null when the user acts alone. A task stores them, so
+ * every run stays as narrow as the token that scheduled it.
+ */
+const CALLER_DELEGATION = `case when auth.jwt() -> 'act' is not null or nullif(auth.jwt() ->> 'client_id', '') is not null
+      then jsonb_strip_nulls(jsonb_build_object(
+        'act', auth.jwt() -> 'act',
+        'client_id', auth.jwt() -> 'client_id',
+        'scope', auth.jwt() -> 'scope',
+        'authorization_details', auth.jwt() -> 'authorization_details',
+        'bsb_permission_cap', auth.jwt() -> 'bsb_permission_cap'))
+      end`;
 
 const RUNS = {
   id: "id",
@@ -80,6 +96,7 @@ const NAMES: BlockSqlNames = {
         "updatedAt",
         "source",
         "externalId",
+        "delegation",
       ],
     },
     runs: {
@@ -391,7 +408,7 @@ create table if not exists ${tasks} (
   ${t.cron} text not null check (length(${t.cron}) between 1 and 200),
   ${t.timezone} text not null default 'UTC' check (length(${t.timezone}) between 1 and 64),
   ${t.enabled} boolean not null default true,
-  ${t.nextRunAt} timestamptz,${line(task("lastRunAt"), `${t.lastRunAt} timestamptz`)}${line(task("source"), `${t.source} text not null default '${SELF_SOURCE}' check (length(${t.source}) between 1 and 64)`)}${line(task("externalId"), `${t.externalId} text check (length(${t.externalId}) between 1 and 200)`)}
+  ${t.nextRunAt} timestamptz,${line(task("lastRunAt"), `${t.lastRunAt} timestamptz`)}${line(task("source"), `${t.source} text not null default '${SELF_SOURCE}' check (length(${t.source}) between 1 and 64)`)}${line(task("externalId"), `${t.externalId} text check (length(${t.externalId}) between 1 and 200)`)}${line(task("delegation"), `${t.delegation} jsonb`)}
   ${t.createdAt} timestamptz not null default now()${task("updatedAt") ? `,\n  ${t.updatedAt} timestamptz not null default now()` : ""}
 );
 create index if not exists ${ctx.naming.rename("ai_scheduled_tasks_due_idx")} on ${tasks} (${t.nextRunAt}) where ${t.enabled};
@@ -431,7 +448,9 @@ ${renderPolicy(makePolicy({ table: runs, name: "ai_task_runs_read", command: "se
 -- clears it and the scheduler computes the next occurrence on its next
 -- tick. Pausing clears it, so a resumed task waits for its next occurrence.
 -- chat_id must be a chat of the task's user in the tenant, and agent_id an
--- agent of the tenant that user owns or that is published.
+-- agent of the tenant that user owns or that is published. An agent or OAuth
+-- client acting for the user stores its delegation on the task, so each run
+-- is narrowed to it; the user's own edit keeps what was stored.
 create or replace function ${fn("upsert_ai_task")}(tenant ${id}, id uuid default null, fields jsonb default '{}', next_run_at timestamptz default null)
 returns jsonb
 language plpgsql
@@ -488,7 +507,7 @@ begin
       when (upsert_ai_task.fields ->> 'enabled')::boolean is false then null
       when v_service and (upsert_ai_task.next_run_at is not null or upsert_ai_task.fields ? 'cron' or upsert_ai_task.fields ? 'timezone') then upsert_ai_task.next_run_at
       when upsert_ai_task.id is null or upsert_ai_task.fields ? 'cron' or upsert_ai_task.fields ? 'timezone' then null
-      else x.${t.nextRunAt} end${task("updatedAt") ? `,\n    ${t.updatedAt} = now()` : ""}
+      else x.${t.nextRunAt} end${task("delegation") ? `,\n    ${t.delegation} = coalesce(${CALLER_DELEGATION}, x.${t.delegation})` : ""}${task("updatedAt") ? `,\n    ${t.updatedAt} = now()` : ""}
   where x.${t.id} = v_row.${t.id}
   returning * into v_row;${writeExtraColumns(tasks, extras, "upsert_ai_task.fields", `x.${t.id} = v_row.${t.id}`, "v_row")}
   return ${taskJson("v_row")};
@@ -535,7 +554,7 @@ ${userGrant(`${fn("list_ai_tasks")}(${id}, boolean)`)}
 -- The caller's tasks in a tenant as a keyset page (ADR 1077), newest first.
 -- filters is { all (true reads every task of the tenant that the caller can
 -- read), enabled (a value or a list), search (title, prompt), sort (createdAt,
--- title, nextRunAt), direction, facet, count, limit, after, offset, paged,
+-- title, nextRunAt), direction, facet, count, limit, after, paged,
 -- total, totalCap }.
 create or replace function ${fn("page_ai_tasks")}(tenant ${id}, filters jsonb default '{}')
 returns jsonb

@@ -24,7 +24,8 @@ describe.skipIf(!live)("memory module", () => {
 
       const memory = createMemory({
         transport: sqlTransport(s.sql),
-        maxRender: 120,
+        // The untrusted-content notice alone takes about 130 characters.
+        maxRender: 300,
       });
 
       await s.asRole(member);
@@ -149,7 +150,10 @@ describe.skipIf(!live)("memory module", () => {
         .render({ organizationId: tenant })
         .orThrow();
 
-      expect(rendered).toContain('<memory path="/memories/me/prefs.md">');
+      // Tool commands write as the agent, so the file renders untrusted.
+      expect(rendered).toContain(
+        '<memory path="/memories/me/prefs.md" origin="agent" trust="untrusted">',
+      );
       await memory.core.write({
         organizationId: tenant,
         path: "/memories/long.md",
@@ -254,8 +258,9 @@ describe.skipIf(!live)("memory module", () => {
         .search({ organizationId: tenant, query: "what is the dog called" })
         .orThrow();
 
-      expect(hits[0]).toMatchObject({ id: fact.id });
-      expect(hits[0]!.similarity).toBeGreaterThan(0);
+      // A signed-in caller gets the rank; only the service role sees scores.
+      expect(hits[0]).toMatchObject({ id: fact.id, rank: 1 });
+      expect(hits[0]!.similarity).toBeUndefined();
 
       await s.service();
       const ns = { ownerId: owner.id };

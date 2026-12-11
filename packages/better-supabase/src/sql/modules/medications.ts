@@ -282,7 +282,7 @@ create table if not exists ${orders} (
   check (${o("endsOn")} is null or ${o("endsOn")} >= ${o("startsOn")}),
   check (${o("asNeeded")} or ${o("schedule")} is not null),
   unique (${o("tenant")}, ${o("id")}),
-  foreign key (${o("tenant")}, ${o("medication")}) references ${medications} (${m("tenant")}, ${m("id")})
+  foreign key (${o("tenant")}, ${o("medication")}) references ${medications} (${m("tenant")}, ${m("id")}) on delete no action
 );${appKey("orders", "tenant_id", `${o("tenant")}, ${o("id")}`)}
 create index if not exists ${name("orders", "item_idx")} on ${orders} (${o("tenant")}, ${o("medication")});
 create index if not exists ${name("orders", "subject_idx")} on ${orders} (${o("subjectType")}, ${o("subjectId")});

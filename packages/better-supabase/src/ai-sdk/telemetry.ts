@@ -3,16 +3,18 @@ import type { Telemetry } from "ai";
 import type { JobHandler } from "../blocks/queue/types.ts";
 import type { Usage, UsageEntry } from "../blocks/usage/usage.ts";
 import type { DbError } from "../core/errors.ts";
+import type { GatewayCostMeters } from "./gateway-cost.ts";
 
 import { isRecord } from "../core/block-helpers.ts";
 import { nowInstant } from "../core/temporal.ts";
+import { gatewayCostEntries, gatewayCostOf } from "./gateway-cost.ts";
 
-/** The usage meters `meterTelemetry` writes. */
-export interface TelemetryMeters {
-  /** Default `ai.input_tokens`. */
-  readonly input?: string;
-  /** Default `ai.output_tokens`. */
-  readonly output?: string;
+/**
+ * The usage meters `meterTelemetry` writes: the meters of `gatewayCostEntries`
+ * (the token meters and, when the gateway reports a cost, the money meters),
+ * plus embedding tokens and rerank calls.
+ */
+export interface TelemetryMeters extends GatewayCostMeters {
   /** Default `ai.embedding_tokens`. */
   readonly embedding?: string;
   /** Default `ai.rerank_calls`. */
@@ -64,6 +66,11 @@ export interface MeterTelemetryOptions {
     event: TelemetryStart,
   ) => Readonly<Record<string, unknown>> | undefined;
   readonly onError?: (error: DbError) => void;
+  /**
+   * Count a tenant's own provider key toward the money meters, as
+   * `gatewayCostEntries` does. Default `false`.
+   */
+  readonly countByok?: boolean;
 }
 
 /** What `meterTelemetry` keeps of an operation until it ends. */
@@ -136,14 +143,16 @@ const count = (value: unknown): number =>
 
 /**
  * A telemetry integration that meters every model call on the tenant's usage
- * meters: input and output tokens of each language model call (agent steps
- * included), embedding tokens, and rerank calls. Register it once with
- * `registerTelemetry(meterTelemetry({ usage }))`; each call's rows carry an
- * idempotency key (`ai-call:<callId>:<responseId>`, or your `idempotencyKey`
- * base plus the same suffix), so a retried event is counted once, a `source`
- * (`ai:<functionId>`), and the `actor` and `metadata` you resolve. In-flight
- * calls are bounded to 1,000 and released on end, abort and error. Don't also
- * record the same tokens with `usageEntries`.
+ * meters. Each language model call (agent steps included) writes the same
+ * meters as `gatewayCostEntries`: input, output, cache read, cache write and
+ * reasoning tokens, and the gateway's cost and market cost when the response
+ * carries them. Embedding tokens and rerank calls get their own meters.
+ * Register it once with `registerTelemetry(meterTelemetry({ usage }))`; each
+ * call's rows carry an idempotency key (`ai-call:<callId>:<responseId>`, or
+ * your `idempotencyKey` base plus the same suffix), so a retried event is
+ * counted once, a `source` (`ai:<functionId>`), and the `actor` and `metadata`
+ * you resolve. In-flight calls are bounded to 1,000 and released on end, abort
+ * and error. Don't also record the same tokens with `usageEntries`.
  */
 export function meterTelemetry(options: MeterTelemetryOptions): Telemetry {
   const tenants = boundedMap<CallState>();
@@ -222,16 +231,20 @@ export function meterTelemetry(options: MeterTelemetryOptions): Telemetry {
       const response =
         event.responseId === "" ? String(step) : event.responseId;
 
-      return record(event.callId, response, [
-        {
-          meter: meters.input ?? "ai.input_tokens",
-          quantity: count(event.usage.inputTokens),
-        },
-        {
-          meter: meters.output ?? "ai.output_tokens",
-          quantity: count(event.usage.outputTokens),
-        },
-      ]);
+      const cost = gatewayCostOf({
+        usage: event.usage,
+        providerMetadata: event.providerMetadata,
+      });
+
+      return record(
+        event.callId,
+        response,
+        gatewayCostEntries(cost, meters, {
+          ...(options.countByok === undefined
+            ? {}
+            : { countByok: options.countByok }),
+        }),
+      );
     },
     onEmbedEnd: (event) =>
       record(event.callId, event.embedCallId, [

@@ -193,8 +193,9 @@ describe("function and block schemas", () => {
     expect(file!.contents).toContain("  taskId: z.guid(),");
     expect(file!.contents).toContain("export const taskListFilter:");
     expect(file!.contents).not.toMatch(/workItem|WorkItem/);
+    // TaskInput.dueOn is a Temporal.PlainDate, so the guard is imported too.
     expect(file!.contents).toContain(
-      'import { isInstant } from "better-supabase";',
+      'import { isInstant, isPlainDate } from "better-supabase";',
     );
 
     expect(file!.contents).toContain("export const fieldMeta = {");

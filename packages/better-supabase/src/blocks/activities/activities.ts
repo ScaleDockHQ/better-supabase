@@ -12,6 +12,7 @@ import type {
   ActivityNotesInput,
   ActivityRecording,
   NoteTaker,
+  RecordingConsentBasis,
   Transcriber,
   Transcript,
   TranscriptSegment,
@@ -194,6 +195,11 @@ export interface Activities<F extends object = Record<never, never>> {
     input: { subject: ActivitySubject } & {
       readonly types?: readonly string[];
       readonly before?: Temporal.Instant;
+      /**
+       * The previous page's last id, with `before`, so activities that share
+       * its time are neither skipped nor repeated.
+       */
+      readonly beforeId?: string;
       readonly limit?: number;
       /** `true` lists only the archived ones; they are hidden otherwise. */
       readonly archived?: boolean;
@@ -211,14 +217,29 @@ export interface Activities<F extends object = Record<never, never>> {
   ): AsyncResult<Activity<F>[]>;
   /**
    * Attaches a ready ai-files file as a call or meeting recording
-   * (`options.recordings`). With the jobs block it queues a transcription on
-   * `activities.transcribe`.
+   * (`options.recordings`). With `consentBasis` and `notifiedAt` set and the
+   * jobs block installed it queues a transcription on `activities.transcribe`;
+   * without them the recording waits until `setRecordingConsent`.
    */
   attachRecording(
     input: { activityId: string; fileId: string } & {
       readonly language?: string;
+      /** The GDPR Art. 6(1) lawful basis for processing the recording. */
+      readonly consentBasis?: RecordingConsentBasis;
+      /** When the people on the recording were told about it. */
+      readonly notifiedAt?: Temporal.Instant;
     },
   ): AsyncResult<ActivityRecording>;
+  /**
+   * Records the lawful basis for processing a recording and when the people on
+   * it were told. A pending recording can be transcribed from then on, and with
+   * the jobs block its transcription is queued.
+   */
+  setRecordingConsent(input: {
+    recordingId: string;
+    consentBasis: RecordingConsentBasis;
+    notifiedAt: Temporal.Instant;
+  }): AsyncResult<ActivityRecording>;
   /** An activity's recordings, oldest first. */
   recordings(activityId: string): AsyncResult<ActivityRecording[]>;
   /** A recording's speaker turns in order (500 by default, at most 5000). */
@@ -486,9 +507,18 @@ export function createActivities<
                 hint: "ACTIVITY_RECORDING_NOT_FOUND",
               }),
             )
-          : files.files
-              .sign(recording.fileId)
-              .map((url) => ({ recording, url })),
+          : recording.consentBasis === undefined ||
+              recording.notifiedAt === undefined
+            ? AsyncResult.err(
+                dbError(
+                  "conflict",
+                  "record the recording's consent basis and notice time before it is transcribed",
+                  { hint: "ACTIVITY_RECORDING_CONSENT_MISSING" },
+                ),
+              )
+            : files.files
+                .sign(recording.fileId)
+                .map((url) => ({ recording, url })),
       )
       .andThen(({ recording, url }) =>
         provider("ACTIVITY_TRANSCRIBE_FAILED", () =>
@@ -589,6 +619,7 @@ export function createActivities<
           before: instantArg(list.before) ?? null,
           page_size: list.limit ?? null,
           archived: list.archived ?? false,
+          before_id: list.beforeId ?? null,
         },
         (value) => recordsOf(value, "activities_of").map(activityOf),
       ).andThen(parsedAll),
@@ -618,6 +649,18 @@ export function createActivities<
           activity: activityId,
           file: fileId,
           language: attach.language ?? null,
+          consent_basis: attach.consentBasis ?? null,
+          notified_at: instantArg(attach.notifiedAt) ?? null,
+        },
+        recordingOf,
+      ),
+    setRecordingConsent: ({ recordingId, consentBasis, notifiedAt }) =>
+      call(
+        "set_activity_recording_consent",
+        {
+          recording: recordingId,
+          consent_basis: consentBasis,
+          notified_at: instantArg(notifiedAt),
         },
         recordingOf,
       ),

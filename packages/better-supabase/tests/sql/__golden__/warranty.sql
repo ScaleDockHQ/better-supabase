@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@1 managed
--- @bsb-hash sha256:9dd1d2560b83e7475cd84d92376d71f60a431642ab6daf75e4c1e73687065d2c
+-- @bsb-hash sha256:6ce1ad4cfc5751a1e6f4d6dbdf2a8642b71f473b423be5a4a8174d15d720eed0
 -- Warranty claims for an asset: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -263,6 +263,9 @@ declare
   v_row "better_supabase"."warranty_claims";
   v_decision text := nullif(btrim(decide_warranty_claim.decision), '');
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -510,7 +513,7 @@ grant execute on function "better_supabase"."get_warranty_claim"(uuid) to authen
 
 -- Claims of an organization, newest first. filters is { status, assetId (each a
 -- value or a list of them), sort, direction, facet, count, limit, after,
--- offset, paged, total, totalCap } (ADR 0749).
+-- paged, total, totalCap } (ADR 0749).
 -- Needs warranty.read.
 create or replace function "better_supabase"."list_warranty_claims"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -525,7 +528,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -554,8 +556,8 @@ begin
   ) then
     raise exception 'assetId must be a uuid' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -637,7 +639,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -680,7 +682,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -723,7 +725,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -766,7 +768,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'amount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -809,7 +811,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."amount", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."amount" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'amount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -852,7 +854,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."amount" <= (v_after ->> 0)::bigint and ((x."amount" < (v_after ->> 0)::bigint) or (x."amount" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
       order by x."amount" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -918,6 +920,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claim_lines
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."warranty_claims"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block-data warranty
@@ -935,7 +941,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@1 managed
--- @bsb-hash sha256:6cf374ad5e545ec2b1eea6834e13ed7a63511aac707960d9ac7903c3642abbf4
+-- @bsb-hash sha256:029781c5700a42ec260ab30ac44f83e16879051fb0b6d6f6d063124f8cb8fe6d
 -- Warranty claims for an asset: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1197,6 +1203,9 @@ declare
   v_row "better_supabase"."warranty_claims";
   v_decision text := nullif(btrim(decide_warranty_claim.decision), '');
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1444,7 +1453,7 @@ grant execute on function "better_supabase"."get_warranty_claim"(uuid) to authen
 
 -- Claims of an organization, newest first. filters is { status, assetId (each a
 -- value or a list of them), sort, direction, facet, count, limit, after,
--- offset, paged, total, totalCap } (ADR 0749).
+-- paged, total, totalCap } (ADR 0749).
 -- Needs warranty.read.
 create or replace function "better_supabase"."list_warranty_claims"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -1459,7 +1468,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1488,8 +1496,8 @@ begin
   ) then
     raise exception 'assetId must be a uuid' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -1571,7 +1579,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -1614,7 +1622,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1657,7 +1665,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1700,7 +1708,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'amount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1743,7 +1751,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."amount", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."amount" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'amount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1786,7 +1794,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."amount" <= (v_after ->> 0)::bigint and ((x."amount" < (v_after ->> 0)::bigint) or (x."amount" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
       order by x."amount" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1852,6 +1860,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claim_lines
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."warranty_claims"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.warranty_claims deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"warranty_claim","event_prefix":"warranty_claim"}');
 
@@ -1872,7 +1884,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@1 managed
--- @bsb-hash sha256:7350edf7f8903ceb5bf97d1536f4df81e1695da135ee7ebabb3b79537e1b2c10
+-- @bsb-hash sha256:95d7073255f3bfa599cef56bd070d11aac0d1d79d6e18f762fcb091e652c57d8
 -- Warranty claims for an asset: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2139,6 +2151,9 @@ declare
   v_row "app_private"."warranty_claims";
   v_decision text := nullif(btrim(decide_warranty_claim.decision), '');
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2386,7 +2401,7 @@ grant execute on function "app_private"."get_warranty_claim"(uuid) to authentica
 
 -- Claims of an organization, newest first. filters is { status, assetId (each a
 -- value or a list of them), sort, direction, facet, count, limit, after,
--- offset, paged, total, totalCap } (ADR 0749).
+-- paged, total, totalCap } (ADR 0749).
 -- Needs warranty.read.
 create or replace function "app_private"."list_warranty_claims"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -2401,7 +2416,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2430,8 +2444,8 @@ begin
   ) then
     raise exception 'assetId must be a uuid' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -2513,7 +2527,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -2556,7 +2570,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2599,7 +2613,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2642,7 +2656,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'amount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2685,7 +2699,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."amount", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."amount" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'amount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2728,7 +2742,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."amount" <= (v_after ->> 0)::bigint and ((x."amount" < (v_after ->> 0)::bigint) or (x."amount" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
       order by x."amount" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2794,6 +2808,10 @@ create policy bsb_tenant_scope_delete on "app_private"."warranty_claim_lines" as
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "app_private"."warranty_claims"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block-data warranty
@@ -2811,7 +2829,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@1 managed
--- @bsb-hash sha256:638405a2ff03c1ac6f8b838d2d31cbe493b3dcd9d417cd2ef6c17d3b0eb3522f
+-- @bsb-hash sha256:d573b8fa9832009003ce6456b4f506b22eb05d8a0eb30c850f2867b6971e2da0
 -- Warranty claims for an asset: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3073,6 +3091,9 @@ declare
   v_row "better_supabase"."warranty_claims";
   v_decision text := nullif(btrim(decide_warranty_claim.decision), '');
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -3320,7 +3341,7 @@ grant execute on function "better_supabase"."get_warranty_claim"(uuid) to authen
 
 -- Claims of an organization, newest first. filters is { status, assetId (each a
 -- value or a list of them), sort, direction, facet, count, limit, after,
--- offset, paged, total, totalCap } (ADR 0749).
+-- paged, total, totalCap } (ADR 0749).
 -- Needs warranty.read.
 create or replace function "better_supabase"."list_warranty_claims"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -3335,7 +3356,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -3364,8 +3384,8 @@ begin
   ) then
     raise exception 'assetId must be a uuid' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -3447,7 +3467,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -3490,7 +3510,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3533,7 +3553,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3576,7 +3596,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'amount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3619,7 +3639,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."amount", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."amount" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'amount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3662,7 +3682,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."amount" <= (v_after ->> 0)::bigint and ((x."amount" < (v_after ->> 0)::bigint) or (x."amount" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
       order by x."amount" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -3727,6 +3747,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."warranty_claim_lines
 create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claim_lines" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."warranty_claims"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- blocks.warranty.api: entry points for the Data API.
 create schema if not exists "api";
@@ -3814,7 +3838,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@1 managed
--- @bsb-hash sha256:7f2ffdcd57d14f0b09d136a20b87b767393924c842a5025057a3841462111bc6
+-- @bsb-hash sha256:7306c09618517fe1574187ca816b5ae11834a5b847695754d4a7faa14d1ca12e
 -- Warranty claims for an asset: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4063,6 +4087,9 @@ declare
   v_row "better_supabase"."warranty_claims";
   v_decision text := nullif(btrim(decide_warranty_claim.decision), '');
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -4310,7 +4337,7 @@ grant execute on function "better_supabase"."get_warranty_claim"(uuid) to authen
 
 -- Claims of an organization, newest first. filters is { status, assetId (each a
 -- value or a list of them), sort, direction, facet, count, limit, after,
--- offset, paged, total, totalCap } (ADR 0749).
+-- paged, total, totalCap } (ADR 0749).
 -- Needs warranty.read.
 create or replace function "better_supabase"."list_warranty_claims"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -4325,7 +4352,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -4354,8 +4380,8 @@ begin
   ) then
     raise exception 'assetId must be a uuid' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -4437,7 +4463,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -4480,7 +4506,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4523,7 +4549,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4566,7 +4592,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'amount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4609,7 +4635,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."amount", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."amount" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'amount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4652,7 +4678,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."amount" <= (v_after ->> 0)::bigint and ((x."amount" < (v_after ->> 0)::bigint) or (x."amount" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
       order by x."amount" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -4718,6 +4744,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claim_lines
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."warranty_claims"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block-data warranty
@@ -4735,7 +4765,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty
 -- @bsb-block warranty@1 managed
--- @bsb-hash sha256:e6a20d913df6d79bdc8d4d9e53b957994a3ea5bb612a49bf8f28fef12b28476c
+-- @bsb-hash sha256:2885c44d630a4ab75168d80de344aedd21a1968d512cbb286eb71c4058825e4c
 -- Warranty claims for an asset: the supplier or manufacturer, part and labour lines with serials, the covered and approved amounts, receipts, a status, a decision and attachments on the claim.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4997,6 +5027,9 @@ declare
   v_row "better_supabase"."warranty_claims";
   v_decision text := nullif(btrim(decide_warranty_claim.decision), '');
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -5244,7 +5277,7 @@ grant execute on function "better_supabase"."get_warranty_claim"(uuid) to authen
 
 -- Claims of an organization, newest first. filters is { status, assetId (each a
 -- value or a list of them), sort, direction, facet, count, limit, after,
--- offset, paged, total, totalCap } (ADR 0749).
+-- paged, total, totalCap } (ADR 0749).
 -- Needs warranty.read.
 create or replace function "better_supabase"."list_warranty_claims"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -5259,7 +5292,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -5288,8 +5320,8 @@ begin
   ) then
     raise exception 'assetId must be a uuid' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'WARRANTY_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'WARRANTY_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -5371,7 +5403,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -5414,7 +5446,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -5457,7 +5489,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -5500,7 +5532,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'amount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -5543,7 +5575,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."amount", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."amount" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'amount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -5586,7 +5618,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."reference" ilike v_search)
         and (v_after is null or (x."amount" <= (v_after ->> 0)::bigint and ((x."amount" < (v_after ->> 0)::bigint) or (x."amount" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
       order by x."amount" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -5651,6 +5683,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."warranty_claim_lines
 create policy bsb_tenant_scope_delete on "better_supabase"."warranty_claim_lines" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."warranty_claims"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_161_warranty.sql
 -- better-supabase module: warranty

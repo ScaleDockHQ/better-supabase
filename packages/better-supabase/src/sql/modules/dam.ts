@@ -7,9 +7,11 @@ import type {
 } from "../context.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 
-import { sqlIdent } from "../../core/template.ts";
+import { DAM_TERRITORY_PATTERN } from "../../blocks/dam/territories.ts";
+import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { lockTable, schemaPreamble } from "../shared.ts";
+import { ensureCheck, lockTable, schemaPreamble } from "../shared.ts";
+import { MEDIA_TYPE_PATTERN } from "./attachments-rules.ts";
 import { damFunctions } from "./dam-functions.ts";
 import { damSql } from "./dam-sql.ts";
 import { DAM_RENDITION_STATUSES } from "./dam-values.ts";
@@ -132,7 +134,7 @@ create table if not exists ${renditions} (
   ${n("node")} uuid not null,
   ${n("kind")} text not null check (${n("kind")} ~ '^[a-z][a-z0-9_]{0,40}$'),
   ${n("status")} text not null default 'ready' check (${n("status")} in (${list(DAM_RENDITION_STATUSES)})),
-  ${n("format")} text check (${n("format")} is null or length(${n("format")}) <= 20),
+  ${n("format")} text,
   ${n("width")} integer check (${n("width")} is null or ${n("width")} > 0),
   ${n("height")} integer check (${n("height")} is null or ${n("height")} > 0),
   ${n("sizeBytes")} bigint check (${n("sizeBytes")} is null or ${n("sizeBytes")} >= 0),
@@ -142,6 +144,13 @@ create table if not exists ${renditions} (
   ${n("updatedAt")} timestamptz not null default now(),
   unique (${n("tenant")}, ${n("node")}, ${n("kind")})
 );${appKey("renditions", "tenant_node_kind", `${n("tenant")}, ${n("node")}, ${n("kind")}`)}
+${
+  ctx.owns("renditions")
+    ? `alter table ${renditions} drop constraint if exists ${name("renditions", "format_check")};`
+    : ""
+}
+-- The rendition's full media type (RFC 6838), such as image/webp.
+${ensureCheck(renditions, "bsb_dam_renditions_format", `${n("format")} is null or ${n("format")} ~ ${sqlString(MEDIA_TYPE_PATTERN)}`)}
 ${lockTable(renditions, { read: true })}
 ${readPolicy("renditions", n("tenant"))}
 
@@ -152,7 +161,7 @@ create table if not exists ${rights} (
   ${u("tenant")} ${ctx.idType} not null,
   ${u("node")} uuid not null,
   ${u("licensee")} text not null check (length(${u("licensee")}) between 1 and 200),
-  ${u("territory")} text check (${u("territory")} is null or length(${u("territory")}) between 1 and 100),
+  ${u("territory")} text,
   ${u("channel")} text check (${u("channel")} is null or length(${u("channel")}) between 1 and 100),
   ${u("startsOn")} date not null default current_date,
   ${u("expiresOn")} date,
@@ -164,6 +173,14 @@ create table if not exists ${rights} (
   ${u("createdAt")} timestamptz not null default now(),
   check (${u("expiresOn")} is null or ${u("expiresOn")} >= ${u("startsOn")})
 );${appKey("rights", "tenant_id", `${u("tenant")}, ${u("id")}`)}
+${
+  ctx.owns("rights")
+    ? `alter table ${rights} drop constraint if exists ${name("rights", "territory_check")};`
+    : ""
+}
+-- A territory is an ISO 3166-1 alpha-2 code or EU. Rights from before the
+-- check keep their text; NOT VALID skips them.
+${ensureCheck(rights, "bsb_dam_rights_territory", `${u("territory")} is null or ${u("territory")} ~ ${sqlString(DAM_TERRITORY_PATTERN)}`, { notValid: true })}
 create index if not exists ${name("rights", "list_idx")} on ${rights} (${u("tenant")}, (coalesce(${u("expiresOn")}, 'infinity'::date)), ${u("id")});
 create index if not exists ${name("rights", "node_idx")} on ${rights} (${u("tenant")}, ${u("node")});
 create index if not exists ${name("rights", "expiry_idx")} on ${rights} (${u("expiresOn")}) where ${u("revokedAt")} is null and ${u("expiresOn")} is not null;
@@ -215,7 +232,43 @@ export const DAM: BlockSqlDefinition = {
   integrates: ["drive", "outbox", "audit", "notifications"],
   target: "schema",
   modes: ["managed", "custom"],
+  version: 2,
+  upgrades: [
+    {
+      from: 1,
+      description:
+        "Renditions store their full media type (image/webp, not webp) and usage right territories are ISO 3166-1 alpha-2 codes or EU. The step rewrites stored subtypes it recognizes, clears the others, and upper-cases two-letter territories.",
+      sql: damUpgradeSql,
+    },
+  ],
   names: NAMES,
   contract,
   build,
 };
+
+/** The upgrade step from version 1: full media types and upper-case territories. */
+function damUpgradeSql(ctx: BlockSqlContext): string {
+  if (ctx.mode === "custom") {
+    return "";
+  }
+
+  const renditions = ctx.table("renditions");
+  const rights = ctx.table("rights");
+  const format = ctx.col("renditions", "format");
+  const territory = ctx.col("rights", "territory");
+
+  return `update ${renditions} set ${format} = case lower(${format})
+    when 'pdf' then 'application/pdf'
+    when 'mp4' then 'video/mp4'
+    when 'webm' then 'video/webm'
+    when 'jpg' then 'image/jpeg'
+    when 'jpeg' then 'image/jpeg'
+    when 'png' then 'image/png'
+    when 'webp' then 'image/webp'
+    when 'avif' then 'image/avif'
+    when 'gif' then 'image/gif'
+    else null end
+  where ${format} is not null and ${format} !~ '/';
+update ${rights} set ${territory} = upper(btrim(${territory}))
+  where ${territory} ~* '^\\s*[a-z]{2}\\s*$' and ${territory} <> upper(btrim(${territory}));`;
+}

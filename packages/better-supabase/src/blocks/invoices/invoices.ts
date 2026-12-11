@@ -14,7 +14,7 @@ import type {
   FacetOptions,
   TenantOption,
 } from "../../core/entity-list.ts";
-import type { ErrorMapper } from "../../core/errors.ts";
+import type { DbError, ErrorMapper } from "../../core/errors.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { Line, LineInput, Totals } from "../sales-lines.ts";
@@ -34,11 +34,13 @@ import type {
 import type { InvoiceOpenItems } from "./open-items.ts";
 import type { InvoiceSources } from "./sources.ts";
 
+import { unitCodeOf } from "../../commerce/units.ts";
 import { blockFields } from "../../core/block-fields.ts";
 import { optionalPlainDateOf } from "../../core/block-helpers.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
 import { requireTenant } from "../../core/block-tenant.ts";
 import { entityList, tenantOrOption } from "../../core/entity-list.ts";
+import { dbError } from "../../core/errors.ts";
 import { isRecord } from "../../core/guards.ts";
 import { AsyncResult } from "../../core/result.ts";
 import {
@@ -172,6 +174,13 @@ export interface Invoice<F extends object = Record<never, never>> {
   readonly direction: InvoiceDirection;
   /** The supplier's own number on a purchase bill. */
   readonly supplierReference?: string;
+  /**
+   * The buyer's own reference for the invoice, such as a cost centre (EN 16931
+   * BT-10). Peppol needs it or `orderReference`.
+   */
+  readonly buyerReference?: string;
+  /** The buyer's purchase order number (EN 16931 BT-13). */
+  readonly orderReference?: string;
   /** The inventory purchase order a purchase bill bills. */
   readonly purchaseOrderId?: string;
   /** Accounting dimension codes by dimension key, such as `project`. */
@@ -188,6 +197,11 @@ export interface Invoice<F extends object = Record<never, never>> {
   readonly status: InvoiceStatus;
   readonly termsDays: number;
   readonly issuedOn?: Temporal.PlainDate;
+  /**
+   * When the goods or services were supplied, when it differs from the issue
+   * date (EN 16931 BT-72). Needs the `supplied_on` column.
+   */
+  readonly suppliedOn?: Temporal.PlainDate;
   readonly dueOn?: Temporal.PlainDate;
   /** Open and past its due date. */
   readonly overdue: boolean;
@@ -250,6 +264,13 @@ export interface InvoiceInput<F extends object = Record<never, never>> {
    */
   readonly direction?: InvoiceDirection;
   readonly supplierReference?: string;
+  /**
+   * The buyer's reference (BT-10). Needs the `buyer_reference` column; an
+   * e-invoice needs it or `orderReference`.
+   */
+  readonly buyerReference?: string;
+  /** The buyer's purchase order number (BT-13). Needs `order_reference`. */
+  readonly orderReference?: string;
   /** An inventory purchase order of the organization, for the match. */
   readonly purchaseOrderId?: string;
   /** Accounting dimension codes by key; the expense lines carry them. */
@@ -287,6 +308,8 @@ export interface InvoicePatch<F extends object = Record<never, never>> {
   readonly discountBps?: number;
   readonly discountAmount?: Money;
   readonly supplierReference?: string | null;
+  readonly buyerReference?: string | null;
+  readonly orderReference?: string | null;
   readonly purchaseOrderId?: string | null;
   readonly dimensions?: Readonly<Record<string, string>> | null;
   readonly fields?: Partial<F> & Readonly<Record<string, unknown>>;
@@ -563,6 +586,7 @@ const KNOWN = new Set([
   "status",
   "terms_days",
   "issued_on",
+  "supplied_on",
   "due_on",
   "paid_total",
   "credited_total",
@@ -579,6 +603,8 @@ const KNOWN = new Set([
   "prices_include_tax",
   "direction",
   "supplier_reference",
+  "buyer_reference",
+  "order_reference",
   "purchase_order_id",
   "dimensions",
   "payment_terms_id",
@@ -663,6 +689,35 @@ function matchOf(value: unknown): InvoiceMatch {
   });
 }
 
+/**
+ * The `invalid_request` error for a line unit that is no UN/ECE Recommendation
+ * 20 code or everyday name of one, or `undefined`.
+ */
+function unitsError(lines: readonly LineInput[]): DbError | undefined {
+  const bad = lines.find(
+    (line) =>
+      line.unit !== undefined &&
+      line.unit !== null &&
+      unitCodeOf(line.unit) === undefined,
+  );
+
+  return bad === undefined
+    ? undefined
+    : dbError(
+        "invalid_request",
+        `"${String(bad.unit)}" is not a UN/ECE Recommendation 20 unit code, such as C62, HUR, DAY or KGM`,
+        { hint: "INVOICE_UNIT_INVALID" },
+      );
+}
+
+/** A line as the database reads it, its unit as its Recommendation 20 code. */
+const invoiceLineArg = (line: LineInput): Record<string, unknown> =>
+  lineArg(
+    line.unit === undefined || line.unit === null
+      ? line
+      : { ...line, unit: unitCodeOf(line.unit) ?? line.unit },
+  );
+
 function invoiceOf(value: unknown): Invoice {
   const row = recordOf(value, "invoice");
   const currency = textOf(row["currency"]);
@@ -680,6 +735,8 @@ function invoiceOf(value: unknown): Invoice {
     ),
     direction: row["direction"] === "purchase" ? "purchase" : "sales",
     supplierReference: optionalText(row["supplier_reference"]),
+    buyerReference: optionalText(row["buyer_reference"]),
+    orderReference: optionalText(row["order_reference"]),
     purchaseOrderId: optionalText(row["purchase_order_id"]),
     dimensions: dimensionsOf(row["dimensions"]),
     number:
@@ -695,6 +752,7 @@ function invoiceOf(value: unknown): Invoice {
     status: enumOrThrow(row["status"], STATUSES, "invoice status"),
     termsDays: Number(row["terms_days"] ?? 0),
     issuedOn: optionalPlainDateOf(row["issued_on"]),
+    suppliedOn: optionalPlainDateOf(row["supplied_on"]),
     dueOn: optionalPlainDateOf(row["due_on"]),
     overdue: row["overdue"] === true,
     paidTotal: at("paid_total", "paidTotal"),
@@ -810,7 +868,9 @@ export function createInvoices<
     create: ({ organizationId, input, lines }) => {
       const { fields: extra, discountAmount, ...rest } = input;
       const amounts = (lines ?? []).map((line) => line.unitAmount);
-      const invalid = amountsError(input.currency, amounts);
+
+      const invalid =
+        amountsError(input.currency, amounts) ?? unitsError(lines ?? []);
 
       if (invalid !== undefined) {
         return AsyncResult.err(invalid);
@@ -830,7 +890,7 @@ export function createInvoices<
                 : { discountAmount: amountText(discountAmount) }),
               ...valid,
             }),
-            lines: lines === undefined ? null : lines.map(lineArg),
+            lines: lines === undefined ? null : lines.map(invoiceLineArg),
           }),
       );
     },
@@ -866,15 +926,16 @@ export function createInvoices<
         (value) => value === true,
       ),
     setLines: ({ invoiceId, lines }) => {
-      const invalid = amountsError(
-        undefined,
-        lines.map((line) => line.unitAmount),
-      );
+      const invalid =
+        amountsError(
+          undefined,
+          lines.map((line) => line.unitAmount),
+        ) ?? unitsError(lines);
 
       return invalid === undefined
         ? call(
             "set_invoice_lines",
-            { parent: invoiceId, lines: lines.map(lineArg) },
+            { parent: invoiceId, lines: lines.map(invoiceLineArg) },
             (value) => totalsOf(recordOf(value, "set_invoice_lines"), true),
           )
         : AsyncResult.err(invalid);
@@ -903,16 +964,19 @@ export function createInvoices<
         ...(payment.reason === undefined ? {} : { reason: payment.reason }),
       }),
     credit: ({ invoiceId, ...credit }) => {
-      const invalid = amountsError(
-        undefined,
-        (credit.lines ?? []).map((line) => line.unitAmount),
-      );
+      const invalid =
+        amountsError(
+          undefined,
+          (credit.lines ?? []).map((line) => line.unitAmount),
+        ) ?? unitsError(credit.lines ?? []);
 
       return invalid === undefined
         ? invoice("credit_invoice", {
             invoice: invoiceId,
             lines:
-              credit.lines === undefined ? null : credit.lines.map(lineArg),
+              credit.lines === undefined
+                ? null
+                : credit.lines.map(invoiceLineArg),
             note: credit.note ?? null,
           })
         : AsyncResult.err(invalid);

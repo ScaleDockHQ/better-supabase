@@ -1,6 +1,7 @@
 import type {
   MemoryDocument,
   MemoryHit,
+  MemoryOrigin,
   MemoryRecord,
   MemoryScope,
   MemoryView,
@@ -29,6 +30,14 @@ const SCOPES: readonly MemoryScope[] = [
 
 const scopeOf = (value: unknown): MemoryScope =>
   oneOf(textOf(value), SCOPES, "user");
+
+const ORIGINS: readonly MemoryOrigin[] = ["user", "agent", "import", "system"];
+
+// An unknown origin reads as agent, the untrusted one.
+const originOf = (value: unknown): MemoryOrigin =>
+  value === undefined || value === null
+    ? "user"
+    : oneOf(textOf(value), ORIGINS, "agent");
 
 export function memoryOf(value: unknown): MemoryRecord {
   const row = recordOf(value, "memories");
@@ -59,6 +68,8 @@ export function memoryOf(value: unknown): MemoryRecord {
     expiresAt: optionalInstant(row["expires_at"]),
     useCount: Number(row["use_count"] ?? 0),
     lastUsedAt: optionalInstant(row["last_used_at"]),
+    origin: originOf(row["origin"]),
+    createdBy: optionalText(row["created_by"]),
     createdAt: instantOf(row["created_at"]),
     updatedAt: instantOf(row["updated_at"]),
   };
@@ -71,6 +82,7 @@ export function hitOf(value: unknown): MemoryHit {
   return {
     ...memoryOf(row),
     score: Number(row["score"]),
+    rank: Number(row["rank"] ?? 0),
     similarity: typeof similarity === "number" ? similarity : undefined,
   };
 }
@@ -109,6 +121,8 @@ export function recalledOf(value: unknown): readonly RecalledMessage[] {
   return recordsOf(value, "recall_ai_messages").map((row) => ({
     chatId: textOf(row["chat_id"]),
     messageId: textOf(row["message_id"]),
-    similarity: Number(row["similarity"]),
+    rank: Number(row["rank"] ?? 0),
+    similarity:
+      typeof row["similarity"] === "number" ? row["similarity"] : undefined,
   }));
 }

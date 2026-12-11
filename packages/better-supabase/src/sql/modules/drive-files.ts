@@ -688,7 +688,7 @@ begin
     ${forbidden("read this organization's drive")}
   end if;
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', b.item_id, 'batchId', b.batch_id, 'count', b.n, 'trashedBy', b.trashed_by, 'trashedAt', b.trashed_at, 'purgeAfter', b.purge_at, 'node', b.node) order by b.trashed_at desc, b.item_id), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', b.item_id, 'batchId', b.batch_id, 'count', b.n, 'trashedBy', b.trashed_by, 'trashedAt', b.trashed_at, 'purgeAfter', b.purge_at, 'node', b.node) order by b.trashed_at desc, b.item_id desc), '[]'::jsonb)
     from (
       select i.${ti("id")} as item_id, i.${ti("batch")} as batch_id, i.${ti("trashedBy")} as trashed_by, i.${ti("trashedAt")} as trashed_at, i.${ti("purgeAfter")} as purge_at,
         (select count(*) from ${trash.table("items")} c where c.${ti("batch")} = i.${ti("batch")})::integer as n,
@@ -700,11 +700,11 @@ begin
           drive_bin.before is null
           or (i.${ti("trashedAt")}, i.${ti("id")}) < (
             drive_bin.before,
-            coalesce(drive_bin.before_id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)
+            coalesce(drive_bin.before_id, '00000000-0000-0000-0000-000000000000'::uuid)
           )
         )
         and (${SERVICE_CALLER} or ${canWrite(`x.${n("id")}`)})
-      order by i.${ti("trashedAt")} desc, i.${ti("id")}
+      order by i.${ti("trashedAt")} desc, i.${ti("id")} desc
       limit ${pageSize("drive_bin.page_size", 50, 200)}
     ) b
   );

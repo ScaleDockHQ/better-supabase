@@ -36,6 +36,7 @@ import {
   FISCAL_TABLES,
   fiscalSql,
 } from "./data-lifecycle-fiscal.ts";
+import { LIMITS_CONTRACT, limitsSql } from "./data-lifecycle-limits.ts";
 import { exportRequiresSql } from "./data-lifecycle-requires.ts";
 import {
   RESTORE_CONTRACT,
@@ -368,6 +369,7 @@ create index if not exists ${ctx.naming.rename("organization_deletions_due_idx")
 ${requested("requestedBy") ? `create index if not exists ${ctx.naming.rename("organization_deletions_requested_by_idx")} on ${d} (${cd("requestedBy")}) where ${cd("requestedBy")} is not null;\n` : ""}${ctx.owns("deletions") ? "" : `create unique index if not exists ${sqlIdent(`bsb_${ctx.tableName("deletions").name}_tenant_key`)} on ${d} (${cd("tenant")});\n`}${lockTable(d)}
 
 ${retentionSql(ctx)}
+${limitsSql(ctx)}
 ${fiscalSql(ctx)}
 ${dsarSql(ctx)}
 
@@ -892,6 +894,7 @@ function contract(): readonly BlockSqlContractFunction[] {
     { name: "anonymize_due", args: ["integer"], returns: "jsonb" },
     ...RESTORE_CONTRACT,
     ...RETENTION_CONTRACT,
+    ...LIMITS_CONTRACT,
     ...FISCAL_CONTRACT,
     ...DSAR_CONTRACT,
   ];

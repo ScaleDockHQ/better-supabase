@@ -55,6 +55,7 @@ export {
   type C2paManifest,
   type C2paReader,
   type C2paReading,
+  type C2paStatus,
 } from "./c2pa.ts";
 
 export {
@@ -65,3 +66,9 @@ export {
   type OdrlPermission,
   type OdrlPolicy,
 } from "./odrl.ts";
+
+export {
+  DAM_TERRITORIES,
+  DAM_TERRITORY_PATTERN,
+  isDamTerritory,
+} from "./territories.ts";

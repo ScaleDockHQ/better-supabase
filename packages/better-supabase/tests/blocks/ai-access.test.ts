@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { BlockTransport } from "../../src/core/block-transport.ts";
 
-import { accessDenied } from "../../src/blocks/ai-access.ts";
+import { accessDenied, accessOf } from "../../src/blocks/ai-access.ts";
 import { createAiEvals } from "../../src/blocks/ai-evals/index.ts";
 import { createAiGuardrails } from "../../src/blocks/ai-guardrails/index.ts";
 import { createPrompts } from "../../src/blocks/prompts/index.ts";
@@ -59,8 +59,14 @@ const run = (tenant: string | null) => ({
 });
 
 describe("accessDenied", () => {
-  it("lets an unscoped block through", () => {
-    expect(accessDenied(undefined, [OTHER])).toBeUndefined();
+  it("refuses a block built without access", () => {
+    expect(accessDenied(undefined, [OTHER])).toMatchObject({
+      kind: "forbidden",
+      code: "AI_ACCESS_REQUIRED",
+    });
+    expect(accessDenied(accessOf(undefined), [OTHER])?.code).toBe(
+      "AI_ACCESS_REQUIRED",
+    );
   });
 
   it("refuses a caller without a permission or an organization", () => {
@@ -351,7 +357,8 @@ describe("ai-evals with access granted", () => {
       {
         description: "Dataset d1",
         prompts: ["p"],
-        providers: ["m"],
+        // Providers are objects that carry the run config.
+        providers: [{ id: "m", config: {} }],
         tests: [],
       },
     ]);

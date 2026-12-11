@@ -65,6 +65,7 @@ export function workflowsContract(
         "text",
         "integer",
         "timestamptz",
+        "uuid",
         "text",
         "text",
         "text",

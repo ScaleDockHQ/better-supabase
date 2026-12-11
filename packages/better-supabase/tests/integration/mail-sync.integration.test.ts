@@ -107,7 +107,11 @@ describe.skipIf(!live)("mail-sync", () => {
         transport,
         credentials,
         providers: [provider],
-        tracking: { url: "https://app.test/api/mail/t" },
+        tracking: {
+          url: "https://app.test/api/mail/t",
+          consentPurpose: "email_tracking",
+          consented: () => AsyncResult.ok(true),
+        },
       });
 
       await s.as(rep);
@@ -205,6 +209,7 @@ describe.skipIf(!live)("mail-sync", () => {
             subject: "Offer",
             html: '<p><a href="https://acme.test/offer">Offer</a></p>',
             templateVersionId: "00000000-0000-4000-8000-0000000000f1",
+            track: true,
           },
         })
         .orThrow();

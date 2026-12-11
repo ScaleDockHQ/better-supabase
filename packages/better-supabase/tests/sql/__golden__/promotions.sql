@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
--- @bsb-block promotions@1 managed
--- @bsb-hash sha256:50b7df3682f2d03ff31a95e4ff3eb4d894dd77691318ffab8dfec77ef08b675f
+-- @bsb-block promotions@2 managed
+-- @bsb-hash sha256:29c98c4222739e4588fedc01f9dba5ad488f68b3f66b4164892564812dc38337
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15,7 +15,7 @@ create table "better_supabase"."promotions" (
   "name" text not null constraint bsb_promotions_name_check check (length("name") >= 1 and length("name") <= 200),
   "description" text constraint bsb_promotions_description_check check (length("description") <= 2000),
   "kind" text not null constraint bsb_promotions_kind_check check ("kind" in ('percentage', 'fixed', 'free_shipping')),
-  "percent" numeric(5, 2) constraint bsb_promotions_percent_check check ("percent" > 0 and "percent" <= 100),
+  "discount_bps" integer constraint bsb_promotions_discount_bps_check check ("discount_bps" > 0 and "discount_bps" <= 10000),
   "currency" char(3) constraint bsb_promotions_currency_check check ("currency" ~ '^[A-Z]{3}$'),
   "amount" bigint constraint bsb_promotions_amount_check check ("amount" > 0),
   "min_subtotal" bigint constraint bsb_promotions_min_subtotal_check check ("min_subtotal" > 0),
@@ -32,7 +32,7 @@ create table "better_supabase"."promotions" (
   "active" boolean not null default true,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
-  constraint bsb_promotions_check check (("kind" = 'percentage') = ("percent" is not null)),
+  constraint bsb_promotions_check check (("kind" = 'percentage') = ("discount_bps" is not null)),
   constraint bsb_promotions_check1 check (("kind" = 'fixed') = ("amount" is not null)),
   constraint bsb_promotions_check2 check (("amount" is null and "min_subtotal" is null) or "currency" is not null),
   constraint bsb_promotions_check3 check ("ends_at" is null or "starts_at" is null or "ends_at" > "starts_at")
@@ -84,7 +84,7 @@ create policy bsb_cart_promotion_codes_read on "better_supabase"."cart_promotion
 create table "better_supabase"."promotion_redemptions" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
-  "promotion_id" uuid not null references "better_supabase"."promotions" ("id"),
+  "promotion_id" uuid not null references "better_supabase"."promotions" ("id") on delete no action,
   "code_id" uuid references "better_supabase"."promotion_codes" ("id") on delete set null,
   "order_id" uuid not null references "better_supabase"."orders" ("id") on delete cascade,
   "customer_id" uuid references auth.users (id) on delete set null,
@@ -99,6 +99,8 @@ create table "better_supabase"."promotion_redemptions" (
 create index promotion_redemptions_promotion_idx on "better_supabase"."promotion_redemptions" ("promotion_id", "status");
 create index promotion_redemptions_customer_idx on "better_supabase"."promotion_redemptions" ("customer_id");
 create index promotion_redemptions_code_idx on "better_supabase"."promotion_redemptions" ("code_id");
+alter table "better_supabase"."promotion_redemptions" add constraint "bsb_promotions_redemption_email_lower"
+  check ("email" = lower("email"));
 alter table "better_supabase"."promotion_redemptions" enable row level security;
 revoke all on "better_supabase"."promotion_redemptions" from public, anon, authenticated;
 grant select on "better_supabase"."promotion_redemptions" to authenticated;
@@ -108,7 +110,8 @@ create policy bsb_promotion_redemptions_read on "better_supabase"."promotion_red
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('promotions.read'))) or "customer_id" = (select auth.uid()));
 
 -- Creates or updates a promotion. data holds name, description, kind
--- (percentage, fixed or free_shipping), percent, currency, amount and
+-- (percentage, fixed or free_shipping), discountBps (basis points, 10000 is
+-- 100 percent), currency, amount and
 -- minSubtotal (minor units as text), scope (order, products, categories or
 -- collections) with targets, startsAt, endsAt, usageLimit,
 -- perCustomerLimit, stackable, priority, automatic and active.
@@ -126,7 +129,7 @@ declare
   v_kind text := data ->> 'kind';
   v_scope text := coalesce(data ->> 'scope', 'order');
   v_currency text := data ->> 'currency';
-  v_percent numeric;
+  v_discount_bps integer;
   v_targets uuid[];
 begin
   if not (better_supabase.actor_may_write()) then
@@ -148,10 +151,10 @@ begin
     raise exception 'kind is percentage, fixed or free_shipping' using errcode = '22023', hint = 'PROMOTIONS_INVALID';
   end if;
   if v_kind = 'percentage' then
-    if coalesce(data ->> 'percent', '') !~ '^[0-9]{1,3}([.][0-9]{1,2})?$' or (data ->> 'percent')::numeric <= 0 or (data ->> 'percent')::numeric > 100 then
-      raise exception 'percent is a number above 0 and at most 100, with up to two decimals' using errcode = '22023', hint = 'PROMOTIONS_INVALID';
+    if coalesce(data ->> 'discountBps', '') !~ '^[0-9]{1,5}$' or (data ->> 'discountBps')::integer <= 0 or (data ->> 'discountBps')::integer > 10000 then
+      raise exception 'discountBps is a whole number of basis points above 0 and at most 10000' using errcode = '22023', hint = 'PROMOTIONS_INVALID';
     end if;
-    v_percent := (data ->> 'percent')::numeric;
+    v_discount_bps := (data ->> 'discountBps')::integer;
   end if;
   if v_kind = 'fixed' and ((case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) is null or (case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) <= 0) then
     raise exception 'a fixed promotion has an amount above zero' using errcode = '22023', hint = 'PROMOTIONS_INVALID';
@@ -196,15 +199,15 @@ begin
     end if;
   end;
   if v_id is null then
-    insert into "better_supabase"."promotions" ("tenant_id", "name", "description", "kind", "percent", "currency", "amount", "min_subtotal", "scope", "target_ids", "starts_at", "ends_at", "usage_limit", "per_customer_limit", "stackable", "priority", "automatic", "active")
-    values (v_tenant, data ->> 'name', data ->> 'description', v_kind, v_percent, case when v_kind = 'fixed' or data ->> 'minSubtotal' is not null then v_currency end, case when v_kind = 'fixed' then (case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) end, (case when (data ->> 'minSubtotal') ~ '^[0-9]{1,18}$' then (data ->> 'minSubtotal')::bigint end), v_scope, v_targets, (data ->> 'startsAt')::timestamptz, (data ->> 'endsAt')::timestamptz, (data ->> 'usageLimit')::integer, (data ->> 'perCustomerLimit')::integer, coalesce((data ->> 'stackable')::boolean, false), coalesce((data ->> 'priority')::integer, 0), coalesce((data ->> 'automatic')::boolean, false), coalesce((data ->> 'active')::boolean, true))
+    insert into "better_supabase"."promotions" ("tenant_id", "name", "description", "kind", "discount_bps", "currency", "amount", "min_subtotal", "scope", "target_ids", "starts_at", "ends_at", "usage_limit", "per_customer_limit", "stackable", "priority", "automatic", "active")
+    values (v_tenant, data ->> 'name', data ->> 'description', v_kind, v_discount_bps, case when v_kind = 'fixed' or data ->> 'minSubtotal' is not null then v_currency end, case when v_kind = 'fixed' then (case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) end, (case when (data ->> 'minSubtotal') ~ '^[0-9]{1,18}$' then (data ->> 'minSubtotal')::bigint end), v_scope, v_targets, (data ->> 'startsAt')::timestamptz, (data ->> 'endsAt')::timestamptz, (data ->> 'usageLimit')::integer, (data ->> 'perCustomerLimit')::integer, coalesce((data ->> 'stackable')::boolean, false), coalesce((data ->> 'priority')::integer, 0), coalesce((data ->> 'automatic')::boolean, false), coalesce((data ->> 'active')::boolean, true))
     returning "id" into v_id;
   else
     update "better_supabase"."promotions" x set
       "name" = data ->> 'name',
       "description" = data ->> 'description',
       "kind" = v_kind,
-      "percent" = v_percent,
+      "discount_bps" = v_discount_bps,
       "currency" = case when v_kind = 'fixed' or data ->> 'minSubtotal' is not null then v_currency end,
       "amount" = case when v_kind = 'fixed' then (case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) end,
       "min_subtotal" = (case when (data ->> 'minSubtotal') ~ '^[0-9]{1,18}$' then (data ->> 'minSubtotal')::bigint end),
@@ -571,7 +574,7 @@ begin
   select coalesce(jsonb_object_agg(e ->> 'id', (e ->> 'subtotal')::bigint), '{}') into v_rem
   from jsonb_array_elements(p_lines) e;
   for v_promo in
-    select x."id" as id, x."name" as name, x."kind" as kind, x."percent" as percent,
+    select x."id" as id, x."name" as name, x."kind" as kind, x."discount_bps" as discount_bps,
       x."currency" as currency, x."amount" as amount, x."min_subtotal" as min_subtotal,
       x."scope" as scope, x."target_ids" as targets, x."usage_limit" as usage_limit,
       x."per_customer_limit" as per_customer_limit, x."redemptions" as used, x."stackable" as stackable,
@@ -635,7 +638,7 @@ begin
     if v_promo.kind = 'percentage' then
       foreach v_id in array v_eligible loop
         v_line_rem := (v_rem ->> v_id)::bigint;
-        v_share := least("better_supabase"."round_half_even"(v_line_rem * v_promo.percent / 100), v_line_rem);
+        v_share := least("better_supabase"."round_half_even"(v_line_rem::numeric * v_promo.discount_bps / 10000), v_line_rem);
         v_rem := jsonb_set(v_rem, array[v_id], to_jsonb(v_line_rem - v_share));
         v_disc := jsonb_set(v_disc, array[v_id], to_jsonb(coalesce((v_disc ->> v_id)::bigint, 0) + v_share));
         v_amount := v_amount + v_share;
@@ -716,7 +719,7 @@ begin
     update "better_supabase"."promotions" x set "redemptions" = x."redemptions" + 1 where x."id" = v_promo.id;
     insert into "better_supabase"."promotion_redemptions" ("tenant_id", "promotion_id", "code_id", "order_id", "customer_id",
       "email", "currency", "amount")
-    values (v_order.tenant, v_promo.id, (v_entry ->> 'codeId')::uuid, v_order.id, v_order.customer, v_order.email,
+    values (v_order.tenant, v_promo.id, (v_entry ->> 'codeId')::uuid, v_order.id, v_order.customer, lower(v_order.email),
       v_order.currency, (v_entry ->> 'amount')::bigint)
     returning "id" into v_id;
     null;
@@ -853,24 +856,28 @@ create policy bsb_tenant_scope_delete on "better_supabase"."promotion_redemption
 create index "cart_promotion_codes_tenant_idx" on "better_supabase"."cart_promotion_codes" ("tenant_id");
 create index "promotion_redemptions_tenant_idx" on "better_supabase"."promotion_redemptions" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."promotions"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block-data promotions
--- @bsb-hash sha256:6613b495bfa7fde131886986f78b3cfc77e334ad1345649f8c2f1453ac6f9b29
+-- @bsb-hash sha256:207e954c93a9949892e5e8f128f9d445e72bc2c7d4cdcd581eec278ecc042607
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('promotions', 1, 'managed')
+values ('promotions', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
--- @bsb-block promotions@1 managed
--- @bsb-hash sha256:dc69e095e8ca03eefd3acba08e221f09d19797c23799144abe59b1792df20d6b
+-- @bsb-block promotions@2 managed
+-- @bsb-hash sha256:9f7a30fb80c0ad6992c1d6c63489604bb5a7ca1b2fab302b2700a7a77d9979e9
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -884,7 +891,7 @@ create table "better_supabase"."promotions" (
   "name" text not null constraint bsb_promotions_name_check check (length("name") >= 1 and length("name") <= 200),
   "description" text constraint bsb_promotions_description_check check (length("description") <= 2000),
   "kind" text not null constraint bsb_promotions_kind_check check ("kind" in ('percentage', 'fixed', 'free_shipping')),
-  "percent" numeric(5, 2) constraint bsb_promotions_percent_check check ("percent" > 0 and "percent" <= 100),
+  "discount_bps" integer constraint bsb_promotions_discount_bps_check check ("discount_bps" > 0 and "discount_bps" <= 10000),
   "currency" char(3) constraint bsb_promotions_currency_check check ("currency" ~ '^[A-Z]{3}$'),
   "amount" bigint constraint bsb_promotions_amount_check check ("amount" > 0),
   "min_subtotal" bigint constraint bsb_promotions_min_subtotal_check check ("min_subtotal" > 0),
@@ -901,7 +908,7 @@ create table "better_supabase"."promotions" (
   "active" boolean not null default true,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
-  constraint bsb_promotions_check check (("kind" = 'percentage') = ("percent" is not null)),
+  constraint bsb_promotions_check check (("kind" = 'percentage') = ("discount_bps" is not null)),
   constraint bsb_promotions_check1 check (("kind" = 'fixed') = ("amount" is not null)),
   constraint bsb_promotions_check2 check (("amount" is null and "min_subtotal" is null) or "currency" is not null),
   constraint bsb_promotions_check3 check ("ends_at" is null or "starts_at" is null or "ends_at" > "starts_at")
@@ -953,7 +960,7 @@ create policy bsb_cart_promotion_codes_read on "better_supabase"."cart_promotion
 create table "better_supabase"."promotion_redemptions" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
-  "promotion_id" uuid not null references "better_supabase"."promotions" ("id"),
+  "promotion_id" uuid not null references "better_supabase"."promotions" ("id") on delete no action,
   "code_id" uuid references "better_supabase"."promotion_codes" ("id") on delete set null,
   "order_id" uuid not null references "better_supabase"."orders" ("id") on delete cascade,
   "customer_id" uuid references auth.users (id) on delete set null,
@@ -968,6 +975,8 @@ create table "better_supabase"."promotion_redemptions" (
 create index promotion_redemptions_promotion_idx on "better_supabase"."promotion_redemptions" ("promotion_id", "status");
 create index promotion_redemptions_customer_idx on "better_supabase"."promotion_redemptions" ("customer_id");
 create index promotion_redemptions_code_idx on "better_supabase"."promotion_redemptions" ("code_id");
+alter table "better_supabase"."promotion_redemptions" add constraint "bsb_promotions_redemption_email_lower"
+  check ("email" = lower("email"));
 alter table "better_supabase"."promotion_redemptions" enable row level security;
 revoke all on "better_supabase"."promotion_redemptions" from public, anon, authenticated;
 grant select on "better_supabase"."promotion_redemptions" to authenticated;
@@ -977,7 +986,8 @@ create policy bsb_promotion_redemptions_read on "better_supabase"."promotion_red
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('promotions.read'))) or "customer_id" = (select auth.uid()));
 
 -- Creates or updates a promotion. data holds name, description, kind
--- (percentage, fixed or free_shipping), percent, currency, amount and
+-- (percentage, fixed or free_shipping), discountBps (basis points, 10000 is
+-- 100 percent), currency, amount and
 -- minSubtotal (minor units as text), scope (order, products, categories or
 -- collections) with targets, startsAt, endsAt, usageLimit,
 -- perCustomerLimit, stackable, priority, automatic and active.
@@ -995,7 +1005,7 @@ declare
   v_kind text := data ->> 'kind';
   v_scope text := coalesce(data ->> 'scope', 'order');
   v_currency text := data ->> 'currency';
-  v_percent numeric;
+  v_discount_bps integer;
   v_targets uuid[];
 begin
   if not (better_supabase.actor_may_write()) then
@@ -1017,10 +1027,10 @@ begin
     raise exception 'kind is percentage, fixed or free_shipping' using errcode = '22023', hint = 'PROMOTIONS_INVALID';
   end if;
   if v_kind = 'percentage' then
-    if coalesce(data ->> 'percent', '') !~ '^[0-9]{1,3}([.][0-9]{1,2})?$' or (data ->> 'percent')::numeric <= 0 or (data ->> 'percent')::numeric > 100 then
-      raise exception 'percent is a number above 0 and at most 100, with up to two decimals' using errcode = '22023', hint = 'PROMOTIONS_INVALID';
+    if coalesce(data ->> 'discountBps', '') !~ '^[0-9]{1,5}$' or (data ->> 'discountBps')::integer <= 0 or (data ->> 'discountBps')::integer > 10000 then
+      raise exception 'discountBps is a whole number of basis points above 0 and at most 10000' using errcode = '22023', hint = 'PROMOTIONS_INVALID';
     end if;
-    v_percent := (data ->> 'percent')::numeric;
+    v_discount_bps := (data ->> 'discountBps')::integer;
   end if;
   if v_kind = 'fixed' and ((case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) is null or (case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) <= 0) then
     raise exception 'a fixed promotion has an amount above zero' using errcode = '22023', hint = 'PROMOTIONS_INVALID';
@@ -1065,15 +1075,15 @@ begin
     end if;
   end;
   if v_id is null then
-    insert into "better_supabase"."promotions" ("tenant_id", "name", "description", "kind", "percent", "currency", "amount", "min_subtotal", "scope", "target_ids", "starts_at", "ends_at", "usage_limit", "per_customer_limit", "stackable", "priority", "automatic", "active")
-    values (v_tenant, data ->> 'name', data ->> 'description', v_kind, v_percent, case when v_kind = 'fixed' or data ->> 'minSubtotal' is not null then v_currency end, case when v_kind = 'fixed' then (case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) end, (case when (data ->> 'minSubtotal') ~ '^[0-9]{1,18}$' then (data ->> 'minSubtotal')::bigint end), v_scope, v_targets, (data ->> 'startsAt')::timestamptz, (data ->> 'endsAt')::timestamptz, (data ->> 'usageLimit')::integer, (data ->> 'perCustomerLimit')::integer, coalesce((data ->> 'stackable')::boolean, false), coalesce((data ->> 'priority')::integer, 0), coalesce((data ->> 'automatic')::boolean, false), coalesce((data ->> 'active')::boolean, true))
+    insert into "better_supabase"."promotions" ("tenant_id", "name", "description", "kind", "discount_bps", "currency", "amount", "min_subtotal", "scope", "target_ids", "starts_at", "ends_at", "usage_limit", "per_customer_limit", "stackable", "priority", "automatic", "active")
+    values (v_tenant, data ->> 'name', data ->> 'description', v_kind, v_discount_bps, case when v_kind = 'fixed' or data ->> 'minSubtotal' is not null then v_currency end, case when v_kind = 'fixed' then (case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) end, (case when (data ->> 'minSubtotal') ~ '^[0-9]{1,18}$' then (data ->> 'minSubtotal')::bigint end), v_scope, v_targets, (data ->> 'startsAt')::timestamptz, (data ->> 'endsAt')::timestamptz, (data ->> 'usageLimit')::integer, (data ->> 'perCustomerLimit')::integer, coalesce((data ->> 'stackable')::boolean, false), coalesce((data ->> 'priority')::integer, 0), coalesce((data ->> 'automatic')::boolean, false), coalesce((data ->> 'active')::boolean, true))
     returning "id" into v_id;
   else
     update "better_supabase"."promotions" x set
       "name" = data ->> 'name',
       "description" = data ->> 'description',
       "kind" = v_kind,
-      "percent" = v_percent,
+      "discount_bps" = v_discount_bps,
       "currency" = case when v_kind = 'fixed' or data ->> 'minSubtotal' is not null then v_currency end,
       "amount" = case when v_kind = 'fixed' then (case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) end,
       "min_subtotal" = (case when (data ->> 'minSubtotal') ~ '^[0-9]{1,18}$' then (data ->> 'minSubtotal')::bigint end),
@@ -1440,7 +1450,7 @@ begin
   select coalesce(jsonb_object_agg(e ->> 'id', (e ->> 'subtotal')::bigint), '{}') into v_rem
   from jsonb_array_elements(p_lines) e;
   for v_promo in
-    select x."id" as id, x."name" as name, x."kind" as kind, x."percent" as percent,
+    select x."id" as id, x."name" as name, x."kind" as kind, x."discount_bps" as discount_bps,
       x."currency" as currency, x."amount" as amount, x."min_subtotal" as min_subtotal,
       x."scope" as scope, x."target_ids" as targets, x."usage_limit" as usage_limit,
       x."per_customer_limit" as per_customer_limit, x."redemptions" as used, x."stackable" as stackable,
@@ -1504,7 +1514,7 @@ begin
     if v_promo.kind = 'percentage' then
       foreach v_id in array v_eligible loop
         v_line_rem := (v_rem ->> v_id)::bigint;
-        v_share := least("better_supabase"."round_half_even"(v_line_rem * v_promo.percent / 100), v_line_rem);
+        v_share := least("better_supabase"."round_half_even"(v_line_rem::numeric * v_promo.discount_bps / 10000), v_line_rem);
         v_rem := jsonb_set(v_rem, array[v_id], to_jsonb(v_line_rem - v_share));
         v_disc := jsonb_set(v_disc, array[v_id], to_jsonb(coalesce((v_disc ->> v_id)::bigint, 0) + v_share));
         v_amount := v_amount + v_share;
@@ -1585,7 +1595,7 @@ begin
     update "better_supabase"."promotions" x set "redemptions" = x."redemptions" + 1 where x."id" = v_promo.id;
     insert into "better_supabase"."promotion_redemptions" ("tenant_id", "promotion_id", "code_id", "order_id", "customer_id",
       "email", "currency", "amount")
-    values (v_order.tenant, v_promo.id, (v_entry ->> 'codeId')::uuid, v_order.id, v_order.customer, v_order.email,
+    values (v_order.tenant, v_promo.id, (v_entry ->> 'codeId')::uuid, v_order.id, v_order.customer, lower(v_order.email),
       v_order.currency, (v_entry ->> 'amount')::bigint)
     returning "id" into v_id;
     perform "better_supabase".emit_event('promotion.redeemed', jsonb_build_object('organizationId', v_order.tenant, 'id', v_id, 'promotionId', v_promo.id, 'code', v_entry ->> 'code', 'orderId', v_order.id, 'currency', v_order.currency, 'amount', v_entry ->> 'amount'), 'promotion-redemptions/' || v_id::text, (v_order.tenant)::text, null, 'better-supabase/promotions');
@@ -1722,27 +1732,31 @@ create policy bsb_tenant_scope_delete on "better_supabase"."promotion_redemption
 create index "cart_promotion_codes_tenant_idx" on "better_supabase"."cart_promotion_codes" ("tenant_id");
 create index "promotion_redemptions_tenant_idx" on "better_supabase"."promotion_redemptions" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."promotions"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.promotions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"promotion","event_prefix":"promotion"}');
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block-data promotions
--- @bsb-hash sha256:6613b495bfa7fde131886986f78b3cfc77e334ad1345649f8c2f1453ac6f9b29
+-- @bsb-hash sha256:207e954c93a9949892e5e8f128f9d445e72bc2c7d4cdcd581eec278ecc042607
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('promotions', 1, 'managed')
+values ('promotions', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
--- @bsb-block promotions@1 managed
--- @bsb-hash sha256:ad9efd6159363255285d9c60bd8164b84ec1a82912ed10d1be91bb98cc2d66dd
+-- @bsb-block promotions@2 managed
+-- @bsb-hash sha256:3bfdfcc56b5020621d85fc7f681705c8579911c4649f7dde85ceaf43cf9cdbbd
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1761,7 +1775,7 @@ create table "app_private"."promotions" (
   "name" text not null constraint bsb_promotions_name_check check (length("name") >= 1 and length("name") <= 200),
   "description" text constraint bsb_promotions_description_check check (length("description") <= 2000),
   "kind" text not null constraint bsb_promotions_kind_check check ("kind" in ('percentage', 'fixed', 'free_shipping')),
-  "percent" numeric(5, 2) constraint bsb_promotions_percent_check check ("percent" > 0 and "percent" <= 100),
+  "discount_bps" integer constraint bsb_promotions_discount_bps_check check ("discount_bps" > 0 and "discount_bps" <= 10000),
   "currency" char(3) constraint bsb_promotions_currency_check check ("currency" ~ '^[A-Z]{3}$'),
   "amount" bigint constraint bsb_promotions_amount_check check ("amount" > 0),
   "min_subtotal" bigint constraint bsb_promotions_min_subtotal_check check ("min_subtotal" > 0),
@@ -1778,7 +1792,7 @@ create table "app_private"."promotions" (
   "active" boolean not null default true,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
-  constraint bsb_promotions_check check (("kind" = 'percentage') = ("percent" is not null)),
+  constraint bsb_promotions_check check (("kind" = 'percentage') = ("discount_bps" is not null)),
   constraint bsb_promotions_check1 check (("kind" = 'fixed') = ("amount" is not null)),
   constraint bsb_promotions_check2 check (("amount" is null and "min_subtotal" is null) or "currency" is not null),
   constraint bsb_promotions_check3 check ("ends_at" is null or "starts_at" is null or "ends_at" > "starts_at")
@@ -1830,7 +1844,7 @@ create policy bsb_cart_promotion_codes_read on "app_private"."cart_promotion_cod
 create table "app_private"."promotion_redemptions" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
-  "promotion_id" uuid not null references "app_private"."promotions" ("id"),
+  "promotion_id" uuid not null references "app_private"."promotions" ("id") on delete no action,
   "code_id" uuid references "app_private"."promotion_codes" ("id") on delete set null,
   "order_id" uuid not null references "better_supabase"."orders" ("id") on delete cascade,
   "customer_id" uuid references auth.users (id) on delete set null,
@@ -1845,6 +1859,8 @@ create table "app_private"."promotion_redemptions" (
 create index promotion_redemptions_promotion_idx on "app_private"."promotion_redemptions" ("promotion_id", "status");
 create index promotion_redemptions_customer_idx on "app_private"."promotion_redemptions" ("customer_id");
 create index promotion_redemptions_code_idx on "app_private"."promotion_redemptions" ("code_id");
+alter table "app_private"."promotion_redemptions" add constraint "bsb_promotions_redemption_email_lower"
+  check ("email" = lower("email"));
 alter table "app_private"."promotion_redemptions" enable row level security;
 revoke all on "app_private"."promotion_redemptions" from public, anon, authenticated;
 grant select on "app_private"."promotion_redemptions" to authenticated;
@@ -1854,7 +1870,8 @@ create policy bsb_promotion_redemptions_read on "app_private"."promotion_redempt
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('promotions.read'))) or "customer_id" = (select auth.uid()));
 
 -- Creates or updates a promotion. data holds name, description, kind
--- (percentage, fixed or free_shipping), percent, currency, amount and
+-- (percentage, fixed or free_shipping), discountBps (basis points, 10000 is
+-- 100 percent), currency, amount and
 -- minSubtotal (minor units as text), scope (order, products, categories or
 -- collections) with targets, startsAt, endsAt, usageLimit,
 -- perCustomerLimit, stackable, priority, automatic and active.
@@ -1872,7 +1889,7 @@ declare
   v_kind text := data ->> 'kind';
   v_scope text := coalesce(data ->> 'scope', 'order');
   v_currency text := data ->> 'currency';
-  v_percent numeric;
+  v_discount_bps integer;
   v_targets uuid[];
 begin
   if not (better_supabase.actor_may_write()) then
@@ -1894,10 +1911,10 @@ begin
     raise exception 'kind is percentage, fixed or free_shipping' using errcode = '22023', hint = 'PROMOTIONS_INVALID';
   end if;
   if v_kind = 'percentage' then
-    if coalesce(data ->> 'percent', '') !~ '^[0-9]{1,3}([.][0-9]{1,2})?$' or (data ->> 'percent')::numeric <= 0 or (data ->> 'percent')::numeric > 100 then
-      raise exception 'percent is a number above 0 and at most 100, with up to two decimals' using errcode = '22023', hint = 'PROMOTIONS_INVALID';
+    if coalesce(data ->> 'discountBps', '') !~ '^[0-9]{1,5}$' or (data ->> 'discountBps')::integer <= 0 or (data ->> 'discountBps')::integer > 10000 then
+      raise exception 'discountBps is a whole number of basis points above 0 and at most 10000' using errcode = '22023', hint = 'PROMOTIONS_INVALID';
     end if;
-    v_percent := (data ->> 'percent')::numeric;
+    v_discount_bps := (data ->> 'discountBps')::integer;
   end if;
   if v_kind = 'fixed' and ((case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) is null or (case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) <= 0) then
     raise exception 'a fixed promotion has an amount above zero' using errcode = '22023', hint = 'PROMOTIONS_INVALID';
@@ -1942,15 +1959,15 @@ begin
     end if;
   end;
   if v_id is null then
-    insert into "app_private"."promotions" ("tenant_id", "name", "description", "kind", "percent", "currency", "amount", "min_subtotal", "scope", "target_ids", "starts_at", "ends_at", "usage_limit", "per_customer_limit", "stackable", "priority", "automatic", "active")
-    values (v_tenant, data ->> 'name', data ->> 'description', v_kind, v_percent, case when v_kind = 'fixed' or data ->> 'minSubtotal' is not null then v_currency end, case when v_kind = 'fixed' then (case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) end, (case when (data ->> 'minSubtotal') ~ '^[0-9]{1,18}$' then (data ->> 'minSubtotal')::bigint end), v_scope, v_targets, (data ->> 'startsAt')::timestamptz, (data ->> 'endsAt')::timestamptz, (data ->> 'usageLimit')::integer, (data ->> 'perCustomerLimit')::integer, coalesce((data ->> 'stackable')::boolean, false), coalesce((data ->> 'priority')::integer, 0), coalesce((data ->> 'automatic')::boolean, false), coalesce((data ->> 'active')::boolean, true))
+    insert into "app_private"."promotions" ("tenant_id", "name", "description", "kind", "discount_bps", "currency", "amount", "min_subtotal", "scope", "target_ids", "starts_at", "ends_at", "usage_limit", "per_customer_limit", "stackable", "priority", "automatic", "active")
+    values (v_tenant, data ->> 'name', data ->> 'description', v_kind, v_discount_bps, case when v_kind = 'fixed' or data ->> 'minSubtotal' is not null then v_currency end, case when v_kind = 'fixed' then (case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) end, (case when (data ->> 'minSubtotal') ~ '^[0-9]{1,18}$' then (data ->> 'minSubtotal')::bigint end), v_scope, v_targets, (data ->> 'startsAt')::timestamptz, (data ->> 'endsAt')::timestamptz, (data ->> 'usageLimit')::integer, (data ->> 'perCustomerLimit')::integer, coalesce((data ->> 'stackable')::boolean, false), coalesce((data ->> 'priority')::integer, 0), coalesce((data ->> 'automatic')::boolean, false), coalesce((data ->> 'active')::boolean, true))
     returning "id" into v_id;
   else
     update "app_private"."promotions" x set
       "name" = data ->> 'name',
       "description" = data ->> 'description',
       "kind" = v_kind,
-      "percent" = v_percent,
+      "discount_bps" = v_discount_bps,
       "currency" = case when v_kind = 'fixed' or data ->> 'minSubtotal' is not null then v_currency end,
       "amount" = case when v_kind = 'fixed' then (case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) end,
       "min_subtotal" = (case when (data ->> 'minSubtotal') ~ '^[0-9]{1,18}$' then (data ->> 'minSubtotal')::bigint end),
@@ -2317,7 +2334,7 @@ begin
   select coalesce(jsonb_object_agg(e ->> 'id', (e ->> 'subtotal')::bigint), '{}') into v_rem
   from jsonb_array_elements(p_lines) e;
   for v_promo in
-    select x."id" as id, x."name" as name, x."kind" as kind, x."percent" as percent,
+    select x."id" as id, x."name" as name, x."kind" as kind, x."discount_bps" as discount_bps,
       x."currency" as currency, x."amount" as amount, x."min_subtotal" as min_subtotal,
       x."scope" as scope, x."target_ids" as targets, x."usage_limit" as usage_limit,
       x."per_customer_limit" as per_customer_limit, x."redemptions" as used, x."stackable" as stackable,
@@ -2381,7 +2398,7 @@ begin
     if v_promo.kind = 'percentage' then
       foreach v_id in array v_eligible loop
         v_line_rem := (v_rem ->> v_id)::bigint;
-        v_share := least("app_private"."round_half_even"(v_line_rem * v_promo.percent / 100), v_line_rem);
+        v_share := least("app_private"."round_half_even"(v_line_rem::numeric * v_promo.discount_bps / 10000), v_line_rem);
         v_rem := jsonb_set(v_rem, array[v_id], to_jsonb(v_line_rem - v_share));
         v_disc := jsonb_set(v_disc, array[v_id], to_jsonb(coalesce((v_disc ->> v_id)::bigint, 0) + v_share));
         v_amount := v_amount + v_share;
@@ -2462,7 +2479,7 @@ begin
     update "app_private"."promotions" x set "redemptions" = x."redemptions" + 1 where x."id" = v_promo.id;
     insert into "app_private"."promotion_redemptions" ("tenant_id", "promotion_id", "code_id", "order_id", "customer_id",
       "email", "currency", "amount")
-    values (v_order.tenant, v_promo.id, (v_entry ->> 'codeId')::uuid, v_order.id, v_order.customer, v_order.email,
+    values (v_order.tenant, v_promo.id, (v_entry ->> 'codeId')::uuid, v_order.id, v_order.customer, lower(v_order.email),
       v_order.currency, (v_entry ->> 'amount')::bigint)
     returning "id" into v_id;
     null;
@@ -2599,24 +2616,28 @@ create policy bsb_tenant_scope_delete on "app_private"."promotion_redemptions" a
 create index "cart_promotion_codes_tenant_idx" on "app_private"."cart_promotion_codes" ("tenant_id");
 create index "promotion_redemptions_tenant_idx" on "app_private"."promotion_redemptions" ("tenant_id");
 
+create trigger bsb_updated_at before update on "app_private"."promotions"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block-data promotions
--- @bsb-hash sha256:6613b495bfa7fde131886986f78b3cfc77e334ad1345649f8c2f1453ac6f9b29
+-- @bsb-hash sha256:207e954c93a9949892e5e8f128f9d445e72bc2c7d4cdcd581eec278ecc042607
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('promotions', 1, 'managed')
+values ('promotions', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
--- @bsb-block promotions@1 managed
--- @bsb-hash sha256:ccc34ff4865391ec9a74eb7771489e65d343c363f52952bc4c037fbc5c9a25c6
+-- @bsb-block promotions@2 managed
+-- @bsb-hash sha256:32437b73679692bb127578fb493b2d25b3862be9b32be6414c666172a03887e7
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2630,7 +2651,7 @@ create table "better_supabase"."promotions" (
   "name" text not null constraint bsb_promotions_name_check check (length("name") >= 1 and length("name") <= 200),
   "description" text constraint bsb_promotions_description_check check (length("description") <= 2000),
   "kind" text not null constraint bsb_promotions_kind_check check ("kind" in ('percentage', 'fixed', 'free_shipping')),
-  "percent" numeric(5, 2) constraint bsb_promotions_percent_check check ("percent" > 0 and "percent" <= 100),
+  "discount_bps" integer constraint bsb_promotions_discount_bps_check check ("discount_bps" > 0 and "discount_bps" <= 10000),
   "currency" char(3) constraint bsb_promotions_currency_check check ("currency" ~ '^[A-Z]{3}$'),
   "amount" bigint constraint bsb_promotions_amount_check check ("amount" > 0),
   "min_subtotal" bigint constraint bsb_promotions_min_subtotal_check check ("min_subtotal" > 0),
@@ -2647,7 +2668,7 @@ create table "better_supabase"."promotions" (
   "active" boolean not null default true,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
-  constraint bsb_promotions_check check (("kind" = 'percentage') = ("percent" is not null)),
+  constraint bsb_promotions_check check (("kind" = 'percentage') = ("discount_bps" is not null)),
   constraint bsb_promotions_check1 check (("kind" = 'fixed') = ("amount" is not null)),
   constraint bsb_promotions_check2 check (("amount" is null and "min_subtotal" is null) or "currency" is not null),
   constraint bsb_promotions_check3 check ("ends_at" is null or "starts_at" is null or "ends_at" > "starts_at")
@@ -2699,7 +2720,7 @@ create policy bsb_cart_promotion_codes_read on "better_supabase"."cart_promotion
 create table "better_supabase"."promotion_redemptions" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
-  "promotion_id" uuid not null references "better_supabase"."promotions" ("id"),
+  "promotion_id" uuid not null references "better_supabase"."promotions" ("id") on delete no action,
   "code_id" uuid references "better_supabase"."promotion_codes" ("id") on delete set null,
   "order_id" uuid not null references "better_supabase"."orders" ("id") on delete cascade,
   "customer_id" uuid references auth.users (id) on delete set null,
@@ -2714,6 +2735,8 @@ create table "better_supabase"."promotion_redemptions" (
 create index promotion_redemptions_promotion_idx on "better_supabase"."promotion_redemptions" ("promotion_id", "status");
 create index promotion_redemptions_customer_idx on "better_supabase"."promotion_redemptions" ("customer_id");
 create index promotion_redemptions_code_idx on "better_supabase"."promotion_redemptions" ("code_id");
+alter table "better_supabase"."promotion_redemptions" add constraint "bsb_promotions_redemption_email_lower"
+  check ("email" = lower("email"));
 alter table "better_supabase"."promotion_redemptions" enable row level security;
 revoke all on "better_supabase"."promotion_redemptions" from public, anon, authenticated;
 grant select on "better_supabase"."promotion_redemptions" to authenticated;
@@ -2723,7 +2746,8 @@ create policy bsb_promotion_redemptions_read on "better_supabase"."promotion_red
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('promotions.read'))) or "customer_id" = (select auth.uid()));
 
 -- Creates or updates a promotion. data holds name, description, kind
--- (percentage, fixed or free_shipping), percent, currency, amount and
+-- (percentage, fixed or free_shipping), discountBps (basis points, 10000 is
+-- 100 percent), currency, amount and
 -- minSubtotal (minor units as text), scope (order, products, categories or
 -- collections) with targets, startsAt, endsAt, usageLimit,
 -- perCustomerLimit, stackable, priority, automatic and active.
@@ -2741,7 +2765,7 @@ declare
   v_kind text := data ->> 'kind';
   v_scope text := coalesce(data ->> 'scope', 'order');
   v_currency text := data ->> 'currency';
-  v_percent numeric;
+  v_discount_bps integer;
   v_targets uuid[];
 begin
   if not (better_supabase.actor_may_write()) then
@@ -2763,10 +2787,10 @@ begin
     raise exception 'kind is percentage, fixed or free_shipping' using errcode = '22023', hint = 'PROMOTIONS_INVALID';
   end if;
   if v_kind = 'percentage' then
-    if coalesce(data ->> 'percent', '') !~ '^[0-9]{1,3}([.][0-9]{1,2})?$' or (data ->> 'percent')::numeric <= 0 or (data ->> 'percent')::numeric > 100 then
-      raise exception 'percent is a number above 0 and at most 100, with up to two decimals' using errcode = '22023', hint = 'PROMOTIONS_INVALID';
+    if coalesce(data ->> 'discountBps', '') !~ '^[0-9]{1,5}$' or (data ->> 'discountBps')::integer <= 0 or (data ->> 'discountBps')::integer > 10000 then
+      raise exception 'discountBps is a whole number of basis points above 0 and at most 10000' using errcode = '22023', hint = 'PROMOTIONS_INVALID';
     end if;
-    v_percent := (data ->> 'percent')::numeric;
+    v_discount_bps := (data ->> 'discountBps')::integer;
   end if;
   if v_kind = 'fixed' and ((case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) is null or (case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) <= 0) then
     raise exception 'a fixed promotion has an amount above zero' using errcode = '22023', hint = 'PROMOTIONS_INVALID';
@@ -2811,15 +2835,15 @@ begin
     end if;
   end;
   if v_id is null then
-    insert into "better_supabase"."promotions" ("tenant_id", "name", "description", "kind", "percent", "currency", "amount", "min_subtotal", "scope", "target_ids", "starts_at", "ends_at", "usage_limit", "per_customer_limit", "stackable", "priority", "automatic", "active")
-    values (v_tenant, data ->> 'name', data ->> 'description', v_kind, v_percent, case when v_kind = 'fixed' or data ->> 'minSubtotal' is not null then v_currency end, case when v_kind = 'fixed' then (case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) end, (case when (data ->> 'minSubtotal') ~ '^[0-9]{1,18}$' then (data ->> 'minSubtotal')::bigint end), v_scope, v_targets, (data ->> 'startsAt')::timestamptz, (data ->> 'endsAt')::timestamptz, (data ->> 'usageLimit')::integer, (data ->> 'perCustomerLimit')::integer, coalesce((data ->> 'stackable')::boolean, false), coalesce((data ->> 'priority')::integer, 0), coalesce((data ->> 'automatic')::boolean, false), coalesce((data ->> 'active')::boolean, true))
+    insert into "better_supabase"."promotions" ("tenant_id", "name", "description", "kind", "discount_bps", "currency", "amount", "min_subtotal", "scope", "target_ids", "starts_at", "ends_at", "usage_limit", "per_customer_limit", "stackable", "priority", "automatic", "active")
+    values (v_tenant, data ->> 'name', data ->> 'description', v_kind, v_discount_bps, case when v_kind = 'fixed' or data ->> 'minSubtotal' is not null then v_currency end, case when v_kind = 'fixed' then (case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) end, (case when (data ->> 'minSubtotal') ~ '^[0-9]{1,18}$' then (data ->> 'minSubtotal')::bigint end), v_scope, v_targets, (data ->> 'startsAt')::timestamptz, (data ->> 'endsAt')::timestamptz, (data ->> 'usageLimit')::integer, (data ->> 'perCustomerLimit')::integer, coalesce((data ->> 'stackable')::boolean, false), coalesce((data ->> 'priority')::integer, 0), coalesce((data ->> 'automatic')::boolean, false), coalesce((data ->> 'active')::boolean, true))
     returning "id" into v_id;
   else
     update "better_supabase"."promotions" x set
       "name" = data ->> 'name',
       "description" = data ->> 'description',
       "kind" = v_kind,
-      "percent" = v_percent,
+      "discount_bps" = v_discount_bps,
       "currency" = case when v_kind = 'fixed' or data ->> 'minSubtotal' is not null then v_currency end,
       "amount" = case when v_kind = 'fixed' then (case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) end,
       "min_subtotal" = (case when (data ->> 'minSubtotal') ~ '^[0-9]{1,18}$' then (data ->> 'minSubtotal')::bigint end),
@@ -3186,7 +3210,7 @@ begin
   select coalesce(jsonb_object_agg(e ->> 'id', (e ->> 'subtotal')::bigint), '{}') into v_rem
   from jsonb_array_elements(p_lines) e;
   for v_promo in
-    select x."id" as id, x."name" as name, x."kind" as kind, x."percent" as percent,
+    select x."id" as id, x."name" as name, x."kind" as kind, x."discount_bps" as discount_bps,
       x."currency" as currency, x."amount" as amount, x."min_subtotal" as min_subtotal,
       x."scope" as scope, x."target_ids" as targets, x."usage_limit" as usage_limit,
       x."per_customer_limit" as per_customer_limit, x."redemptions" as used, x."stackable" as stackable,
@@ -3250,7 +3274,7 @@ begin
     if v_promo.kind = 'percentage' then
       foreach v_id in array v_eligible loop
         v_line_rem := (v_rem ->> v_id)::bigint;
-        v_share := least("better_supabase"."round_half_even"(v_line_rem * v_promo.percent / 100), v_line_rem);
+        v_share := least("better_supabase"."round_half_even"(v_line_rem::numeric * v_promo.discount_bps / 10000), v_line_rem);
         v_rem := jsonb_set(v_rem, array[v_id], to_jsonb(v_line_rem - v_share));
         v_disc := jsonb_set(v_disc, array[v_id], to_jsonb(coalesce((v_disc ->> v_id)::bigint, 0) + v_share));
         v_amount := v_amount + v_share;
@@ -3331,7 +3355,7 @@ begin
     update "better_supabase"."promotions" x set "redemptions" = x."redemptions" + 1 where x."id" = v_promo.id;
     insert into "better_supabase"."promotion_redemptions" ("tenant_id", "promotion_id", "code_id", "order_id", "customer_id",
       "email", "currency", "amount")
-    values (v_order.tenant, v_promo.id, (v_entry ->> 'codeId')::uuid, v_order.id, v_order.customer, v_order.email,
+    values (v_order.tenant, v_promo.id, (v_entry ->> 'codeId')::uuid, v_order.id, v_order.customer, lower(v_order.email),
       v_order.currency, (v_entry ->> 'amount')::bigint)
     returning "id" into v_id;
     null;
@@ -3468,6 +3492,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."promotion_redemption
 create index "cart_promotion_codes_tenant_idx" on "better_supabase"."cart_promotion_codes" ("tenant_id");
 create index "promotion_redemptions_tenant_idx" on "better_supabase"."promotion_redemptions" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."promotions"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.promotions.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -3538,21 +3566,21 @@ grant execute on function "api"."remove_promotion_code"(uuid, text) to authentic
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block-data promotions
--- @bsb-hash sha256:6613b495bfa7fde131886986f78b3cfc77e334ad1345649f8c2f1453ac6f9b29
+-- @bsb-hash sha256:207e954c93a9949892e5e8f128f9d445e72bc2c7d4cdcd581eec278ecc042607
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('promotions', 1, 'managed')
+values ('promotions', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
--- @bsb-block promotions@1 managed
--- @bsb-hash sha256:43a79afe34cba91595dd9e9901ca132c276ec70a4a041e5ea578300ec335e724
+-- @bsb-block promotions@2 managed
+-- @bsb-hash sha256:db7d6fd6d9709ea8ad1458d327a64fed7b968b6ff4254a9d274647cdbd35f18c
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3566,7 +3594,7 @@ alter table "better_supabase"."promotions" add column if not exists "tenant_id" 
 alter table "better_supabase"."promotions" add column if not exists "name" text constraint bsb_promotions_name_check check (length("name") >= 1 and length("name") <= 200);
 alter table "better_supabase"."promotions" add column if not exists "description" text constraint bsb_promotions_description_check check (length("description") <= 2000);
 alter table "better_supabase"."promotions" add column if not exists "kind" text constraint bsb_promotions_kind_check check ("kind" in ('percentage', 'fixed', 'free_shipping'));
-alter table "better_supabase"."promotions" add column if not exists "percent" numeric(5, 2) constraint bsb_promotions_percent_check check ("percent" > 0 and "percent" <= 100);
+alter table "better_supabase"."promotions" add column if not exists "discount_bps" integer constraint bsb_promotions_discount_bps_check check ("discount_bps" > 0 and "discount_bps" <= 10000);
 alter table "better_supabase"."promotions" add column if not exists "currency" char(3) constraint bsb_promotions_currency_check check ("currency" ~ '^[A-Z]{3}$');
 alter table "better_supabase"."promotions" add column if not exists "amount" bigint constraint bsb_promotions_amount_check check ("amount" > 0);
 alter table "better_supabase"."promotions" add column if not exists "min_subtotal" bigint constraint bsb_promotions_min_subtotal_check check ("min_subtotal" > 0);
@@ -3625,7 +3653,7 @@ create policy bsb_cart_promotion_codes_select on "better_supabase"."cart_promoti
 -- better_supabase.promotion_redemptions is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."promotion_redemptions" add column if not exists "id" uuid default gen_random_uuid();
 alter table "better_supabase"."promotion_redemptions" add column if not exists "tenant_id" uuid;
-alter table "better_supabase"."promotion_redemptions" add column if not exists "promotion_id" uuid references "better_supabase"."promotions" ("id");
+alter table "better_supabase"."promotion_redemptions" add column if not exists "promotion_id" uuid references "better_supabase"."promotions" ("id") on delete no action;
 alter table "better_supabase"."promotion_redemptions" add column if not exists "code_id" uuid references "better_supabase"."promotion_codes" ("id") on delete set null;
 alter table "better_supabase"."promotion_redemptions" add column if not exists "order_id" uuid references "better_supabase"."orders" ("id") on delete cascade;
 alter table "better_supabase"."promotion_redemptions" add column if not exists "customer_id" uuid references auth.users (id) on delete set null;
@@ -3647,7 +3675,8 @@ create policy bsb_promotion_redemptions_select on "better_supabase"."promotion_r
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('promotions.read'))) or "customer_id" = (select auth.uid()));
 
 -- Creates or updates a promotion. data holds name, description, kind
--- (percentage, fixed or free_shipping), percent, currency, amount and
+-- (percentage, fixed or free_shipping), discountBps (basis points, 10000 is
+-- 100 percent), currency, amount and
 -- minSubtotal (minor units as text), scope (order, products, categories or
 -- collections) with targets, startsAt, endsAt, usageLimit,
 -- perCustomerLimit, stackable, priority, automatic and active.
@@ -3665,7 +3694,7 @@ declare
   v_kind text := data ->> 'kind';
   v_scope text := coalesce(data ->> 'scope', 'order');
   v_currency text := data ->> 'currency';
-  v_percent numeric;
+  v_discount_bps integer;
   v_targets uuid[];
 begin
   if not (better_supabase.actor_may_write()) then
@@ -3687,10 +3716,10 @@ begin
     raise exception 'kind is percentage, fixed or free_shipping' using errcode = '22023', hint = 'PROMOTIONS_INVALID';
   end if;
   if v_kind = 'percentage' then
-    if coalesce(data ->> 'percent', '') !~ '^[0-9]{1,3}([.][0-9]{1,2})?$' or (data ->> 'percent')::numeric <= 0 or (data ->> 'percent')::numeric > 100 then
-      raise exception 'percent is a number above 0 and at most 100, with up to two decimals' using errcode = '22023', hint = 'PROMOTIONS_INVALID';
+    if coalesce(data ->> 'discountBps', '') !~ '^[0-9]{1,5}$' or (data ->> 'discountBps')::integer <= 0 or (data ->> 'discountBps')::integer > 10000 then
+      raise exception 'discountBps is a whole number of basis points above 0 and at most 10000' using errcode = '22023', hint = 'PROMOTIONS_INVALID';
     end if;
-    v_percent := (data ->> 'percent')::numeric;
+    v_discount_bps := (data ->> 'discountBps')::integer;
   end if;
   if v_kind = 'fixed' and ((case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) is null or (case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) <= 0) then
     raise exception 'a fixed promotion has an amount above zero' using errcode = '22023', hint = 'PROMOTIONS_INVALID';
@@ -3735,15 +3764,15 @@ begin
     end if;
   end;
   if v_id is null then
-    insert into "better_supabase"."promotions" ("tenant_id", "name", "description", "kind", "percent", "currency", "amount", "min_subtotal", "scope", "target_ids", "starts_at", "ends_at", "usage_limit", "per_customer_limit", "stackable", "priority", "automatic", "active")
-    values (v_tenant, data ->> 'name', data ->> 'description', better_supabase.as_column_type(v_kind, (null::"better_supabase"."promotions")."kind"), v_percent, case when v_kind = 'fixed' or data ->> 'minSubtotal' is not null then v_currency end, case when v_kind = 'fixed' then (case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) end, (case when (data ->> 'minSubtotal') ~ '^[0-9]{1,18}$' then (data ->> 'minSubtotal')::bigint end), better_supabase.as_column_type(v_scope, (null::"better_supabase"."promotions")."scope"), v_targets, (data ->> 'startsAt')::timestamptz, (data ->> 'endsAt')::timestamptz, (data ->> 'usageLimit')::integer, (data ->> 'perCustomerLimit')::integer, coalesce((data ->> 'stackable')::boolean, false), coalesce((data ->> 'priority')::integer, 0), coalesce((data ->> 'automatic')::boolean, false), coalesce((data ->> 'active')::boolean, true))
+    insert into "better_supabase"."promotions" ("tenant_id", "name", "description", "kind", "discount_bps", "currency", "amount", "min_subtotal", "scope", "target_ids", "starts_at", "ends_at", "usage_limit", "per_customer_limit", "stackable", "priority", "automatic", "active")
+    values (v_tenant, data ->> 'name', data ->> 'description', better_supabase.as_column_type(v_kind, (null::"better_supabase"."promotions")."kind"), v_discount_bps, case when v_kind = 'fixed' or data ->> 'minSubtotal' is not null then v_currency end, case when v_kind = 'fixed' then (case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) end, (case when (data ->> 'minSubtotal') ~ '^[0-9]{1,18}$' then (data ->> 'minSubtotal')::bigint end), better_supabase.as_column_type(v_scope, (null::"better_supabase"."promotions")."scope"), v_targets, (data ->> 'startsAt')::timestamptz, (data ->> 'endsAt')::timestamptz, (data ->> 'usageLimit')::integer, (data ->> 'perCustomerLimit')::integer, coalesce((data ->> 'stackable')::boolean, false), coalesce((data ->> 'priority')::integer, 0), coalesce((data ->> 'automatic')::boolean, false), coalesce((data ->> 'active')::boolean, true))
     returning "id" into v_id;
   else
     update "better_supabase"."promotions" x set
       "name" = data ->> 'name',
       "description" = data ->> 'description',
       "kind" = better_supabase.as_column_type(v_kind, (null::"better_supabase"."promotions")."kind"),
-      "percent" = v_percent,
+      "discount_bps" = v_discount_bps,
       "currency" = case when v_kind = 'fixed' or data ->> 'minSubtotal' is not null then v_currency end,
       "amount" = case when v_kind = 'fixed' then (case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) end,
       "min_subtotal" = (case when (data ->> 'minSubtotal') ~ '^[0-9]{1,18}$' then (data ->> 'minSubtotal')::bigint end),
@@ -4110,7 +4139,7 @@ begin
   select coalesce(jsonb_object_agg(e ->> 'id', (e ->> 'subtotal')::bigint), '{}') into v_rem
   from jsonb_array_elements(p_lines) e;
   for v_promo in
-    select x."id" as id, x."name" as name, x."kind" as kind, x."percent" as percent,
+    select x."id" as id, x."name" as name, x."kind" as kind, x."discount_bps" as discount_bps,
       x."currency" as currency, x."amount" as amount, x."min_subtotal" as min_subtotal,
       x."scope" as scope, x."target_ids" as targets, x."usage_limit" as usage_limit,
       x."per_customer_limit" as per_customer_limit, x."redemptions" as used, x."stackable" as stackable,
@@ -4174,7 +4203,7 @@ begin
     if v_promo.kind = 'percentage' then
       foreach v_id in array v_eligible loop
         v_line_rem := (v_rem ->> v_id)::bigint;
-        v_share := least("better_supabase"."round_half_even"(v_line_rem * v_promo.percent / 100), v_line_rem);
+        v_share := least("better_supabase"."round_half_even"(v_line_rem::numeric * v_promo.discount_bps / 10000), v_line_rem);
         v_rem := jsonb_set(v_rem, array[v_id], to_jsonb(v_line_rem - v_share));
         v_disc := jsonb_set(v_disc, array[v_id], to_jsonb(coalesce((v_disc ->> v_id)::bigint, 0) + v_share));
         v_amount := v_amount + v_share;
@@ -4255,7 +4284,7 @@ begin
     update "better_supabase"."promotions" x set "redemptions" = x."redemptions" + 1 where x."id" = v_promo.id;
     insert into "better_supabase"."promotion_redemptions" ("tenant_id", "promotion_id", "code_id", "order_id", "customer_id",
       "email", "currency", "amount")
-    values (v_order.tenant, v_promo.id, (v_entry ->> 'codeId')::uuid, v_order.id, v_order.customer, v_order.email,
+    values (v_order.tenant, v_promo.id, (v_entry ->> 'codeId')::uuid, v_order.id, v_order.customer, lower(v_order.email),
       v_order.currency, (v_entry ->> 'amount')::bigint)
     returning "id" into v_id;
     null;
@@ -4392,24 +4421,28 @@ create policy bsb_tenant_scope_delete on "better_supabase"."promotion_redemption
 create index if not exists "cart_promotion_codes_tenant_idx" on "better_supabase"."cart_promotion_codes" ("tenant_id");
 create index if not exists "promotion_redemptions_tenant_idx" on "better_supabase"."promotion_redemptions" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."promotions"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block-data promotions
--- @bsb-hash sha256:6613b495bfa7fde131886986f78b3cfc77e334ad1345649f8c2f1453ac6f9b29
+-- @bsb-hash sha256:207e954c93a9949892e5e8f128f9d445e72bc2c7d4cdcd581eec278ecc042607
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('promotions', 1, 'managed')
+values ('promotions', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
--- @bsb-block promotions@1 managed
--- @bsb-hash sha256:af13dc44cea0de52a84cf843577d375bc6745f111a93516f646f6f07333b55a3
+-- @bsb-block promotions@2 managed
+-- @bsb-hash sha256:2176d8d5df9898179757e3e48422c1b029b8bcd0b082aee9b89ff3c88a85bd22
 -- Percentage, fixed and free-shipping promotions, automatic or by code, with usage limits and stacking rules, priced into orders carts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4423,7 +4456,7 @@ create table "better_supabase"."promotions" (
   "name" text not null constraint bsb_promotions_name_check check (length("name") >= 1 and length("name") <= 200),
   "description" text constraint bsb_promotions_description_check check (length("description") <= 2000),
   "kind" text not null constraint bsb_promotions_kind_check check ("kind" in ('percentage', 'fixed', 'free_shipping')),
-  "percent" numeric(5, 2) constraint bsb_promotions_percent_check check ("percent" > 0 and "percent" <= 100),
+  "discount_bps" integer constraint bsb_promotions_discount_bps_check check ("discount_bps" > 0 and "discount_bps" <= 10000),
   "currency" char(3) constraint bsb_promotions_currency_check check ("currency" ~ '^[A-Z]{3}$'),
   "amount" bigint constraint bsb_promotions_amount_check check ("amount" > 0),
   "min_subtotal" bigint constraint bsb_promotions_min_subtotal_check check ("min_subtotal" > 0),
@@ -4440,7 +4473,7 @@ create table "better_supabase"."promotions" (
   "active" boolean not null default true,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
-  constraint bsb_promotions_check check (("kind" = 'percentage') = ("percent" is not null)),
+  constraint bsb_promotions_check check (("kind" = 'percentage') = ("discount_bps" is not null)),
   constraint bsb_promotions_check1 check (("kind" = 'fixed') = ("amount" is not null)),
   constraint bsb_promotions_check2 check (("amount" is null and "min_subtotal" is null) or "currency" is not null),
   constraint bsb_promotions_check3 check ("ends_at" is null or "starts_at" is null or "ends_at" > "starts_at")
@@ -4492,7 +4525,7 @@ create policy bsb_cart_promotion_codes_read on "better_supabase"."cart_promotion
 create table "better_supabase"."promotion_redemptions" (
   "id" uuid primary key default gen_random_uuid(),
   "org_id" uuid not null,
-  "promotion_id" uuid not null references "better_supabase"."promotions" ("id"),
+  "promotion_id" uuid not null references "better_supabase"."promotions" ("id") on delete no action,
   "code_id" uuid references "better_supabase"."promotion_codes" ("id") on delete set null,
   "order_id" uuid not null references "better_supabase"."orders" ("id") on delete cascade,
   "customer_id" uuid references auth.users (id) on delete set null,
@@ -4507,6 +4540,8 @@ create table "better_supabase"."promotion_redemptions" (
 create index promotion_redemptions_promotion_idx on "better_supabase"."promotion_redemptions" ("promotion_id", "status");
 create index promotion_redemptions_customer_idx on "better_supabase"."promotion_redemptions" ("customer_id");
 create index promotion_redemptions_code_idx on "better_supabase"."promotion_redemptions" ("code_id");
+alter table "better_supabase"."promotion_redemptions" add constraint "bsb_promotions_redemption_email_lower"
+  check ("email" = lower("email"));
 alter table "better_supabase"."promotion_redemptions" enable row level security;
 revoke all on "better_supabase"."promotion_redemptions" from public, anon, authenticated;
 grant select on "better_supabase"."promotion_redemptions" to authenticated;
@@ -4516,7 +4551,8 @@ create policy bsb_promotion_redemptions_read on "better_supabase"."promotion_red
   using ("org_id" = any(array(select better_supabase.tenant_ids_with('promotions.read'))) or "customer_id" = (select auth.uid()));
 
 -- Creates or updates a promotion. data holds name, description, kind
--- (percentage, fixed or free_shipping), percent, currency, amount and
+-- (percentage, fixed or free_shipping), discountBps (basis points, 10000 is
+-- 100 percent), currency, amount and
 -- minSubtotal (minor units as text), scope (order, products, categories or
 -- collections) with targets, startsAt, endsAt, usageLimit,
 -- perCustomerLimit, stackable, priority, automatic and active.
@@ -4534,7 +4570,7 @@ declare
   v_kind text := data ->> 'kind';
   v_scope text := coalesce(data ->> 'scope', 'order');
   v_currency text := data ->> 'currency';
-  v_percent numeric;
+  v_discount_bps integer;
   v_targets uuid[];
 begin
   if not (better_supabase.actor_may_write()) then
@@ -4556,10 +4592,10 @@ begin
     raise exception 'kind is percentage, fixed or free_shipping' using errcode = '22023', hint = 'PROMOTIONS_INVALID';
   end if;
   if v_kind = 'percentage' then
-    if coalesce(data ->> 'percent', '') !~ '^[0-9]{1,3}([.][0-9]{1,2})?$' or (data ->> 'percent')::numeric <= 0 or (data ->> 'percent')::numeric > 100 then
-      raise exception 'percent is a number above 0 and at most 100, with up to two decimals' using errcode = '22023', hint = 'PROMOTIONS_INVALID';
+    if coalesce(data ->> 'discountBps', '') !~ '^[0-9]{1,5}$' or (data ->> 'discountBps')::integer <= 0 or (data ->> 'discountBps')::integer > 10000 then
+      raise exception 'discountBps is a whole number of basis points above 0 and at most 10000' using errcode = '22023', hint = 'PROMOTIONS_INVALID';
     end if;
-    v_percent := (data ->> 'percent')::numeric;
+    v_discount_bps := (data ->> 'discountBps')::integer;
   end if;
   if v_kind = 'fixed' and ((case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) is null or (case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) <= 0) then
     raise exception 'a fixed promotion has an amount above zero' using errcode = '22023', hint = 'PROMOTIONS_INVALID';
@@ -4604,15 +4640,15 @@ begin
     end if;
   end;
   if v_id is null then
-    insert into "better_supabase"."promotions" ("org_id", "name", "description", "kind", "percent", "currency", "amount", "min_subtotal", "scope", "target_ids", "starts_at", "ends_at", "usage_limit", "per_customer_limit", "stackable", "priority", "automatic", "active")
-    values (v_tenant, data ->> 'name', data ->> 'description', v_kind, v_percent, case when v_kind = 'fixed' or data ->> 'minSubtotal' is not null then v_currency end, case when v_kind = 'fixed' then (case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) end, (case when (data ->> 'minSubtotal') ~ '^[0-9]{1,18}$' then (data ->> 'minSubtotal')::bigint end), v_scope, v_targets, (data ->> 'startsAt')::timestamptz, (data ->> 'endsAt')::timestamptz, (data ->> 'usageLimit')::integer, (data ->> 'perCustomerLimit')::integer, coalesce((data ->> 'stackable')::boolean, false), coalesce((data ->> 'priority')::integer, 0), coalesce((data ->> 'automatic')::boolean, false), coalesce((data ->> 'active')::boolean, true))
+    insert into "better_supabase"."promotions" ("org_id", "name", "description", "kind", "discount_bps", "currency", "amount", "min_subtotal", "scope", "target_ids", "starts_at", "ends_at", "usage_limit", "per_customer_limit", "stackable", "priority", "automatic", "active")
+    values (v_tenant, data ->> 'name', data ->> 'description', v_kind, v_discount_bps, case when v_kind = 'fixed' or data ->> 'minSubtotal' is not null then v_currency end, case when v_kind = 'fixed' then (case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) end, (case when (data ->> 'minSubtotal') ~ '^[0-9]{1,18}$' then (data ->> 'minSubtotal')::bigint end), v_scope, v_targets, (data ->> 'startsAt')::timestamptz, (data ->> 'endsAt')::timestamptz, (data ->> 'usageLimit')::integer, (data ->> 'perCustomerLimit')::integer, coalesce((data ->> 'stackable')::boolean, false), coalesce((data ->> 'priority')::integer, 0), coalesce((data ->> 'automatic')::boolean, false), coalesce((data ->> 'active')::boolean, true))
     returning "id" into v_id;
   else
     update "better_supabase"."promotions" x set
       "name" = data ->> 'name',
       "description" = data ->> 'description',
       "kind" = v_kind,
-      "percent" = v_percent,
+      "discount_bps" = v_discount_bps,
       "currency" = case when v_kind = 'fixed' or data ->> 'minSubtotal' is not null then v_currency end,
       "amount" = case when v_kind = 'fixed' then (case when (data ->> 'amount') ~ '^[0-9]{1,18}$' then (data ->> 'amount')::bigint end) end,
       "min_subtotal" = (case when (data ->> 'minSubtotal') ~ '^[0-9]{1,18}$' then (data ->> 'minSubtotal')::bigint end),
@@ -4979,7 +5015,7 @@ begin
   select coalesce(jsonb_object_agg(e ->> 'id', (e ->> 'subtotal')::bigint), '{}') into v_rem
   from jsonb_array_elements(p_lines) e;
   for v_promo in
-    select x."id" as id, x."name" as name, x."kind" as kind, x."percent" as percent,
+    select x."id" as id, x."name" as name, x."kind" as kind, x."discount_bps" as discount_bps,
       x."currency" as currency, x."amount" as amount, x."min_subtotal" as min_subtotal,
       x."scope" as scope, x."target_ids" as targets, x."usage_limit" as usage_limit,
       x."per_customer_limit" as per_customer_limit, x."redemptions" as used, x."stackable" as stackable,
@@ -5043,7 +5079,7 @@ begin
     if v_promo.kind = 'percentage' then
       foreach v_id in array v_eligible loop
         v_line_rem := (v_rem ->> v_id)::bigint;
-        v_share := least("better_supabase"."round_half_even"(v_line_rem * v_promo.percent / 100), v_line_rem);
+        v_share := least("better_supabase"."round_half_even"(v_line_rem::numeric * v_promo.discount_bps / 10000), v_line_rem);
         v_rem := jsonb_set(v_rem, array[v_id], to_jsonb(v_line_rem - v_share));
         v_disc := jsonb_set(v_disc, array[v_id], to_jsonb(coalesce((v_disc ->> v_id)::bigint, 0) + v_share));
         v_amount := v_amount + v_share;
@@ -5124,7 +5160,7 @@ begin
     update "better_supabase"."promotions" x set "redemptions" = x."redemptions" + 1 where x."id" = v_promo.id;
     insert into "better_supabase"."promotion_redemptions" ("org_id", "promotion_id", "code_id", "order_id", "customer_id",
       "email", "currency", "amount")
-    values (v_order.tenant, v_promo.id, (v_entry ->> 'codeId')::uuid, v_order.id, v_order.customer, v_order.email,
+    values (v_order.tenant, v_promo.id, (v_entry ->> 'codeId')::uuid, v_order.id, v_order.customer, lower(v_order.email),
       v_order.currency, (v_entry ->> 'amount')::bigint)
     returning "id" into v_id;
     null;
@@ -5261,16 +5297,20 @@ create policy bsb_tenant_scope_delete on "better_supabase"."promotion_redemption
 create index "cart_promotion_codes_tenant_idx" on "better_supabase"."cart_promotion_codes" ("org_id");
 create index "promotion_redemptions_tenant_idx" on "better_supabase"."promotion_redemptions" ("org_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."promotions"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_085_promotions.sql
 -- better-supabase module: promotions
 -- @bsb-block-data promotions
--- @bsb-hash sha256:6613b495bfa7fde131886986f78b3cfc77e334ad1345649f8c2f1453ac6f9b29
+-- @bsb-hash sha256:207e954c93a9949892e5e8f128f9d445e72bc2c7d4cdcd581eec278ecc042607
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('promotions', 1, 'managed')
+values ('promotions', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

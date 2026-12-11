@@ -36,6 +36,13 @@ export {
 } from "./extractors.ts";
 
 export {
+  contentUsageOf,
+  type ContentUsage,
+  type ContentUsageOutcome,
+  type ContentUsageRobotsTxt,
+} from "./content-usage.ts";
+
+export {
   createUrlSource,
   htmlToText,
   type UrlIngestInput,

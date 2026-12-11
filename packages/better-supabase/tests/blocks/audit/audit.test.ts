@@ -253,12 +253,15 @@ describe("exportAuditLog", () => {
       },
     });
     expect(revoked).toMatchObject({
-      class_uid: 6003,
-      activity_id: 4,
-      type_uid: 600_304,
+      class_uid: 3007,
+      class_name: "User Management",
+      category_uid: 3,
+      activity_id: 19,
+      type_uid: 300_719,
       status_id: 1,
-      api: { operation: "api_key.revoked" },
+      user: { uid: "k1", type: "api_key" },
       resources: [{ uid: "k1", type: "api_key" }],
+      unmapped: { event_type: "api_key.revoked" },
     });
     expect(denied).toMatchObject({
       activity_id: 99,

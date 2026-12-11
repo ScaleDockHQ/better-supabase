@@ -30,6 +30,7 @@ import {
 } from "../shared.ts";
 import { registeredSubjects } from "../subject-registry.ts";
 import { excludeTemplates } from "../template-rows-sql.ts";
+import { keysetBefore } from "./keyset.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 const SEGMENT_PAYLOAD = [
@@ -176,6 +177,7 @@ create table if not exists ${t("members")} (
       : `\ncreate unique index if not exists ${sqlIdent(`bsb_${ctx.tableName("members").name}_subject_key`)} on ${t("members")} (${m("segment")}, ${m("subjectId")});`
   }
 create index if not exists ${ctx.naming.rename("segment_members_subject_idx")} on ${t("members")} (${m("tenant")}, ${m("subjectId")});
+create index if not exists ${ctx.naming.rename("segment_members_entered_idx")} on ${t("members")} (${m("segment")}, ${m("enteredAt")} desc, ${m("subjectId")} desc);
 ${lockTable(t("members"), { read: true })}
 ${renderPolicy(makePolicy({ table: t("segments"), name: policy("segments"), command: "select", roles: ["authenticated"], using: ctx.scope.check(s("tenant"), n.read) }), { target: t("segments") })}
 ${renderPolicy(makePolicy({ table: t("members"), name: policy("members"), command: "select", roles: ["authenticated"], using: ctx.scope.check(m("tenant"), n.read) }), { target: t("members") })}
@@ -457,7 +459,7 @@ ${userGrant(`${fn("segments_list")}(${ctx.idType}, text)`)}
 -- The organization's segments as a keyset page, by name (ADR 1077). Needs
 -- segments.read. filters is { subjectType (a value or a list), search (name,
 -- description), sort (name, createdAt, memberCount), direction, facet, count,
--- limit, after, offset, paged, total, totalCap }.
+-- limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_segments")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -492,9 +494,10 @@ $$;
 ${userGrant(`${fn("segment_get")}(uuid)`)}
 
 -- A page of a segment's members, newest first: { subjectId, enteredAt }.
--- after is the last page's oldest enteredAt. The caller also needs the
--- subject type's read permission.
-create or replace function ${fn("list_segment_members")}(segment uuid, after timestamptz default null, max_count integer default null)
+-- after and after_id are the enteredAt and subjectId of the last page's last
+-- member. The caller also needs the subject type's read permission.
+drop function if exists ${fn("list_segment_members")}(uuid, timestamptz, integer);
+create or replace function ${fn("list_segment_members")}(segment uuid, after timestamptz default null, max_count integer default null, after_id text default null)
 returns jsonb
 language plpgsql
 stable
@@ -510,18 +513,18 @@ begin
     ${fail("SEGMENT_NOT_FOUND", "No segment you can read has this id", "P0002")}
   end if;
   return coalesce((
-    select jsonb_agg(jsonb_build_object('subjectId', y.${m("subjectId")}, 'enteredAt', y.${m("enteredAt")}) order by y.${m("enteredAt")} desc, y.${m("subjectId")})
+    select jsonb_agg(jsonb_build_object('subjectId', y.${m("subjectId")}, 'enteredAt', y.${m("enteredAt")}) order by y.${m("enteredAt")} desc, y.${m("subjectId")} desc)
     from (
       select z.* from ${t("members")} z
       where z.${m("segment")} = v_row.${s("id")}
-        and (list_segment_members.after is null or z.${m("enteredAt")} < list_segment_members.after)
-      order by z.${m("enteredAt")} desc, z.${m("subjectId")}
+        and ${keysetBefore(`z.${m("enteredAt")}`, `z.${m("subjectId")}`, "list_segment_members.after", "list_segment_members.after_id", "''")}
+      order by z.${m("enteredAt")} desc, z.${m("subjectId")} desc
       limit ${pageSize("list_segment_members.max_count", 50, 500)}
     ) y
   ), '[]'::jsonb);
 end;
 $$;
-${userGrant(`${fn("list_segment_members")}(uuid, timestamptz, integer)`)}
+${userGrant(`${fn("list_segment_members")}(uuid, timestamptz, integer, text)`)}
 
 -- The segments a record is in, among those the caller can read.
 create or replace function ${fn("segments_of")}(subject_type text, subject_id text)
@@ -666,7 +669,7 @@ function contract(): readonly BlockSqlContractFunction[] {
     { name: "segment_get", args: ["uuid"], returns: "jsonb" },
     {
       name: "list_segment_members",
-      args: ["uuid", "timestamptz", "integer"],
+      args: ["uuid", "timestamptz", "integer", "text"],
       returns: "jsonb",
     },
     { name: "segments_of", args: ["text", "text"], returns: "jsonb" },

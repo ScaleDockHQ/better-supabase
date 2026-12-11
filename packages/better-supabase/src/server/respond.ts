@@ -172,6 +172,39 @@ export function guard(
     : dbError("forbidden", `A ${auth.kind} caller is not allowed here`);
 }
 
+/**
+ * The refusal for an OAuth client whose token delegates no permission scope (no
+ * `scope` claim, or identity scopes such as `openid` only). An actor with no
+ * delegation is denied everything, so `createMcp` refuses such a client unless
+ * its `requiredScopes` decide what a client needs.
+ */
+export function undelegatedClient(
+  auth: AuthState,
+  advertised: readonly string[] = [],
+): DbError | undefined {
+  if (auth.kind !== "user") {
+    return undefined;
+  }
+
+  const outcome = actorOf(auth.claims);
+
+  if (!outcome.ok || outcome.actor?.kind !== "oauth-client") {
+    return undefined;
+  }
+
+  const delegation = delegationOf(auth.claims);
+
+  if (delegation !== undefined && delegation.scopes.length > 0) {
+    return undefined;
+  }
+
+  return dbError(
+    "forbidden",
+    "The client was delegated no scope; ask the user to grant one",
+    { code: "INSUFFICIENT_SCOPE", scopes: advertised },
+  );
+}
+
 export function isResult(
   value: unknown,
 ): value is { ok: boolean; data: unknown; error: unknown } {

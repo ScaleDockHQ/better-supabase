@@ -71,7 +71,12 @@ import {
   workingHoursOf,
 } from "./availability.ts";
 import { bootstrapOf, calendarInfoOf } from "./bootstrap.ts";
-import { copyOf, importItem, itemOf } from "./calendar-items.ts";
+import {
+  copyOf,
+  importItem,
+  itemOf,
+  withNormalRule,
+} from "./calendar-items.ts";
 import { parseIcs, toIcs } from "./ics.ts";
 import { calendarListSurface, eventListSurface } from "./lists.ts";
 import { expandOccurrences, splitRule } from "./occurrences.ts";
@@ -618,10 +623,25 @@ export function createCalendar<
   /** The item a write sends, with its extra fields validated. */
   const checked = (
     input: Parameters<typeof itemOf>[0],
-  ): AsyncResult<Record<string, unknown>> =>
-    AsyncResult.from(() => fields.write(extraOf(input, EVENT_INPUT))).map(
-      (extra) => ({ ...extra, ...itemOf(input) }),
-    );
+  ): AsyncResult<Record<string, unknown>> => {
+    let normal: Parameters<typeof itemOf>[0];
+
+    try {
+      normal = withNormalRule(input);
+    } catch (cause) {
+      return AsyncResult.err(
+        dbError(
+          "invalid_input",
+          cause instanceof Error ? cause.message : String(cause),
+          { hint: "CALENDAR_RULE_INVALID" },
+        ),
+      );
+    }
+
+    return AsyncResult.from(() =>
+      fields.write(extraOf(normal, EVENT_INPUT)),
+    ).map((extra) => ({ ...extra, ...itemOf(normal) }));
+  };
 
   const saved = (value: unknown): SavedCalendarEvent => {
     const row = recordOf(value, "upsert_calendar_event");
@@ -885,6 +905,7 @@ export function createCalendar<
           series.rrule,
           series.startsAt.toZonedDateTimeISO(series.tz),
           occurrence.originalStart,
+          { allDay: series.allDay },
         );
       } catch (cause) {
         return AsyncResult.err(

@@ -153,6 +153,11 @@ export interface ContractListOptions {
   readonly renewingBefore?: Temporal.PlainDate;
   /** The `createdAt` of the last contract of the previous page. */
   readonly before?: Temporal.Instant;
+  /**
+   * The previous page's last id, with `before`, so rows that share its time are
+   * neither skipped nor repeated.
+   */
+  readonly beforeId?: string;
   readonly pageSize?: number;
 }
 
@@ -441,6 +446,7 @@ export function createContracts<
         owner_id: list.ownerId ?? null,
         renewing_before: list.renewingBefore?.toString() ?? null,
         before: instantArg(list.before) ?? null,
+        before_id: list.beforeId ?? null,
         page_size: list.pageSize ?? null,
       },
       (value) =>

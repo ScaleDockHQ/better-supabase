@@ -178,7 +178,13 @@ export interface BankTransactionListOptions {
   readonly until?: BankDate;
   /** Default 100, at most 500. */
   readonly limit?: number;
-  readonly offset?: number;
+  /**
+   * The id of the last transaction of the previous page: the page continues
+   * strictly after it, newest first (keyset paging, there is no offset). An id
+   * that is not a transaction of the account fails with
+   * `BANK_TRANSACTION_CURSOR_INVALID`.
+   */
+  readonly after?: string;
 }
 
 /** Why a suggestion scored: each reason adds to `score`. */
@@ -741,7 +747,7 @@ export function createBanking<
             since: dateText(list.since),
             until: dateText(list.until),
             limit: list.limit,
-            offset: list.offset,
+            after: list.after,
           }),
         },
         (value) =>

@@ -1,7 +1,7 @@
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
-import { splitTable } from "../shared.ts";
+import { SERVICE_CALLER, splitTable } from "../shared.ts";
 import { vectorSchemaOf } from "../vector-schema.ts";
 
 const vectorSearchSql = (schema: string): string =>
@@ -16,7 +16,7 @@ export const VECTOR_SEARCH: BlockSqlDefinition = {
   name: "vector-search",
   title: "Vector search",
   description:
-    "search_<table>(query, k) for each table in vectorSearch: the k nearest rows the caller can read, with pgvector iterative index scans so RLS filters still return k rows.",
+    "search_<table>(query, k) for each table in vectorSearch: the k nearest rows the caller can read, with pgvector iterative index scans so RLS filters still return k rows. search_<table>_scores returns each row's rank, and its score only to the service role.",
   requires: [],
   target: "schema",
   names: { tables: {}, options: ["schema"] },
@@ -349,20 +349,23 @@ $$;`;
     return `-- ${entry.table}.${entry.column} (${options})
 drop function if exists ${fn}(${other});
 drop function if exists ${scores}(${other});
+drop function if exists ${scores}(${types});
 ${main}
 revoke execute on function ${fn}(${types}) from public, anon;
 grant execute on function ${fn}(${types}) to authenticated, service_role;
 
--- The ids and scores of the same search, best first, for db.$search({ score: true }).
+-- The ids and ranks of the same search, best first, for db.$search({ score: true }).
+-- The service role gets the score; a signed-in caller gets 1 / rank in its
+-- place, so similarity scores can't be used to probe the stored vectors.
 create or replace function ${scores}(${params})
-returns table (id jsonb, score double precision)
+returns table (id jsonb, score double precision, rank bigint)
 language plpgsql
 stable
 security invoker
 set search_path = ''
 as $$
 ${ITERATIVE_SCAN}
-  return query select to_jsonb(r.id), r.score from (
+  return query select to_jsonb(r.id), case when ${SERVICE_CALLER} then r.score else 1.0::double precision / r.ord end, r.ord from (
   ${vectorRanking(entry, target, advanced, vector)}
   ) r
   order by r.ord;

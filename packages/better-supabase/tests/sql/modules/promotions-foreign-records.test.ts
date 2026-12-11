@@ -12,8 +12,8 @@ describe("promotions of another organization", BOOT, () => {
     // The rows go straight into the tables: the checks under test don't depend
     // on how a promotion was set up.
     setup: `  with row as (
-    insert into better_supabase.promotions (tenant_id, name, kind, percent)
-    values ('${OTHER}', 'Spring', 'percentage', 10)
+    insert into better_supabase.promotions (tenant_id, name, kind, discount_bps)
+    values ('${OTHER}', 'Spring', 'percentage', 1000)
     returning id
   )
   insert into public.foreign_ids select 'promotion', id from row;

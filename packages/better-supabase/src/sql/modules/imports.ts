@@ -404,7 +404,7 @@ $$;
 ${userGrant(`${ctx.fn("get_import_run")}(uuid)`)}
 
 -- Newest first. filters is { source, status (each a value or a list), sort,
--- direction, facet, count, limit, after, offset, paged, total, totalCap }
+-- direction, facet, count, limit, after, paged, total, totalCap }
 -- (ADR 0749).
 create or replace function ${ctx.fn("list_import_runs")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb

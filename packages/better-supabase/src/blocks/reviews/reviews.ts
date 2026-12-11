@@ -114,6 +114,11 @@ export interface ReviewListOptions {
   readonly pageSize?: number;
   /** Reviews published before this instant, for the next page. */
   readonly before?: Temporal.Instant;
+  /**
+   * The previous page's last id, with `before`, so rows that share its time are
+   * neither skipped nor repeated.
+   */
+  readonly beforeId?: string;
   /** Only this rating. */
   readonly rating?: number;
   /** Only verified (`true`) or unverified (`false`) reviews. */
@@ -131,6 +136,11 @@ export interface ReviewQueueOptions {
   readonly pageSize?: number;
   /** Reviews written before this instant, for the next page. */
   readonly before?: Temporal.Instant;
+  /**
+   * The previous page's last id, with `before`, so rows that share its time are
+   * neither skipped nor repeated.
+   */
+  readonly beforeId?: string;
 }
 
 /** One subject's published reviews, counted. */
@@ -392,6 +402,7 @@ export function createReviews<
           subject_id: subjectId,
           page_size: list.pageSize ?? null,
           before: instantArg(list.before) ?? null,
+          before_id: list.beforeId ?? null,
           rating: list.rating ?? null,
           verified: list.verified ?? null,
         },
@@ -427,6 +438,7 @@ export function createReviews<
           ...queueStatus(queue.status),
           page_size: queue.pageSize ?? null,
           before: instantArg(queue.before) ?? null,
+          before_id: queue.beforeId ?? null,
           subject_type: queue.subjectType ?? null,
           subject_id: queue.subjectId ?? null,
         },

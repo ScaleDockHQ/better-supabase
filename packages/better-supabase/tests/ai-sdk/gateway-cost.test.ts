@@ -130,7 +130,7 @@ describe("costUsage and gatewayRunRelease", () => {
     const cost = gatewayCostOf(recorded);
 
     expect(costUsage(cost)).toMatchObject({
-      cachedInputTokens: 900,
+      cacheReadTokens: 900,
       cacheWriteTokens: 100,
       reasoningTokens: 120,
       marketCostMicroUsd: 5000,

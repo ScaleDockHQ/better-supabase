@@ -303,7 +303,14 @@ export function accessTokenResolver(
     throw new TypeError("accessTokenResolver: audience is required");
   }
 
-  const algorithms = options.algorithms ?? ["RS256", "PS256", "ES256", "EdDSA"];
+  const algorithms = options.algorithms ?? [
+    "RS256",
+    "PS256",
+    "ES256",
+    "Ed25519",
+    "EdDSA",
+  ];
+
   const rsa = algorithms.some((alg) => alg === "RS256" || alg === "PS256");
 
   const keys = jwksSource(options.jwks, {

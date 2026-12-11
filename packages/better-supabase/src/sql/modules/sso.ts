@@ -1,4 +1,4 @@
-import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
+import type { BlockSqlContext } from "../context.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 import type { ScimSqlNames } from "./sso-scim-sql.ts";
 
@@ -10,6 +10,7 @@ import {
   searchPattern,
 } from "../list-template.ts";
 import {
+  conflict,
   memberAddedRecord,
   SERVICE_CALLER,
   schemaPreamble,
@@ -24,16 +25,24 @@ import {
   moduleOperations,
   roleNames,
 } from "./permissions-model.ts";
+import { contract } from "./sso-contract.ts";
 import { NAMES } from "./sso-names.ts";
-import {
-  appRowJson,
-  SCIM_SYNC_LOG_CONTRACT,
-  scimSql,
-  scimSyncLogSql,
-} from "./sso-scim-sql.ts";
+import { appRowJson, scimSql, scimSyncLogSql } from "./sso-scim-sql.ts";
 
 const PREFIX = /^_[a-z0-9][a-z0-9-]{0,61}$/;
-const DOMAIN = "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+[a-z]{2,63}$";
+
+// Lowercase labels of letters, digits and inner hyphens, and a TLD of letters
+// or an IDNA A-label (xn--). The domain column holds them lowercased, so a
+// comparison ignores case.
+const DOMAIN =
+  "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+([a-z]{2,63}|xn--[a-z0-9]([a-z0-9-]{0,57}[a-z0-9])?)$";
+
+// A label with hyphens in its third and fourth place is reserved for an
+// encoding (RFC 5891 §4.2.3.1); only xn-- (IDNA) is one.
+const RESERVED_LABEL = "(^|[.])(?!xn--)[a-z0-9]{2}--";
+
+const domainOk = (value: string): string =>
+  `(length(${value}) <= 253 and ${value} ~ ${sqlString(DOMAIN)} and ${value} !~ ${sqlString(RESERVED_LABEL)})`;
 
 interface Roles {
   readonly owner: string;
@@ -315,6 +324,13 @@ function build(ctx: BlockSqlContext): string {
   const emailDomain = (email: string): string =>
     `lower(split_part(${email}, '@', 2))`;
 
+  // Supabase Auth stores a SAML account's identity with provider
+  // `sso:<provider id>`; these are the tenant's.
+  const providerKeys = (tenantExpr: string): string =>
+    `(select 'sso:' || sp.${cp("id")}::text from ${p} sp where sp.${cp("tenant")} = ${tenantExpr})`;
+
+  const sessions = ctx.installed("sessions");
+
   const verifiedFor = (tenantExpr: string, email: string): string =>
     `exists (select 1 from ${d} vd where vd.${cd("tenant")} = ${tenantExpr} and vd.${cd("verifiedAt")} is not null and vd.${cd("domain")} = ${emailDomain(email)})`;
 
@@ -333,6 +349,7 @@ function build(ctx: BlockSqlContext): string {
     cm,
     serviceOnly,
     verifiedFor,
+    providerKeys,
     has,
     role: (value) => ctx.cast("scimGroups", "role", value),
     row: (table, alias) =>
@@ -362,7 +379,7 @@ grant usage on schema better_supabase to supabase_auth_admin;
 create table if not exists ${d} (
   ${cd("id")} uuid primary key default gen_random_uuid(),
   ${cd("tenant")} ${id} not null,
-  ${cd("domain")} text not null check (${cd("domain")} ~ ${sqlString(DOMAIN)}),
+  ${cd("domain")} text not null check (${domainOk(cd("domain"))}),
   ${cd("token")} text not null default replace(gen_random_uuid()::text, '-', ''),
   ${cd("verifiedAt")} timestamptz,
   ${cd("autoJoinRole")} text check (${cd("autoJoinRole")} = any (${assignable})),
@@ -385,8 +402,9 @@ create index if not exists ${sqlIdent(`${ctx.tableName("providers").name}_tenant
 ${lockTable(p)}${ownKey("providers", "bsb_organization_sso_providers_id_key", cp("id"))}
 
 -- SCIM 2.0 users and groups per organization, written by the SCIM handler.
--- A user links to an account whose confirmed email is at a verified domain
--- of the organization; groups map to roles.
+-- A user links to an account that signed in through one of the
+-- organization's SAML providers, by externalId (the NameID) or else by email
+-- at a verified domain; groups map to roles.
 create table if not exists ${u} (
   ${cu("id")} uuid primary key default gen_random_uuid(),
   ${cu("tenant")} ${id} not null,
@@ -441,9 +459,42 @@ as $$
   )
 $$;
 
--- Brings one SCIM user's membership in line: removed when inactive, else
--- the highest role of its groups (roleOrder) or defaultRole. Owners are
--- never changed.
+-- Ends a member's access to one organization: removes the membership, which
+-- moves their authorization version (sessions with authzVersions) and cancels
+-- their pending approval requests there (approvals), and with end_sessions
+-- ends every session of the user (sessions). Returns whether a membership
+-- went. Service role only.
+create or replace function ${fn("deprovision_member")}(tenant ${id}, member uuid, end_sessions boolean default true)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant ${id} := deprovision_member.tenant;
+  v_user uuid := deprovision_member.member;
+  v_found boolean;
+begin
+  delete from ${m} mm where mm.${mt} = v_tenant and mm.${mu} = v_user;
+  v_found := found;
+  if v_found then
+    ${memberEvent("organization.member_removed")}
+  end if;${
+    sessions
+      ? `
+  if deprovision_member.end_sessions then
+    perform better_supabase.end_sessions(v_user);
+  end if;`
+      : ""
+  }
+  return v_found;
+end;
+$$;
+
+-- Brings one SCIM user's membership in line: deprovisioned when inactive,
+-- else the highest role of its groups (roleOrder) or defaultRole. An owner's
+-- role never changes; deactivating the only owner raises SCIM_SOLE_OWNER, so
+-- the organization keeps one.
 create or replace function ${fn("scim_sync_member")}(scim_user uuid)
 returns void
 language plpgsql
@@ -464,14 +515,20 @@ begin
   v_tenant := v_row.${cu("tenant")};
   v_user := v_row.${cu("user")};
   select ${roleName} into v_current from ${m} mm where mm.${mt} = v_tenant and mm.${mu} = v_user;
-  if v_current = ${sqlString(roles.owner)} then
+  if not v_row.${cu("active")} then
+    if v_current is null then
+      return;
+    end if;
+    if v_current = ${sqlString(roles.owner)} and not exists (
+      select 1 from ${m} mm
+      where mm.${mt} = v_tenant and mm.${mu} <> v_user and ${roleName} = ${sqlString(roles.owner)}
+    ) then
+      ${conflict("SCIM_SOLE_OWNER", "The user is the organization's only owner; transfer ownership before deprovisioning them")}
+    end if;
+    perform ${fn("deprovision_member")}(v_tenant, v_user);
     return;
   end if;
-  if not v_row.${cu("active")} then
-    delete from ${m} mm where mm.${mt} = v_tenant and mm.${mu} = v_user;
-    if found then
-      ${memberEvent("organization.member_removed")}
-    end if;
+  if v_current = ${sqlString(roles.owner)} then
     return;
   end if;
   select coalesce((
@@ -506,7 +563,7 @@ begin
   if not ${can("create_organization_domain.tenant")} then
     ${fail("SSO_FORBIDDEN", "You may not manage this organization's domains")}
   end if;
-  if v_domain !~ ${sqlString(DOMAIN)} then
+  if not ${domainOk("v_domain")} then
     ${raise("Not a domain name: %", "22023", "SSO_DOMAIN_INVALID", "create_organization_domain.domain")}
   end if;
   insert into ${d} as x (${cd("tenant")}, ${cd("domain")}) values (create_organization_domain.tenant, v_domain)
@@ -535,7 +592,7 @@ begin
 end;
 $$;
 
--- An organization's claimed domains as a keyset page, with the record to publish (ADR 1077). filters is { verified, enforceSso, autoJoinRole (each a value or a list), search, sort (domain, verifiedAt), direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- An organization's claimed domains as a keyset page, with the record to publish (ADR 1077). filters is { verified, enforceSso, autoJoinRole (each a value or a list), search, sort (domain, verifiedAt), direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_organization_domains")}(tenant ${id}, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -775,7 +832,7 @@ begin
 end;
 $$;
 
--- An organization's SSO providers as a keyset page, oldest first (ADR 1077). filters is { type (a value or a list), sort (createdAt), direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- An organization's SSO providers as a keyset page, oldest first (ADR 1077). filters is { type (a value or a list), sort (createdAt), direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_sso_providers")}(tenant ${id}, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -820,7 +877,8 @@ $$;
 
 -- Call from the custom access token hook. Returns the event unchanged, or
 -- an error when the user's email domain enforces SSO and the session did
--- not sign in with SAML:
+-- not sign in through one of that organization's SAML providers (the amr
+-- entry's provider, or the user's sso:<provider id> identity):
 --   result := better_supabase.sso_access_token_check(event);
 --   if result ? 'error' then return result; end if;
 create or replace function ${fn("sso_access_token_check")}(event jsonb)
@@ -831,20 +889,29 @@ security definer
 set search_path = ''
 as $$
 declare
+  v_user uuid := nullif(sso_access_token_check.event ->> 'user_id', '')::uuid;
   v_email text;
+  v_tenant ${id};
 begin
-  select au.email into v_email from auth.users au where au.id = (sso_access_token_check.event ->> 'user_id')::uuid;
-  if v_email is null or not exists (
-    select 1 from ${d} x
-    where x.${cd("verifiedAt")} is not null and x.${cd("enforceSso")} and x.${cd("domain")} = ${emailDomain("v_email")}
-  ) then
+  select au.email into v_email from auth.users au where au.id = v_user;
+  if v_email is null then
     return sso_access_token_check.event;
   end if;
-  if sso_access_token_check.event ->> 'authentication_method' = 'sso/saml'
-    or exists (
+  select x.${cd("tenant")} into v_tenant from ${d} x
+  where x.${cd("verifiedAt")} is not null and x.${cd("enforceSso")} and x.${cd("domain")} = ${emailDomain("v_email")}
+  limit 1;
+  if v_tenant is null then
+    return sso_access_token_check.event;
+  end if;
+  if exists (
       select 1 from jsonb_array_elements(coalesce(sso_access_token_check.event -> 'claims' -> 'amr', '[]'::jsonb)) a(entry)
       where a.entry ->> 'method' = 'sso/saml'
-    ) then
+        and ('sso:' || (a.entry ->> 'provider')) in ${providerKeys("v_tenant")}
+    )
+    or (sso_access_token_check.event ->> 'authentication_method' = 'sso/saml' and exists (
+      select 1 from auth.identities i
+      where i.user_id = v_user and i.provider in ${providerKeys("v_tenant")}
+    )) then
     return sso_access_token_check.event;
   end if;
   return jsonb_build_object('error', jsonb_build_object(
@@ -854,9 +921,12 @@ begin
 end;
 $$;
 
--- On a confirmed email: links waiting SCIM users of organizations that
--- verified the domain, then adds the user to organizations whose domain
--- auto-joins. A failure warns instead of aborting the sign-up.
+-- On a new SAML identity (provider sso:<id>) of a provider registered here:
+-- links a waiting SCIM user of the provider's organization, by externalId
+-- (the NameID) first and else by email at a verified domain, then adds the
+-- user to that organization when the email's domain auto-joins. Accounts
+-- from another identity provider, or with a password, never link or join.
+-- A failure warns instead of aborting the sign-in.
 create or replace function ${fn("sso_on_auth_user")}()
 returns trigger
 language plpgsql
@@ -864,51 +934,65 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_scim record;
-  v_join record;
+  v_scim uuid;
+  v_role text;
+  v_provider uuid;
   v_tenant ${id};
-  v_user uuid := new.id;
+  v_user uuid := new.user_id;
+  v_email text;
 begin
-  if new.email is null or new.email_confirmed_at is null then
+  if tg_table_name <> 'identities' then
     return new;
   end if;
-  if tg_op = 'UPDATE' and old.email is not distinct from new.email and old.email_confirmed_at is not null then
+  if new.provider !~ '^sso:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
     return new;
   end if;
+  v_provider := substr(new.provider, 5)::uuid;
+  select sp.${cp("tenant")} into v_tenant from ${p} sp where sp.${cp("id")} = v_provider;
+  if v_tenant is null then
+    return new;
+  end if;
+  select lower(au.email) into v_email from auth.users au where au.id = v_user;
   begin
-    for v_scim in
-      update ${u} x set ${cu("user")} = new.id
-      where x.${cu("user")} is null and x.${cu("email")} = lower(new.email)
-        and ${verifiedFor(`x.${cu("tenant")}`, "new.email")}
-        and not exists (select 1 from ${u} y where y.${cu("tenant")} = x.${cu("tenant")} and y.${cu("user")} = new.id)
-      returning x.${cu("id")} as id
-    loop
-      perform ${fn("scim_sync_member")}(v_scim.id);
-    end loop;
-    for v_join in
-      select x.${cd("tenant")} as tenant, ${asText("domains", `x.${cd("autoJoinRole")}`)} as role from ${d} x
-      where x.${cd("verifiedAt")} is not null and x.${cd("autoJoinRole")} is not null
-        and x.${cd("domain")} = ${emailDomain("new.email")}
-        and not exists (select 1 from ${u} y where y.${cu("tenant")} = x.${cd("tenant")} and y.${cu("user")} = new.id)
-        and not exists (select 1 from ${m} mm where mm.${mt} = x.${cd("tenant")} and mm.${mu} = new.id)
-    loop
-      v_tenant := v_join.tenant;
-      insert into ${m} (${mt}, ${mu}, ${mr}) values (v_tenant, v_user, ${roleValue(ctx, "v_join.role", "v_tenant")});
-      ${memberAddedRecord(ctx, { tenant: "v_tenant", user: "v_user", role: "v_join.role" })}
-    end loop;
+    if not exists (select 1 from ${u} y where y.${cu("tenant")} = v_tenant and y.${cu("user")} = v_user) then
+      select x.${cu("id")} into v_scim from ${u} x
+      where x.${cu("tenant")} = v_tenant and x.${cu("user")} is null
+        and ((x.${cu("externalId")} is not null and x.${cu("externalId")} = new.provider_id)
+          or (v_email is not null and x.${cu("email")} = v_email and ${verifiedFor("v_tenant", "v_email")}))
+      order by (x.${cu("externalId")} is not distinct from new.provider_id) desc, x.${cu("createdAt")}
+      limit 1
+      for update;
+      if v_scim is not null then
+        update ${u} x set ${cu("user")} = v_user where x.${cu("id")} = v_scim;
+        perform ${fn("scim_sync_member")}(v_scim);
+      end if;
+    end if;
+    if v_email is not null
+      and not exists (select 1 from ${u} y where y.${cu("tenant")} = v_tenant and y.${cu("user")} = v_user)
+      and not exists (select 1 from ${m} mm where mm.${mt} = v_tenant and mm.${mu} = v_user) then
+      select ${asText("domains", `x.${cd("autoJoinRole")}`)} into v_role from ${d} x
+      where x.${cd("tenant")} = v_tenant and x.${cd("verifiedAt")} is not null and x.${cd("autoJoinRole")} is not null
+        and x.${cd("domain")} = ${emailDomain("v_email")};
+      if v_role is not null then
+        insert into ${m} (${mt}, ${mu}, ${mr}) values (v_tenant, v_user, ${roleValue(ctx, "v_role", "v_tenant")});
+        ${memberAddedRecord(ctx, { tenant: "v_tenant", user: "v_user", role: "v_role" })}
+      end if;
+    end if;
   exception when others then
-    raise warning 'SSO membership for user % failed: % (SQLSTATE %)', new.id, sqlerrm, sqlstate;
+    raise warning 'SSO membership for user % failed: % (SQLSTATE %)', v_user, sqlerrm, sqlstate;
   end;
   return new;
 end;
 $$;
 drop trigger if exists ${ctx.trigger("sso_auth_user")} on auth.users;
-create trigger ${ctx.trigger("sso_auth_user")} after insert or update of email, email_confirmed_at on auth.users
+drop trigger if exists ${ctx.trigger("sso_auth_identity")} on auth.identities;
+create trigger ${ctx.trigger("sso_auth_identity")} after insert on auth.identities
   for each row execute function ${fn("sso_on_auth_user")}();
 
 ${scimSql(names)}
 revoke execute on function ${fn("scim_group_role")}(text) from public, anon, authenticated;
 revoke execute on function ${fn("scim_sync_member")}(uuid) from public, anon, authenticated;
+revoke execute on function ${fn("deprovision_member")}(${id}, uuid, boolean) from public, anon, authenticated;
 revoke execute on function ${fn("sso_on_auth_user")}() from public, anon, authenticated;
 revoke execute on function ${fn("create_organization_domain")}(${id}, text) from public, anon;
 revoke execute on function ${fn("list_organization_domains")}(${id}) from public, anon;
@@ -935,6 +1019,7 @@ revoke execute on function ${fn("scim_save_group")}(${id}, uuid, jsonb, integer)
 revoke execute on function ${fn("scim_delete_group")}(${id}, uuid) from public, anon, authenticated;
 grant execute on function ${fn("scim_group_role")}(text) to service_role;
 grant execute on function ${fn("scim_sync_member")}(uuid) to service_role;
+grant execute on function ${fn("deprovision_member")}(${id}, uuid, boolean) to service_role;
 grant execute on function ${fn("create_organization_domain")}(${id}, text) to authenticated, service_role;
 grant execute on function ${fn("list_organization_domains")}(${id}) to authenticated, service_role;
 grant execute on function ${fn("organization_domain")}(uuid) to authenticated, service_role;
@@ -960,74 +1045,6 @@ grant execute on function ${fn("scim_save_group")}(${id}, uuid, jsonb, integer) 
 grant execute on function ${fn("scim_delete_group")}(${id}, uuid) to service_role;${ctx.flag("syncLog", false) ? `\n\n${scimSyncLogSql(ctx, serviceOnly)}` : ""}`;
 }
 
-function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
-  return [
-    ...(ctx.flag("syncLog", false) ? SCIM_SYNC_LOG_CONTRACT : []),
-    { name: "scim_group_role", args: ["text"], returns: "text" },
-    { name: "scim_sync_member", args: ["uuid"], returns: "void" },
-    {
-      name: "create_organization_domain",
-      args: ["{id}", "text"],
-      returns: "jsonb",
-    },
-    { name: "list_organization_domains", args: ["{id}"], returns: "jsonb" },
-    { name: "organization_domain", args: ["uuid"], returns: "jsonb" },
-    {
-      name: "update_organization_domain",
-      args: ["uuid", "text", "boolean"],
-      returns: "jsonb",
-    },
-    { name: "delete_organization_domain", args: ["uuid"], returns: "boolean" },
-    {
-      name: "verify_organization_domain",
-      args: ["uuid", "uuid"],
-      returns: "jsonb",
-    },
-    {
-      name: "check_sso_provider",
-      args: ["{id}", "text[]", "uuid"],
-      returns: "void",
-    },
-    {
-      name: "register_sso_provider",
-      args: ["{id}", "uuid", "text[]", "text", "uuid"],
-      returns: "jsonb",
-    },
-    { name: "sso_provider", args: ["uuid", "uuid"], returns: "jsonb" },
-    {
-      name: "unregister_sso_provider",
-      args: ["uuid", "uuid"],
-      returns: "jsonb",
-    },
-    { name: "list_sso_providers", args: ["{id}"], returns: "jsonb" },
-    {
-      name: "page_organization_domains",
-      args: ["{id}", "jsonb"],
-      returns: "jsonb",
-    },
-    { name: "page_sso_providers", args: ["{id}", "jsonb"], returns: "jsonb" },
-    { name: "sso_domain_for", args: ["text"], returns: "jsonb" },
-    { name: "sso_access_token_check", args: ["jsonb"], returns: "jsonb" },
-    { name: "sso_on_auth_user", args: [], returns: "trigger" },
-    { name: "scim_list_users", args: ["{id}"], returns: "jsonb" },
-    { name: "scim_get_user", args: ["{id}", "uuid"], returns: "jsonb" },
-    {
-      name: "scim_save_user",
-      args: ["{id}", "uuid", "jsonb", "integer"],
-      returns: "jsonb",
-    },
-    { name: "scim_delete_user", args: ["{id}", "uuid"], returns: "boolean" },
-    { name: "scim_list_groups", args: ["{id}"], returns: "jsonb" },
-    { name: "scim_get_group", args: ["{id}", "uuid"], returns: "jsonb" },
-    {
-      name: "scim_save_group",
-      args: ["{id}", "uuid", "jsonb", "integer"],
-      returns: "jsonb",
-    },
-    { name: "scim_delete_group", args: ["{id}", "uuid"], returns: "boolean" },
-  ];
-}
-
 export const SSO: BlockSqlDefinition = {
   name: "sso",
   scopes: ["tenant"],
@@ -1035,12 +1052,21 @@ export const SSO: BlockSqlDefinition = {
   description:
     "Verified email domains with auto-join and SSO enforcement, SAML providers per organization registered with Supabase Auth, and SCIM 2.0 users and groups that provision memberships and map groups to roles.",
   requires: ["memberships", "permissions"],
-  integrates: ["organizations", "data-lifecycle"],
+  integrates: ["organizations", "data-lifecycle", "sessions"],
   providerFunctions: ["idsWithFor"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 2,
+  version: 3,
   names: NAMES,
+  upgrades: [
+    {
+      from: 2,
+      description:
+        "SCIM linking and auto-join follow SAML identities (auth.identities provider sso:<provider id> of the organization's providers) instead of confirmed emails, so the trigger moves from auth.users to auth.identities. Drops the old auth.users trigger, which a schema diff never plans.",
+      sql: (ctx) =>
+        `drop trigger if exists ${ctx.trigger("sso_auth_user")} on auth.users;`,
+    },
+  ],
   contract,
   build,
 };

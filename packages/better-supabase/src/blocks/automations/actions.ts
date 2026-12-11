@@ -321,13 +321,14 @@ export interface EmailActionOptions {
   readonly templates?: Readonly<Record<string, RuleEmailTemplate>>;
   /**
    * Fills merge fields: `renderMergeFields` from
-   * `better-supabase/blocks/templates` fits. `escape: "html"` is passed for the
-   * HTML body. Without it the text is sent as written.
+   * `better-supabase/blocks/templates` fits. `escape` is `"html"` for the HTML
+   * body and `"text"` for the subject and the text body, so a renderer that
+   * escapes by default leaves plain text as written.
    */
   readonly render?: (input: {
     readonly text: string;
     readonly values: Readonly<Record<string, unknown>>;
-    readonly escape?: "html";
+    readonly escape: "html" | "text";
   }) => string;
   /**
    * Attachments by name, named in `config.attachments`: each builds the file
@@ -433,14 +434,10 @@ export function emailAction(options: EmailActionOptions): Action {
         rule: origin.name,
       };
 
-      const fill = (text: string, escape?: "html"): string =>
+      const fill = (text: string, escape: "html" | "text" = "text"): string =>
         options.render === undefined
           ? text
-          : options.render({
-              text,
-              values,
-              ...(escape === undefined ? {} : { escape }),
-            });
+          : options.render({ text, values, escape });
 
       const attachments: RuleEmailAttachment[] = [];
       const names = config?.["attachments"];

@@ -5,6 +5,7 @@ import {
   describeScorer,
   exactMatch,
   jsonSchema,
+  judgeProblem,
   llmJudge,
 } from "../../../src/blocks/ai-evals/scorers.ts";
 
@@ -90,7 +91,7 @@ describe("llmJudge", () => {
   it("passes at the threshold and keeps the reason", async () => {
     const scorer = llmJudge(
       judgeOf(() => Promise.resolve({ score: 0.7, reason: "fine" })),
-      { criteria: "c" },
+      { judgeModel: "judge/model", criteria: "c" },
     );
 
     expect(await scorer.score(ctx("o", undefined))).toEqual({
@@ -101,7 +102,7 @@ describe("llmJudge", () => {
     expect(
       await llmJudge(
         judgeOf(() => Promise.resolve({ score: 0.1 })),
-        { criteria: "c", threshold: 0.5, name: "j" },
+        { judgeModel: "judge/model", criteria: "c", threshold: 0.5, name: "j" },
       ).score(ctx("o", undefined)),
     ).toEqual({ score: 0.1, passed: false });
   });
@@ -110,7 +111,7 @@ describe("llmJudge", () => {
     for (const score of [Number.NaN, -1, 2]) {
       const result = await llmJudge(
         judgeOf(() => Promise.resolve({ score })),
-        { criteria: "c" },
+        { judgeModel: "judge/model", criteria: "c" },
       ).score(ctx("o", undefined));
 
       expect(result.reason).toMatch(/outside/u);
@@ -120,7 +121,7 @@ describe("llmJudge", () => {
       (
         await llmJudge(
           judgeOf(() => Promise.reject(new Error("down"))),
-          { criteria: "c" },
+          { judgeModel: "judge/model", criteria: "c" },
         ).score(ctx("o", undefined))
       ).reason,
     ).toBe("The judge failed: down");
@@ -128,7 +129,7 @@ describe("llmJudge", () => {
       (
         await llmJudge(
           judgeOf(() => Promise.reject("text")),
-          { criteria: "c" },
+          { judgeModel: "judge/model", criteria: "c" },
         ).score(ctx("o", undefined))
       ).reason,
     ).toBe("The judge failed: text");
@@ -145,10 +146,14 @@ describe("describeScorer", () => {
       describeScorer(
         llmJudge(
           { judge: () => Promise.resolve({ score: 1 }) },
-          { criteria: "c" },
+          { judgeModel: "judge/model", criteria: "c" },
         ),
       ),
-    ).toMatchObject({ criteria: "c", threshold: 0.7 });
+    ).toMatchObject({
+      judgeModel: "judge/model",
+      criteria: "c",
+      threshold: 0.7,
+    });
     expect(
       describeScorer(
         jsonSchema({} as never, { jsonSchema: { type: "object" } }),
@@ -191,10 +196,10 @@ describe("toPromptfooConfig", () => {
       describeScorer(
         llmJudge(
           { judge: () => Promise.resolve({ score: 1 }) },
-          { criteria: "c" },
+          { judgeModel: "judge/model", criteria: "c" },
         ),
       ),
-      { name: "j2", kind: "llm_judge" as const },
+      { name: "j2", kind: "llm_judge" as const, judgeModel: "other/judge" },
     ];
 
     const config = toPromptfooConfig(
@@ -220,9 +225,60 @@ describe("toPromptfooConfig", () => {
       type: "llm-rubric",
       value: "",
       metric: "j2",
+      provider: { id: "other/judge", config: { temperature: 0 } },
     });
     expect(
       config.tests[0]?.assert.find((a) => a.type === "llm-rubric"),
     ).toMatchObject({ threshold: 0.7 });
+    expect(config.defaultTest).toEqual({
+      options: { provider: { id: "judge/model", config: { temperature: 0 } } },
+    });
+  });
+
+  it("pins the sampling on the provider", () => {
+    const config = toPromptfooConfig([], {
+      ...options([]),
+      config: { temperature: 0, topP: 1, maxOutputTokens: 256, seed: 7 },
+    });
+
+    expect(config.providers).toEqual([
+      {
+        id: "m",
+        config: { temperature: 0, top_p: 1, max_tokens: 256, seed: 7 },
+      },
+    ]);
+    expect(config.defaultTest).toBeUndefined();
+  });
+
+  it("refuses a judge without a model or one that grades itself", () => {
+    expect(() =>
+      toPromptfooConfig([], options([{ name: "j", kind: "llm_judge" }])),
+    ).toThrow(/needs a judgeModel/);
+    expect(() =>
+      toPromptfooConfig(
+        [],
+        options([{ name: "j", kind: "llm_judge", judgeModel: "m" }]),
+      ),
+    ).toThrow(/model under test/);
+  });
+});
+
+describe("judgeProblem", () => {
+  it("passes scorers that are not judges or judge with another model", () => {
+    expect(
+      judgeProblem("m", [{ name: "e", kind: "exact_match" }]),
+    ).toBeUndefined();
+    expect(
+      judgeProblem("m", [{ name: "j", kind: "llm_judge", judgeModel: "x" }]),
+    ).toBeUndefined();
+  });
+
+  it("refuses an llmJudge without a judgeModel", () => {
+    expect(() =>
+      llmJudge(
+        { judge: () => Promise.resolve({ score: 1 }) },
+        { criteria: "c", judgeModel: " " },
+      ),
+    ).toThrow(/judgeModel/);
   });
 });

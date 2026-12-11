@@ -8,7 +8,7 @@ import type { HonoEnv } from "../../src/hono/index.ts";
 import type { Functions, Models } from "../fixtures/generated-camel.ts";
 
 import { createSupabase } from "../../src/core/define.ts";
-import { dbError, statusOf } from "../../src/core/errors.ts";
+import { dbError, mapDbError, statusOf } from "../../src/core/errors.ts";
 import {
   fromProblem,
   isProblem,
@@ -55,7 +55,6 @@ const GENERIC: ReadonlySet<DbErrorKind> = new Set([
   "forbidden",
   "not_found",
   "conflict",
-  "rate_limited",
   "unexpected",
 ]);
 
@@ -93,7 +92,9 @@ describe("RFC 9457 Problem Details", () => {
       expect(problem.type).toMatch(
         GENERIC.has(kind)
           ? /^about:blank$/
-          : /^https:\/\/bettersupabase\.com\/problems\/[a-z-]+$/,
+          : kind === "rate_limited"
+            ? /^https:\/\/iana\.org\/assignments\/http-problem-types#quota-exceeded$/
+            : /^https:\/\/bettersupabase\.com\/problems\/[a-z-]+$/,
       );
       expect(problem.title).toMatch(/\S/);
       expect(problem.instance).toBe("/api/x");
@@ -160,10 +161,62 @@ describe("RFC 9457 Problem Details", () => {
   it("hides details of internal errors unless exposed (section 5, security considerations)", () => {
     for (const kind of ["unexpected", "network", "invalid_request"] as const) {
       expect(
-        toProblem(dbError(kind, "select * from secrets")),
-      ).not.toHaveProperty("detail");
+        toProblem(dbError(kind, "select * from secrets")).detail,
+      ).not.toContain("secrets");
       expect(toProblem(dbError(kind, "x"), { expose: true }).detail).toBe("x");
     }
+  });
+
+  it("sends no database message, schema name or Postgres hint unless exposed (section 5)", () => {
+    const raw = mapDbError({
+      code: "23503",
+      message:
+        'insert or update on table "invoices" violates foreign key constraint "invoices_customer_fkey"',
+      details: 'Key (customer_id)=(7) is not present in table "customers".',
+    });
+
+    const problem = toProblem(raw);
+    const text = JSON.stringify(problem);
+
+    for (const leak of ["invoices", "customer_id", "23503"]) {
+      expect(text).not.toContain(leak);
+    }
+
+    expect(problem.detail).toBe(
+      "A record this one refers to is missing, or another record still refers to it.",
+    );
+    expect(toProblem(raw, { expose: true })).toMatchObject({
+      detail: raw.message,
+      sqlstate: "23503",
+      constraint: "invoices_customer_fkey",
+      columns: ["customer_id"],
+    });
+
+    const denied = mapDbError({
+      code: "42501",
+      message: "permission denied for table invoices",
+    });
+
+    expect(toProblem(denied)).not.toHaveProperty("hint");
+    expect(toProblem(denied, { expose: true }).hint).toMatch(/grant/);
+  });
+
+  it("puts a block's stable code in code and its own type URI (section 3.1.1)", () => {
+    const disabled = mapDbError({
+      code: "55000",
+      message: "Webhook endpoint is disabled",
+      hint: "WEBHOOK_ENDPOINT_DISABLED",
+    });
+
+    expect(toProblem(disabled)).toMatchObject({
+      type: "https://bettersupabase.com/problems/webhook-endpoint-disabled",
+      code: "WEBHOOK_ENDPOINT_DISABLED",
+      detail: "Webhook endpoint is disabled",
+    });
+    expect(toProblem(disabled)).not.toHaveProperty("hint");
+    expect(fromProblem(toProblem(disabled))).toMatchObject({
+      hint: "WEBHOOK_ENDPOINT_DISABLED",
+    });
   });
 
   it("round-trips through fromProblem, and unknown kinds fall back to unexpected (extension members, section 3.2)", () => {

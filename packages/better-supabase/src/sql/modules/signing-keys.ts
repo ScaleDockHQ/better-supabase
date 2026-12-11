@@ -25,6 +25,10 @@ const EVENTS: BlockSqlEvents<SigningKeysEvents> = {
     subject: "signing-keys",
     payload: ["ownerType", "ownerId", "kid"],
   },
+  "signing_key.revoked": {
+    subject: "signing-keys",
+    payload: ["ownerType", "ownerId", "kid"],
+  },
 };
 
 const NAMES: BlockSqlNames = {
@@ -60,7 +64,7 @@ const guard = `
 
 function keyEvent(
   ctx: BlockSqlContext,
-  type: "signing_key.created" | "signing_key.retired",
+  type: "signing_key.created" | "signing_key.retired" | "signing_key.revoked",
   row: string,
 ): string {
   const k = (logical: string): string => `${row}.${ctx.col("keys", logical)}`;
@@ -94,13 +98,16 @@ function build(ctx: BlockSqlContext): string {
     ctx.has("keys", "retiredAt") ? `, ${c("retiredAt")} = now()` : ""
   }`;
 
+  // A revoked key is never published, whatever exp a signer noted.
   const published = (alias: string): string =>
-    `(${alias}.${c("state")} = 'active' or ${alias}.${c("publishUntil")} + coalesce(grace, ${sqlString(grace)}::interval) > now())`;
+    `(${alias}.${c("state")} = 'active' or (${alias}.${c("state")} = 'retired' and ${alias}.${c("publishUntil")} + coalesce(grace, ${sqlString(grace)}::interval) > now()))`;
 
   return `${schemaPreamble(ctx)}
 -- Asymmetric signing keys per owner (a tenant, an app, a stream): the public
 -- JWK here, the private JWK in Vault. One key per owner is active; a retired
 -- key stays in the JWKS until publish_expires_at, the latest exp a signer noted.
+-- A revoked key (compromised, NIST SP 800-57 section 5.3.5) leaves the JWKS at
+-- once and its private JWK leaves Vault, so no token it signed verifies.
 create table if not exists ${t} (
   ${c("id")} uuid primary key default gen_random_uuid(),
   ${c("ownerType")} text not null check (${c("ownerType")} ~ '^[a-z][a-z0-9_-]{0,39}$'),
@@ -109,7 +116,7 @@ create table if not exists ${t} (
   ${c("alg")} text not null check (${c("alg")} in ('Ed25519', 'ES256')),
   ${c("publicJwk")} jsonb not null check (not (${c("publicJwk")} ? 'd')),
   ${c("vaultId")} uuid not null,
-  ${c("state")} text not null default 'active' check (${c("state")} in ('active', 'retired')),
+  ${c("state")} text not null default 'active' check (${c("state")} in ('active', 'retired', 'revoked')),
   ${c("publishUntil")} timestamptz${created ? `,\n  ${c("createdAt")} timestamptz not null default now()` : ""}${ctx.has("keys", "retiredAt") ? `,\n  ${c("retiredAt")} timestamptz` : ""}
 );
 create unique index if not exists signing_keys_active_idx on ${t} (${c("ownerType")}, ${c("ownerId")}) where ${c("state")} = 'active';
@@ -216,7 +223,37 @@ end;
 $$;
 ${serviceGrant(`${fn("retire_signing_key")}(text)`)}
 
--- The owner's JWK Set: the active key and every retired key still in use.
+-- Revokes a key that is active or retired: it leaves the JWK Set at once, its
+-- private JWK is deleted from Vault, and the owner signs with a new key next
+-- time. False for an unknown or already revoked kid.
+create or replace function ${fn("revoke_signing_key")}(kid text)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row ${t};
+begin${guard}
+  update ${t} k set ${c("state")} = ${ctx.cast("keys", "state", "'revoked'")}, ${c("publishUntil")} = null${
+    ctx.has("keys", "retiredAt")
+      ? `, ${c("retiredAt")} = coalesce(k.${c("retiredAt")}, now())`
+      : ""
+  }
+  where k.${c("kid")} = revoke_signing_key.kid and k.${c("state")} in ('active', 'retired')
+  returning k.* into v_row;
+  if v_row.${c("kid")} is null then
+    return false;
+  end if;
+  delete from vault.secrets vs where vs.id = v_row.${c("vaultId")};
+  ${keyEvent(ctx, "signing_key.revoked", "v_row")}
+  return true;
+end;
+$$;
+${serviceGrant(`${fn("revoke_signing_key")}(text)`)}
+
+-- The owner's JWK Set: the active key and every retired key still in use,
+-- never a revoked one.
 create or replace function ${fn("signing_jwks")}(owner_type text, owner_id text, grace interval default null)
 returns jsonb
 language plpgsql
@@ -257,7 +294,7 @@ end;
 $$;
 ${serviceGrant(`${fn("delete_signing_keys")}(text, text)`)}
 
--- Deletes retired keys no token can still need.
+-- Deletes retired keys no token can still need, and revoked keys.
 create or replace function ${fn("purge_signing_keys")}(grace interval default null)
 returns integer
 language plpgsql
@@ -268,7 +305,7 @@ declare
   v_count integer;
 begin${guard}
   delete from ${t} k
-  where k.${c("state")} = 'retired' and not ${published("k")};
+  where k.${c("state")} = 'revoked' or (k.${c("state")} = 'retired' and not ${published("k")});
   get diagnostics v_count = row_count;
   return v_count;
 end;
@@ -307,6 +344,7 @@ function contract(): readonly BlockSqlContractFunction[] {
       returns: "boolean",
     },
     { name: "retire_signing_key", args: ["text"], returns: "boolean" },
+    { name: "revoke_signing_key", args: ["text"], returns: "boolean" },
     {
       name: "signing_jwks",
       args: ["text", "text", "interval"],

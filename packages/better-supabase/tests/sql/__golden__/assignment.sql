@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
--- @bsb-hash sha256:339ee6cde3596aab922fc599471a73bee478bf82ce1dc856f21dacb077a1db00
+-- @bsb-hash sha256:05567baf47674fb61f76bc0206151aa7171ed113ac80d3815f7fc819aafa5387
 -- Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -530,6 +530,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."assignments" as rest
 -- don't start with it.
 create index "assignment_queue_members_tenant_idx" on "better_supabase"."assignment_queue_members" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."assignment_queues"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block-data assignment
@@ -547,7 +551,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
--- @bsb-hash sha256:1f91da8cc69e5c34d7ddf89642d83c397ba9e4cac1e37d4c04df1ff9975bcd35
+-- @bsb-hash sha256:b967a8e9d8ded0a0cef024d7df749b7d460948307608487b5ce2fcf17c537981
 -- Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1085,6 +1089,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."assignments" as rest
 -- don't start with it.
 create index "assignment_queue_members_tenant_idx" on "better_supabase"."assignment_queue_members" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."assignment_queues"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.assignment_queues deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"assignment_queue","event_prefix":"assignment_queue"}');
 
@@ -1105,7 +1113,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
--- @bsb-hash sha256:8bec76f5508ada67f31b2e117ff2118122739cdb28f49c673cdb4bc3bb369c8f
+-- @bsb-hash sha256:55d7bf0dba24ebaeb4e94ce5f80b051cf65e51f4cb46d49fdce9cbe4a480bac5
 -- Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1639,6 +1647,10 @@ create policy bsb_tenant_scope_delete on "app_private"."assignments" as restrict
 -- don't start with it.
 create index "assignment_queue_members_tenant_idx" on "app_private"."assignment_queue_members" ("tenant_id");
 
+create trigger bsb_updated_at before update on "app_private"."assignment_queues"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block-data assignment
@@ -1656,7 +1668,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
--- @bsb-hash sha256:72e72e5a66a26edf983802587df31ef19dcb804eef96e09727d0b762f320e855
+-- @bsb-hash sha256:2e6080feb4d0da588686ae026c8c66240d3febf1dc0ad595d00b9d1ffe60816f
 -- Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2185,6 +2197,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."assignments" as rest
 -- don't start with it.
 create index "assignment_queue_members_tenant_idx" on "better_supabase"."assignment_queue_members" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."assignment_queues"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.assignment.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -2265,7 +2281,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
--- @bsb-hash sha256:bef96273e15289cdcc800c456b37f3c77480b22140bff612cc668527d6b2f4b6
+-- @bsb-hash sha256:1a7781979013117097357f7eed63fb3230e0bf833d5f908bc86139496df030e5
 -- Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2787,6 +2803,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."assignments" as rest
 -- don't start with it.
 create index if not exists "assignment_queue_members_tenant_idx" on "better_supabase"."assignment_queue_members" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."assignment_queues"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block-data assignment
@@ -2804,7 +2824,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
--- @bsb-hash sha256:9db48912cd669ec483b6e6335a2199ec8787eb32280b719935f1dd2d974d37b5
+-- @bsb-hash sha256:de88aa7b202d82b8df00044ed036a8c09bf932ba74a9399f2d4f76a5b7f8c892
 -- Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3332,6 +3352,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."assignments" as rest
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "assignment_queue_members_tenant_idx" on "better_supabase"."assignment_queue_members" ("org_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."assignment_queues"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_134_assignment.sql
 -- better-supabase module: assignment

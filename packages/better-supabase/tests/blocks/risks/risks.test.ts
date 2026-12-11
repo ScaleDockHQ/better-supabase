@@ -8,6 +8,7 @@ import {
   riskMatrixInputSchema,
   risksBlock,
 } from "../../../src/blocks/risks/index.ts";
+import { encodePageCursor } from "../../../src/core/cursor.ts";
 import { DEFAULT_RISK_MATRIX } from "../../../src/sql/modules/risks-sql.ts";
 import { fieldsTransport } from "../fields-transport.ts";
 
@@ -335,7 +336,7 @@ describe("createRisks", () => {
     const page = await risks
       .page({
         limit: 1,
-        after: ["9", "2", "r0"],
+        after: encodePageCursor(["9", "2", "r0"]),
         sort: { by: "nextReviewOn", direction: "desc" },
         filters: { band: ["high", "critical"] },
         q: "supplier",
@@ -343,7 +344,10 @@ describe("createRisks", () => {
       .orThrow();
 
     expect(page.items.map((risk) => risk.number)).toEqual(["RSK-0001"]);
-    expect(page).toMatchObject({ hasMore: true, nextCursor: ["5", "1", "r1"] });
+    expect(page).toMatchObject({
+      hasMore: true,
+      nextCursor: encodePageCursor(["5", "1", "r1"]),
+    });
     expect(t.calls).toEqual([
       [
         "list_risks",

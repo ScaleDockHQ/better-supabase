@@ -13,6 +13,14 @@ const body = (
     .join("\n");
 
 describe("tasks module", () => {
+  it("stores dueOn as a plain date column", () => {
+    const sql = body("tasks");
+
+    expect(sql).toMatch(/"due_on" date/u);
+    expect(sql).toContain("(create_task.attrs ->> 'dueOn')::date");
+    expect(sql).toContain("when 'dueOn' then");
+  });
+
   it("adds the configured columns to the task events' payloads", () => {
     const sql = body(
       "tasks",

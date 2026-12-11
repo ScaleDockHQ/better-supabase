@@ -17,6 +17,7 @@ import {
   TRIGGER,
 } from "./automations-tables.ts";
 import { previewRuleSql, timedRulesSql } from "./automations-timed.ts";
+import { keysetBefore } from "./keyset.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 function limitOf(ctx: BlockSqlContext, name: string, fallback: number): number {
@@ -217,7 +218,7 @@ function build(ctx: BlockSqlContext): string {
     preview: `${fn("preview_rule")}(${id}, jsonb, jsonb, text, timestamptz)`,
     install: `${fn("install_default_rules")}(${id})`,
     reset: `${fn("reset_default_rule")}(uuid)`,
-    evaluations: `${fn("rule_evaluations_list")}(uuid, timestamptz, integer)`,
+    evaluations: `${fn("rule_evaluations_list")}(uuid, timestamptz, bigint, integer)`,
   };
 
   const pure = [
@@ -907,8 +908,10 @@ ${previewSql}
 
 ${defaultRulesSql({ ctx, can, canKey, keyFor, read, ruleEvent, ruleJson })}
 
--- A rule's evaluation log, newest first.
-create or replace function ${fn("rule_evaluations_list")}(rule uuid, before timestamptz default null, page_size integer default 50)
+-- A rule's evaluation log, newest first; before and before_id (the last
+-- row's evaluatedAt and id) page back.
+drop function if exists ${fn("rule_evaluations_list")}(uuid, timestamptz, integer);
+create or replace function ${fn("rule_evaluations_list")}(rule uuid, before timestamptz default null, before_id bigint default null, page_size integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -927,7 +930,7 @@ begin
     from (
       select * from ${e} x
       where x.${re("rule")} = rule_evaluations_list.rule
-        and (rule_evaluations_list.before is null or x.${re("evaluatedAt")} < rule_evaluations_list.before)
+        and ${keysetBefore(`x.${re("evaluatedAt")}`, `x.${re("id")}`, "rule_evaluations_list.before", "rule_evaluations_list.before_id", "0")}
       order by x.${re("evaluatedAt")} desc, x.${re("id")} desc
       limit least(greatest(coalesce(rule_evaluations_list.page_size, 50), 1), 200)
     ) y

@@ -47,7 +47,10 @@ describe.skipIf(!live)(
           transport: sqlTransport(s.sql),
         });
 
-        const prompts = createPrompts({ transport: sqlTransport(s.sql) });
+        const prompts = createPrompts({
+          access: "trusted",
+          transport: sqlTransport(s.sql),
+        });
 
         // The seed publishes announcements, and rows made in one transaction
         // share their start time, so only `title` has a stable reverse order.

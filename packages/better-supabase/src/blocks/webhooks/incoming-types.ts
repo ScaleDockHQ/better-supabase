@@ -198,13 +198,16 @@ export interface IncomingWebhooks {
   /**
    * A tenant's endpoints, or one subject's, as the caller sees them (the read
    * policy hides endpoints whose subject they can't read), oldest first unless
-   * `newestFirst`; without `pageSize`, every endpoint.
+   * `newestFirst`; without `pageSize`, every endpoint. Page on with `after`,
+   * the id of the last endpoint of the previous page (keyset paging, there is
+   * no offset); an id that is not an endpoint the caller sees fails with
+   * `INCOMING_WEBHOOK_CURSOR_INVALID`.
    */
   list(input: {
     tenant: string;
     subject?: { readonly type: string; readonly id?: string } | undefined;
     pageSize?: number | undefined;
-    skip?: number | undefined;
+    after?: string | undefined;
     newestFirst?: boolean | undefined;
   }): AsyncResult<readonly IncomingWebhook[]>;
 }

@@ -77,7 +77,6 @@ describe("warranty client", () => {
       status: "approved",
       assetId: "a1",
       limit: 10,
-      offset: 0,
     });
 
     expect(listed.ok ? listed.data : []).toHaveLength(2);

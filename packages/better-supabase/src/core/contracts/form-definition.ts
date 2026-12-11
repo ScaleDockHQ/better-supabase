@@ -73,10 +73,78 @@ export interface FormOption {
   readonly label: string;
 }
 
-export interface FormField {
+/**
+ * The autofill field names of the HTML `autocomplete` attribute (HTML Living
+ * Standard 4.10.18.7). WCAG 2.2 success criterion 1.3.5 asks for them on fields
+ * that collect the user's own data.
+ */
+export const FORM_AUTOCOMPLETE_FIELDS: readonly string[] = [
+  "name",
+  "honorific-prefix",
+  "given-name",
+  "additional-name",
+  "family-name",
+  "honorific-suffix",
+  "nickname",
+  "username",
+  "new-password",
+  "current-password",
+  "one-time-code",
+  "organization-title",
+  "organization",
+  "street-address",
+  "address-line1",
+  "address-line2",
+  "address-line3",
+  "address-level4",
+  "address-level3",
+  "address-level2",
+  "address-level1",
+  "country",
+  "country-name",
+  "postal-code",
+  "cc-name",
+  "cc-given-name",
+  "cc-additional-name",
+  "cc-family-name",
+  "cc-number",
+  "cc-exp",
+  "cc-exp-month",
+  "cc-exp-year",
+  "cc-csc",
+  "cc-type",
+  "transaction-currency",
+  "transaction-amount",
+  "language",
+  "bday",
+  "bday-day",
+  "bday-month",
+  "bday-year",
+  "sex",
+  "url",
+  "photo",
+  "tel",
+  "tel-country-code",
+  "tel-national",
+  "tel-area-code",
+  "tel-local",
+  "tel-local-prefix",
+  "tel-local-suffix",
+  "tel-extension",
+  "email",
+  "impp",
+];
+
+/**
+ * An `autocomplete` value: `on`, `off`, or an optional `section-*` group, an
+ * optional `shipping` or `billing`, an optional `home`, `work`, `mobile`, `fax`
+ * or `pager`, one autofill field name and an optional `webauthn`.
+ */
+export const FORM_AUTOCOMPLETE_PATTERN: string = `^(?:on|off|(?:section-[a-z0-9-]{1,64} )?(?:(?:shipping|billing) )?(?:(?:home|work|mobile|fax|pager) )?(?:${FORM_AUTOCOMPLETE_FIELDS.join("|")})(?: webauthn)?)$`;
+
+interface FormFieldBase {
   /** The answer's key: a letter, then letters, digits or `_`. */
   readonly key: string;
-  readonly label?: string;
   readonly type?: FormFieldType;
   readonly required?: boolean;
   readonly help?: string;
@@ -90,11 +158,6 @@ export interface FormField {
   readonly maxLength?: number;
   readonly pattern?: string;
   readonly showIf?: FormCondition;
-  /**
-   * A custom-fields definition id. Publishing copies its label, type, options
-   * and `required` into the field; the field's own keys win.
-   */
-  readonly customField?: string;
   /**
    * The answer that earns the field's points: a choice's value, an array of
    * values for `multi` (in any order), or the exact value of the other types.
@@ -110,7 +173,31 @@ export interface FormField {
    * (observations block), with `component` for one part of it.
    */
   readonly meta?: Readonly<Record<string, FormJson>>;
+  /**
+   * The HTML `autocomplete` token, such as `email` or `shipping postal-code`
+   * (`FORM_AUTOCOMPLETE_PATTERN`), so browsers and assistive tools can fill the
+   * field.
+   */
+  readonly autocomplete?: string;
 }
+
+/**
+ * One field. Every field has a visible label (WCAG 1.3.1, 3.3.2): its own, or
+ * the custom-fields definition's when it names `customField` and leaves the
+ * label out.
+ */
+export type FormField = FormFieldBase &
+  (
+    | { readonly label: string; readonly customField?: string }
+    | {
+        /**
+         * A custom-fields definition id. Publishing copies its label, type,
+         * options and `required` into the field; the field's own keys win.
+         */
+        readonly customField: string;
+        readonly label?: string;
+      }
+  );
 
 export interface FormStep {
   readonly key: string;
@@ -220,10 +307,15 @@ export const FORM_DEFINITION_SCHEMA: FormJsonSchema = {
             items: {
               type: "object",
               required: ["key"],
+              anyOf: [{ required: ["label"] }, { required: ["customField"] }],
               additionalProperties: false,
               properties: {
                 key: KEY,
                 label: { type: "string", minLength: 1, maxLength: 200 },
+                autocomplete: {
+                  type: "string",
+                  pattern: FORM_AUTOCOMPLETE_PATTERN,
+                },
                 type: { enum: [...FORM_FIELD_TYPES] },
                 required: { type: "boolean" },
                 help: TEXT(1000),

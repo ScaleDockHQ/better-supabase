@@ -8,7 +8,12 @@ import {
   supportDenyTables,
 } from "./modules/support-kinds.ts";
 import { closingParen, getPolicies } from "./policy.ts";
-import { SERVICE_CALLER } from "./shared.ts";
+import {
+  ACTOR_APPROVAL_FORBIDDEN,
+  CALLER_IS_PRINCIPAL,
+  CALLER_IS_PRINCIPAL_FUNCTION,
+  SERVICE_CALLER,
+} from "./shared.ts";
 
 /**
  * Functions granted to `authenticated` that write, but a read-only support or
@@ -263,7 +268,10 @@ revoke execute on function better_supabase.support_kind_allows(text) from public
 grant execute on function better_supabase.support_kind_allows(text) to anon, authenticated, service_role;`;
 }
 
-/** The built-in check and the raise SQL-language functions call. */
+/**
+ * The built-in check and the raise SQL-language functions call, and
+ * `caller_is_principal`, which every approval decision requires.
+ */
 export function actorWriteFunctions(): string {
   return `
 create or replace function better_supabase.actor_may_write()
@@ -279,7 +287,7 @@ as $$
       then (select better_supabase.support_session_live())
         and coalesce(auth.jwt() -> 'act' -> 'read_only' = 'false'::jsonb, false)
     when auth.jwt() -> 'act' ->> 'kind' = 'agent'
-      then coalesce(auth.jwt() -> 'act' -> 'read_only', 'false'::jsonb) = 'false'::jsonb
+      then coalesce(auth.jwt() -> 'act' -> 'read_only' = 'false'::jsonb, false)
     when auth.jwt() -> 'act' ->> 'kind' is not null then false
     when auth.jwt() -> 'act' ->> 'session_id' is not null
       and auth.jwt() -> 'act' ->> 'kind' is null then false
@@ -300,7 +308,9 @@ begin
 end;
 $$;
 revoke execute on function better_supabase.raise_actor_readonly() from public;
-grant execute on function better_supabase.raise_actor_readonly() to anon, authenticated, service_role;`;
+grant execute on function better_supabase.raise_actor_readonly() to anon, authenticated, service_role;
+
+${CALLER_IS_PRINCIPAL_FUNCTION}`;
 }
 
 /** The boolean expression a write checks. The provider template wins, alone. */
@@ -369,12 +379,76 @@ export function applyActorWriteGuards(
 
   return applyProviderCheck(
     guardPolicies(
-      guardFunctions(sql, expression, deny),
+      guardApprovals(guardFunctions(sql, expression, deny)),
       expression,
       deny ? deniedTables(layout) : undefined,
     ),
     expression,
   );
+}
+
+/**
+ * A function a user calls to decide something on someone's behalf: approving,
+ * rejecting or signing off a request. An agent or OAuth client acting for the
+ * user may prepare such a decision but never make it (ADR 1340).
+ */
+const APPROVAL_FUNCTION = /^(?:decide|approve|reject|sign_off|countersign)_/;
+
+/**
+ * Adds the principal check to every approval function a user may call, so a
+ * block that adds one refuses a delegated caller by default. A function that
+ * already checks (`ACTOR_APPROVAL_FORBIDDEN`) is left as it is, and a `language
+ * sql` function has no `begin` to put the check after.
+ */
+function guardApprovals(sql: string): string {
+  const granted = grantedFunctionNames(sql);
+  const start = /create\s+(?:or\s+replace\s+)?function\s+/gi;
+  let cursor = 0;
+  let out = "";
+
+  for (const match of sql.matchAll(start)) {
+    const at = match.index;
+
+    if (at < cursor) {
+      continue;
+    }
+
+    const tagged = /as\s+(\$[a-zA-Z0-9_]*\$)/i.exec(sql.slice(at));
+
+    if (tagged === null) {
+      break;
+    }
+
+    const tag = tagged[1] ?? "$$";
+    const header = sql.slice(at, at + tagged.index);
+    const bodyStart = at + tagged.index + tagged[0].length;
+    const bodyEnd = sql.indexOf(tag, bodyStart);
+
+    if (bodyEnd === -1) {
+      break;
+    }
+
+    out += sql.slice(cursor, bodyStart);
+    const name = functionName(header);
+    const body = sql.slice(bodyStart, bodyEnd);
+    const begin = /\bbegin\b/i.exec(body);
+
+    out +=
+      name !== undefined &&
+      APPROVAL_FUNCTION.test(name) &&
+      granted.has(name) &&
+      /\bsecurity\s+definer\b/i.test(header) &&
+      !body.includes(ACTOR_APPROVAL_FORBIDDEN) &&
+      begin !== null
+        ? `${body.slice(0, begin.index + begin[0].length)}
+  if not (${SERVICE_CALLER}) and not ${CALLER_IS_PRINCIPAL} then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = '${ACTOR_APPROVAL_FORBIDDEN}';
+  end if;${body.slice(begin.index + begin[0].length)}`
+        : body;
+    cursor = bodyEnd;
+  }
+
+  return out + sql.slice(cursor);
 }
 
 function blockAt(sql: string, index: number): string | undefined {

@@ -54,10 +54,15 @@ export interface SsfReceiverIdentity {
   /** A stable id, such as the OAuth client id. */
   readonly receiver: string;
   /**
-   * Scopes the receiver's streams to one tenant's events; `null` for every
-   * tenant.
+   * The tenant whose events the receiver's streams get. Required: a stream
+   * without one is refused unless `appWide` is set.
    */
   readonly tenant?: string | null;
+  /**
+   * A stream without a tenant gets every tenant's events. Needs the module's
+   * `appWideStreams` option too; the database refuses it otherwise.
+   */
+  readonly appWide?: boolean;
   /** The `aud` of its SETs. Default: `receiver`. */
   readonly audience?: string | readonly string[];
 }
@@ -82,7 +87,10 @@ export interface UpdateSsfStreamInput {
 export interface EmitSecurityEventInput {
   readonly event: SecurityEvent;
   readonly subject: SubjectIdentifier;
-  /** The tenant the event belongs to: its streams and the app-wide ones get it. */
+  /**
+   * The tenant the event belongs to: its streams get it, and so do app-wide
+   * streams when `appWideStreams` is set.
+   */
   readonly tenant?: string | null;
   readonly txn?: string;
 }
@@ -338,6 +346,15 @@ export function createSsfTransmitter(
       const identity = input.receiver;
       const tenant = identity.tenant ?? null;
       const audience = identity.audience ?? identity.receiver;
+
+      if (tenant === null && identity.appWide !== true) {
+        return err(
+          invalid(
+            "A stream needs a tenant; return one from authorize, or appWide: true for an app-wide stream",
+          ),
+        );
+      }
+
       let credentialRef: CredentialRef | null = null;
 
       if (input.method === "push") {

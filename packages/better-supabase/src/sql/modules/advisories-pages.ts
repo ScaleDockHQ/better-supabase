@@ -147,10 +147,10 @@ ${userGrant(`${fn(name)}(${idType}, jsonb)`)}
   return `${page(
     "page_advisories",
     advisoryPage,
-    "The organization's advisories as a keyset page, newest first (ADR 1077). filters is { status, severity, productId (each a value or a list), search (title, tracking id, summary), sort (createdAt, trackingId, title), direction, facet, count, limit, after, offset, paged, total, totalCap }.",
+    "The organization's advisories as a keyset page, newest first (ADR 1077). filters is { status, severity, productId (each a value or a list), search (title, tracking id, summary), sort (createdAt, trackingId, title), direction, facet, count, limit, after, paged, total, totalCap }.",
   )}${page(
     "page_vulnerabilities",
     vulnerabilityPage,
-    "The tracked vulnerabilities as a keyset page, by id (ADR 1077). filters is { severity (a value or a list), kev (true keeps exploited ones), search (id, summary), sort (vulnId, cvssScore, epssScore), direction, facet, count, limit, after, offset, paged, total, totalCap }.",
+    "The tracked vulnerabilities as a keyset page, by id (ADR 1077). filters is { severity (a value or a list), kev (true keeps exploited ones), search (id, summary), sort (vulnId, cvssScore, epssScore), direction, facet, count, limit, after, paged, total, totalCap }.",
   )}`;
 }

@@ -17,6 +17,16 @@ import {
   userGrant,
 } from "../shared.ts";
 
+/**
+ * An `http` redirect URI on a loopback IP literal (RFC 8252 section 7.3), with
+ * or without a port. `localhost` is left out, as section 8.3 advises.
+ */
+const LOOPBACK_IP = String.raw`'^http://(127\.0\.0\.1|\[::1\])(:[0-9]{1,5})?([/?]|$)'`;
+
+/** The URI with the port of a loopback IP literal removed. */
+const withoutPort = (uri: string): string =>
+  String.raw`regexp_replace(${uri}, '^http://(127\.0\.0\.1|\[::1\]):[0-9]{1,5}([/?]|$)', 'http://\1\2')`;
+
 const EVENTS: BlockSqlEvents<OauthServerEvents> = {
   "oauth_client.registered": {
     subject: "oauth-clients",
@@ -553,7 +563,11 @@ begin${guard}
     where c.${cc("clientId")} = create_oauth_authorization_code.client_id
       and 'authorization_code' = any (c.${cc("grantTypes")})
       and (create_oauth_authorization_code.redirect_uri is null
-        or create_oauth_authorization_code.redirect_uri = any (c.${cc("redirectUris")}))
+        or create_oauth_authorization_code.redirect_uri = any (c.${cc("redirectUris")})
+        -- RFC 8252 section 7.3: a loopback IP redirect may use any port.
+        or (create_oauth_authorization_code.redirect_uri ~ ${LOOPBACK_IP}
+          and ${withoutPort("create_oauth_authorization_code.redirect_uri")} in (
+            select ${withoutPort("r")} from unnest(c.${cc("redirectUris")}) r)))
   ) then
     ${fail("OAUTH_CLIENT_INVALID", "the client is unknown, can't use codes, or didn't register the redirect URI", "22023")}
   end if;

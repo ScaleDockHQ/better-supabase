@@ -279,7 +279,10 @@ export {
   isProblem,
   PROBLEM_CONTENT_TYPE,
   PROBLEM_TYPE_BASE,
+  problemNotFound,
   problemResponse,
+  QUOTA_EXCEEDED_TYPE,
+  statusProblem,
   toProblem,
 } from "./core/problem.ts";
 

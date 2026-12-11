@@ -153,6 +153,11 @@ export interface WorkOrderListOptions {
   readonly until?: Temporal.Instant;
   /** Work orders created before this, for the next page. */
   readonly before?: Temporal.Instant;
+  /**
+   * The previous page's last id, with `before`, so rows that share its time are
+   * neither skipped nor repeated.
+   */
+  readonly beforeId?: string;
   /** Default 50, at most 500. */
   readonly limit?: number;
 }
@@ -688,6 +693,7 @@ export function createDispatch<
             from_at: instantArg(list.from) ?? null,
             until_at: instantArg(list.until) ?? null,
             before: instantArg(list.before) ?? null,
+            before_id: list.beforeId ?? null,
             page_size: list.limit ?? 50,
           },
           (value) => workOrdersOf(value, "list_work_orders"),

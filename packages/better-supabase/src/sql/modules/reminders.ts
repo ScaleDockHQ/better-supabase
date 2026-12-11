@@ -174,6 +174,43 @@ function subjectTimes(
     .join("");
 }
 
+/**
+ * Every write to the rules table checks that the time zone is an IANA name and,
+ * in the `rrule` format, normalizes the rule with `rrule_normalize`, which
+ * refuses a rule the expanders can't follow (REMINDER_RULE_INVALID). Rows
+ * written before stay as they were until their next write.
+ */
+function ruleTrigger(ctx: BlockSqlContext, format: string): string {
+  const rules = ctx.table("rules");
+  const tzid = ctx.col("rules", "tzid");
+
+  const rrule =
+    format === "rrule" && ctx.has("rules", "rrule")
+      ? `
+  if new.${ctx.col("rules", "rrule")} is not null then
+    new.${ctx.col("rules", "rrule")} := better_supabase.rrule_normalize(new.${ctx.col("rules", "rrule")});
+  end if;`
+      : "";
+
+  return `-- A rule's time zone is an IANA name and its RRULE is normalized on write.
+create or replace function ${ctx.fn("normalize_recurrence_rule")}()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if not exists (select 1 from pg_catalog.pg_timezone_names z where z.name = new.${tzid}) then
+    ${fail("REMINDER_TIME_ZONE_INVALID", "tzid must be an IANA time zone, such as Europe/Amsterdam", "22023")}
+  end if;${rrule}
+  return new;
+end;
+$$;
+revoke execute on function ${ctx.fn("normalize_recurrence_rule")}() from public, anon, authenticated;
+drop trigger if exists ${ctx.trigger("recurrence_rule_normalize")} on ${rules};
+create trigger ${ctx.trigger("recurrence_rule_normalize")} before insert or update on ${rules}
+  for each row execute function ${ctx.fn("normalize_recurrence_rule")}();`;
+}
+
 function build(ctx: BlockSqlContext): string {
   if (ctx.mode === "custom") {
     return "";
@@ -246,6 +283,7 @@ function build(ctx: BlockSqlContext): string {
   unique (${ctx.col("rules", "tenant")}, ${ctx.col("rules", "subjectType")}, ${ctx.col("rules", "subjectId")})
 );
 ${lockTable(rules, { read: true })}
+${ruleTrigger(ctx, format)}
 create index if not exists ${sqlIdent(`${ctx.tableName("rules").name}_subject_idx`)} on ${rules} (${ctx.col("rules", "subjectType")}, ${ctx.col("rules", "subjectId")});
 create table if not exists ${reminders} (
   ${ctx.col("reminders", "id")} uuid primary key default gen_random_uuid(),
@@ -400,7 +438,7 @@ ${userGrant(`${ctx.fn("list_my_reminders")}(${ctx.idType}, text, text)`)}
 -- The caller's reminders in the tenant as a keyset page, the earliest before
 -- the occurrence first (ADR 1077). filters is { subjectType, subjectId, method
 -- (each a value or a list), sort (offsetMinutes, subjectType), direction,
--- facet, count, limit, after, offset, paged, total, totalCap }.
+-- facet, count, limit, after, paged, total, totalCap }.
 create or replace function ${ctx.fn("page_my_reminders")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -621,7 +659,7 @@ export const REMINDERS: BlockSqlDefinition = {
   title: "Reminders",
   description:
     "Recurrence rules and reminders. Expansion follows RFC 5545 in TypeScript. Delivery is a job that records reminder.sent once per occurrence.",
-  requires: ["memberships", "permissions", "queue"],
+  requires: ["memberships", "permissions", "queue", "recurrence"],
   integrates: ["notifications", "outbox"],
   target: "schema",
   modes: ["managed", "custom"],

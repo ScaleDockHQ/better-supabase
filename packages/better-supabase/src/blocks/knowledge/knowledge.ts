@@ -211,6 +211,12 @@ export interface KnowledgeQuery {
   readonly text?: string;
   /** An embedding of the query, used instead of embedding `text`. */
   readonly embedding?: readonly number[];
+  /**
+   * The model that made `embedding`. Defaults to the embedder's model. Only
+   * chunks of documents that model embedded are compared, and an embedding
+   * without either fails with `KNOWLEDGE_MODEL_REQUIRED`.
+   */
+  readonly model?: string;
 }
 
 export interface KnowledgeSearchOptions {
@@ -1082,10 +1088,22 @@ export function createKnowledge(options: KnowledgeOptions): Knowledge {
         }),
       ),
     search: ({ organizationId, query, ...searchOptions }) => {
-      const { text, embedding } =
+      const { text, embedding, model } =
         typeof query === "string"
-          ? { text: query, embedding: undefined }
+          ? { text: query, embedding: undefined, model: undefined }
           : query;
+
+      const queryModel = model ?? embedder?.model;
+
+      if (embedding !== undefined && queryModel === undefined) {
+        return AsyncResult.err<readonly KnowledgeHit[]>(
+          dbError(
+            "invalid_input",
+            "A query embedding needs the model that made it: pass query.model or an embedder",
+            { hint: "KNOWLEDGE_MODEL_REQUIRED" },
+          ),
+        );
+      }
 
       const embeds =
         embedding === undefined &&
@@ -1119,6 +1137,7 @@ export function createKnowledge(options: KnowledgeOptions): Knowledge {
             collections: searchOptions.collections,
             priority_order:
               (searchOptions.priorityOrder ?? options.priorityOrder) !== false,
+            model: value === undefined ? undefined : queryModel,
           },
           (rows) => recordsOf(rows, "knowledge_search").map(hitOf),
         ),

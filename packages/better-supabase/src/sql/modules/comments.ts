@@ -293,7 +293,6 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
         or (x.${ms("sentAt")}, x.${ms("id")}) > (${f}.after, coalesce(${f}.after_id, ${MAX_UUID})))
     order by x.${ms("sentAt")}, x.${ms("id")}
     limit ${pageSize(`${f}.max_rows`, 100, 500)}
-    offset greatest(coalesce(${f}.skip, 0), 0)
   )`;
 
   // The comments of message ids, read through messagesJson.
@@ -397,12 +396,13 @@ $$;
 ${userGrant(`${fn("comments_json")}(uuid[])`)}
 
 -- A page of a record conversation's sent comment ids, as their owner, once
--- the conversation passes the read check.
+-- the conversation passes the read check. after and after_id are the last
+-- comment's sent_at and id (keyset, no offset).
+drop function if exists ${fn("comment_page")}(uuid, timestamptz, integer, integer, uuid, boolean);
 create or replace function ${fn("comment_page")}(
   conversation uuid,
   after timestamptz default null,
   max_rows integer default 100,
-  skip integer default 0,
   after_id uuid default null,
   include_deleted boolean default true
 )
@@ -423,7 +423,7 @@ begin
   return ${pageIds("comment_page.conversation", "comment_page", noteReadable(mq, "x"))};
 end;
 $$;
-${userGrant(`${fn("comment_page")}(uuid, timestamptz, integer, integer, uuid, boolean)`)}
+${userGrant(`${fn("comment_page")}(uuid, timestamptz, integer, uuid, boolean)`)}
 
 -- One comment the caller reads, or null.
 create or replace function ${fn("get_comment")}(message uuid)
@@ -496,16 +496,16 @@ ${sent}
 
 -- A record's comments and replies in one list, oldest first; deleted ones
 -- stay as placeholders so replies keep their parent, unless include_deleted
--- is false. Page with after and after_id (the last comment's sent_at and id)
--- or skip (an offset).
+-- is false. Page with after and after_id, the last comment's sent_at and id
+-- (keyset, no offset).
 drop function if exists ${fn("list_comments")}(${id}, text, text, timestamptz, integer, integer, uuid);
+drop function if exists ${fn("list_comments")}(${id}, text, text, timestamptz, integer, integer, uuid, boolean);
 create or replace function ${fn("list_comments")}(
   tenant ${id},
   subject_type text,
   subject_id text,
   after timestamptz default null,
   max_rows integer default 100,
-  skip integer default 0,
   after_id uuid default null,
   include_deleted boolean default true
 )
@@ -521,21 +521,21 @@ begin
   if v_conv is null then
     return '[]'::jsonb;
   end if;${readLine(ctx.read("list_comments.subject_type", "list_comments.subject_id", "list_comments"))}
-  return ${fn("comments_json")}(${fn("comment_page")}(v_conv, list_comments.after, list_comments.max_rows, list_comments.skip, list_comments.after_id, list_comments.include_deleted));
+  return ${fn("comments_json")}(${fn("comment_page")}(v_conv, list_comments.after, list_comments.max_rows, list_comments.after_id, list_comments.include_deleted));
 end;
 $$;
-${userGrant(`${fn("list_comments")}(${id}, text, text, timestamptz, integer, integer, uuid, boolean)`)}
+${userGrant(`${fn("list_comments")}(${id}, text, text, timestamptz, integer, uuid, boolean)`)}
 
 -- list_comments without any check, as the owner. Only for the app's own
 -- security definer function after it checked that the caller reads the
 -- record and holds the comment read key in its tenant. Service role only.
+drop function if exists ${fn("list_comments_unchecked")}(${id}, text, text, timestamptz, integer, integer, uuid, boolean);
 create or replace function ${fn("list_comments_unchecked")}(
   tenant ${id},
   subject_type text,
   subject_id text,
   after timestamptz default null,
   max_rows integer default 100,
-  skip integer default 0,
   after_id uuid default null,
   include_deleted boolean default true
 )
@@ -559,7 +559,7 @@ begin
   return ${commentsOf(m.fn("messaging_messages_json_unchecked"), "v_ids")};
 end;
 $$;
-${serviceGrant(`${fn("list_comments_unchecked")}(${id}, text, text, timestamptz, integer, integer, uuid, boolean)`)}
+${serviceGrant(`${fn("list_comments_unchecked")}(${id}, text, text, timestamptz, integer, uuid, boolean)`)}
 
 -- The top-level comments anchored to a file, oldest first: on its pages,
 -- regions and moments, on any record the caller can read.

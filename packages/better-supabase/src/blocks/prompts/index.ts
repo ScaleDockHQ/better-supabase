@@ -2,6 +2,7 @@ export type { AiAccess } from "../ai-access.ts";
 
 export {
   type Prompt,
+  type PromptConfig,
   type PromptOptions,
   type PromptSaveOptions,
   type PromptSummary,
@@ -22,3 +23,9 @@ export type { BlockTransport } from "../../core/block-transport.ts";
 export type { ListPage } from "../../core/block-helpers.ts";
 
 export { promptsBlock } from "./manifest.ts";
+
+export {
+  type PromptLabelChangedData,
+  type PromptsEvents,
+  promptsEvents,
+} from "./events.ts";

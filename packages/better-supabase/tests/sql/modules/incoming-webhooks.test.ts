@@ -183,7 +183,7 @@ describe("incoming-webhooks module", () => {
     );
     expect(sql).not.toContain("add constraint incoming_webhooks_verify_check");
     expect(sql).toContain(
-      "when 'shared-secret' then coalesce(signature_header, null, 'x-webhook-secret')",
+      "when 'shared-secret' then coalesce(signature_header, null, 'webhook-secret')",
     );
     expect(sql).toContain(
       "when 'shared-secret' then encode(extensions.gen_random_bytes(32), 'hex')",

@@ -137,7 +137,10 @@ begin
   if v_type is null or not (v_type = any (${q.types})) then
     ${invalid("the type is not one of options.types")}
   end if;
-  if not (v_locale = any (${q.locales})) then
+  -- BCP 47 tags compare without case (RFC 5646 2.1.1); the entry keeps the
+  -- spelling of options.locales.
+  v_locale := (select l from unnest(${q.locales}) l where lower(l) = lower(v_locale) limit 1);
+  if v_locale is null then
     ${invalid("the locale is not one of options.locales")}
   end if;
   ${validate(q, "create_content_entry.tenant")}
@@ -358,7 +361,7 @@ ${userGrant(`${fn("get_content_entry")}(uuid)`)}
 
 -- The organization's entries, latest change first. filters is { type, locale,
 -- status, translationGroupId (each a value or a list of them), search, sort,
--- direction, facet, count, limit (default 50, cap 200), after, offset, paged,
+-- direction, facet, count, limit (default 50, cap 200), after, paged,
 -- total, totalCap } (ADR 0749).
 create or replace function ${fn("list_content_entries")}(tenant ${ctx.idType}, filters jsonb default '{}'::jsonb)
 returns jsonb

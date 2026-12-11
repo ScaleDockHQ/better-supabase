@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
--- @bsb-block knowledge@7 managed
--- @bsb-hash sha256:546ce8c599c4a6938f7b70bca22bd2a68706fe700439ff28fc4a8a3f89d154b2
+-- @bsb-block knowledge@8 managed
+-- @bsb-hash sha256:36f07c4bea3f69998566f4a2e9a51a1396cf827f166b1469cc4fb34353ee48b2
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -184,7 +184,7 @@ grant execute on function "better_supabase"."list_knowledge_collections"(uuid) t
 -- The collections the caller can read in a tenant as a keyset page (ADR 1077),
 -- system ones included, highest priority first. filters is { visibility (a
 -- value or a list), search (name, description), sort (priority, name,
--- createdAt), direction, facet, count, limit, after, offset, paged, total,
+-- createdAt), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function "better_supabase"."page_knowledge_collections"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -199,7 +199,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -213,8 +212,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('visibility') then
@@ -269,7 +268,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -289,7 +288,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'priority' and coalesce(v_dir, 'desc') = 'asc' then
@@ -309,7 +308,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'priority' and coalesce(v_dir, 'desc') = 'desc' then
@@ -329,7 +328,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -349,7 +348,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -369,7 +368,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -389,7 +388,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -409,7 +408,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -755,7 +754,7 @@ grant execute on function "better_supabase"."list_knowledge_documents"(uuid, tex
 -- The documents the caller can read in a tenant as a keyset page (ADR 1077).
 -- filters is { collectionId (one uuid), scopeId (one uuid), subjectType, subjectId,
 -- scope (a value or a list), status (a value or a list), search (title), sort
--- (createdAt, title), direction, facet, count, limit, after, offset, paged,
+-- (createdAt, title), direction, facet, count, limit, after, paged,
 -- total, totalCap }. With a collection, its documents, system ones included.
 create or replace function "better_supabase"."page_knowledge_documents"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -774,7 +773,6 @@ declare
   v_subject_type text := nullif(case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then v_filters #>> '{subjectType,0}' else v_filters ->> 'subjectType' end, '');
   v_subject_id text := nullif(case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then v_filters #>> '{subjectId,0}' else v_filters ->> 'subjectId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -791,8 +789,8 @@ begin
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'collectionId') = 'array' then v_filters -> 'collectionId' when jsonb_typeof(v_filters -> 'collectionId') in ('string', 'number') then jsonb_build_array(v_filters -> 'collectionId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then v_filters -> 'scopeId' when jsonb_typeof(v_filters -> 'scopeId') in ('string', 'number') then jsonb_build_array(v_filters -> 'scopeId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'collectionId and scopeId are uuids' using errcode = '22023', hint = 'KNOWLEDGE_DOCUMENT_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'KNOWLEDGE_DOCUMENT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'KNOWLEDGE_DOCUMENT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('scope', 'status') then
@@ -862,7 +860,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -887,7 +885,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -912,7 +910,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -937,7 +935,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -962,7 +960,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -987,7 +985,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1050,7 +1048,10 @@ grant execute on function "better_supabase"."delete_knowledge_document"(uuid) to
 -- chunk_id, organization_id, content, metadata, title, score}; chunk_id is
 -- the document id and idx joined by '#', and organization_id is null for a
 -- system document. The custom plan setting lets the planner fold the null
--- collections parameter, so the collection filter can use its index.
+-- collections parameter, so the collection filter can use its index. A
+-- query embedding needs the model that made it: only chunks of documents
+-- embedded by that model are compared, since vectors of two models live in
+-- different spaces.
 
 create or replace function "better_supabase"."knowledge_search"(
   tenant uuid,
@@ -1060,7 +1061,8 @@ create or replace function "better_supabase"."knowledge_search"(
   k integer default 8,
   filter jsonb default null,
   collections uuid[] default null,
-  priority_order boolean default true
+  priority_order boolean default true,
+  model text default null
 )
 returns jsonb
 language plpgsql
@@ -1075,9 +1077,12 @@ declare
   v_scopes jsonb := case when jsonb_typeof(knowledge_search.scopes) = 'object' then knowledge_search.scopes -> 'items' else knowledge_search.scopes end;
   v_rows jsonb;
 begin
+  if knowledge_search.query_embedding is not null and knowledge_search.model is null then
+    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'KNOWLEDGE_MODEL_REQUIRED';
+  end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
   with docs as materialized (
-    select x."id" as id, x."tenant_id" as doc_tenant, x."title" as title, coalesce((select kc."priority" from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "better_supabase"."knowledge_documents" x
+    select x."id" as id, x."tenant_id" as doc_tenant, x."title" as title, x."embedding_model" as model, coalesce((select kc."priority" from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "better_supabase"."knowledge_documents" x
     where (x."tenant_id" = knowledge_search.tenant or x."tenant_id" is null)
       and (x."collection_id" is null or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled'))
       and (knowledge_search.collections is null or x."collection_id" = any(knowledge_search.collections))
@@ -1093,7 +1098,7 @@ begin
     select t."document_id" as document_id, t."idx" as idx, t."embedding" operator(extensions.<=>) knowledge_search.query_embedding as distance
     from "better_supabase"."knowledge_chunks" t
     where knowledge_search.query_embedding is not null and t."embedding" is not null
-      and t."document_id" in (select docs.id from docs)
+      and t."document_id" in (select docs.id from docs where docs.model = knowledge_search.model)
     order by t."embedding" operator(extensions.<=>) knowledge_search.query_embedding
     limit v_candidates
   ),
@@ -1131,8 +1136,8 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean) from public, anon;
-grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean) to authenticated, service_role;
+revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text) from public, anon;
+grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text) to authenticated, service_role;
 
 -- The chunks of a document still waiting for an embedding, for the worker,
 -- with the md5 of each content it passes back to set_knowledge_embeddings.
@@ -1157,7 +1162,10 @@ grant execute on function "better_supabase"."pending_knowledge_chunks"(uuid, int
 -- Stores embeddings ([{"idx", "hash", "embedding"}], or {"items": list}) and marks the
 -- document ready once no chunk is missing one. Returns how many chunks still wait.
 -- hash is the md5 of the content that was embedded: a chunk rewritten since
--- then keeps waiting instead of taking a vector of its old text.
+-- then keeps waiting instead of taking a vector of its old text. Every
+-- embedding is pinned to a model: the call names it unless the document
+-- already has one, and a document keeps one model, so another model is
+-- refused while chunks still hold vectors of the first (reembed clears them).
 create or replace function "better_supabase"."set_knowledge_embeddings"(document_id uuid, embeddings jsonb, model text default null)
 returns integer
 language plpgsql
@@ -1166,8 +1174,17 @@ set search_path = ''
 as $$
 declare
   v_remaining integer;
+  v_model text;
   v_items jsonb := case when jsonb_typeof(set_knowledge_embeddings.embeddings) = 'object' then set_knowledge_embeddings.embeddings -> 'items' else set_knowledge_embeddings.embeddings end;
 begin
+  select x."embedding_model" into v_model from "better_supabase"."knowledge_documents" x where x."id" = set_knowledge_embeddings.document_id for update;
+  if coalesce(set_knowledge_embeddings.model, v_model) is null then
+    raise exception 'embeddings need the model that made them' using errcode = '22023', hint = 'KNOWLEDGE_MODEL_REQUIRED';
+  end if;
+  if set_knowledge_embeddings.model is distinct from v_model and set_knowledge_embeddings.model is not null and v_model is not null
+    and exists (select 1 from "better_supabase"."knowledge_chunks" t where t."document_id" = set_knowledge_embeddings.document_id and t."embedding" is not null) then
+    raise exception 'document % is embedded by %, not %', set_knowledge_embeddings.document_id, v_model, set_knowledge_embeddings.model using errcode = '22023', hint = 'KNOWLEDGE_MODEL_MISMATCH';
+  end if;
   update "better_supabase"."knowledge_chunks" t set
     "embedding" = (e.value ->> 'embedding')::extensions.vector(1536),
     "embedding_hash" = e.value ->> 'hash'
@@ -1282,24 +1299,31 @@ create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_collection
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."knowledge_documents"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."knowledge_collections"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block-data knowledge
--- @bsb-hash sha256:31229537e7fd8ac633d9c419d45cd77587d9d01d8e8ecb4cc956111f5a29f98c
+-- @bsb-hash sha256:6249c23670bb5e451101262fb118aaf553aa1db2157f2a503ee6691e9d49faf7
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('knowledge', 7, 'managed')
+values ('knowledge', 8, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
--- @bsb-block knowledge@7 managed
--- @bsb-hash sha256:9e21fc2d4db059644611647abd1f6fe13467c372de846b151e617070c9ca1955
+-- @bsb-block knowledge@8 managed
+-- @bsb-hash sha256:ba7e8b0f85ff5cb9b00e7a0fb69ffa589811a0596bb013b5c8256c589bbd2141
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1482,7 +1506,7 @@ grant execute on function "better_supabase"."list_knowledge_collections"(uuid) t
 -- The collections the caller can read in a tenant as a keyset page (ADR 1077),
 -- system ones included, highest priority first. filters is { visibility (a
 -- value or a list), search (name, description), sort (priority, name,
--- createdAt), direction, facet, count, limit, after, offset, paged, total,
+-- createdAt), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function "better_supabase"."page_knowledge_collections"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -1497,7 +1521,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1511,8 +1534,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('visibility') then
@@ -1567,7 +1590,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -1587,7 +1610,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'priority' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1607,7 +1630,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'priority' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1627,7 +1650,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1647,7 +1670,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1667,7 +1690,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1687,7 +1710,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1707,7 +1730,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2063,7 +2086,7 @@ grant execute on function "better_supabase"."list_knowledge_documents"(uuid, tex
 -- The documents the caller can read in a tenant as a keyset page (ADR 1077).
 -- filters is { collectionId (one uuid), scopeId (one uuid), subjectType, subjectId,
 -- scope (a value or a list), status (a value or a list), search (title), sort
--- (createdAt, title), direction, facet, count, limit, after, offset, paged,
+-- (createdAt, title), direction, facet, count, limit, after, paged,
 -- total, totalCap }. With a collection, its documents, system ones included.
 create or replace function "better_supabase"."page_knowledge_documents"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -2082,7 +2105,6 @@ declare
   v_subject_type text := nullif(case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then v_filters #>> '{subjectType,0}' else v_filters ->> 'subjectType' end, '');
   v_subject_id text := nullif(case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then v_filters #>> '{subjectId,0}' else v_filters ->> 'subjectId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2099,8 +2121,8 @@ begin
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'collectionId') = 'array' then v_filters -> 'collectionId' when jsonb_typeof(v_filters -> 'collectionId') in ('string', 'number') then jsonb_build_array(v_filters -> 'collectionId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then v_filters -> 'scopeId' when jsonb_typeof(v_filters -> 'scopeId') in ('string', 'number') then jsonb_build_array(v_filters -> 'scopeId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'collectionId and scopeId are uuids' using errcode = '22023', hint = 'KNOWLEDGE_DOCUMENT_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'KNOWLEDGE_DOCUMENT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'KNOWLEDGE_DOCUMENT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('scope', 'status') then
@@ -2170,7 +2192,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -2195,7 +2217,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2220,7 +2242,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2245,7 +2267,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2270,7 +2292,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2295,7 +2317,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2358,7 +2380,10 @@ grant execute on function "better_supabase"."delete_knowledge_document"(uuid) to
 -- chunk_id, organization_id, content, metadata, title, score}; chunk_id is
 -- the document id and idx joined by '#', and organization_id is null for a
 -- system document. The custom plan setting lets the planner fold the null
--- collections parameter, so the collection filter can use its index.
+-- collections parameter, so the collection filter can use its index. A
+-- query embedding needs the model that made it: only chunks of documents
+-- embedded by that model are compared, since vectors of two models live in
+-- different spaces.
 
 create or replace function "better_supabase"."knowledge_search"(
   tenant uuid,
@@ -2368,7 +2393,8 @@ create or replace function "better_supabase"."knowledge_search"(
   k integer default 8,
   filter jsonb default null,
   collections uuid[] default null,
-  priority_order boolean default true
+  priority_order boolean default true,
+  model text default null
 )
 returns jsonb
 language plpgsql
@@ -2383,9 +2409,12 @@ declare
   v_scopes jsonb := case when jsonb_typeof(knowledge_search.scopes) = 'object' then knowledge_search.scopes -> 'items' else knowledge_search.scopes end;
   v_rows jsonb;
 begin
+  if knowledge_search.query_embedding is not null and knowledge_search.model is null then
+    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'KNOWLEDGE_MODEL_REQUIRED';
+  end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
   with docs as materialized (
-    select x."id" as id, x."tenant_id" as doc_tenant, x."title" as title, coalesce((select kc."priority" from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "better_supabase"."knowledge_documents" x
+    select x."id" as id, x."tenant_id" as doc_tenant, x."title" as title, x."embedding_model" as model, coalesce((select kc."priority" from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "better_supabase"."knowledge_documents" x
     where (x."tenant_id" = knowledge_search.tenant or x."tenant_id" is null)
       and (x."collection_id" is null or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled'))
       and (knowledge_search.collections is null or x."collection_id" = any(knowledge_search.collections))
@@ -2401,7 +2430,7 @@ begin
     select t."document_id" as document_id, t."idx" as idx, t."embedding" operator(extensions.<=>) knowledge_search.query_embedding as distance
     from "better_supabase"."knowledge_chunks" t
     where knowledge_search.query_embedding is not null and t."embedding" is not null
-      and t."document_id" in (select docs.id from docs)
+      and t."document_id" in (select docs.id from docs where docs.model = knowledge_search.model)
     order by t."embedding" operator(extensions.<=>) knowledge_search.query_embedding
     limit v_candidates
   ),
@@ -2439,8 +2468,8 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean) from public, anon;
-grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean) to authenticated, service_role;
+revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text) from public, anon;
+grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text) to authenticated, service_role;
 
 -- The chunks of a document still waiting for an embedding, for the worker,
 -- with the md5 of each content it passes back to set_knowledge_embeddings.
@@ -2465,7 +2494,10 @@ grant execute on function "better_supabase"."pending_knowledge_chunks"(uuid, int
 -- Stores embeddings ([{"idx", "hash", "embedding"}], or {"items": list}) and marks the
 -- document ready once no chunk is missing one. Returns how many chunks still wait.
 -- hash is the md5 of the content that was embedded: a chunk rewritten since
--- then keeps waiting instead of taking a vector of its old text.
+-- then keeps waiting instead of taking a vector of its old text. Every
+-- embedding is pinned to a model: the call names it unless the document
+-- already has one, and a document keeps one model, so another model is
+-- refused while chunks still hold vectors of the first (reembed clears them).
 create or replace function "better_supabase"."set_knowledge_embeddings"(document_id uuid, embeddings jsonb, model text default null)
 returns integer
 language plpgsql
@@ -2474,8 +2506,17 @@ set search_path = ''
 as $$
 declare
   v_remaining integer;
+  v_model text;
   v_items jsonb := case when jsonb_typeof(set_knowledge_embeddings.embeddings) = 'object' then set_knowledge_embeddings.embeddings -> 'items' else set_knowledge_embeddings.embeddings end;
 begin
+  select x."embedding_model" into v_model from "better_supabase"."knowledge_documents" x where x."id" = set_knowledge_embeddings.document_id for update;
+  if coalesce(set_knowledge_embeddings.model, v_model) is null then
+    raise exception 'embeddings need the model that made them' using errcode = '22023', hint = 'KNOWLEDGE_MODEL_REQUIRED';
+  end if;
+  if set_knowledge_embeddings.model is distinct from v_model and set_knowledge_embeddings.model is not null and v_model is not null
+    and exists (select 1 from "better_supabase"."knowledge_chunks" t where t."document_id" = set_knowledge_embeddings.document_id and t."embedding" is not null) then
+    raise exception 'document % is embedded by %, not %', set_knowledge_embeddings.document_id, v_model, set_knowledge_embeddings.model using errcode = '22023', hint = 'KNOWLEDGE_MODEL_MISMATCH';
+  end if;
   update "better_supabase"."knowledge_chunks" t set
     "embedding" = (e.value ->> 'embedding')::extensions.vector(1536),
     "embedding_hash" = e.value ->> 'hash'
@@ -2626,27 +2667,34 @@ create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_collection
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."knowledge_documents"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."knowledge_collections"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.knowledge_documents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"knowledge_document","event_prefix":"knowledge_document"}');
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block-data knowledge
--- @bsb-hash sha256:31229537e7fd8ac633d9c419d45cd77587d9d01d8e8ecb4cc956111f5a29f98c
+-- @bsb-hash sha256:6249c23670bb5e451101262fb118aaf553aa1db2157f2a503ee6691e9d49faf7
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('knowledge', 7, 'managed')
+values ('knowledge', 8, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
--- @bsb-block knowledge@7 managed
--- @bsb-hash sha256:d50e03361ef53a8497d92d8009044edefc31d40136bad40cc2a0db01ab5dd4fa
+-- @bsb-block knowledge@8 managed
+-- @bsb-hash sha256:759605121421c54eb7c61dd8b999d65bbfd7162a5740f1822f131f0e68cc0a7b
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2834,7 +2882,7 @@ grant execute on function "app_private"."list_knowledge_collections"(uuid) to au
 -- The collections the caller can read in a tenant as a keyset page (ADR 1077),
 -- system ones included, highest priority first. filters is { visibility (a
 -- value or a list), search (name, description), sort (priority, name,
--- createdAt), direction, facet, count, limit, after, offset, paged, total,
+-- createdAt), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function "app_private"."page_knowledge_collections"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -2849,7 +2897,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2863,8 +2910,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('visibility') then
@@ -2919,7 +2966,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -2939,7 +2986,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'priority' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2959,7 +3006,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'priority' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2979,7 +3026,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2999,7 +3046,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3019,7 +3066,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3039,7 +3086,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3059,7 +3106,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -3405,7 +3452,7 @@ grant execute on function "app_private"."list_knowledge_documents"(uuid, text, u
 -- The documents the caller can read in a tenant as a keyset page (ADR 1077).
 -- filters is { collectionId (one uuid), scopeId (one uuid), subjectType, subjectId,
 -- scope (a value or a list), status (a value or a list), search (title), sort
--- (createdAt, title), direction, facet, count, limit, after, offset, paged,
+-- (createdAt, title), direction, facet, count, limit, after, paged,
 -- total, totalCap }. With a collection, its documents, system ones included.
 create or replace function "app_private"."page_knowledge_documents"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -3424,7 +3471,6 @@ declare
   v_subject_type text := nullif(case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then v_filters #>> '{subjectType,0}' else v_filters ->> 'subjectType' end, '');
   v_subject_id text := nullif(case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then v_filters #>> '{subjectId,0}' else v_filters ->> 'subjectId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -3441,8 +3487,8 @@ begin
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'collectionId') = 'array' then v_filters -> 'collectionId' when jsonb_typeof(v_filters -> 'collectionId') in ('string', 'number') then jsonb_build_array(v_filters -> 'collectionId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then v_filters -> 'scopeId' when jsonb_typeof(v_filters -> 'scopeId') in ('string', 'number') then jsonb_build_array(v_filters -> 'scopeId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'collectionId and scopeId are uuids' using errcode = '22023', hint = 'KNOWLEDGE_DOCUMENT_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'KNOWLEDGE_DOCUMENT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'KNOWLEDGE_DOCUMENT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('scope', 'status') then
@@ -3512,7 +3558,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -3537,7 +3583,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3562,7 +3608,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3587,7 +3633,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -3612,7 +3658,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3637,7 +3683,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -3700,7 +3746,10 @@ grant execute on function "app_private"."delete_knowledge_document"(uuid) to aut
 -- chunk_id, organization_id, content, metadata, title, score}; chunk_id is
 -- the document id and idx joined by '#', and organization_id is null for a
 -- system document. The custom plan setting lets the planner fold the null
--- collections parameter, so the collection filter can use its index.
+-- collections parameter, so the collection filter can use its index. A
+-- query embedding needs the model that made it: only chunks of documents
+-- embedded by that model are compared, since vectors of two models live in
+-- different spaces.
 
 create or replace function "app_private"."knowledge_search"(
   tenant uuid,
@@ -3710,7 +3759,8 @@ create or replace function "app_private"."knowledge_search"(
   k integer default 8,
   filter jsonb default null,
   collections uuid[] default null,
-  priority_order boolean default true
+  priority_order boolean default true,
+  model text default null
 )
 returns jsonb
 language plpgsql
@@ -3725,9 +3775,12 @@ declare
   v_scopes jsonb := case when jsonb_typeof(knowledge_search.scopes) = 'object' then knowledge_search.scopes -> 'items' else knowledge_search.scopes end;
   v_rows jsonb;
 begin
+  if knowledge_search.query_embedding is not null and knowledge_search.model is null then
+    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'KNOWLEDGE_MODEL_REQUIRED';
+  end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
   with docs as materialized (
-    select x."id" as id, x."tenant_id" as doc_tenant, x."title" as title, coalesce((select kc."priority" from "app_private"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "app_private"."knowledge_documents" x
+    select x."id" as id, x."tenant_id" as doc_tenant, x."title" as title, x."embedding_model" as model, coalesce((select kc."priority" from "app_private"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "app_private"."knowledge_documents" x
     where (x."tenant_id" = knowledge_search.tenant or x."tenant_id" is null)
       and (x."collection_id" is null or exists (select 1 from "app_private"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled'))
       and (knowledge_search.collections is null or x."collection_id" = any(knowledge_search.collections))
@@ -3743,7 +3796,7 @@ begin
     select t."document_id" as document_id, t."idx" as idx, t."embedding" operator(extensions.<=>) knowledge_search.query_embedding as distance
     from "app_private"."knowledge_chunks" t
     where knowledge_search.query_embedding is not null and t."embedding" is not null
-      and t."document_id" in (select docs.id from docs)
+      and t."document_id" in (select docs.id from docs where docs.model = knowledge_search.model)
     order by t."embedding" operator(extensions.<=>) knowledge_search.query_embedding
     limit v_candidates
   ),
@@ -3781,8 +3834,8 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "app_private"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean) from public, anon;
-grant execute on function "app_private"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean) to authenticated, service_role;
+revoke execute on function "app_private"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text) from public, anon;
+grant execute on function "app_private"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text) to authenticated, service_role;
 
 -- The chunks of a document still waiting for an embedding, for the worker,
 -- with the md5 of each content it passes back to set_knowledge_embeddings.
@@ -3807,7 +3860,10 @@ grant execute on function "app_private"."pending_knowledge_chunks"(uuid, integer
 -- Stores embeddings ([{"idx", "hash", "embedding"}], or {"items": list}) and marks the
 -- document ready once no chunk is missing one. Returns how many chunks still wait.
 -- hash is the md5 of the content that was embedded: a chunk rewritten since
--- then keeps waiting instead of taking a vector of its old text.
+-- then keeps waiting instead of taking a vector of its old text. Every
+-- embedding is pinned to a model: the call names it unless the document
+-- already has one, and a document keeps one model, so another model is
+-- refused while chunks still hold vectors of the first (reembed clears them).
 create or replace function "app_private"."set_knowledge_embeddings"(document_id uuid, embeddings jsonb, model text default null)
 returns integer
 language plpgsql
@@ -3816,8 +3872,17 @@ set search_path = ''
 as $$
 declare
   v_remaining integer;
+  v_model text;
   v_items jsonb := case when jsonb_typeof(set_knowledge_embeddings.embeddings) = 'object' then set_knowledge_embeddings.embeddings -> 'items' else set_knowledge_embeddings.embeddings end;
 begin
+  select x."embedding_model" into v_model from "app_private"."knowledge_documents" x where x."id" = set_knowledge_embeddings.document_id for update;
+  if coalesce(set_knowledge_embeddings.model, v_model) is null then
+    raise exception 'embeddings need the model that made them' using errcode = '22023', hint = 'KNOWLEDGE_MODEL_REQUIRED';
+  end if;
+  if set_knowledge_embeddings.model is distinct from v_model and set_knowledge_embeddings.model is not null and v_model is not null
+    and exists (select 1 from "app_private"."knowledge_chunks" t where t."document_id" = set_knowledge_embeddings.document_id and t."embedding" is not null) then
+    raise exception 'document % is embedded by %, not %', set_knowledge_embeddings.document_id, v_model, set_knowledge_embeddings.model using errcode = '22023', hint = 'KNOWLEDGE_MODEL_MISMATCH';
+  end if;
   update "app_private"."knowledge_chunks" t set
     "embedding" = (e.value ->> 'embedding')::extensions.vector(1536),
     "embedding_hash" = e.value ->> 'hash'
@@ -3932,24 +3997,31 @@ create policy bsb_tenant_scope_delete on "app_private"."knowledge_collections" a
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "app_private"."knowledge_documents"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."knowledge_collections"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block-data knowledge
--- @bsb-hash sha256:31229537e7fd8ac633d9c419d45cd77587d9d01d8e8ecb4cc956111f5a29f98c
+-- @bsb-hash sha256:6249c23670bb5e451101262fb118aaf553aa1db2157f2a503ee6691e9d49faf7
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('knowledge', 7, 'managed')
+values ('knowledge', 8, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
--- @bsb-block knowledge@7 managed
--- @bsb-hash sha256:63163178d88f8227871b740e0ad2564b673248d35bfeb8594d78fdd217d60edf
+-- @bsb-block knowledge@8 managed
+-- @bsb-hash sha256:8058e4c9fca86ad3f0c3a417395c04a231715bc176ffbf0aff1ffe6e976f98fd
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4132,7 +4204,7 @@ grant execute on function "better_supabase"."list_knowledge_collections"(uuid) t
 -- The collections the caller can read in a tenant as a keyset page (ADR 1077),
 -- system ones included, highest priority first. filters is { visibility (a
 -- value or a list), search (name, description), sort (priority, name,
--- createdAt), direction, facet, count, limit, after, offset, paged, total,
+-- createdAt), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function "better_supabase"."page_knowledge_collections"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -4147,7 +4219,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -4161,8 +4232,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('visibility') then
@@ -4217,7 +4288,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -4237,7 +4308,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'priority' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4257,7 +4328,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'priority' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4277,7 +4348,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -4297,7 +4368,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -4317,7 +4388,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4337,7 +4408,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4357,7 +4428,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -4703,7 +4774,7 @@ grant execute on function "better_supabase"."list_knowledge_documents"(uuid, tex
 -- The documents the caller can read in a tenant as a keyset page (ADR 1077).
 -- filters is { collectionId (one uuid), scopeId (one uuid), subjectType, subjectId,
 -- scope (a value or a list), status (a value or a list), search (title), sort
--- (createdAt, title), direction, facet, count, limit, after, offset, paged,
+-- (createdAt, title), direction, facet, count, limit, after, paged,
 -- total, totalCap }. With a collection, its documents, system ones included.
 create or replace function "better_supabase"."page_knowledge_documents"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -4722,7 +4793,6 @@ declare
   v_subject_type text := nullif(case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then v_filters #>> '{subjectType,0}' else v_filters ->> 'subjectType' end, '');
   v_subject_id text := nullif(case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then v_filters #>> '{subjectId,0}' else v_filters ->> 'subjectId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -4739,8 +4809,8 @@ begin
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'collectionId') = 'array' then v_filters -> 'collectionId' when jsonb_typeof(v_filters -> 'collectionId') in ('string', 'number') then jsonb_build_array(v_filters -> 'collectionId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then v_filters -> 'scopeId' when jsonb_typeof(v_filters -> 'scopeId') in ('string', 'number') then jsonb_build_array(v_filters -> 'scopeId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'collectionId and scopeId are uuids' using errcode = '22023', hint = 'KNOWLEDGE_DOCUMENT_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'KNOWLEDGE_DOCUMENT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'KNOWLEDGE_DOCUMENT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('scope', 'status') then
@@ -4810,7 +4880,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -4835,7 +4905,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4860,7 +4930,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4885,7 +4955,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -4910,7 +4980,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -4935,7 +5005,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -4998,7 +5068,10 @@ grant execute on function "better_supabase"."delete_knowledge_document"(uuid) to
 -- chunk_id, organization_id, content, metadata, title, score}; chunk_id is
 -- the document id and idx joined by '#', and organization_id is null for a
 -- system document. The custom plan setting lets the planner fold the null
--- collections parameter, so the collection filter can use its index.
+-- collections parameter, so the collection filter can use its index. A
+-- query embedding needs the model that made it: only chunks of documents
+-- embedded by that model are compared, since vectors of two models live in
+-- different spaces.
 
 create or replace function "better_supabase"."knowledge_search"(
   tenant uuid,
@@ -5008,7 +5081,8 @@ create or replace function "better_supabase"."knowledge_search"(
   k integer default 8,
   filter jsonb default null,
   collections uuid[] default null,
-  priority_order boolean default true
+  priority_order boolean default true,
+  model text default null
 )
 returns jsonb
 language plpgsql
@@ -5023,9 +5097,12 @@ declare
   v_scopes jsonb := case when jsonb_typeof(knowledge_search.scopes) = 'object' then knowledge_search.scopes -> 'items' else knowledge_search.scopes end;
   v_rows jsonb;
 begin
+  if knowledge_search.query_embedding is not null and knowledge_search.model is null then
+    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'KNOWLEDGE_MODEL_REQUIRED';
+  end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
   with docs as materialized (
-    select x."id" as id, x."tenant_id" as doc_tenant, x."title" as title, coalesce((select kc."priority" from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "better_supabase"."knowledge_documents" x
+    select x."id" as id, x."tenant_id" as doc_tenant, x."title" as title, x."embedding_model" as model, coalesce((select kc."priority" from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "better_supabase"."knowledge_documents" x
     where (x."tenant_id" = knowledge_search.tenant or x."tenant_id" is null)
       and (x."collection_id" is null or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled'))
       and (knowledge_search.collections is null or x."collection_id" = any(knowledge_search.collections))
@@ -5041,7 +5118,7 @@ begin
     select t."document_id" as document_id, t."idx" as idx, t."embedding" operator(extensions.<=>) knowledge_search.query_embedding as distance
     from "better_supabase"."knowledge_chunks" t
     where knowledge_search.query_embedding is not null and t."embedding" is not null
-      and t."document_id" in (select docs.id from docs)
+      and t."document_id" in (select docs.id from docs where docs.model = knowledge_search.model)
     order by t."embedding" operator(extensions.<=>) knowledge_search.query_embedding
     limit v_candidates
   ),
@@ -5079,8 +5156,8 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean) from public, anon;
-grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean) to authenticated, service_role;
+revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text) from public, anon;
+grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text) to authenticated, service_role;
 
 -- The chunks of a document still waiting for an embedding, for the worker,
 -- with the md5 of each content it passes back to set_knowledge_embeddings.
@@ -5105,7 +5182,10 @@ grant execute on function "better_supabase"."pending_knowledge_chunks"(uuid, int
 -- Stores embeddings ([{"idx", "hash", "embedding"}], or {"items": list}) and marks the
 -- document ready once no chunk is missing one. Returns how many chunks still wait.
 -- hash is the md5 of the content that was embedded: a chunk rewritten since
--- then keeps waiting instead of taking a vector of its old text.
+-- then keeps waiting instead of taking a vector of its old text. Every
+-- embedding is pinned to a model: the call names it unless the document
+-- already has one, and a document keeps one model, so another model is
+-- refused while chunks still hold vectors of the first (reembed clears them).
 create or replace function "better_supabase"."set_knowledge_embeddings"(document_id uuid, embeddings jsonb, model text default null)
 returns integer
 language plpgsql
@@ -5114,8 +5194,17 @@ set search_path = ''
 as $$
 declare
   v_remaining integer;
+  v_model text;
   v_items jsonb := case when jsonb_typeof(set_knowledge_embeddings.embeddings) = 'object' then set_knowledge_embeddings.embeddings -> 'items' else set_knowledge_embeddings.embeddings end;
 begin
+  select x."embedding_model" into v_model from "better_supabase"."knowledge_documents" x where x."id" = set_knowledge_embeddings.document_id for update;
+  if coalesce(set_knowledge_embeddings.model, v_model) is null then
+    raise exception 'embeddings need the model that made them' using errcode = '22023', hint = 'KNOWLEDGE_MODEL_REQUIRED';
+  end if;
+  if set_knowledge_embeddings.model is distinct from v_model and set_knowledge_embeddings.model is not null and v_model is not null
+    and exists (select 1 from "better_supabase"."knowledge_chunks" t where t."document_id" = set_knowledge_embeddings.document_id and t."embedding" is not null) then
+    raise exception 'document % is embedded by %, not %', set_knowledge_embeddings.document_id, v_model, set_knowledge_embeddings.model using errcode = '22023', hint = 'KNOWLEDGE_MODEL_MISMATCH';
+  end if;
   update "better_supabase"."knowledge_chunks" t set
     "embedding" = (e.value ->> 'embedding')::extensions.vector(1536),
     "embedding_hash" = e.value ->> 'hash'
@@ -5229,6 +5318,13 @@ create policy bsb_tenant_scope_update on "better_supabase"."knowledge_collection
 create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_collections" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."knowledge_documents"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."knowledge_collections"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- blocks.knowledge.api: entry points for the Data API.
 create schema if not exists "api";
@@ -5377,15 +5473,15 @@ as $$ select "better_supabase"."delete_knowledge_document"($1) $$;
 revoke execute on function "api"."delete_knowledge_document"(uuid) from public, anon;
 grant execute on function "api"."delete_knowledge_document"(uuid) to authenticated, service_role;
 
-create or replace function "api"."knowledge_search"(tenant uuid, query_embedding extensions.vector default null, query_text text default null, scopes jsonb default null, k integer default 8, filter jsonb default null, collections uuid[] default null, priority_order boolean default true)
+create or replace function "api"."knowledge_search"(tenant uuid, query_embedding extensions.vector default null, query_text text default null, scopes jsonb default null, k integer default 8, filter jsonb default null, collections uuid[] default null, priority_order boolean default true, model text default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."knowledge_search"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean) from public, anon;
-grant execute on function "api"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean) to authenticated, service_role;
+as $$ select "better_supabase"."knowledge_search"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
+revoke execute on function "api"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text) from public, anon;
+grant execute on function "api"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text) to authenticated, service_role;
 
 create or replace function "api"."pending_knowledge_chunks"(document_id uuid, batch integer default 64)
 returns jsonb
@@ -5437,21 +5533,21 @@ grant execute on function "api"."reembed_knowledge"(uuid, text) to service_role;
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block-data knowledge
--- @bsb-hash sha256:31229537e7fd8ac633d9c419d45cd77587d9d01d8e8ecb4cc956111f5a29f98c
+-- @bsb-hash sha256:6249c23670bb5e451101262fb118aaf553aa1db2157f2a503ee6691e9d49faf7
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('knowledge', 7, 'managed')
+values ('knowledge', 8, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
--- @bsb-block knowledge@7 managed
--- @bsb-hash sha256:79dd220994c72c976c5bf16ced69a58cd849ad791b0b6c65b2ee0fe4126c4666
+-- @bsb-block knowledge@8 managed
+-- @bsb-hash sha256:6ae1d8eced440140c94b53ef7cb6098b71a43893cb9258c53e018d99c8fa41c3
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5629,7 +5725,7 @@ grant execute on function "better_supabase"."list_knowledge_collections"(uuid) t
 -- The collections the caller can read in a tenant as a keyset page (ADR 1077),
 -- system ones included, highest priority first. filters is { visibility (a
 -- value or a list), search (name, description), sort (priority, name,
--- createdAt), direction, facet, count, limit, after, offset, paged, total,
+-- createdAt), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function "better_supabase"."page_knowledge_collections"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -5644,7 +5740,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -5658,8 +5753,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('visibility') then
@@ -5714,7 +5809,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -5734,7 +5829,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'priority' and coalesce(v_dir, 'desc') = 'asc' then
@@ -5754,7 +5849,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'priority' and coalesce(v_dir, 'desc') = 'desc' then
@@ -5774,7 +5869,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -5794,7 +5889,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -5814,7 +5909,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -5834,7 +5929,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -5854,7 +5949,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -6189,7 +6284,7 @@ grant execute on function "better_supabase"."list_knowledge_documents"(uuid, tex
 -- The documents the caller can read in a tenant as a keyset page (ADR 1077).
 -- filters is { collectionId (one uuid), scopeId (one uuid), subjectType, subjectId,
 -- scope (a value or a list), status (a value or a list), search (title), sort
--- (createdAt, title), direction, facet, count, limit, after, offset, paged,
+-- (createdAt, title), direction, facet, count, limit, after, paged,
 -- total, totalCap }. With a collection, its documents, system ones included.
 create or replace function "better_supabase"."page_knowledge_documents"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -6208,7 +6303,6 @@ declare
   v_subject_type text := nullif(case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then v_filters #>> '{subjectType,0}' else v_filters ->> 'subjectType' end, '');
   v_subject_id text := nullif(case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then v_filters #>> '{subjectId,0}' else v_filters ->> 'subjectId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -6225,8 +6319,8 @@ begin
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'collectionId') = 'array' then v_filters -> 'collectionId' when jsonb_typeof(v_filters -> 'collectionId') in ('string', 'number') then jsonb_build_array(v_filters -> 'collectionId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then v_filters -> 'scopeId' when jsonb_typeof(v_filters -> 'scopeId') in ('string', 'number') then jsonb_build_array(v_filters -> 'scopeId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'collectionId and scopeId are uuids' using errcode = '22023', hint = 'KNOWLEDGE_DOCUMENT_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'KNOWLEDGE_DOCUMENT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'KNOWLEDGE_DOCUMENT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('scope', 'status') then
@@ -6296,7 +6390,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -6321,7 +6415,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -6346,7 +6440,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -6371,7 +6465,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -6396,7 +6490,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -6421,7 +6515,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -6484,7 +6578,10 @@ grant execute on function "better_supabase"."delete_knowledge_document"(uuid) to
 -- chunk_id, organization_id, content, metadata, title, score}; chunk_id is
 -- the document id and idx joined by '#', and organization_id is null for a
 -- system document. The custom plan setting lets the planner fold the null
--- collections parameter, so the collection filter can use its index.
+-- collections parameter, so the collection filter can use its index. A
+-- query embedding needs the model that made it: only chunks of documents
+-- embedded by that model are compared, since vectors of two models live in
+-- different spaces.
 
 create or replace function "better_supabase"."knowledge_search"(
   tenant uuid,
@@ -6494,7 +6591,8 @@ create or replace function "better_supabase"."knowledge_search"(
   k integer default 8,
   filter jsonb default null,
   collections uuid[] default null,
-  priority_order boolean default true
+  priority_order boolean default true,
+  model text default null
 )
 returns jsonb
 language plpgsql
@@ -6509,9 +6607,12 @@ declare
   v_scopes jsonb := case when jsonb_typeof(knowledge_search.scopes) = 'object' then knowledge_search.scopes -> 'items' else knowledge_search.scopes end;
   v_rows jsonb;
 begin
+  if knowledge_search.query_embedding is not null and knowledge_search.model is null then
+    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'KNOWLEDGE_MODEL_REQUIRED';
+  end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
   with docs as materialized (
-    select x."id" as id, x."tenant_id" as doc_tenant, x."title" as title, coalesce((select kc."priority" from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "better_supabase"."knowledge_documents" x
+    select x."id" as id, x."tenant_id" as doc_tenant, x."title" as title, x."embedding_model" as model, coalesce((select kc."priority" from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "better_supabase"."knowledge_documents" x
     where (x."tenant_id" = knowledge_search.tenant or x."tenant_id" is null)
       and (x."collection_id" is null or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility"::text <> 'disabled'))
       and (knowledge_search.collections is null or x."collection_id" = any(knowledge_search.collections))
@@ -6527,7 +6628,7 @@ begin
     select t."document_id" as document_id, t."idx" as idx, t."embedding" operator(extensions.<=>) knowledge_search.query_embedding as distance
     from "better_supabase"."knowledge_chunks" t
     where knowledge_search.query_embedding is not null and t."embedding" is not null
-      and t."document_id" in (select docs.id from docs)
+      and t."document_id" in (select docs.id from docs where docs.model = knowledge_search.model)
     order by t."embedding" operator(extensions.<=>) knowledge_search.query_embedding
     limit v_candidates
   ),
@@ -6565,8 +6666,8 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean) from public, anon;
-grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean) to authenticated, service_role;
+revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text) from public, anon;
+grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text) to authenticated, service_role;
 
 -- The chunks of a document still waiting for an embedding, for the worker,
 -- with the md5 of each content it passes back to set_knowledge_embeddings.
@@ -6591,7 +6692,10 @@ grant execute on function "better_supabase"."pending_knowledge_chunks"(uuid, int
 -- Stores embeddings ([{"idx", "hash", "embedding"}], or {"items": list}) and marks the
 -- document ready once no chunk is missing one. Returns how many chunks still wait.
 -- hash is the md5 of the content that was embedded: a chunk rewritten since
--- then keeps waiting instead of taking a vector of its old text.
+-- then keeps waiting instead of taking a vector of its old text. Every
+-- embedding is pinned to a model: the call names it unless the document
+-- already has one, and a document keeps one model, so another model is
+-- refused while chunks still hold vectors of the first (reembed clears them).
 create or replace function "better_supabase"."set_knowledge_embeddings"(document_id uuid, embeddings jsonb, model text default null)
 returns integer
 language plpgsql
@@ -6600,8 +6704,17 @@ set search_path = ''
 as $$
 declare
   v_remaining integer;
+  v_model text;
   v_items jsonb := case when jsonb_typeof(set_knowledge_embeddings.embeddings) = 'object' then set_knowledge_embeddings.embeddings -> 'items' else set_knowledge_embeddings.embeddings end;
 begin
+  select x."embedding_model" into v_model from "better_supabase"."knowledge_documents" x where x."id" = set_knowledge_embeddings.document_id for update;
+  if coalesce(set_knowledge_embeddings.model, v_model) is null then
+    raise exception 'embeddings need the model that made them' using errcode = '22023', hint = 'KNOWLEDGE_MODEL_REQUIRED';
+  end if;
+  if set_knowledge_embeddings.model is distinct from v_model and set_knowledge_embeddings.model is not null and v_model is not null
+    and exists (select 1 from "better_supabase"."knowledge_chunks" t where t."document_id" = set_knowledge_embeddings.document_id and t."embedding" is not null) then
+    raise exception 'document % is embedded by %, not %', set_knowledge_embeddings.document_id, v_model, set_knowledge_embeddings.model using errcode = '22023', hint = 'KNOWLEDGE_MODEL_MISMATCH';
+  end if;
   update "better_supabase"."knowledge_chunks" t set
     "embedding" = (e.value ->> 'embedding')::extensions.vector(1536),
     "embedding_hash" = e.value ->> 'hash'
@@ -6716,24 +6829,31 @@ create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_collection
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."knowledge_documents"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."knowledge_collections"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block-data knowledge
--- @bsb-hash sha256:31229537e7fd8ac633d9c419d45cd77587d9d01d8e8ecb4cc956111f5a29f98c
+-- @bsb-hash sha256:6249c23670bb5e451101262fb118aaf553aa1db2157f2a503ee6691e9d49faf7
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('knowledge', 7, 'managed')
+values ('knowledge', 8, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
--- @bsb-block knowledge@7 managed
--- @bsb-hash sha256:5585bca9a109da5024bd949567a1ef4cff8e4a32086519b935a979db31791e97
+-- @bsb-block knowledge@8 managed
+-- @bsb-hash sha256:3e5b1c1c11d9fb9db1d35bc3bba3f5128aff92d2f5b36e295e684d2a45f8c7ee
 -- Documents and chunks for retrieval with an embedding and a tsvector each, scoped to an organization, agent, project, chat, user or record (subject) and grouped into collections with a visibility, a priority and grants, plus system documents shared with every tenant; hybrid search with reciprocal rank fusion, chunks that keep their embedding when unchanged, and an embed job per document when jobs is installed. With ai-files and jobs, queue_knowledge_file ingests a file through a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6916,7 +7036,7 @@ grant execute on function "better_supabase"."list_knowledge_collections"(uuid) t
 -- The collections the caller can read in a tenant as a keyset page (ADR 1077),
 -- system ones included, highest priority first. filters is { visibility (a
 -- value or a list), search (name, description), sort (priority, name,
--- createdAt), direction, facet, count, limit, after, offset, paged, total,
+-- createdAt), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function "better_supabase"."page_knowledge_collections"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -6931,7 +7051,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -6945,8 +7064,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'KNOWLEDGE_COLLECTION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('visibility') then
@@ -7001,7 +7120,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -7021,7 +7140,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'priority' and coalesce(v_dir, 'desc') = 'asc' then
@@ -7041,7 +7160,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."priority" asc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'priority' and coalesce(v_dir, 'desc') = 'desc' then
@@ -7061,7 +7180,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."priority" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."priority" desc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -7081,7 +7200,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -7101,7 +7220,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -7121,7 +7240,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -7141,7 +7260,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -7487,7 +7606,7 @@ grant execute on function "better_supabase"."list_knowledge_documents"(uuid, tex
 -- The documents the caller can read in a tenant as a keyset page (ADR 1077).
 -- filters is { collectionId (one uuid), scopeId (one uuid), subjectType, subjectId,
 -- scope (a value or a list), status (a value or a list), search (title), sort
--- (createdAt, title), direction, facet, count, limit, after, offset, paged,
+-- (createdAt, title), direction, facet, count, limit, after, paged,
 -- total, totalCap }. With a collection, its documents, system ones included.
 create or replace function "better_supabase"."page_knowledge_documents"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -7506,7 +7625,6 @@ declare
   v_subject_type text := nullif(case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then v_filters #>> '{subjectType,0}' else v_filters ->> 'subjectType' end, '');
   v_subject_id text := nullif(case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then v_filters #>> '{subjectId,0}' else v_filters ->> 'subjectId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -7523,8 +7641,8 @@ begin
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'collectionId') = 'array' then v_filters -> 'collectionId' when jsonb_typeof(v_filters -> 'collectionId') in ('string', 'number') then jsonb_build_array(v_filters -> 'collectionId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'scopeId') = 'array' then v_filters -> 'scopeId' when jsonb_typeof(v_filters -> 'scopeId') in ('string', 'number') then jsonb_build_array(v_filters -> 'scopeId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'collectionId and scopeId are uuids' using errcode = '22023', hint = 'KNOWLEDGE_DOCUMENT_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'KNOWLEDGE_DOCUMENT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'KNOWLEDGE_DOCUMENT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('scope', 'status') then
@@ -7594,7 +7712,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -7619,7 +7737,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -7644,7 +7762,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -7669,7 +7787,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -7694,7 +7812,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -7719,7 +7837,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -7782,7 +7900,10 @@ grant execute on function "better_supabase"."delete_knowledge_document"(uuid) to
 -- chunk_id, organization_id, content, metadata, title, score}; chunk_id is
 -- the document id and idx joined by '#', and organization_id is null for a
 -- system document. The custom plan setting lets the planner fold the null
--- collections parameter, so the collection filter can use its index.
+-- collections parameter, so the collection filter can use its index. A
+-- query embedding needs the model that made it: only chunks of documents
+-- embedded by that model are compared, since vectors of two models live in
+-- different spaces.
 
 create or replace function "better_supabase"."knowledge_search"(
   tenant uuid,
@@ -7792,7 +7913,8 @@ create or replace function "better_supabase"."knowledge_search"(
   k integer default 8,
   filter jsonb default null,
   collections uuid[] default null,
-  priority_order boolean default true
+  priority_order boolean default true,
+  model text default null
 )
 returns jsonb
 language plpgsql
@@ -7807,9 +7929,12 @@ declare
   v_scopes jsonb := case when jsonb_typeof(knowledge_search.scopes) = 'object' then knowledge_search.scopes -> 'items' else knowledge_search.scopes end;
   v_rows jsonb;
 begin
+  if knowledge_search.query_embedding is not null and knowledge_search.model is null then
+    raise exception 'a query embedding needs the model that made it' using errcode = '22023', hint = 'KNOWLEDGE_MODEL_REQUIRED';
+  end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
   with docs as materialized (
-    select x."id" as id, x."org_id" as doc_tenant, x."title" as title, coalesce((select kc."priority" from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "better_supabase"."knowledge_documents" x
+    select x."id" as id, x."org_id" as doc_tenant, x."title" as title, x."embedding_model" as model, coalesce((select kc."priority" from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id"), 0) as priority from "better_supabase"."knowledge_documents" x
     where (x."org_id" = knowledge_search.tenant or x."org_id" is null)
       and (x."collection_id" is null or exists (select 1 from "better_supabase"."knowledge_collections" kc where kc."id" = x."collection_id" and kc."visibility" <> 'disabled'))
       and (knowledge_search.collections is null or x."collection_id" = any(knowledge_search.collections))
@@ -7825,7 +7950,7 @@ begin
     select t."document_id" as document_id, t."idx" as idx, t."embedding" operator(extensions.<=>) knowledge_search.query_embedding as distance
     from "better_supabase"."knowledge_chunks" t
     where knowledge_search.query_embedding is not null and t."embedding" is not null
-      and t."document_id" in (select docs.id from docs)
+      and t."document_id" in (select docs.id from docs where docs.model = knowledge_search.model)
     order by t."embedding" operator(extensions.<=>) knowledge_search.query_embedding
     limit v_candidates
   ),
@@ -7863,8 +7988,8 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean) from public, anon;
-grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean) to authenticated, service_role;
+revoke execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text) from public, anon;
+grant execute on function "better_supabase"."knowledge_search"(uuid, extensions.vector, text, jsonb, integer, jsonb, uuid[], boolean, text) to authenticated, service_role;
 
 -- The chunks of a document still waiting for an embedding, for the worker,
 -- with the md5 of each content it passes back to set_knowledge_embeddings.
@@ -7889,7 +8014,10 @@ grant execute on function "better_supabase"."pending_knowledge_chunks"(uuid, int
 -- Stores embeddings ([{"idx", "hash", "embedding"}], or {"items": list}) and marks the
 -- document ready once no chunk is missing one. Returns how many chunks still wait.
 -- hash is the md5 of the content that was embedded: a chunk rewritten since
--- then keeps waiting instead of taking a vector of its old text.
+-- then keeps waiting instead of taking a vector of its old text. Every
+-- embedding is pinned to a model: the call names it unless the document
+-- already has one, and a document keeps one model, so another model is
+-- refused while chunks still hold vectors of the first (reembed clears them).
 create or replace function "better_supabase"."set_knowledge_embeddings"(document_id uuid, embeddings jsonb, model text default null)
 returns integer
 language plpgsql
@@ -7898,8 +8026,17 @@ set search_path = ''
 as $$
 declare
   v_remaining integer;
+  v_model text;
   v_items jsonb := case when jsonb_typeof(set_knowledge_embeddings.embeddings) = 'object' then set_knowledge_embeddings.embeddings -> 'items' else set_knowledge_embeddings.embeddings end;
 begin
+  select x."embedding_model" into v_model from "better_supabase"."knowledge_documents" x where x."id" = set_knowledge_embeddings.document_id for update;
+  if coalesce(set_knowledge_embeddings.model, v_model) is null then
+    raise exception 'embeddings need the model that made them' using errcode = '22023', hint = 'KNOWLEDGE_MODEL_REQUIRED';
+  end if;
+  if set_knowledge_embeddings.model is distinct from v_model and set_knowledge_embeddings.model is not null and v_model is not null
+    and exists (select 1 from "better_supabase"."knowledge_chunks" t where t."document_id" = set_knowledge_embeddings.document_id and t."embedding" is not null) then
+    raise exception 'document % is embedded by %, not %', set_knowledge_embeddings.document_id, v_model, set_knowledge_embeddings.model using errcode = '22023', hint = 'KNOWLEDGE_MODEL_MISMATCH';
+  end if;
   update "better_supabase"."knowledge_chunks" t set
     "embedding" = (e.value ->> 'embedding')::extensions.vector(1536),
     "embedding_hash" = e.value ->> 'hash'
@@ -8014,16 +8151,23 @@ create policy bsb_tenant_scope_delete on "better_supabase"."knowledge_collection
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."knowledge_documents"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."knowledge_collections"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_049_knowledge.sql
 -- better-supabase module: knowledge
 -- @bsb-block-data knowledge
--- @bsb-hash sha256:31229537e7fd8ac633d9c419d45cd77587d9d01d8e8ecb4cc956111f5a29f98c
+-- @bsb-hash sha256:6249c23670bb5e451101262fb118aaf553aa1db2157f2a503ee6691e9d49faf7
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('knowledge', 7, 'managed')
+values ('knowledge', 8, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

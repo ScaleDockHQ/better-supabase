@@ -274,6 +274,7 @@ const NAMES: BlockSqlNames = {
         startAt: "start_at",
         endAt: "end_at",
         dueAt: "due_at",
+        dueOn: "due_on",
         pipeline: "pipeline_id",
         stage: "stage_id",
         stageEnteredAt: "stage_entered_at",
@@ -322,6 +323,7 @@ const NAMES: BlockSqlNames = {
         "milestone",
         "duplicateOf",
         "snoozedUntil",
+        "dueOn",
       ],
       typed: ["state", "closeReason"],
       mappable: ["priority"],
@@ -682,7 +684,7 @@ create table if not exists ${t("items")} (
   ${w("parent")} uuid references ${t("items")} (${w("id")}) on delete cascade,
   ${w("team")} uuid,${column("items", "project", (name) => `${name} uuid${ctx.hasTable("projects") ? ` references ${t("projects")} (${p("id")}) on delete set null` : ""}`)}${column("items", "iteration", (name) => `${name} uuid${ctx.hasTable("iterations") ? ` references ${t("iterations")} (${i("id")}) on delete set null` : ""}`)}
   ${w("priority")} smallint not null default 0 check (${w("priority")} between 0 and 4),${column("items", "estimate", (name) => `${name} numeric(10, 2) check (${name} >= 0)`)}${column("items", "estimatedMinutes", (name) => `${name} integer check (${name} >= 0)`)}${column("items", "progress", (name) => `${name} smallint check (${name} between 0 and 100)`)}${column("items", "startAt", (name) => `${name} timestamptz`)}${column("items", "endAt", (name) => `${name} timestamptz`)}
-  ${w("dueAt")} timestamptz,
+  ${w("dueAt")} timestamptz,${column("items", "dueOn", (name) => `${name} date`)}
   ${w("pipeline")} uuid,
   ${w("stage")} uuid,
   ${w("stageEnteredAt")} timestamptz,
@@ -768,7 +770,7 @@ ${ctx.has("items", "holdKind") ? `    new.${w("holdKind")} := null;\n` : ""}${ct
       : `case new.${w("state")} when 'completed' then 'completed' else 'not_planned' end`,
   );
 
-  const dates = ["startAt", "endAt", "dueAt"]
+  const dates = ["startAt", "endAt", "dueAt", "dueOn"]
     .filter((logical) => ctx.has("items", logical))
     .map((logical) => w(logical))
     .map((column) => `new.${column} is distinct from old.${column}`)

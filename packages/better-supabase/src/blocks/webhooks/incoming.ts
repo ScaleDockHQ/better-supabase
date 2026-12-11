@@ -184,7 +184,7 @@ export function createIncomingWebhooks(
         } else if (endpoint.verify === "shared-secret") {
           const given =
             request.headers.get(
-              endpoint.signature_header ?? "x-webhook-secret",
+              endpoint.signature_header ?? "webhook-secret",
             ) ?? "";
 
           const matches =
@@ -197,6 +197,7 @@ export function createIncomingWebhooks(
           if (given === "" || !matches) {
             return await problem(
               dbError("unauthorized", "Invalid webhook secret", {
+                challenge: "",
                 code: "WEBHOOK_INVALID_SIGNATURE",
               }),
               endpoint.id,
@@ -224,6 +225,7 @@ export function createIncomingWebhooks(
           if (!timingSafeEqual(signature, expected)) {
             return await problem(
               dbError("unauthorized", "Invalid webhook signature", {
+                challenge: "",
                 code: "WEBHOOK_INVALID_SIGNATURE",
               }),
               endpoint.id,
@@ -247,7 +249,7 @@ export function createIncomingWebhooks(
 
         const secretHeader =
           endpoint.verify === "shared-secret"
-            ? (endpoint.signature_header ?? "x-webhook-secret").toLowerCase()
+            ? (endpoint.signature_header ?? "webhook-secret").toLowerCase()
             : undefined;
 
         const kept: [string, string][] = (options.keepHeaders ?? []).flatMap(
@@ -335,7 +337,7 @@ export function createIncomingWebhooks(
           };
         },
       ),
-    list: ({ tenant, subject, pageSize, skip, newestFirst }) =>
+    list: ({ tenant, subject, pageSize, after, newestFirst }) =>
       call(
         "list_incoming_webhooks",
         {
@@ -343,7 +345,7 @@ export function createIncomingWebhooks(
           subject_type: subject?.type ?? null,
           subject_id: subject?.id ?? null,
           page_size: pageSize ?? null,
-          skip: skip ?? 0,
+          after: after ?? null,
           newest_first: newestFirst ?? false,
         },
         (value) =>

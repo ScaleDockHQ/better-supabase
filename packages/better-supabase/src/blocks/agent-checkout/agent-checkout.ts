@@ -27,6 +27,7 @@ import { withBlockHooks } from "../../core/block-hooks.ts";
 import { requireTenant } from "../../core/block-tenant.ts";
 import { entityList } from "../../core/entity-list.ts";
 import { dbError } from "../../core/errors.ts";
+import { jcs } from "../../core/jcs.ts";
 import { JwsError, verifyCompact } from "../../core/jws.ts";
 import { AsyncResult, err, ok } from "../../core/result.ts";
 import {
@@ -95,9 +96,20 @@ export interface CreatedCheckoutSession extends CheckoutSession {
 export interface CreateCheckoutSessionInput {
   readonly cartId: string;
   readonly protocol: CheckoutProtocol;
-  /** The agent's `Idempotency-Key`; the same key and cart return one session. */
+  /**
+   * The agent's `Idempotency-Key`, scoped to the caller: the same key with the
+   * same request returns one session, the same key with another request fails
+   * with `CHECKOUT_IDEMPOTENCY_CONFLICT` (answer it 422), and another caller's
+   * key is never replayed.
+   */
   readonly idempotencyKey: string;
   readonly expiresAt?: Temporal.Instant;
+  /**
+   * The agent's request body as it sent it. It is hashed (canonical JSON, RFC
+   * 8785 key order) with the cart, protocol and expiry, so a retry with a
+   * changed body is a conflict, not a replay.
+   */
+  readonly body?: unknown;
 }
 
 export interface UpdateCheckoutSessionInput {
@@ -141,20 +153,20 @@ export interface VerifiedMandate {
   /** A closed mandate's binding to one session and priced total. */
   readonly sessionId?: string;
   readonly checkoutHash?: string;
+  /** A closed mandate's signed Checkout JWT, which `checkoutHash` hashes. */
+  readonly checkoutJwt?: string;
   readonly claims: Readonly<Record<string, unknown>>;
 }
 
 export type SignMandateInput =
   | {
       readonly kind: "open";
-      readonly subject: string;
       /** The most one checkout under this mandate may total. */
       readonly maxTotal: Money;
       readonly expiresAt: Temporal.Instant;
     }
   | {
       readonly kind: "closed";
-      readonly subject: string;
       /** The session whose cart, at today's price, the mandate binds. */
       readonly sessionId: string;
       readonly expiresAt: Temporal.Instant;
@@ -245,6 +257,18 @@ export interface AgentCheckout {
   revokeMandate(mandateId: string): AsyncResultType<boolean>;
 }
 
+/** What `approve` is asked: one session at its priced total. */
+export interface CheckoutApprovalRequest {
+  readonly session: CheckoutSession;
+  readonly total: Money;
+  /** The signed Checkout JWT of the session and total. */
+  readonly checkoutJwt: string;
+  /** `checkoutHash(checkoutJwt)`: what the approval must be bound to. */
+  readonly checkoutHash: string;
+  /** The open mandate the agent presented, when it presented one. */
+  readonly mandate?: VerifiedMandate;
+}
+
 /** Options for {@link createAgentCheckout}. */
 export interface AgentCheckoutOptions extends BlockOptions {
   /** Prices carts and runs the checkout; its payment provider takes the money. */
@@ -255,10 +279,24 @@ export interface AgentCheckoutOptions extends BlockOptions {
     readonly owner: SigningKeyOwner;
   };
   /**
-   * `required` refuses to complete a session without a verified mandate.
-   * Default `optional`.
+   * `required` refuses to complete a session without a verified mandate;
+   * `optional` lets a session complete without one (through `approve`). Default
+   * `required`.
    */
   readonly mandates?: "optional" | "required";
+  /**
+   * The signed-in user the calls act for (the session's `sub`). A mandate is
+   * signed for this user only, and a mandate for another user is refused. Take
+   * it from the verified session, never from the agent's input.
+   */
+  readonly principal?: string;
+  /**
+   * Asks the user to approve one checkout when no closed mandate binds it (an
+   * open mandate, or none): resolves `true` only for an approval of this exact
+   * `checkoutHash`. Without it such a checkout fails with
+   * `AGENT_CHECKOUT_APPROVAL_REQUIRED`.
+   */
+  readonly approve?: (request: CheckoutApprovalRequest) => Promise<boolean>;
   /** `before` and `after` hooks per method (ADR 0015). */
   readonly hooks?: NoInfer<BlockHooks<AgentCheckout>>;
   /** Receives the errors `after` hooks throw. Default: `console`. */
@@ -292,12 +330,37 @@ const seconds = (instant: Temporal.Instant): number =>
   Math.floor(instant.epochMilliseconds / 1000);
 
 /**
- * The hash a closed mandate binds: the cart and the total it priced at, so a
- * changed cart or price no longer matches.
+ * The AP2 `checkout_hash` of a Checkout JWT: the base64url SHA-256 of the exact
+ * compact string, so a closed mandate binds one signed cart and total.
  */
-export function checkoutHash(cartId: string, total: Money): Promise<string> {
-  return sha256Hex(`${cartId}:${total.amount.toString()}:${total.currency}`);
+export async function checkoutHash(checkoutJwt: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(checkoutJwt),
+  );
+
+  return btoa(String.fromCodePoint(...new Uint8Array(digest)))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/[=]+$/u, "");
 }
+
+/** The JWT and mandate claims a mandate may carry; any other one denies. */
+const MANDATE_CLAIMS: ReadonlySet<string> = new Set([
+  "iss",
+  "sub",
+  "aud",
+  "iat",
+  "nbf",
+  "exp",
+  "jti",
+  "cnf",
+  "vct",
+  "max_total",
+  "session_id",
+  "checkout_hash",
+  "checkout_jwt",
+]);
 
 function sessionOf(value: unknown, fn: string): CheckoutSession {
   const row = recordOf(value, fn);
@@ -381,10 +444,20 @@ function verifiedOf(
     return refuse("AGENT_MANDATE_EXPIRED", "The mandate expired");
   }
 
+  const unknown = Object.keys(claims).find((key) => !MANDATE_CLAIMS.has(key));
+
+  if (unknown !== undefined) {
+    return refuse(
+      "AGENT_MANDATE_INVALID",
+      `The mandate carries a constraint this checkout cannot enforce: ${unknown}`,
+    );
+  }
+
   const kind: AgentMandateKind = vct === MANDATE_KINDS.open ? "open" : "closed";
 
   const maxTotal = moneyClaim(claims["max_total"]);
   const hash = claims["checkout_hash"];
+  const checkoutJwt = claims["checkout_jwt"];
   const sessionId = claims["session_id"];
 
   if (kind === "open" && maxTotal === undefined) {
@@ -396,11 +469,20 @@ function verifiedOf(
 
   if (
     kind === "closed" &&
-    (typeof hash !== "string" || typeof sessionId !== "string")
+    (typeof hash !== "string" ||
+      typeof sessionId !== "string" ||
+      typeof checkoutJwt !== "string")
   ) {
     return refuse(
       "AGENT_MANDATE_INVALID",
-      "A closed mandate carries checkout_hash and session_id",
+      "A closed mandate carries checkout_jwt, checkout_hash and session_id",
+    );
+  }
+
+  if (kind === "open" && (hash !== undefined || sessionId !== undefined)) {
+    return refuse(
+      "AGENT_MANDATE_INVALID",
+      "An open mandate carries no checkout binding",
     );
   }
 
@@ -413,6 +495,7 @@ function verifiedOf(
     ...(typeof header["kid"] === "string" ? { issuerKid: header["kid"] } : {}),
     ...(maxTotal === undefined ? {} : { maxTotal }),
     ...(typeof hash === "string" ? { checkoutHash: hash } : {}),
+    ...(typeof checkoutJwt === "string" ? { checkoutJwt } : {}),
     ...(typeof sessionId === "string" ? { sessionId } : {}),
   });
 }
@@ -538,32 +621,145 @@ export function createAgentCheckout(
       );
     });
 
-  // The mandate must authorize this session's priced total.
-  const authorize = async (
+  /** The merchant's signed Checkout JWT of a session at its priced total. */
+  const signCheckout = (
+    session: CheckoutSession,
+    total: Money,
+  ): AsyncResultType<string> =>
+    AsyncResult.from(async () => {
+      const signing = needs(options.signing, "signing");
+
+      if (!signing.ok) {
+        return signing;
+      }
+
+      return signing.data.keys
+        .signer({ owner: signing.data.owner })
+        .signJwt({
+          typ: "checkout",
+          session_id: session.id,
+          cart_id: session.cartId,
+          total: { amount: total.amount.toString(), currency: total.currency },
+          iat: Math.floor(Date.now() / 1000),
+        });
+    });
+
+  /** Whether a closed mandate's Checkout JWT is ours and binds this checkout. */
+  const bindsCheckout = async (
     verified: VerifiedMandate,
     session: CheckoutSession,
     total: Money,
   ): Promise<Result<undefined>> => {
-    if (verified.kind === "open") {
-      const max = verified.maxTotal;
+    const mismatch = refuse(
+      "AGENT_MANDATE_MISMATCH",
+      "The closed mandate does not bind this cart and total",
+    );
 
-      return max !== undefined &&
-        max.currency === total.currency &&
-        max.amount >= total.amount
-        ? ok(undefined)
-        : refuse(
-            "AGENT_MANDATE_LIMIT",
-            "The total is above what the open mandate allows",
-          );
+    const jwt = verified.checkoutJwt;
+
+    if (
+      jwt === undefined ||
+      verified.sessionId !== session.id ||
+      verified.checkoutHash !== (await checkoutHash(jwt))
+    ) {
+      return mismatch;
     }
 
-    return verified.sessionId === session.id &&
-      verified.checkoutHash === (await checkoutHash(session.cartId, total))
-      ? ok(undefined)
-      : refuse(
-          "AGENT_MANDATE_MISMATCH",
-          "The closed mandate does not bind this cart and total",
+    const signing = needs(options.signing, "signing");
+
+    if (!signing.ok) {
+      return signing;
+    }
+
+    const jwks = await signing.data.keys.jwks({ owner: signing.data.owner });
+
+    if (!jwks.ok) {
+      return jwks;
+    }
+
+    try {
+      const { payload } = await verifyCompact(jwt, jwks.data);
+      const signed = moneyClaim(payload["total"]);
+
+      return payload["typ"] === "checkout" &&
+        payload["session_id"] === session.id &&
+        payload["cart_id"] === session.cartId &&
+        signed?.currency === total.currency &&
+        signed.amount === total.amount
+        ? ok(undefined)
+        : mismatch;
+    } catch (error) {
+      if (error instanceof JwsError) {
+        return mismatch;
+      }
+
+      throw error;
+    }
+  };
+
+  // The mandate must authorize this session's priced total, and a checkout no
+  // closed mandate binds needs the user's approval of its checkout hash.
+  const authorize = async (
+    verified: VerifiedMandate | undefined,
+    session: CheckoutSession,
+    total: Money,
+  ): Promise<Result<undefined>> => {
+    if (
+      verified !== undefined &&
+      options.principal !== undefined &&
+      verified.subject !== options.principal
+    ) {
+      return refuse(
+        "AGENT_MANDATE_SUBJECT",
+        "The mandate was signed for another user",
+      );
+    }
+
+    if (verified?.kind === "closed") {
+      return bindsCheckout(verified, session, total);
+    }
+
+    if (verified?.kind === "open") {
+      const max = verified.maxTotal;
+
+      if (
+        max === undefined ||
+        max.currency !== total.currency ||
+        max.amount < total.amount
+      ) {
+        return refuse(
+          "AGENT_MANDATE_LIMIT",
+          "The total is above what the open mandate allows",
         );
+      }
+    }
+
+    if (options.approve === undefined) {
+      return refuse(
+        "AGENT_CHECKOUT_APPROVAL_REQUIRED",
+        "This checkout needs a closed mandate or the user's approval (approve)",
+      );
+    }
+
+    const jwt = await signCheckout(session, total);
+
+    if (!jwt.ok) {
+      return jwt;
+    }
+
+    const approved = await options
+      .approve({
+        session,
+        total,
+        checkoutJwt: jwt.data,
+        checkoutHash: await checkoutHash(jwt.data),
+        ...(verified === undefined ? {} : { mandate: verified }),
+      })
+      .catch(() => false);
+
+    return approved
+      ? ok(undefined)
+      : refuse("AGENT_CHECKOUT_NOT_APPROVED", "The user did not approve");
   };
 
   const completeSession: AgentCheckout["completeSession"] = ({
@@ -613,11 +809,17 @@ export function createAgentCheckout(
       let stored: AgentMandate | undefined;
 
       if (input.mandate === undefined) {
-        if (options.mandates === "required") {
+        if (options.mandates !== "optional") {
           return refuse(
             "AGENT_MANDATE_REQUIRED",
             "This checkout needs an AP2 mandate",
           );
+        }
+
+        const allowed = await authorize(undefined, current, priced.data.total);
+
+        if (!allowed.ok) {
+          return allowed;
         }
       } else {
         const verified = await verifyMandate(input.mandate);
@@ -698,9 +900,15 @@ export function createAgentCheckout(
         return signing;
       }
 
+      const principal = needs(options.principal, "principal");
+
+      if (!principal.ok) {
+        return principal;
+      }
+
       const base = {
         vct: MANDATE_KINDS[input.kind],
-        sub: input.subject,
+        sub: principal.data,
         iat: Math.floor(Date.now() / 1000),
         exp: seconds(input.expiresAt),
         jti: crypto.randomUUID(),
@@ -723,13 +931,17 @@ export function createAgentCheckout(
           return priced;
         }
 
+        const jwt = await signCheckout(priced.data.session, priced.data.total);
+
+        if (!jwt.ok) {
+          return jwt;
+        }
+
         claims = {
           ...base,
           session_id: input.sessionId,
-          checkout_hash: await checkoutHash(
-            priced.data.session.cartId,
-            priced.data.total,
-          ),
+          checkout_jwt: jwt.data,
+          checkout_hash: await checkoutHash(jwt.data),
         };
       }
 
@@ -775,7 +987,14 @@ export function createAgentCheckout(
             cart_id: input.cartId,
             protocol: input.protocol,
             idempotency_key: input.idempotencyKey,
-            request_hash: await sha256Hex(`${input.protocol}:${input.cartId}`),
+            request_hash: await sha256Hex(
+              jcs({
+                protocol: input.protocol,
+                cartId: input.cartId,
+                expiresAt: input.expiresAt?.toString() ?? null,
+                body: input.body ?? null,
+              }),
+            ),
             expires_at: instantArg(input.expiresAt),
           },
           (value) => ({

@@ -1,5 +1,8 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { sqlString } from "../../core/template.ts";
+import { membershipDisabledAt } from "../shared.ts";
+
 /**
  * Statement-level bumps for a role's default permissions, platform assignments
  * and per-tenant overrides. A row trigger would bump once per changed key; one
@@ -7,18 +10,20 @@ import type { BlockSqlContext } from "../context.ts";
  * keeps claims from before the default changed.
  */
 export function roleAuthzBumps(ctx: BlockSqlContext): string {
+  const memberBump = membershipBump(ctx);
+
   if (
     !ctx.installedModules.includes("permissions") ||
     !ctx.installedModules.includes("memberships")
   ) {
-    return "";
+    return memberBump;
   }
 
   const permissions = ctx.of("permissions");
   const memberships = ctx.of("memberships");
 
   if (!permissions.hasTable("rolePermissions")) {
-    return "";
+    return memberBump;
   }
 
   const members = memberships.table("memberships");
@@ -68,7 +73,7 @@ create trigger bsb_${name}
     ? overrideBumps(permissions, members, memberUser, memberRole, memberTenant)
     : "";
 
-  return `
+  return `${memberBump}
 ${statement(
   "bump_inserted_role_members",
   "insert",
@@ -182,4 +187,32 @@ create trigger bsb_bump_override_members_delete
   after delete on ${table}
   referencing old table as changed
   for each statement execute function better_supabase.bump_override_members();`;
+}
+
+/**
+ * A row trigger on the memberships table: adding a member, removing one or
+ * changing a role (or suspending, with `disabledAt`) moves that user's version,
+ * so the next token and `hook_plan` read their claims again.
+ */
+function membershipBump(ctx: BlockSqlContext): string {
+  if (!ctx.installedModules.includes("memberships")) {
+    return "";
+  }
+
+  const memberships = ctx.of("memberships");
+  const table = memberships.table("memberships");
+  const user = memberships.colName("memberships", "user");
+  const role = memberships.col("memberships", "role");
+
+  const suspended = membershipDisabledAt(ctx);
+  const disabled = suspended === undefined ? "" : `, ${suspended}`;
+
+  return `
+
+-- A new membership, a removal or a role change changes the member's claims,
+-- so their version moves.
+drop trigger if exists bsb_membership_authz_version on ${table};
+create trigger bsb_membership_authz_version
+  after insert or delete or update of ${role}${disabled} on ${table}
+  for each row execute function better_supabase.bump_authz_version(${sqlString(user)});`;
 }

@@ -15,9 +15,13 @@ async function spreadTimes(
   columns: readonly string[],
 ): Promise<void> {
   await s.client.query("reset role");
+  // The shared bsb_updated_at trigger stamps now() on every update; replica
+  // mode skips it so the spread values stay.
+  await s.client.query("set local session_replication_role = replica");
   await s.client.query(
     `update better_supabase.${table} a set ${columns.map((column) => `${column} = now() + (r.n || ' minutes')::interval`).join(", ")} from (select id, row_number() over (order by random()) as n from better_supabase.${table}) r where r.id = a.id`,
   );
+  await s.client.query("set local session_replication_role = origin");
 }
 
 describe.skipIf(!live)("the F12 block lists follow the list contract", () => {

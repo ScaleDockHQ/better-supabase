@@ -2,7 +2,13 @@ import type { BlockSqlContext, BlockSqlNames } from "../context.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent } from "../../core/template.ts";
-import { lockTable, raise, schemaPreamble, serviceGrant } from "../shared.ts";
+import {
+  lockTable,
+  raise,
+  schemaPreamble,
+  serviceGrant,
+  sha256HexSql,
+} from "../shared.ts";
 import { evalPagesSql } from "./ai-evals-pages.ts";
 
 const DATASETS = {
@@ -31,7 +37,9 @@ const RUNS = {
   promptName: "prompt_name",
   promptVersion: "prompt_version",
   model: "model",
+  config: "config",
   scorers: "scorers",
+  scorerHash: "scorer_hash",
   status: "status",
   summary: "summary",
   createdAt: "created_at",
@@ -268,7 +276,9 @@ create table if not exists ${runs} (
   ${r("promptName")} text not null,
   ${r("promptVersion")} integer not null check (${r("promptVersion")} >= 1),
   ${r("model")} text not null,
+  ${r("config")} jsonb not null default '{}'::jsonb check (jsonb_typeof(${r("config")}) = 'object'),
   ${r("scorers")} jsonb not null default '[]'::jsonb check (jsonb_typeof(${r("scorers")}) = 'array'),
+  ${r("scorerHash")} text,
   ${r("status")} text not null default 'running' check (${r("status")} in ('running', 'completed', 'failed', 'cancelled')),
   ${r("summary")} jsonb,
   ${r("createdAt")} timestamptz not null default now(),
@@ -442,9 +452,14 @@ end;
 $$;
 ${serviceGrant(`${fn("list_eval_items")}(uuid, uuid, uuid, integer)`)}
 
--- Starts a run of a dataset against one prompt version and model. scorers
--- describes the scorers the run uses (name and kind) and is kept with it.
-create or replace function ${fn("create_eval_run")}(dataset uuid, prompt_name text, prompt_version integer, model text, scorers jsonb default '[]'::jsonb)
+-- Starts a run of a dataset against one prompt version and model. config
+-- holds what else decides the output (provider, temperature, topP,
+-- maxOutputTokens, seed), so a compare can tell runs apart. scorers describes
+-- the scorers the run uses and is kept with it, with a hash compare checks. An
+-- llm_judge scorer needs a judgeModel other than the model under test, since a
+-- model never grades itself.
+drop function if exists ${fn("create_eval_run")}(uuid, text, integer, text, jsonb);
+create or replace function ${fn("create_eval_run")}(dataset uuid, prompt_name text, prompt_version integer, model text, scorers jsonb default '[]'::jsonb, config jsonb default '{}'::jsonb)
 returns jsonb
 language plpgsql
 security definer
@@ -454,18 +469,35 @@ as $$
 declare
   v_dataset ${datasets}%rowtype;
   v_row ${runs}%rowtype;
+  v_scorers jsonb := coalesce(create_eval_run.scorers, '[]'::jsonb);
+  v_config jsonb := coalesce(create_eval_run.config, '{}'::jsonb);
 begin
   select x.* into v_dataset from ${datasets} x where x.${d("id")} = create_eval_run.dataset;
   if not found then
     ${missing("eval dataset", "AI_EVAL_DATASET_NOT_FOUND", "create_eval_run.dataset")}
   end if;
-  insert into ${runs} (${r("dataset")}, ${r("tenant")}, ${r("promptName")}, ${r("promptVersion")}, ${r("model")}, ${r("scorers")})
-  values (create_eval_run.dataset, v_dataset.${d("tenant")}, create_eval_run.prompt_name, create_eval_run.prompt_version, create_eval_run.model, coalesce(create_eval_run.scorers, '[]'::jsonb))
+  if jsonb_typeof(v_scorers) <> 'array' or jsonb_typeof(v_config) <> 'object' then
+    ${raise("scorers must be a JSON array and config a JSON object", "22023", "AI_EVAL_INVALID")}
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_scorers) e
+    where e.value ->> 'kind' = 'llm_judge' and coalesce(e.value ->> 'judgeModel', '') = ''
+  ) then
+    ${raise("An llm_judge scorer needs a judgeModel", "22023", "AI_EVAL_JUDGE_INVALID")}
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_scorers) e
+    where e.value ->> 'kind' = 'llm_judge' and e.value ->> 'judgeModel' = create_eval_run.model
+  ) then
+    ${raise("The judge model % is the model under test", "22023", "AI_EVAL_JUDGE_INVALID", "create_eval_run.model")}
+  end if;
+  insert into ${runs} (${r("dataset")}, ${r("tenant")}, ${r("promptName")}, ${r("promptVersion")}, ${r("model")}, ${r("config")}, ${r("scorers")}, ${r("scorerHash")})
+  values (create_eval_run.dataset, v_dataset.${d("tenant")}, create_eval_run.prompt_name, create_eval_run.prompt_version, create_eval_run.model, v_config, v_scorers, ${sha256HexSql("v_scorers::text")})
   returning * into v_row;
   return ${runJson("v_row")};
 end;
 $$;
-${serviceGrant(`${fn("create_eval_run")}(uuid, text, integer, text, jsonb)`)}
+${serviceGrant(`${fn("create_eval_run")}(uuid, text, integer, text, jsonb, jsonb)`)}
 
 -- Stores the output and scores of one item in a running run, replacing an
 -- earlier result so a retried job is safe. scores maps a scorer name to
@@ -636,8 +668,13 @@ ${serviceGrant(`${fn("list_eval_results")}(uuid, boolean, uuid, integer)`)}
 -- Compares two runs of the same dataset. An item regressed when the base run
 -- passed it and the candidate did not, or, with score_drop, when its average
 -- score fell by more than that. It improved on the reverse. Items only one run
--- has a result for count as missing.
-create or replace function ${fn("compare_eval_runs")}(base uuid, candidate uuid, score_drop numeric default null)
+-- has a result for count as missing. Runs compare only under the same sampling
+-- (temperature, topP, maxOutputTokens, seed) and the same scorers: a
+-- difference is refused unless allow_mismatch is true, and mismatches names
+-- each one either way. The model and provider may differ, since that is what
+-- a compare usually tests.
+drop function if exists ${fn("compare_eval_runs")}(uuid, uuid, numeric);
+create or replace function ${fn("compare_eval_runs")}(base uuid, candidate uuid, score_drop numeric default null, allow_mismatch boolean default false)
 returns jsonb
 language plpgsql
 stable
@@ -650,6 +687,7 @@ declare
   v_candidate ${runs}%rowtype;
   v_base_summary jsonb;
   v_candidate_summary jsonb;
+  v_mismatches jsonb;
 begin
   select x.* into v_base from ${runs} x where x.${r("id")} = compare_eval_runs.base;
   if not found then
@@ -661,6 +699,18 @@ begin
   end if;
   if v_base.${r("dataset")} <> v_candidate.${r("dataset")} then
     ${raise("Runs belong to different datasets", "22023", "AI_EVAL_RUN_MISMATCH")}
+  end if;
+  select coalesce(jsonb_agg(k.key order by k.key), '[]'::jsonb) into v_mismatches
+  from (
+    select c.key from unnest(array['temperature', 'topP', 'maxOutputTokens', 'seed']) as c(key)
+    where v_base.${r("config")} -> c.key is distinct from v_candidate.${r("config")} -> c.key
+    union all
+    select 'scorers'
+    where coalesce(v_base.${r("scorerHash")}, ${sha256HexSql(`v_base.${r("scorers")}::text`)})
+      is distinct from coalesce(v_candidate.${r("scorerHash")}, ${sha256HexSql(`v_candidate.${r("scorers")}::text`)})
+  ) k;
+  if jsonb_array_length(v_mismatches) > 0 and not coalesce(compare_eval_runs.allow_mismatch, false) then
+    ${raise("The runs differ in %; pass allow_mismatch to compare them anyway", "22023", "AI_EVAL_RUN_MISMATCH", "v_mismatches::text")}
   end if;
   v_base_summary := ${fn("eval_run_summary")}(compare_eval_runs.base);
   v_candidate_summary := ${fn("eval_run_summary")}(compare_eval_runs.candidate);
@@ -685,6 +735,7 @@ begin
     select jsonb_build_object(
       'base', v_base_summary,
       'candidate', v_candidate_summary,
+      'mismatches', v_mismatches,
       'pass_rate_delta', round(coalesce((v_candidate_summary ->> 'passRate')::numeric, 0) - coalesce((v_base_summary ->> 'passRate')::numeric, 0), 4),
       'regressions', coalesce(jsonb_agg(jsonb_build_object('item_id', t.item, 'base_score', t.base_score, 'candidate_score', t.candidate_score, 'base_output', t.base_output, 'candidate_output', t.candidate_output) order by t.item) filter (where t.kind = 'regression'), '[]'::jsonb),
       'improvements', coalesce(jsonb_agg(jsonb_build_object('item_id', t.item, 'base_score', t.base_score, 'candidate_score', t.candidate_score) order by t.item) filter (where t.kind = 'improvement'), '[]'::jsonb),
@@ -695,7 +746,7 @@ begin
   );
 end;
 $$;
-${serviceGrant(`${fn("compare_eval_runs")}(uuid, uuid, numeric)`)}`;
+${serviceGrant(`${fn("compare_eval_runs")}(uuid, uuid, numeric, boolean)`)}`;
 }
 
 export const AI_EVALS: BlockSqlDefinition = {
@@ -706,7 +757,21 @@ export const AI_EVALS: BlockSqlDefinition = {
   requires: [],
   integrates: ["ai-chat"],
   target: "schema",
-  version: 1,
+  version: 2,
   names: NAMES,
+  upgrades: [
+    {
+      from: 1,
+      description:
+        "eval_runs gains config (provider and sampling: temperature, topP, maxOutputTokens, seed) and scorer_hash. create_eval_run takes config and refuses an llm_judge scorer without a judgeModel or whose judge is the model under test (AI_EVAL_JUDGE_INVALID). compare_eval_runs refuses runs whose sampling or scorers differ (AI_EVAL_RUN_MISMATCH) unless allow_mismatch is true, and returns the differences as mismatches. Runs saved before keep config {} and a null scorer_hash, which compare hashes from scorers.",
+      sql: (ctx) => {
+        const runs = ctx.table("runs");
+        const config = ctx.col("runs", "config");
+
+        return `alter table ${runs} add column if not exists ${config} jsonb not null default '{}'::jsonb check (jsonb_typeof(${config}) = 'object');
+alter table ${runs} add column if not exists ${ctx.col("runs", "scorerHash")} text;`;
+      },
+    },
+  ],
   build,
 };

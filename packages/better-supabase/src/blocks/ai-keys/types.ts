@@ -19,6 +19,7 @@ import type {
   CredentialRef,
 } from "../../credentials/provider.ts";
 import type { BlockTemporalOptions, CursorPageOptions } from "../shared.ts";
+import type { AllowUrl } from "../webhooks/url-policy.ts";
 
 /**
  * A tenant's own key for a provider. The key itself stays in the credential
@@ -36,6 +37,8 @@ export interface AiProviderKey {
   readonly settings: Readonly<Record<string, unknown>>;
   readonly enabled: boolean;
   readonly createdBy: string | undefined;
+  /** When `resolve` last returned the key, to the minute. */
+  readonly lastUsedAt: Temporal.Instant | undefined;
   readonly createdAt: Temporal.Instant;
   readonly updatedAt: Temporal.Instant;
 }
@@ -48,6 +51,11 @@ export interface AiProviderKeyInput {
    */
   readonly credentialRef: CredentialRef;
   readonly name?: string;
+  /**
+   * The provider's other options, such as a region or a `baseURL`. A key named
+   * like a secret (`key`, `token`, `secret`, `password`, `authorization`) is
+   * refused at any depth, and `baseURL` must pass the client's `allowBaseUrl`.
+   */
   readonly settings?: Readonly<Record<string, unknown>>;
   readonly enabled?: boolean;
 }
@@ -154,6 +162,12 @@ export interface AiKeysOptions extends BlockTemporalOptions {
   readonly service?: BlockTransport;
   /** Resolves and revokes the keys' credential refs. */
   readonly credentials?: CredentialProvider;
+  /**
+   * Decides which `settings.baseURL` a key may name. Defaults to `publicUrl()`
+   * from `better-supabase/blocks/webhooks`: HTTPS, no credentials in the URL,
+   * public addresses only. Pass one on runtimes without `node:dns`.
+   */
+  readonly allowBaseUrl?: AllowUrl;
   /**
    * The module schema, or its API schema: `defineBlocks` passes it from
    * `blocks.generated.ts`. Default `better_supabase`.

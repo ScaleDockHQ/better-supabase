@@ -74,6 +74,13 @@ const providers = await section(
 const schemaOf = (list: readonly RfcSchema[], id: string): RfcSchema =>
   list.find((schema) => schema.id === id)!;
 
+/**
+ * Characteristics the block declares on purpose where the RFC 7643 schema gives
+ * another default: group names are unique per organization, and RFC 7643
+ * section 2.1 lets a service provider say so with `server` uniqueness.
+ */
+const DECLARED = new Set(["Group.displayName.uniqueness"]);
+
 function compare(
   ours: readonly ScimAttribute[],
   theirs: readonly RfcAttribute[],
@@ -104,6 +111,7 @@ function compare(
     ] as const) {
       if (
         key in rfcAttribute &&
+        !DECLARED.has(`${path}.${key}`) &&
         JSON.stringify(attribute[key]) !== JSON.stringify(rfcAttribute[key])
       ) {
         problems.push(

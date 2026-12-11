@@ -54,3 +54,5 @@ export type {
 } from "./events.ts";
 
 export { leaveBinding } from "./record-binding.ts";
+
+export { leaveFeedIcs, type LeaveFeedIcsOptions } from "./leave-ics.ts";

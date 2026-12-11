@@ -426,7 +426,7 @@ ${userGrant(`${fn("purge_course")}(uuid)`)}
 
 -- The organization's courses by title. Without courses.manage only the
 -- published ones. filters is { status (a value or a list of them), sort,
--- direction, facet, count, limit, after, offset, paged, total, totalCap } (ADR
+-- direction, facet, count, limit, after, paged, total, totalCap } (ADR
 -- 0749).
 create or replace function ${fn("list_courses")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb

@@ -21,6 +21,8 @@ import { requireTenant } from "../../core/block-tenant.ts";
 import { entityList, tenantOrOption } from "../../core/entity-list.ts";
 import { dbError } from "../../core/errors.ts";
 import { err, ok } from "../../core/result.ts";
+import { mailHeaders } from "../notifications/delivery.ts";
+import { unsubscribeTarget } from "../notifications/unsubscribe.ts";
 import {
   applyTemporal,
   blockCall,
@@ -39,7 +41,15 @@ import { enrollmentListSurface, sequenceListSurface } from "./lists.ts";
 
 const SEQUENCE_STATUSES = ["draft", "active", "paused", "archived"] as const;
 const RUN_STATUSES = ["active", "paused", "completed", "exited"] as const;
-const EXIT_REASONS = ["replied", "manual", "failed", "archived"] as const;
+
+const EXIT_REASONS = [
+  "replied",
+  "manual",
+  "failed",
+  "archived",
+  "unsubscribed",
+  "bounced",
+] as const;
 
 /** Only an active sequence takes enrollments and runs its steps. */
 export type SequenceStatus = (typeof SEQUENCE_STATUSES)[number];
@@ -47,7 +57,10 @@ export type SequenceStatus = (typeof SEQUENCE_STATUSES)[number];
 /** Where a recipient's run stands. */
 export type SequenceEnrollmentStatus = (typeof RUN_STATUSES)[number];
 
-/** Why a run exited. */
+/**
+ * Why a run exited. `unsubscribed` and `bounced` come from a suppression in the
+ * notifications block: a one-click unsubscribe or a complaint, or a bounce.
+ */
 export type SequenceExitReason = (typeof EXIT_REASONS)[number];
 
 /**
@@ -64,7 +77,10 @@ export interface SequenceEmailStep {
   readonly html?: string;
   /** The `templates` version the email was written from. */
   readonly templateVersionId?: string;
-  /** Tracks opens and clicks when mail-sync tracking is on. Default true. */
+  /**
+   * Tracks opens and clicks when mail-sync tracking is on and the recipient
+   * consented to it. Default false.
+   */
   readonly track?: boolean;
   /**
    * The consent purpose the email is sent under. With the `consents` block, a
@@ -250,9 +266,26 @@ export interface Sequences {
   runDue(options?: { readonly limit?: number }): AsyncResult<SequenceRunReport>;
 }
 
+/** Where the recipients of email steps unsubscribe (RFC 8058). */
+export interface SequenceUnsubscribeOptions {
+  /** The public `https:` route that runs `createUnsubscribeHandler`. */
+  readonly url: string;
+  /** The secret that route opens the tokens with. */
+  readonly secret: string;
+  /** A `mailto:` address next to the one-click URL. */
+  readonly mailto?: string;
+}
+
 export interface SequencesOptions extends BlockOptions {
   /** Sends email steps: the `mail-sync` block, which `createBlocks` passes. */
   readonly mailer?: BlockPorts["mailer"];
+  /**
+   * Every email step carries `List-Unsubscribe` and `List-Unsubscribe-Post`
+   * with a token for its recipient and sequence. The route's
+   * `createUnsubscribeHandler` suppresses the address, which ends the run.
+   * Without it an email step fails with `SEQUENCE_NO_UNSUBSCRIBE`.
+   */
+  readonly unsubscribe?: SequenceUnsubscribeOptions;
   readonly hooks?: NoInfer<BlockHooks<Sequences>>;
   /** Receives the errors `after` hooks throw. Default: `console`. */
   readonly logger?: Logger;
@@ -260,6 +293,8 @@ export interface SequencesOptions extends BlockOptions {
 
 interface EmailClaim {
   readonly enrollmentId: string;
+  readonly sequenceId: string;
+  readonly organizationId: string;
   readonly accountId?: string;
   readonly threadId?: string;
   readonly to: { readonly address: string; readonly name?: string };
@@ -442,6 +477,8 @@ function claimsOf(value: unknown): {
 
       return {
         enrollmentId: textOf(claim["enrollmentId"]),
+        sequenceId: textOf(claim["sequenceId"]),
+        organizationId: textOf(claim["organizationId"]),
         to: {
           address: textOf(to["address"]),
           ...(name === undefined ? {} : { name }),
@@ -456,16 +493,23 @@ function claimsOf(value: unknown): {
   };
 }
 
-/** The draft one claimed email step sends, placeholders filled. */
-export function sequenceDraft(claim: {
-  readonly to: { readonly address: string; readonly name?: string };
-  readonly threadId?: string;
-  readonly step: SequenceEmailStep;
-  readonly variables: Readonly<Record<string, unknown>>;
-}): MailSendDraft {
+/**
+ * The draft one claimed email step sends, placeholders filled, with the
+ * unsubscribe `headers` from `mailHeaders`.
+ */
+export function sequenceDraft(
+  claim: {
+    readonly to: { readonly address: string; readonly name?: string };
+    readonly threadId?: string;
+    readonly step: SequenceEmailStep;
+    readonly variables: Readonly<Record<string, unknown>>;
+  },
+  headers?: Readonly<Record<string, string>>,
+): MailSendDraft {
   const { step, variables } = claim;
 
   return {
+    ...(headers === undefined ? {} : { headers }),
     to: [claim.to],
     subject: fillPlaceholders(step.subject, variables),
     ...(step.text === undefined
@@ -534,9 +578,45 @@ export function createSequences(options: SequencesOptions): Sequences {
       );
     }
 
+    if (options.unsubscribe === undefined) {
+      return err(
+        dbError(
+          "unsupported",
+          "email steps need createSequences({ unsubscribe }) for their unsubscribe headers",
+          { hint: "SEQUENCE_NO_UNSUBSCRIBE" },
+        ),
+      );
+    }
+
+    let headers: Record<string, string>;
+
+    try {
+      headers = mailHeaders(
+        "notification",
+        await unsubscribeTarget({
+          url: options.unsubscribe.url,
+          secret: options.unsubscribe.secret,
+          ...(options.unsubscribe.mailto === undefined
+            ? {}
+            : { mailto: options.unsubscribe.mailto }),
+          scope: {
+            address: claim.to.address,
+            tenant: claim.organizationId,
+            list: `sequence:${claim.sequenceId}`,
+          },
+        }),
+      );
+    } catch (error) {
+      return err(
+        dbError("invalid_request", errorText(error), {
+          hint: "SEQUENCE_UNSUBSCRIBE_INVALID",
+        }),
+      );
+    }
+
     const sent = await options.mailer.send({
       accountId: claim.accountId,
-      draft: sequenceDraft(claim),
+      draft: sequenceDraft(claim, headers),
     });
 
     return sent.ok ? ok(sent.data.id) : sent;

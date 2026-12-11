@@ -895,7 +895,7 @@ ${userGrant(`${fn("list_deals_for_subject")}(${ctx.idType}, text, text, integer)
 -- fields ({ <field key>: value or list }, with the custom-fields block),
 -- search (name, identifier), sort (createdAt, closeOn, amount, name, field,
 -- fieldNumber; the last two order by the custom field sortField),
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_deals")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

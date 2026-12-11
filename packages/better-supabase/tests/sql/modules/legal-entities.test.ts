@@ -71,4 +71,29 @@ describe("legal-entities module", () => {
       ),
     ).toThrow(/numbering can't be in custom mode/);
   });
+
+  it("checks the IBAN, BIC, VAT prefix, address country and registration scheme", () => {
+    const sql = sqlOf();
+
+    expect(sql).toContain(
+      `check ("registration_scheme" is null or "registration_scheme" ~ '^[0-9]{4}$')`,
+    );
+    expect(sql).toContain("not better_supabase.validate_iban(iban)");
+    expect(sql).toContain(
+      "bic !~ '^[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$'",
+    );
+    expect(sql).toContain("vat_number !~ '^[A-Z]{2}[0-9A-Z+*]{2,14}$'");
+    expect(sql).toContain(
+      "address.country is an ISO 3166-1 alpha-2 code, such as NL",
+    );
+    expect(sql).toContain(
+      `perform "better_supabase"."legal_entity_identifiers"(v_row."vat_number", v_row."iban", v_row."bic", v_row."coc_number", v_row."registration_scheme");`,
+    );
+    expect(sql).toContain(
+      "case when update_legal_entity.patch ? 'iban' then v_row.\"iban\" end",
+    );
+    expect(sql).toContain(
+      "jsonb, boolean, text) to authenticated, service_role;",
+    );
+  });
 });

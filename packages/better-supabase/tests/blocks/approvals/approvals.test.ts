@@ -301,6 +301,7 @@ describe("approvals client", () => {
           subject_id: null,
           page_size: null,
           before: null,
+          before_id: null,
         },
       ],
       [
@@ -313,6 +314,7 @@ describe("approvals client", () => {
           subject_id: "i1",
           page_size: 10,
           before: "2026-10-02T00:00:00Z",
+          before_id: null,
         },
       ],
     ]);

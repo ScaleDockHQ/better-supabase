@@ -402,7 +402,7 @@ $$;
 ${userGrant(`${fn("get_lease")}(uuid)`)}
 
 -- Leases, latest start first. filters is { status, unitId, partyType, partyId
--- (each a value or a list), sort, direction, facet, count, limit, after, offset,
+-- (each a value or a list), sort, direction, facet, count, limit, after,
 -- paged, total, totalCap } (ADR 0749).
 create or replace function ${fn("list_leases")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb

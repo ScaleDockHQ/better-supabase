@@ -112,20 +112,20 @@ describe.skipIf(!live)("flags", () => {
         await admin
           .upsert({
             key: "new_editor",
-            input: { description: "The new editor", rolloutPercentage: 25 },
+            input: { description: "The new editor", rolloutBps: 2500 },
           })
           .orThrow(),
       ).toMatchObject({
         key: "new_editor",
         enabled: true,
-        rolloutPercentage: 25,
+        rolloutBps: 2500,
         defaultVariant: "off",
       });
       expect(
         await admin
           .upsert({ key: "new_editor", input: { enabled: false } })
           .orThrow(),
-      ).toMatchObject({ enabled: false, rolloutPercentage: 25 });
+      ).toMatchObject({ enabled: false, rolloutBps: 2500 });
       expect(
         await admin
           .override({
@@ -194,8 +194,8 @@ describe.skipIf(!live)("flags", () => {
 
       await s.service();
       await s.rows(
-        `insert into better_supabase.flags (key, rules, rollout_percentage, rollout_variants)
-         values ('new_editor', $1, 50, '[{"variant": "on", "weight": 100}]'),
+        `insert into better_supabase.flags (key, rules, rollout_bps, rollout_variants)
+         values ('new_editor', $1, 5000, '[{"variant": "on", "weightBps": 10000}]'),
                 ('dark_mode', '[]', 0, '[]')`,
         [JSON.stringify([{ variant: "on", roles: ["owner"] }])],
       );
@@ -421,15 +421,15 @@ describe.skipIf(!live)("flags", () => {
         `insert into better_supabase.flag_segments (name, rules) values ('owners', '{"roles": ["owner"]}')`,
       );
       await s.rows(
-        `insert into better_supabase.flags (key, type, variants, default_variant, rules, rollout_percentage, rollout_variants, rollout_schedule) values
-           ('checkout', 'string', '{"a": "old", "b": "new", "c": "beta"}', 'a', $1, 100, '[{"variant": "b", "weight": 50}, {"variant": "c", "weight": 30}]', null),
-           ('ramp', 'boolean', '{"on": true, "off": false}', 'off', '[]', 0, '[{"variant": "on", "weight": 100}]', $2)`,
+        `insert into better_supabase.flags (key, type, variants, default_variant, rules, rollout_bps, rollout_variants, rollout_schedule) values
+           ('checkout', 'string', '{"a": "old", "b": "new", "c": "beta"}', 'a', $1, 10000, '[{"variant": "b", "weightBps": 5000}, {"variant": "c", "weightBps": 3000}]', null),
+           ('ramp', 'boolean', '{"on": true, "off": false}', 'off', '[]', 0, '[{"variant": "on", "weightBps": 10000}]', $2)`,
         [
           JSON.stringify([{ variant: "c", segments: ["owners", "missing"] }]),
           JSON.stringify({
             startAt: "2026-01-01T00:00:00Z",
-            steps: [{ percentage: 10, durationSeconds: 60 }],
-            finalPercentage: 100,
+            steps: [{ bps: 1000, durationSeconds: 60 }],
+            finalBps: 10_000,
           }),
         ],
       );
@@ -475,15 +475,16 @@ describe.skipIf(!live)("flags", () => {
       ).toBe("SPLIT");
       expect(
         await s.value(
-          "better_supabase.flag_rollout_percentage(0, $1, '2026-01-01T00:00:30Z')",
+          "better_supabase.flag_rollout_bps(0, $1, '2026-01-01T00:00:30Z')",
           [
             JSON.stringify({
               startAt: "2026-01-01T00:00:00Z",
-              steps: [{ percentage: 10, durationSeconds: 60 }],
+              steps: [{ bps: 1000, durationSeconds: 60 }],
             }),
           ],
         ),
-      ).toBe("10");
+        // Basis points are an integer; the old percentage was numeric text.
+      ).toBe(1000);
 
       const staff = await s.user("staff");
 
@@ -491,14 +492,10 @@ describe.skipIf(!live)("flags", () => {
       const admin = createFlags({ transport: sqlTransport(s.sql) });
 
       await admin
-        .upsert({
-          key: "ramp",
-          input: { rolloutPercentage: 25 },
-          message: "First",
-        })
+        .upsert({ key: "ramp", input: { rolloutBps: 2500 }, message: "First" })
         .orThrow();
       await admin
-        .upsert({ key: "ramp", input: { rolloutPercentage: 75 } })
+        .upsert({ key: "ramp", input: { rolloutBps: 7500 } })
         .orThrow();
 
       const history = await admin.history("ramp").orThrow();
@@ -510,8 +507,8 @@ describe.skipIf(!live)("flags", () => {
       expect(history[0]?.changedBy).toBe(staff.id);
       expect(
         (await admin.restore({ key: "ramp", revision: 1 }).orThrow())
-          ?.rolloutPercentage,
-      ).toBe(25);
+          ?.rolloutBps,
+      ).toBe(2500);
       expect((await admin.history("ramp").orThrow())[0]?.message).toBe(
         "Restored revision 1",
       );
@@ -525,7 +522,7 @@ describe.skipIf(!live)("flags", () => {
       expect(await admin.removeSegment("staff").orThrow()).toBe(true);
       expect(
         await s.hint(
-          'select better_supabase.upsert_flag(\'ramp\', \'{"rollout_variants": [{"variant": "nope", "weight": 10}]}\')',
+          'select better_supabase.upsert_flag(\'ramp\', \'{"rollout_variants": [{"variant": "nope", "weightBps": 1000}]}\')',
         ),
       ).toMatch(/FLAGS_ROLLOUT_VARIANTS/);
     } finally {

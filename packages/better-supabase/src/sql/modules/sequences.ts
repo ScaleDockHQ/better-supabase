@@ -12,7 +12,11 @@ import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { lockTable, schemaPreamble } from "../shared.ts";
 import { sequenceFunctions } from "./sequences-functions.ts";
 import { sequenceRunner } from "./sequences-runner.ts";
-import { sequenceRunColumns, sequenceSql } from "./sequences-sql.ts";
+import {
+  sequenceAddressUpgrade,
+  sequenceRunColumns,
+  sequenceSql,
+} from "./sequences-sql.ts";
 
 const SEQUENCE_PAYLOAD = ["organizationId", "id", "key", "status"] as const;
 
@@ -168,14 +172,23 @@ export const SEQUENCES: BlockSqlDefinition = {
     "sequence_step_done",
     "sequence_resync",
     "sequence_mail_replied",
+    "sequence_address_suppressed",
   ],
   name: "sequences",
   scopes: ["tenant"],
   title: "Sequences",
   description:
-    "Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run.",
+    "Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run, as does an unsubscribe or a bounce the notifications block suppressed.",
   requires: ["memberships", "permissions", "enrollments"],
-  integrates: ["mail-sync", "contacts", "tasks", "outbox", "audit", "consents"],
+  integrates: [
+    "mail-sync",
+    "contacts",
+    "tasks",
+    "outbox",
+    "audit",
+    "consents",
+    "notifications",
+  ],
   contributes: {
     consents: () => [
       {
@@ -187,7 +200,8 @@ export const SEQUENCES: BlockSqlDefinition = {
   },
   target: "schema",
   modes: ["managed", "custom"],
-  version: 2,
+  version: 3,
+  upgrades: [sequenceAddressUpgrade],
   names: NAMES,
   contract,
   build,

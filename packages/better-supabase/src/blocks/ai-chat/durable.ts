@@ -1,3 +1,4 @@
+import type { TokenUsage } from "../../core/contracts/token-usage.ts";
 import type { AsyncResult } from "../../core/result.ts";
 import type { RunState } from "../../core/run-state.ts";
 import type { AiChatOptions, AiToolApproval } from "./ai-chat.ts";
@@ -24,7 +25,10 @@ export type AiRunState = Exclude<RunState, "waiting">;
 /** One generation of a chat, as `ai_runs` stores it. */
 export interface AiRun {
   readonly id: string;
-  readonly chatId: string;
+  /** `undefined` once the chat was deleted: the run stays as evidence. */
+  readonly chatId: string | undefined;
+  /** The chat's organization, kept after the chat is deleted. */
+  readonly organizationId: string | undefined;
   readonly ownerId: string;
   readonly assistantMessageId: string | undefined;
   readonly streamId: string | undefined;
@@ -32,8 +36,21 @@ export interface AiRun {
   readonly engine: string;
   /** The durable engine's own run id, such as a Workflow SDK run. */
   readonly externalRunId: string | undefined;
+  /** The model the run asked for. */
   readonly model: string | undefined;
+  /** The provider that served the call (`gen_ai.provider.name`). */
+  readonly provider: string | undefined;
+  /** The model that answered (`gen_ai.response.model`). */
+  readonly responseModel: string | undefined;
+  /** Why the model stopped (`gen_ai.response.finish_reasons`). */
+  readonly finishReason: string | undefined;
   readonly status: AiRunState;
+  /**
+   * The token counts in the `gen_ai.usage.*` vocabulary; each is `undefined`
+   * when the run did not report it.
+   */
+  readonly tokens: { readonly [K in keyof TokenUsage]: number | undefined };
+  /** The usage object as released, with any extra keys. */
   readonly usage: Readonly<Record<string, unknown>>;
   readonly costMicroUsd: number | undefined;
   readonly error: string | undefined;
@@ -57,7 +74,9 @@ export interface AiUserUsage {
   readonly failed: number;
   readonly inputTokens: number;
   readonly outputTokens: number;
-  readonly cachedInputTokens: number;
+  readonly cacheReadTokens: number;
+  readonly cacheWriteTokens: number;
+  readonly reasoningTokens: number;
   readonly costMicroUsd: number;
   readonly lastRunAt: Temporal.Instant | undefined;
 }
@@ -79,7 +98,8 @@ export type AiRunStepStatus = "running" | "done" | "error" | "skipped";
 export interface AiRunStep {
   readonly id: string;
   readonly runId: string;
-  readonly chatId: string;
+  /** `undefined` once the chat was deleted. */
+  readonly chatId: string | undefined;
   /** The idempotency key: recording the same key again updates the step. */
   readonly key: string;
   readonly label: string;
@@ -166,19 +186,40 @@ const HARNESS_STATES: readonly AiHarnessStatus[] = [
 const object = (value: unknown): Readonly<Record<string, unknown>> =>
   isRecord(value) ? value : {};
 
+const optionalCount = (value: unknown): number | undefined => {
+  if (value === null || value === undefined) {
+    return undefined;
+  }
+
+  const parsed = Number(value);
+
+  return Number.isFinite(parsed) ? parsed : undefined;
+};
+
 function runOf(value: unknown): AiRun {
   const row = recordOf(value, "ai_run");
 
   return {
     id: textOf(row["id"]),
-    chatId: textOf(row["chat_id"]),
+    chatId: optionalText(row["chat_id"]),
+    organizationId: optionalText(row["organization_id"]),
     ownerId: textOf(row["owner_id"]),
     assistantMessageId: optionalText(row["assistant_message_id"]),
     streamId: optionalText(row["stream_id"]),
     engine: textOf(row["engine"]),
     externalRunId: optionalText(row["external_run_id"]),
     model: optionalText(row["model"]),
+    provider: optionalText(row["provider"]),
+    responseModel: optionalText(row["response_model"]),
+    finishReason: optionalText(row["finish_reason"]),
     status: runStateOf(row["status"], RUN_STATES, "running"),
+    tokens: {
+      inputTokens: optionalCount(row["input_tokens"]),
+      outputTokens: optionalCount(row["output_tokens"]),
+      cacheReadTokens: optionalCount(row["cache_read_tokens"]),
+      cacheWriteTokens: optionalCount(row["cache_write_tokens"]),
+      reasoningTokens: optionalCount(row["reasoning_tokens"]),
+    },
     usage: object(row["usage"]),
     costMicroUsd:
       row["cost_micro_usd"] === null || row["cost_micro_usd"] === undefined
@@ -205,7 +246,9 @@ function userUsageOf(value: unknown): AiUserUsage {
     failed: count(row["failed"]),
     inputTokens: count(row["input_tokens"]),
     outputTokens: count(row["output_tokens"]),
-    cachedInputTokens: count(row["cached_input_tokens"]),
+    cacheReadTokens: count(row["cache_read_tokens"]),
+    cacheWriteTokens: count(row["cache_write_tokens"]),
+    reasoningTokens: count(row["reasoning_tokens"]),
     costMicroUsd: count(row["cost_micro_usd"]),
     lastRunAt: optionalInstant(row["last_run_at"]),
   };
@@ -217,7 +260,7 @@ function stepOf(value: unknown): AiRunStep {
   return {
     id: textOf(row["id"]),
     runId: textOf(row["run_id"]),
-    chatId: textOf(row["chat_id"]),
+    chatId: optionalText(row["chat_id"]),
     key: textOf(row["step_key"]),
     label: textOf(row["label"]),
     status: oneOf(row["status"], STEP_STATES, "running"),

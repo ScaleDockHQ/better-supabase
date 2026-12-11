@@ -845,7 +845,7 @@ ${userGrant(`${fn("get_financing_agreement")}(uuid)`)}
 
 -- Agreements, latest start first. filters is { status, kind, assetId,
 -- partyType, partyId (each a value or a list), search, sort, direction,
--- facet, count, limit, after, offset, paged, total, totalCap } (ADR 0749).
+-- facet, count, limit, after, paged, total, totalCap } (ADR 0749).
 create or replace function ${fn("list_financing_agreements")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

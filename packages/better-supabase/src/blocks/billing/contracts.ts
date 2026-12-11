@@ -2,13 +2,18 @@ import type { Result } from "../../core/result.ts";
 import type { StripeClient } from "../stripe.ts";
 import type { AcceptContractInput, AcceptedContract } from "./types.ts";
 
+import { toStripeAmount } from "../../commerce/stripe-shared.ts";
 import { dbError } from "../../core/errors.ts";
 import { err, ok } from "../../core/result.ts";
 import { isRecord } from "../shared.ts";
 
-/** One yearly phase of inline price data, released when the term ends. */
+/**
+ * One yearly phase of inline price data, released when the term ends.
+ * `unitAmount` is the yearly price as Stripe takes it (`toStripeAmount`).
+ */
 export function contractSchedule(
   input: AcceptContractInput,
+  unitAmount: number,
 ): Readonly<Record<string, unknown>> {
   return {
     customer: input.customer,
@@ -20,8 +25,8 @@ export function contractSchedule(
           {
             price_data: {
               product: input.product,
-              currency: input.currency,
-              unit_amount: input.unitAmount,
+              currency: input.unitAmount.currency.toLowerCase(),
+              unit_amount: unitAmount,
               recurring: { interval: "year" },
             },
           },
@@ -34,8 +39,9 @@ export function contractSchedule(
 
 function mixedSchedule(
   input: AcceptContractInput,
+  unitAmount: number,
 ): Readonly<Record<string, unknown>> {
-  const schedule = contractSchedule(input);
+  const schedule = contractSchedule(input, unitAmount);
   const phases = schedule["phases"];
 
   if (
@@ -86,6 +92,12 @@ export async function acceptContractOnStripe(
     );
   }
 
+  const unitAmount = toStripeAmount(input.unitAmount);
+
+  if (!unitAmount.ok) {
+    return unitAmount;
+  }
+
   const mode = input.metered ?? "auto";
   const wantsMetered = input.meteredPrice !== undefined && mode !== "separate";
 
@@ -115,7 +127,7 @@ export async function acceptContractOnStripe(
 
   if (wantsMetered) {
     const mixed = await create(
-      mixedSchedule(input),
+      mixedSchedule(input, unitAmount.data),
       `contract:${input.contractId}:mixed`,
     );
 
@@ -129,7 +141,7 @@ export async function acceptContractOnStripe(
 
   if (scheduleId === undefined) {
     const yearly = await create(
-      contractSchedule(input),
+      contractSchedule(input, unitAmount.data),
       `contract:${input.contractId}`,
     );
 

@@ -183,7 +183,7 @@ describe.skipIf(!live)("reviews module", () => {
       ]);
 
       const decided = await s.value<Review[]>(
-        "better_supabase.review_queue($1, null, 50, null, null, null, $2::text[])",
+        "better_supabase.review_queue($1, null, 50, null, null, null, null, $2::text[])",
         [tenant, ["published", "rejected"]],
       );
 
@@ -192,13 +192,13 @@ describe.skipIf(!live)("reviews module", () => {
       );
       expect(
         await s.value<Review[]>(
-          "better_supabase.review_queue($1, null, 50, null, null, null, $2::text[])",
+          "better_supabase.review_queue($1, null, 50, null, null, null, null, $2::text[])",
           [tenant, ["rejected"]],
         ),
       ).toHaveLength(1);
       expect(
         await s.value<Review[]>(
-          "better_supabase.review_queue($1, null, 50, null, null, null, $2::text[])",
+          "better_supabase.review_queue($1, null, 50, null, null, null, null, $2::text[])",
           [tenant, []],
         ),
       ).toHaveLength(2);

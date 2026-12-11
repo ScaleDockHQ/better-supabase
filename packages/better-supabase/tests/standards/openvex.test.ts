@@ -7,6 +7,7 @@ describe("renderOpenVex", () => {
   it("writes an OpenVEX 0.2.0 document with one statement per entry", () => {
     const document = renderOpenVex({
       id: "https://example.com/vex/1",
+      version: 1,
       author: "Acme Security",
       timestamp: Temporal.Instant.from("2026-01-01T00:00:00Z"),
       product: { key: "acme-app" },
@@ -53,6 +54,8 @@ describe("renderOpenVex", () => {
 
   it("uses the product's package URL when it has one", () => {
     const document = renderOpenVex({
+      id: "urn:uuid:acme-app",
+      version: 2,
       author: "Acme",
       product: { key: "acme-app", purl: "pkg:npm/acme-app" },
       statements: [
@@ -68,7 +71,8 @@ describe("renderOpenVex", () => {
     expect(statement?.["products"]).toEqual([
       { "@id": "pkg:npm/acme-app@2.0.0" },
     ]);
-    expect(String(document["@id"])).toMatch(/^urn:uuid:/u);
+    expect(document["@id"]).toBe("urn:uuid:acme-app");
+    expect(document["version"]).toBe(2);
   });
 });
 

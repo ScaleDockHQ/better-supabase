@@ -106,7 +106,8 @@ export interface CheckedTool {
 
 /**
  * Checks a tool call as the caller of `db`: the tool is the resource, its
- * arguments its properties. A tool without a permission passes.
+ * arguments its properties. A tool without a permission passes; `createMcp`
+ * only lets one through when it declared `permission: null`.
  */
 export async function checkTool(
   authorizer: AnyAuthorizer | undefined,

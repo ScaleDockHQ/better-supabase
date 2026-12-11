@@ -693,10 +693,12 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
     const user = crypto.randomUUID();
     const admin = crypto.randomUUID();
 
+    // The audit log counts only support and impersonation levels as an
+    // impersonator; an act without kind is an OAuth delegation chain.
     const acting = postgres.asUser({
       sub: user,
       role: "authenticated",
-      act: { sub: admin, reason: "support" },
+      act: { kind: "impersonation", sub: admin, reason: "support" },
     });
 
     const [row] = await acting.queryRaw<{

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createContacts } from "../../../src/blocks/contacts/index.ts";
+import { encodePageCursor } from "../../../src/core/cursor.ts";
 
 function transport(
   results: Record<string, (args: Record<string, unknown>) => unknown>,
@@ -157,7 +158,7 @@ describe("parties block", () => {
       .personPage({ organizationId: "o", q: "acme", limit: 2 })
       .orThrow();
 
-    expect(page.nextCursor).toEqual(["Bob", "p2"]);
+    expect(page.nextCursor).toEqual(encodePageCursor(["Bob", "p2"]));
     expect(t.calls[0]?.[1]).toEqual({
       tenant: "o",
       filters: { search: "acme", limit: 2, paged: true },
@@ -421,7 +422,7 @@ describe("parties block, optional fields", () => {
       .companyPage({
         organizationId: "o",
         filters: { lifecycle: ["customer"], ownerId: ["u1"] },
-        after: ["Acme", "c1"],
+        after: encodePageCursor(["Acme", "c1"]),
       })
       .orThrow();
     await parties.archiveCompany({ id: "c1", archived: false }).orThrow();

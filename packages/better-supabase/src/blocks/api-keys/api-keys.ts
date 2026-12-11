@@ -605,7 +605,7 @@ export interface ApiKeyResolverOptions<
     Partial<Pick<ApiKeys<F>, "isApiKey">>;
   /**
    * The header that carries the key besides `Authorization: Bearer`. Defaults
-   * to `x-api-key`.
+   * to `api-key`.
    */
   readonly header?: string;
 }
@@ -707,15 +707,15 @@ function presented(
 }
 
 /**
- * Resolves `x-api-key` (or a Bearer token shaped like a key, or one with the
- * key prefix) to an `apiKey` auth state. Requests without one fall through to
- * the JWT and cookie resolution. Pass it to `createServer({ auth: { resolvers:
- * [...] } })`.
+ * Resolves the `api-key` header (or a Bearer token shaped like a key, or one
+ * with the key prefix) to an `apiKey` auth state. Requests without one fall
+ * through to the JWT and cookie resolution. Pass it to `createServer({ auth: {
+ * resolvers: [...] } })`.
  */
 export function apiKeyResolver<F extends object = Record<never, never>>(
   options: ApiKeyResolverOptions<F>,
 ): AuthResolver {
-  const header = options.header ?? "x-api-key";
+  const header = options.header ?? "api-key";
 
   return {
     name: "api-keys",
@@ -759,6 +759,8 @@ export function apiKeyResolver<F extends object = Record<never, never>>(
             error: dbError("rate_limited", "API key rate limit exceeded", {
               code: "API_KEY_RATE_LIMITED",
               retryAfter: check.retryAfter,
+              policy: "api-key",
+              window: 60,
             }),
           };
         }

@@ -6,6 +6,7 @@ import {
   limsMethodInputSchema,
   limsSampleInputSchema,
 } from "../../../src/blocks/lims/index.ts";
+import { encodePageCursor } from "../../../src/core/cursor.ts";
 import { temporal } from "../../../src/core/temporal-required.ts";
 import { fieldsTransport } from "../fields-transport.ts";
 
@@ -167,11 +168,14 @@ describe("createLims", () => {
     const lims = createLims({ transport: t, tenant: "org-1" });
 
     const page = await lims
-      .samplePage({ limit: 1, after: ["9", "s0"] })
+      .samplePage({ limit: 1, after: encodePageCursor(["9", "s0"]) })
       .orThrow();
 
     expect(page.items.map((sample) => sample.number)).toEqual(["SMP-1"]);
-    expect(page).toMatchObject({ hasMore: true, nextCursor: ["5", "s1"] });
+    expect(page).toMatchObject({
+      hasMore: true,
+      nextCursor: encodePageCursor(["5", "s1"]),
+    });
     expect(t.calls[0]).toEqual([
       "list_samples",
       {

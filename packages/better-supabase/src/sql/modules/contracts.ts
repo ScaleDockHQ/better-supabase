@@ -256,6 +256,7 @@ create table if not exists ${contracts} (
   unique (${c("tenant")}, ${c("id")})
 );${ctx.owns("contracts") ? "" : `\ncreate unique index if not exists ${sqlIdent(`bsb_${ctx.tableName("contracts").name}_tenant_id_key`)} on ${contracts} (${c("tenant")}, ${c("id")});`}
 create index if not exists ${name("contracts", "status_idx")} on ${contracts} (${c("tenant")}, ${c("status")}, ${c("endsOn")});
+create index if not exists ${name("contracts", "created_idx")} on ${contracts} (${c("tenant")}, ${c("createdAt")} desc, ${c("id")} desc);
 ${contract("counterpartyType") ? `create index if not exists ${name("contracts", "counterparty_idx")} on ${contracts} (${c("tenant")}, ${c("counterpartyType")}, ${c("counterpartyId")}) where ${c("counterpartyType")} is not null;\n` : ""}create index if not exists ${name("contracts", "owner_idx")} on ${contracts} (${c("tenant")}, ${c("owner")}) where ${c("owner")} is not null;
 create index if not exists ${name("contracts", "signature_idx")} on ${contracts} (${c("signatureRequest")}) where ${c("signatureRequest")} is not null;
 ${lockModuleTable(ctx, "contracts", { read: true })}
@@ -386,6 +387,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
         "uuid",
         "date",
         "timestamptz",
+        "uuid",
         "integer",
       ],
       returns: "jsonb",

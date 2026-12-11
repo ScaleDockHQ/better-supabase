@@ -13,6 +13,13 @@ export interface LineInput {
   readonly discountBps?: number;
   readonly taxRateBps?: number;
   readonly taxCode?: string;
+  /**
+   * What one unit of the quantity is. On an invoice line it is a UN/ECE
+   * Recommendation 20 code such as `HUR` or `KGM` (`unitCodeOf` from
+   * `better-supabase/commerce` reads everyday names), which an e-invoice states
+   * per line; a quote line takes any text, such as `hour`.
+   */
+  readonly unit?: string | null;
   readonly product?: RecordRef;
   /**
    * Accounting dimensions of a purchase bill line, such as `{ project:
@@ -65,6 +72,7 @@ export function lineOf(value: unknown, currency: string): Line {
     discountBps: Number(row["discountBps"] ?? 0),
     taxRateBps: Number(row["taxRateBps"] ?? 0),
     taxCode: optionalText(row["taxCode"]),
+    unit: optionalText(row["unit"]),
     product: refOf(product["type"], product["id"]),
     dimensions: dimensionsOf(row["dimensions"]),
     fields: isRecord(row["fields"]) ? row["fields"] : undefined,

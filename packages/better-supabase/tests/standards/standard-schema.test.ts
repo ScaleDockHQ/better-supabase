@@ -130,6 +130,7 @@ describe("Standard JSON Schema v1", () => {
     const tool = defineTool({
       name: "greet",
       description: "Greets",
+      permission: null,
       input: withJsonSchema((options) => {
         targets.push(options.target);
 
@@ -156,6 +157,7 @@ describe("Standard JSON Schema v1", () => {
       defineTool({
         name: "greet",
         description: "Greets",
+        permission: null,
         input: handRolled(nameCheck),
         run: () => "",
       }),
@@ -164,6 +166,7 @@ describe("Standard JSON Schema v1", () => {
     const tool = defineTool({
       name: "greet",
       description: "Greets",
+      permission: null,
       input: handRolled(nameCheck),
       inputSchema: { type: "object" },
       run: () => "",

@@ -41,12 +41,15 @@ const agent = (over: Partial<Agent> = {}): Agent => ({
   description: "",
   instructions: "Be brief",
   model: "openai/gpt-5",
-  tools: [],
+  tools: ["a", "search_knowledge"],
   connectorIds: [],
   knowledgeScopes: [],
   starters: [],
   visibility: "organization",
   publishedAt: undefined,
+  publishedVersion: undefined,
+  version: undefined,
+  hasUnpublishedChanges: false,
   installCount: 0,
   ratingCount: 0,
   rating: undefined,
@@ -120,6 +123,7 @@ function runtime(
     model,
     execute,
     agent: createAgentRuntime({
+      authorizeModel: false,
       agent: agent(),
       model: () => model,
       tools,
@@ -140,7 +144,7 @@ describe("agentRunContext", () => {
       userId: "u1",
       organizationId: "o2",
       actor: { kind: "agent", id: "a1" },
-      act: { agent: "a1", tools: [] },
+      act: { agent: "a1", tools: [], readOnly: true },
     });
     expect(Object.isFrozen(context)).toBe(true);
     expect(Object.isFrozen(context.actor)).toBe(true);
@@ -155,14 +159,18 @@ describe("agentRunContext", () => {
 
   it("carries the act level with the run's tools for database calls", () => {
     const context = agentRunContext(agent(), { userId: "u1" }, ["lookup"]);
-    expect(context.act).toEqual({ agent: "a1", tools: ["lookup"] });
+    expect(context.act).toEqual({
+      agent: "a1",
+      tools: ["lookup"],
+      readOnly: true,
+    });
     expect(Object.isFrozen(context.act.tools)).toBe(true);
     expect(
       agentClaims({ sub: "u1", role: "authenticated" }, context.act),
     ).toEqual({
       sub: "u1",
       role: "authenticated",
-      act: { kind: "agent", sub: "a1", tools: ["lookup"] },
+      act: { kind: "agent", sub: "a1", tools: ["lookup"], read_only: true },
     });
   });
 });
@@ -232,7 +240,7 @@ describe("createAgentRuntime authorizeModel", () => {
         userId: "u1",
         organizationId: "o2",
         actor: { kind: "agent", id: "a1" },
-        act: { agent: "a1", tools: ["a"] },
+        act: { agent: "a1", tools: ["a"], readOnly: true },
       });
     }
   });
@@ -309,6 +317,7 @@ describe("createAgentRuntime gateway options", () => {
     const model = callingModel();
 
     const run = createAgentRuntime({
+      authorizeModel: false,
       agent: agent(),
       model: () => model,
       tools: toolA().tools,
@@ -367,6 +376,7 @@ describe("createAgentRuntime results filter", () => {
     );
 
     const run = createAgentRuntime({
+      authorizeModel: false,
       agent: agent({ knowledgeScopes: [{ scope: "organization" }] }),
       model: () => callingModel(),
       knowledge: { knowledge, organizationId: "o2" },
@@ -386,7 +396,7 @@ describe("createAgentRuntime results filter", () => {
       userId: "u1",
       organizationId: "o1",
       actor: { kind: "agent", id: "a1" },
-      act: { agent: "a1", tools: ["search_knowledge"] },
+      act: { agent: "a1", tools: ["search_knowledge"], readOnly: true },
       toolName: "search_knowledge",
       query: "q",
     });
@@ -469,19 +479,19 @@ describe("createAgentRuntime tool operations", () => {
 });
 
 describe("delegated tools", () => {
-  const delegated = (tools?: readonly string[], readOnly = false) =>
+  const delegated = (tools: readonly string[] = [], readOnly = false) =>
     ({
       kind: "agent",
       id: "parent",
-      ...(tools === undefined ? {} : { tools }),
+      tools,
       readOnly,
       chain: { kind: "agent", sub: "parent" },
     }) as const;
 
   it("refuses a tool an agent level lists tools without", () => {
     expect(toolDelegated(delegated(["a"]), "a")).toBe(true);
-    expect(toolDelegated(delegated(), "a")).toBe(true);
     expect(toolDelegated(delegated([]), "a")).toBe(false);
+    expect(toolDelegated({ kind: "agent" }, "a")).toBe(false);
     expect(toolDelegated({ kind: "oauth-client" }, "a")).toBe(true);
     expect(toolDelegated(undefined, "a")).toBe(true);
 
@@ -518,9 +528,25 @@ describe("delegated tools", () => {
 
   it("makes the run read-only under a read-only agent", () => {
     expect(
-      agentRunContext(agent(), { userId: "u1" }, ["a"], delegated(["a"], true))
-        .act,
+      agentRunContext(
+        agent(),
+        { userId: "u1" },
+        ["a"],
+        delegated(["a"], true),
+        true,
+      ).act,
     ).toEqual({ agent: "a1", tools: ["a"], readOnly: true });
+  });
+
+  it("makes the run read-only unless the app lets it write", () => {
+    expect(agentRunContext(agent(), { userId: "u1" }, ["a"]).act).toEqual({
+      agent: "a1",
+      tools: ["a"],
+      readOnly: true,
+    });
+    expect(
+      agentRunContext(agent(), { userId: "u1" }, ["a"], undefined, true).act,
+    ).toEqual({ agent: "a1", tools: ["a"], readOnly: false });
   });
 
   it("refuses in toolPermitted when the run's act does not list the tool", async () => {

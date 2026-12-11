@@ -128,11 +128,26 @@ describe("ai-files module", () => {
       `"better_supabase"."store_ai_file"(uuid, uuid, text, text, bigint, uuid, text, text)`,
       `"better_supabase"."purge_ai_files"(interval, integer)`,
       `"better_supabase"."set_ai_provider_file"(uuid, text, text, timestamptz)`,
+      `"better_supabase"."set_ai_file_provenance"(uuid, boolean, text, text)`,
     ]) {
       expect(sql).toContain(
         `revoke execute on function ${signature} from public, anon, authenticated;`,
       );
     }
+  });
+
+  it("records provenance and marks stored generated files", () => {
+    const sql = body();
+    expect(sql).toContain('"ai_generated" boolean not null default false');
+    expect(sql).toContain(
+      `check ("digital_source_type" ~ '^http://cv\\.iptc\\.org/newscodes/digitalsourcetype/[A-Za-z]+$')`,
+    );
+    expect(sql).toContain(
+      `check ("c2pa_status" in ('absent', 'invalid', 'valid', 'trusted'))`,
+    );
+    expect(sql).toContain(
+      "case when coalesce(store_ai_file.source, 'generated') = 'generated' then 'http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia' end",
+    );
   });
 
   it("renders nothing in custom mode", () => {

@@ -29,6 +29,8 @@ export interface ScimStoredResource {
   readonly version: number;
   readonly created: Temporal.Instant;
   readonly lastModified: Temporal.Instant;
+  /** The `auth.users` id a SCIM user is linked to, when the store knows it. */
+  readonly account?: string | undefined;
 }
 
 export interface ScimListQuery {
@@ -179,6 +181,9 @@ function stored(type: ScimResourceType, value: unknown): ScimStoredResource {
     version: Number(row["version"]),
     created: toInstant(textOf(row["created_at"])),
     lastModified: toInstant(textOf(row["updated_at"])),
+    ...(type === "User" && typeof row["user_id"] === "string"
+      ? { account: row["user_id"] }
+      : {}),
   };
 }
 

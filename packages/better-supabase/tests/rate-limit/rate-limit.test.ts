@@ -182,6 +182,22 @@ describe("rateLimited", () => {
   });
 });
 
+describe("rateLimited with a policy", () => {
+  it("names the policy and its quota in the RateLimit fields", async () => {
+    const response = rateLimited(
+      { retryAfter: 7 },
+      { policy: "login", rule: { max: 5, period: "1 minute" } },
+    );
+
+    expect(response.headers.get("ratelimit")).toBe('"login";r=0;t=7');
+    expect(response.headers.get("ratelimit-policy")).toBe('"login";q=5;w=60');
+    expect(await response.json()).toMatchObject({
+      type: "https://iana.org/assignments/http-problem-types#quota-exceeded",
+      "violated-policies": ["login"],
+    });
+  });
+});
+
 describe("createRateLimit checkAll", () => {
   it("sends every limit in one call and reports the one that blocked", async () => {
     const fake = fakeSql([

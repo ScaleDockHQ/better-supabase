@@ -19,6 +19,11 @@ import {
   schemaPreamble,
   triggerGrant,
 } from "../shared.ts";
+import {
+  employeeCodeChecks,
+  employeeCodesUpgrade,
+  employeeIbanUpgrade,
+} from "./employees-codes.ts";
 import { employeeFunctions } from "./employees-functions.ts";
 import {
   editableContracts,
@@ -317,7 +322,7 @@ create table if not exists ${t("privateDetails")} (
   ${p("employee")} uuid primary key references ${t("employees")} (${e("id")}) on delete cascade,
   ${p("tenant")} ${ctx.idType} not null,
 ${ctx.has("privateDetails", "user") ? `  ${p("user")} uuid,\n` : ""}  ${p("nationalId")} text check (${p("nationalId")} is null or length(${p("nationalId")}) <= 64),
-${ctx.has("privateDetails", "iban") ? `  ${p("iban")} text check (${p("iban")} is null or ${p("iban")} ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{8,30}$'),\n` : ""}  ${p("birthDate")} date,
+${ctx.has("privateDetails", "iban") ? `  ${p("iban")} text,\n` : ""}  ${p("birthDate")} date,
   ${p("personalEmail")} text check (${p("personalEmail")} is null or length(${p("personalEmail")}) <= 320),
   ${p("phone")} text check (${p("phone")} is null or length(${p("phone")}) <= 40),
 ${ctx.has("privateDetails", "address") ? `  ${p("address")} jsonb check (${p("address")} is null or jsonb_typeof(${p("address")}) = 'object'),\n` : ""}${ctx.has("privateDetails", "emergencyContacts") ? `  ${p("emergencyContacts")} jsonb not null default '[]' check (jsonb_typeof(${p("emergencyContacts")}) = 'array'),\n` : ""}${
@@ -540,7 +545,7 @@ function build(ctx: BlockSqlContext): string {
 -- Employees: the people an organization employs, with or without an
 -- account, their manager, team and status; private details and contracts
 -- behind employees.view_sensitive.
-${tablesSql(ctx, names)}${triggersSql(ctx, names)}${employeeFunctions(ctx, names)}${sensitiveFunctions(ctx, names)}${timeEntriesSql(ctx)}${teamMembersSql(ctx)}`;
+${tablesSql(ctx, names)}${employeeCodeChecks(ctx)}${triggersSql(ctx, names)}${employeeFunctions(ctx, names)}${sensitiveFunctions(ctx, names)}${timeEntriesSql(ctx)}${teamMembersSql(ctx)}`;
 }
 
 /**
@@ -752,7 +757,8 @@ export const EMPLOYEES: BlockSqlDefinition = {
   ],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 2,
+  version: 4,
+  upgrades: [employeeCodesUpgrade, employeeIbanUpgrade],
   names: NAMES,
   contract,
   build,

@@ -115,7 +115,11 @@ export interface CareAlertListOptions {
   readonly kind?: CareAlertKind;
   /** 1 to 200. Default 50. */
   readonly limit?: number;
-  readonly offset?: number;
+  /**
+   * The id of the last alert of the previous page: the page continues strictly
+   * after it in the list's order (keyset paging, there is no offset).
+   */
+  readonly after?: string;
 }
 
 /** An active medication order, as an engine sees it. */
@@ -261,7 +265,10 @@ export interface ClinicalDecisionSupportClient {
   ): AsyncResultType<readonly CareAlert[]>;
   /** The context an engine would get; needs `clinical_decision_support.read`. */
   context(subject: RecordRef): AsyncResultType<CareDecisionContext>;
-  /** Alerts by severity, newest first. */
+  /**
+   * Alerts by severity, then newest first. Page on with `after`, the id of the
+   * last alert of the previous page.
+   */
   alerts(options?: CareAlertListOptions): AsyncResultType<readonly CareAlert[]>;
   /**
    * Acknowledges or overrides an alert. An override, and any decision on a
@@ -554,7 +561,7 @@ export function createClinicalDecisionSupport(
               status: list.status,
               kind: list.kind,
               limit: list.limit,
-              offset: list.offset,
+              after: list.after,
             }),
           },
           (value) =>

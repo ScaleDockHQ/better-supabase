@@ -64,3 +64,15 @@ export type {
 } from "./events.ts";
 
 export type { AssetsSqlOptions } from "./options.ts";
+
+export {
+  checkGeoArea,
+  checkGeoPoint,
+  orientGeoArea,
+  toGeoJson,
+  type GeoJsonArea,
+  type GeoJsonFeature,
+  type GeoJsonFeatureCollection,
+  type GeoJsonPlace,
+  type GeoJsonPoint,
+} from "../../core/geojson.ts";

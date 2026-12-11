@@ -978,7 +978,7 @@ describe.skipIf(!live)("notifications", () => {
       expect(first.items).toHaveLength(2);
 
       const second = await notifications
-        .page({ tenant: organization, limit: 2, offset: 2 })
+        .page({ tenant: organization, limit: 2, cursor: first.items[1]! })
         .orThrow();
 
       expect(second.total).toBe(4);

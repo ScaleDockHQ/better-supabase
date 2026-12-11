@@ -38,6 +38,7 @@ const KEYS = {
   settings: "settings",
   enabled: "enabled",
   createdBy: "created_by",
+  lastUsedAt: "last_used_at",
   createdAt: "created_at",
   updatedAt: "updated_at",
 } as const;
@@ -98,7 +99,14 @@ const NAMES: BlockSqlNames = {
       columns: KEYS,
       lifecycle: { tenant: "tenant", credentials: ["credentialRef"] },
       app: {},
-      optional: ["settings", "enabled", "createdBy", "createdAt", "updatedAt"],
+      optional: [
+        "settings",
+        "enabled",
+        "createdBy",
+        "lastUsedAt",
+        "createdAt",
+        "updatedAt",
+      ],
     },
     batches: {
       name: "ai_batches",
@@ -130,6 +138,13 @@ const NAMES: BlockSqlNames = {
 };
 
 const SLUG = "^[a-z0-9][a-z0-9._-]{0,63}$";
+
+/**
+ * Matches a settings key, at any depth, whose name says it holds a secret. The
+ * block's `upsert` refuses the same names before the call.
+ */
+const SECRET_SETTING =
+  'lax $.** ? (@.type() == "object").keyvalue() ? (@.key like_regex "key|token|secret|passw|authorization" flag "i")';
 
 /**
  * The quoted columns of `table`. A column the app's table lacks is empty, so
@@ -424,6 +439,17 @@ function build(ctx: BlockSqlContext): string {
   const enabledKey = (row: string): string =>
     key("enabled") ? ` and ${row}.${k.enabled}` : "";
 
+  const touchUsed = key("lastUsedAt")
+    ? `
+  with touched as (
+    update ${keys} y set ${k.lastUsedAt} = now()
+    where y.${k.tenant} = ai_provider_keys_for.tenant${enabledKey("y")}
+      and (ai_provider_keys_for.providers is null or y.${k.provider} = any (ai_provider_keys_for.providers))
+      and (y.${k.lastUsedAt} is null or y.${k.lastUsedAt} < now() - interval '1 minute')
+    returning y.${k.id}
+  )`
+    : "";
+
   const refCheck = (column: string): string =>
     `check (jsonb_typeof(${column}) = 'object' and ${column} ? 'provider')`;
 
@@ -431,13 +457,15 @@ function build(ctx: BlockSqlContext): string {
 -- A tenant's own provider keys (BYOK). credential_ref names the key in a
 -- CredentialProvider, such as Vault; the key itself is never stored here.
 -- settings holds the provider's other options (a region, a project id) and
--- must not hold secrets.
+-- must not hold secrets: upsert_ai_provider_key refuses a key named like one.
+-- last_used_at is when ai_provider_keys_for last resolved the key, to the
+-- minute.
 create table if not exists ${keys} (
   ${k.id} uuid primary key default gen_random_uuid(),
   ${k.tenant} ${id} not null,
   ${k.provider} text not null check (${k.provider} ~ '${SLUG}'),
   ${k.name} text not null default 'default' check (length(${k.name}) between 1 and 100),
-  ${k.credentialRef} jsonb not null ${refCheck(k.credentialRef)},${line(key("settings"), `${k.settings} jsonb not null default '{}' check (jsonb_typeof(${k.settings}) = 'object')`)}${line(key("enabled"), `${k.enabled} boolean not null default true`)}${line(key("createdBy"), `${k.createdBy} uuid references auth.users (id) on delete set null`)}${line(key("createdAt"), `${k.createdAt} timestamptz not null default now()`)}${line(key("updatedAt"), `${k.updatedAt} timestamptz not null default now()`)}
+  ${k.credentialRef} jsonb not null ${refCheck(k.credentialRef)},${line(key("settings"), `${k.settings} jsonb not null default '{}' check (jsonb_typeof(${k.settings}) = 'object')`)}${line(key("enabled"), `${k.enabled} boolean not null default true`)}${line(key("createdBy"), `${k.createdBy} uuid references auth.users (id) on delete set null`)}${line(key("lastUsedAt"), `${k.lastUsedAt} timestamptz`)}${line(key("createdAt"), `${k.createdAt} timestamptz not null default now()`)}${line(key("updatedAt"), `${k.updatedAt} timestamptz not null default now()`)}
   unique (${k.tenant}, ${k.provider}, ${k.name})
 );${unique("keys", "name", `${k.tenant}, ${k.provider}, ${k.name}`)}${key("createdBy") ? `\ncreate index if not exists ai_provider_keys_created_by_idx on ${keys} (${k.createdBy});` : ""}
 alter table ${keys} enable row level security;
@@ -498,7 +526,7 @@ ${userGrant(`${fn("list_ai_provider_keys")}(${id})`)}
 -- The tenant's provider keys as a keyset page (ADR 1077), by provider and
 -- name. filters is { provider, enabled (a value or a list), search (provider,
 -- name), sort (provider, name, createdAt), direction, facet, count, limit,
--- after, offset, paged, total, totalCap }.
+-- after, paged, total, totalCap }.
 create or replace function ${fn("page_ai_provider_keys")}(tenant ${id}, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -548,6 +576,12 @@ begin
     ${raise("you may not manage provider keys here", "42501", "AI_PROVIDER_KEY_FORBIDDEN")}
   end if;
   ${tenantRefGuard("upsert_ai_provider_key.credential_ref", "upsert_ai_provider_key.tenant")}
+  if jsonb_typeof(upsert_ai_provider_key.settings) = 'object' and jsonb_path_exists(upsert_ai_provider_key.settings, '${SECRET_SETTING}') then
+    ${raise("settings must not hold secrets: store them in the credential", "22023", "AI_PROVIDER_KEY_SETTINGS_SECRET")}
+  end if;
+  if coalesce(upsert_ai_provider_key.settings ->> 'baseURL', 'https://') !~* '^https://' then
+    ${raise("settings.baseURL must be an https URL", "22023", "AI_PROVIDER_KEY_BASE_URL_UNSAFE")}
+  end if;
   select x.${k.credentialRef} into v_old from ${keys} x
   where x.${k.tenant} = upsert_ai_provider_key.tenant and x.${k.provider} = upsert_ai_provider_key.provider and x.${k.name} = coalesce(upsert_ai_provider_key.name, 'default')
   for update;
@@ -600,14 +634,15 @@ as $$
 $$;
 ${serviceGrant(`${fn("delete_ai_provider_keys")}(${id})`)}
 
--- The enabled keys of a tenant, for the request that resolves them (service role).
+-- The enabled keys of a tenant, for the request that resolves them (service
+-- role). Stamps last_used_at on each, at most once a minute.
 create or replace function ${fn("ai_provider_keys_for")}(tenant ${id}, providers text[] default null)
 returns jsonb
 language sql
-stable
+volatile
 security definer
 set search_path = ''
-as $$
+as $$${touchUsed}
   select coalesce(jsonb_agg(${keyJson("x")} order by x.${k.provider}, x.${k.name}), '[]')
   from ${keys} x
   where x.${k.tenant} = ai_provider_keys_for.tenant${enabledKey("x")}
@@ -761,7 +796,7 @@ ${userGrant(`${fn("list_ai_batches")}(${id}, text, integer)`)}
 
 -- The tenant's batches as a keyset page (ADR 1077), newest first. filters is
 -- { status, provider (a value or a list), sort (createdAt, provider, status),
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 -- Batches have no text, so there is no search.
 create or replace function ${fn("page_ai_batches")}(tenant ${id}, filters jsonb default '{}')
 returns jsonb
@@ -808,7 +843,15 @@ export const AI_PROVIDERS: BlockSqlDefinition = {
   requires: ["memberships", "permissions"],
   integrates: ["ai-chat"],
   target: "schema",
-  version: 2,
+  version: 3,
   names: NAMES,
+  upgrades: [
+    {
+      from: 2,
+      description:
+        "ai_provider_keys gains last_used_at, which ai_provider_keys_for stamps at most once a minute, so that function is no longer stable. upsert_ai_provider_key refuses settings with a key named like a secret (key, token, secret, password, authorization) at any depth (AI_PROVIDER_KEY_SETTINGS_SECRET) and a settings.baseURL that is not https (AI_PROVIDER_KEY_BASE_URL_UNSAFE). Stored settings are not re-checked: select the rows whose settings match the same JSON path to find them.",
+      sql: () => "",
+    },
+  ],
   build,
 };

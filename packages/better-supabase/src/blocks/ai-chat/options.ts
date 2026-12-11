@@ -15,6 +15,11 @@ export type AiChatSqlOptions = {
   readonly temporaryTtl?: unknown;
   readonly staleAfter?: unknown;
   readonly sandboxIdleAfter?: number;
+  /**
+   * How long moderation events stay before `purge_ai_moderation_events` deletes
+   * them, such as `"180 days"` (the default).
+   */
+  readonly moderationRetention?: unknown;
   readonly meterUsage?: boolean;
   readonly inputMeter?: string;
   readonly outputMeter?: string;
@@ -36,6 +41,7 @@ export const aiChatSqlOptions: BlockOptionsSchema<AiChatSqlOptions> =
     temporaryTtl: option.unknown(),
     staleAfter: option.unknown(),
     sandboxIdleAfter: option.number({ default: 600 }),
+    moderationRetention: option.unknown(),
     meterUsage: option.boolean({ default: true }),
     inputMeter: option.string({ default: "ai.input_tokens" }),
     outputMeter: option.string({ default: "ai.output_tokens" }),

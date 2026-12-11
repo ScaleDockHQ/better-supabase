@@ -1,7 +1,10 @@
 import type { BlockSqlContext } from "../context.ts";
+import type { BlockSqlUpgrade } from "../module-types.ts";
 
-import { sqlIdent } from "../../core/template.ts";
-import { fail, SERVICE_CALLER } from "../shared.ts";
+import { sqlIdent, sqlString } from "../../core/template.ts";
+import { lowerCheck } from "../codes.ts";
+import { guarded, qualified } from "../rename-sql.ts";
+import { ensureCheck, fail, SERVICE_CALLER } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 /**
@@ -155,12 +158,36 @@ export function sequenceRunColumns(ctx: BlockSqlContext): string {
 -- columns say who it goes to and how sending went, and the open step row is
 -- the step that runs next, due when it runs.
 ${columns.map((column) => `alter table ${enrollments} add column if not exists ${column};`).join("\n")}
+${ensureCheck(enrollments, ADDRESS_CHECK, lowerCheck(r("address")))}
 create index if not exists ${sqlIdent(`${table}_${noun(ctx)}_idx`)} on ${enrollments} (${r("sequence")}, ${e("status")}) where ${r("sequence")} is not null;
 create index if not exists ${sqlIdent(`${table}_${noun(ctx)}_address_idx`)} on ${enrollments} (${e("tenant")}, lower(${r("address")})) where ${r("sequence")} is not null and ${e("status")} = 'active';
 create index if not exists ${sqlIdent(`${table}_${noun(ctx)}_account_idx`)} on ${enrollments} (${r("account")}) where ${r("account")} is not null;
 create index if not exists ${sqlIdent(`${table}_${noun(ctx)}_thread_idx`)} on ${enrollments} (${r("thread")}) where ${r("thread")} is not null;
 create index if not exists ${sqlIdent(`${stepsTable}_open_due_idx`)} on ${steps} (${d("dueAt")}) where ${d("completedAt")} is null;`;
 }
+
+const ADDRESS_CHECK = "bsb_sequences_address_lower";
+
+/**
+ * Version 2 to 3: lowercases the stored recipient addresses of the runs before
+ * `sequenceRunColumns` adds their check.
+ */
+export const sequenceAddressUpgrade: BlockSqlUpgrade = {
+  from: 2,
+  description:
+    "Lowercases the stored recipient addresses of sequence runs, then checks them",
+  sql: (ctx) => {
+    const enrollments = sequenceEnrollments(ctx).table("enrollments");
+    const name = qualified(enrollments, ctx.schemaName);
+    const column = `${noun(ctx)}_${RUN_COLUMNS.address}`;
+    const address = sqlIdent(column);
+
+    return guarded(
+      `exists (select 1 from information_schema.columns where table_schema = ${sqlString(name.schema)} and table_name = ${sqlString(name.name)} and column_name = ${sqlString(column)})`,
+      `update ${enrollments} set ${address} = lower(${address}) where ${address} <> lower(${address});`,
+    );
+  },
+};
 
 /** The names and helpers the sequences function files build on. */
 export function sequenceSql(ctx: BlockSqlContext): SequenceSql {

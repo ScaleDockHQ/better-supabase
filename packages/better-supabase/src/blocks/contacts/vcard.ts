@@ -21,14 +21,32 @@ export interface VCardAddress {
   readonly country?: string;
 }
 
+/**
+ * The parts of vCard's structured `N` property (RFC 6350 section 6.2.2), in its
+ * order: family names, given names, additional names, honorific prefixes and
+ * honorific suffixes.
+ */
+export interface VCardName {
+  /** The family name, with any prefix such as `van der` that sorts with it. */
+  readonly familyName?: string;
+  readonly givenName?: string;
+  /** Middle names. */
+  readonly additionalNames?: readonly string[];
+  /** Such as `Dr.` or `Ms.`. */
+  readonly honorificPrefixes?: readonly string[];
+  /** Such as `Jr.` or `PhD`. */
+  readonly honorificSuffixes?: readonly string[];
+}
+
 /** What `toVCard` writes: one contact, a person or an organization. */
-export interface VCardContact {
+export interface VCardContact extends VCardName {
   /** `individual` (default) or `org`. */
   readonly kind?: "individual" | "org";
-  /** The formatted name, written as `FN` (required by RFC 6350 section 6.2.1). */
+  /**
+   * The formatted name, written as `FN` (required by RFC 6350 section 6.2.1).
+   * `N` is written only from the structured parts, never split from it.
+   */
   readonly name: string;
-  readonly givenName?: string;
-  readonly familyName?: string;
   readonly organization?: string;
   readonly title?: string;
   readonly emails?: readonly string[];
@@ -43,12 +61,10 @@ export interface VCardContact {
 }
 
 /** What `parseVCards` returns for one card. */
-export interface ParsedVCard {
+export interface ParsedVCard extends VCardName {
   readonly kind: "individual" | "org";
   /** `FN`, or the structured name or organization when `FN` is empty. */
   readonly name: string;
-  readonly givenName?: string;
-  readonly familyName?: string;
   readonly organization?: string;
   readonly title?: string;
   readonly emails: readonly string[];
@@ -122,7 +138,13 @@ export function foldLine(line: string): string {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const TEL_URI = /^\+?[0-9][0-9().\s-]{3,30}$/;
+
+/**
+ * A number a `tel:` URI can carry as a global number (RFC 3966 section 5.1.4):
+ * a leading `+` and visual separators. A local number has no context to make it
+ * a valid URI, so it is written as text.
+ */
+const TEL_URI = /^\+[0-9][0-9().\s-]{3,30}$/;
 
 const pad = (value: number): string => String(value).padStart(2, "0");
 
@@ -161,10 +183,10 @@ export function toVCard(contact: VCardContact): string {
 
   lines.push(`FN:${escapeText(name)}`);
 
-  if (contact.givenName !== undefined || contact.familyName !== undefined) {
-    lines.push(
-      `N:${escapeText(contact.familyName ?? "")};${escapeText(contact.givenName ?? "")};;;`,
-    );
+  const structured = structuredName(contact);
+
+  if (structured !== undefined) {
+    lines.push(`N:${structured}`);
   }
 
   if (contact.organization) {
@@ -212,6 +234,30 @@ export function toVCard(contact: VCardContact): string {
   return lines.map(foldLine).join(CRLF) + CRLF;
 }
 
+/** A list component of `N`: its values escaped and joined with commas. */
+const listValue = (values: readonly string[] | undefined): string =>
+  (values ?? [])
+    .map((value) => value.trim())
+    .filter((value) => value !== "")
+    .map(escapeText)
+    .join(",");
+
+/**
+ * The value of `N` from the contact's name parts, or `undefined` when it has
+ * none, so a card never carries a name split by guesswork.
+ */
+function structuredName(name: VCardName): string | undefined {
+  const parts = [
+    escapeText(name.familyName?.trim() ?? ""),
+    escapeText(name.givenName?.trim() ?? ""),
+    listValue(name.additionalNames),
+    listValue(name.honorificPrefixes),
+    listValue(name.honorificSuffixes),
+  ];
+
+  return parts.every((part) => part === "") ? undefined : parts.join(";");
+}
+
 /** Several contacts as one `.vcf` body. */
 export function toVCards(contacts: readonly VCardContact[]): string {
   return contacts.map(toVCard).join("");
@@ -248,19 +294,51 @@ const addressOf = (
   ];
 };
 
-/** A person from `contacts.personById` or a list, as a `VCardContact`. */
-export function personVCard(person: Person): VCardContact {
-  const [givenName, ...rest] = person.name.split(" ");
-
+/**
+ * A person from `contacts.personById` or a list, as a `VCardContact`. `N` is
+ * written from `parts` (such as the person's given and last name columns) when
+ * given; the full name is never split, because no rule tells a given name from
+ * a family name.
+ */
+export function personVCard(
+  person: Person,
+  parts: VCardName = {},
+): VCardContact {
   return {
     name: person.name,
-    ...(rest.length > 0 && givenName !== undefined
-      ? { givenName, familyName: rest.join(" ") }
-      : {}),
+    ...withoutEmpty(parts),
     ...(person.title === undefined ? {} : { title: person.title }),
     ...(person.email === undefined ? {} : { emails: [person.email] }),
     ...(person.phone === undefined ? {} : { phones: [person.phone] }),
     uid: person.id,
+  };
+}
+
+/** `name` without its empty parts. */
+function withoutEmpty(name: VCardName): VCardName {
+  const family = name.familyName?.trim();
+  const given = name.givenName?.trim();
+
+  const list = (
+    values: readonly string[] | undefined,
+  ): readonly string[] | undefined => {
+    const kept = (values ?? [])
+      .map((value) => value.trim())
+      .filter((value) => value !== "");
+
+    return kept.length === 0 ? undefined : kept;
+  };
+
+  const additionalNames = list(name.additionalNames);
+  const honorificPrefixes = list(name.honorificPrefixes);
+  const honorificSuffixes = list(name.honorificSuffixes);
+
+  return {
+    ...(family ? { familyName: family } : {}),
+    ...(given ? { givenName: given } : {}),
+    ...(additionalNames === undefined ? {} : { additionalNames }),
+    ...(honorificPrefixes === undefined ? {} : { honorificPrefixes }),
+    ...(honorificSuffixes === undefined ? {} : { honorificSuffixes }),
   };
 }
 
@@ -416,8 +494,8 @@ function unescapeText(value: string): string {
   return result;
 }
 
-/** Splits a structured value on unescaped semicolons. */
-function components(value: string): string[] {
+/** Splits `value` on unescaped `separator`s, leaving escapes in place. */
+function splitRaw(value: string, separator: string): string[] {
   const parts: string[] = [];
   let current = "";
 
@@ -427,7 +505,7 @@ function components(value: string): string[] {
     if (character === "\\" && index + 1 < value.length) {
       current += `${character}${value[index + 1] ?? ""}`;
       index += 1;
-    } else if (character === ";") {
+    } else if (character === separator) {
       parts.push(current);
       current = "";
     } else {
@@ -437,7 +515,19 @@ function components(value: string): string[] {
 
   parts.push(current);
 
-  return parts.map(unescapeText);
+  return parts;
+}
+
+/** Splits a structured value on unescaped semicolons. */
+function components(value: string): string[] {
+  return splitRaw(value, ";").map(unescapeText);
+}
+
+/** The values of one list component of `N`, split on unescaped commas. */
+function listComponent(raw: string | undefined): readonly string[] {
+  return splitRaw(raw ?? "", ",")
+    .map((part) => unescapeText(part).trim())
+    .filter((part) => part !== "");
 }
 
 function build(properties: readonly Property[]): ParsedVCard | string {
@@ -453,9 +543,13 @@ function build(properties: readonly Property[]): ParsedVCard | string {
     return "VERSION is missing or not 2.1, 3.0 or 4.0";
   }
 
-  const structured = components(first("N")?.value ?? "");
+  const rawName = splitRaw(first("N")?.value ?? "", ";");
+  const structured = rawName.map(unescapeText);
   const familyName = structured[0]?.trim() || undefined;
   const givenName = structured[1]?.trim() || undefined;
+  const additionalNames = listComponent(rawName[2]);
+  const honorificPrefixes = listComponent(rawName[3]);
+  const honorificSuffixes = listComponent(rawName[4]);
 
   const organization =
     components(first("ORG")?.value ?? "")[0]?.trim() || undefined;
@@ -504,6 +598,9 @@ function build(properties: readonly Property[]): ParsedVCard | string {
     name,
     ...(givenName === undefined ? {} : { givenName }),
     ...(familyName === undefined ? {} : { familyName }),
+    ...(additionalNames.length === 0 ? {} : { additionalNames }),
+    ...(honorificPrefixes.length === 0 ? {} : { honorificPrefixes }),
+    ...(honorificSuffixes.length === 0 ? {} : { honorificSuffixes }),
     ...(organization === undefined ? {} : { organization }),
     ...(title === "" ? {} : { title }),
     emails: all("EMAIL").flatMap((item) => {

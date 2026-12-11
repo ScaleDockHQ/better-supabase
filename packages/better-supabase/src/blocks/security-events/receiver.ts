@@ -2,14 +2,17 @@ import type { BlockHooks } from "../../core/block-hooks.ts";
 import type { Jwks } from "../../core/jws.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { Result } from "../../core/result.ts";
+import type { BlockTenant } from "../../core/tenant-source.ts";
 import type { BlockOptions } from "../shared.ts";
 import type { SetErrorCode, VerifiedSet } from "./set.ts";
 
 import { withBlockHooks } from "../../core/block-hooks.ts";
 import { dbError } from "../../core/errors.ts";
+import { timingSafeEqual } from "../../core/hmac.ts";
 import { jwksOf } from "../../core/jws.ts";
 import { consoleLogger } from "../../core/logger.ts";
 import { AsyncResult, err, ok } from "../../core/result.ts";
+import { currentTenant } from "../../core/tenant-source.ts";
 import {
   applyTemporal,
   blockCall,
@@ -18,13 +21,24 @@ import {
   getBodyCapped,
 } from "../shared.ts";
 import { SSF_POLL, SSF_PUSH } from "./methods.ts";
-import { SET_CONTENT_TYPE, verifySet } from "./set.ts";
+import { SET_CONTENT_TYPE, SSF_EVENTS, verifySet } from "./set.ts";
+
+/** What the receiver knows about a SET besides the SET itself. */
+export interface SsfEventContext {
+  /** The receiver's `tenant` option: the organization its stream serves. */
+  readonly tenant: string | undefined;
+  /** The `auth.users` id `resolveSubject` found, or `undefined`. */
+  readonly user: string | undefined;
+}
 
 /**
  * Handles one event type; a throw leaves the SET unprocessed, so the
  * transmitter sends it again.
  */
-export type SsfEventHandler = (set: VerifiedSet) => void | Promise<void>;
+export type SsfEventHandler = (
+  set: VerifiedSet,
+  context: SsfEventContext,
+) => void | Promise<void>;
 
 export interface SsfReceiverOptions extends BlockOptions {
   /**
@@ -37,15 +51,39 @@ export interface SsfReceiverOptions extends BlockOptions {
   /** The transmitter's keys. Default: its metadata's `jwks_uri`, cached. */
   readonly jwks?: Jwks | (() => Promise<Jwks>);
   /**
-   * Handlers by event type URI; `"*"` takes the rest. Unhandled events are
-   * acknowledged.
+   * Handlers by event type URI; `"*"` takes the rest. `caepHandlers()` builds
+   * the ones that end sessions and deprovision. An event the receiver did not
+   * ask for (`events`) and that has no handler is acknowledged.
    */
   readonly handlers?: Readonly<Record<string, SsfEventHandler>>;
   /**
-   * The `Authorization` header value the transmitter pushes with; checked when
-   * set.
+   * The event types this receiver asks the transmitter for. Creating the
+   * receiver throws when one has no handler (and there is no `"*"`), and so
+   * does `streams().create` for a request that names one, so a security event
+   * is never acknowledged without acting on it.
+   */
+  readonly events?: readonly string[];
+  /**
+   * The organization this receiver's stream serves, passed to handlers: an id,
+   * or a function that reads the request's, as other blocks take it.
+   */
+  readonly tenant?: BlockTenant;
+  /**
+   * Maps a SET's subject (`sub_id`) to an `auth.users` id, such as by email or
+   * by the `iss_sub` of the user's identity. Handlers get it as `context.user`;
+   * `caepHandlers` needs it.
+   */
+  readonly resolveSubject?: (
+    set: VerifiedSet,
+  ) => Promise<string | undefined> | string | undefined;
+  /**
+   * The `Authorization` header value the transmitter pushes with, compared in
+   * constant time. `pushHandler()` throws without it unless
+   * `allowUnauthenticated` is `true`.
    */
   readonly authorization?: string;
+  /** Accept pushed SETs without an `Authorization` header check. */
+  readonly allowUnauthenticated?: boolean;
   /** The transmitter's `critical_subject_members`. */
   readonly criticalSubjectMembers?: readonly string[];
   /** How long fetched metadata and keys stay cached, in seconds. Default: 300. */
@@ -139,6 +177,23 @@ export interface SsfReceiver {
   purge(olderThan?: Temporal.Duration): AsyncResult<number>;
 }
 
+/** The requested event types that no handler (nor `"*"`) takes. */
+function missingHandlers(
+  events: readonly string[],
+  handlers: Readonly<Record<string, SsfEventHandler>> | undefined,
+): readonly string[] {
+  if (handlers?.["*"] !== undefined) {
+    return [];
+  }
+
+  return events.filter(
+    (type) =>
+      type !== SSF_EVENTS.verification &&
+      type !== SSF_EVENTS.streamUpdated &&
+      handlers?.[type] === undefined,
+  );
+}
+
 const failure = (
   code: SetErrorCode,
   description: string,
@@ -166,6 +221,13 @@ function wellKnown(issuer: string): string {
  */
 export function createSsfReceiver(options: SsfReceiverOptions): SsfReceiver {
   applyTemporal(options);
+  const unhandled = missingHandlers(options.events ?? [], options.handlers);
+
+  if (unhandled.length > 0) {
+    throw new TypeError(
+      `createSsfReceiver: no handler for the requested events ${unhandled.join(", ")}. Add one to handlers (caepHandlers() covers the CAEP and RISC ones) or leave the event out of events.`,
+    );
+  }
 
   const call = blockCall(
     options.service ?? options.transport,
@@ -352,7 +414,12 @@ export function createSsfReceiver(options: SsfReceiverOptions): SsfReceiver {
     const handler = options.handlers?.[set.type] ?? options.handlers?.["*"];
 
     try {
-      await handler?.(set);
+      if (handler !== undefined) {
+        await handler(set, {
+          tenant: currentTenant(options.tenant),
+          user: await options.resolveSubject?.(set),
+        });
+      }
     } catch (cause) {
       await call(
         "forget_ssf_received",
@@ -365,14 +432,29 @@ export function createSsfReceiver(options: SsfReceiverOptions): SsfReceiver {
     return { ok: true, set, duplicate: false };
   };
 
-  const pushHandler: SsfReceiver["pushHandler"] = () => async (request) => {
+  const pushHandler: SsfReceiver["pushHandler"] = () => {
+    const expected = options.authorization;
+
+    if (expected === undefined && options.allowUnauthenticated !== true) {
+      throw new TypeError(
+        "createSsfReceiver: pushHandler() needs the authorization option, the Authorization header value the transmitter pushes with. Set allowUnauthenticated: true only behind another check.",
+      );
+    }
+
+    return (request) => push(request, expected);
+  };
+
+  const push = async (
+    request: Request,
+    expected: string | undefined,
+  ): Promise<Response> => {
     if (request.method !== "POST") {
       return new Response(null, { status: 405, headers: { allow: "POST" } });
     }
 
     if (
-      options.authorization !== undefined &&
-      request.headers.get("authorization") !== options.authorization
+      expected !== undefined &&
+      !timingSafeEqual(request.headers.get("authorization") ?? "", expected)
     ) {
       return rejected(
         "authentication_failed",
@@ -540,8 +622,23 @@ export function createSsfReceiver(options: SsfReceiverOptions): SsfReceiver {
       isRecord(value) ? value : {};
 
     return {
-      create: (request) =>
-        send("configuration_endpoint", "POST", {
+      create: (request) => {
+        const missing = missingHandlers(
+          request.eventsRequested,
+          options.handlers,
+        );
+
+        if (missing.length > 0) {
+          return AsyncResult.err(
+            dbError(
+              "invalid_input",
+              `No handler for the requested events ${missing.join(", ")}`,
+              { hint: "SECURITY_EVENT_UNHANDLED" },
+            ),
+          );
+        }
+
+        return send("configuration_endpoint", "POST", {
           delivery: {
             method: request.method === "push" ? SSF_PUSH : SSF_POLL,
             ...(request.endpointUrl === undefined
@@ -573,7 +670,8 @@ export function createSsfReceiver(options: SsfReceiverOptions): SsfReceiver {
                   ),
                 ),
           );
-        }),
+        });
+      },
       read: (streamId) =>
         send("configuration_endpoint", "GET", undefined, streamId).map(record),
       remove: (streamId) =>

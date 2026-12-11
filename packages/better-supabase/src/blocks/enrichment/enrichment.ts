@@ -11,7 +11,8 @@ import type {
 } from "./providers.ts";
 
 import { withBlockHooks } from "../../core/block-hooks.ts";
-import { AsyncResult, ok } from "../../core/result.ts";
+import { dbError } from "../../core/errors.ts";
+import { AsyncResult, err, ok } from "../../core/result.ts";
 import {
   applyTemporal,
   blockCall,
@@ -87,12 +88,37 @@ export interface Enrichment {
   of(subject: EnrichmentSubject): AsyncResult<EnrichmentResult[]>;
 }
 
+/**
+ * Person lookups collect personal data from a source other than the person, so
+ * GDPR Article 14 applies: the person gets a notice within a month, and may
+ * object (Article 21), after which nobody looks them up again.
+ */
+export interface EnrichmentPeopleOptions {
+  /**
+   * Whether the person objected to enrichment, such as a `consents` record
+   * withdrawn for the purpose, or a suppression. A yes skips the lookup.
+   */
+  objected(subject: EnrichmentSubject): AsyncResult<boolean>;
+  /**
+   * Sends or queues the Article 14 notice for a stored match: who looked them
+   * up, which provider, what was stored, the purpose and how to object. Called
+   * after each match; record what you send, so a person gets one.
+   */
+  notice(result: EnrichmentResult): AsyncResult<unknown>;
+}
+
 export interface EnrichmentOptions extends BlockTemporalOptions {
   readonly transport: BlockTransport;
   /** Looks records up; `peopleDataLabsEnrichment`, or your own. */
   readonly provider: EnrichmentProvider;
   /** Fill a record's empty columns from a match. Default: true. */
   readonly fill?: boolean;
+  /**
+   * Turns person lookups on. Without it `enrich` refuses a person with
+   * `ENRICHMENT_PEOPLE_OFF` and `enrichDue` skips people, because a lookup
+   * needs the notice and the objection check.
+   */
+  readonly people?: EnrichmentPeopleOptions;
   /**
    * The module schema, or its API schema: `defineBlocks` passes it from
    * `blocks.generated.ts`.
@@ -216,9 +242,55 @@ export function createEnrichment(options: EnrichmentOptions): Enrichment {
     signal: AbortSignal | undefined,
   ): AsyncResult<EnrichmentResult> =>
     AsyncResult.from(async (): Promise<Result<EnrichmentResult>> => {
+      const { people } = options;
+      const subject = { type: target.subjectType, id: target.subjectId };
+
+      if (target.kind === "person") {
+        if (people === undefined) {
+          return err(
+            dbError(
+              "invalid_request",
+              "Person enrichment is off: pass people with objected and notice",
+              { hint: "ENRICHMENT_PEOPLE_OFF" },
+            ),
+          );
+        }
+
+        const objected = await people.objected(subject);
+
+        if (!objected.ok) {
+          return objected;
+        }
+
+        if (objected.data) {
+          return err(
+            dbError("forbidden", "The person objected to enrichment", {
+              hint: "ENRICHMENT_OBJECTED",
+            }),
+          );
+        }
+      }
+
       const found = await lookup(target, signal);
 
-      return found.ok ? store(target, found.data, fill) : found;
+      if (!found.ok) {
+        return found;
+      }
+
+      const stored = await store(target, found.data, fill);
+
+      if (
+        !stored.ok ||
+        target.kind !== "person" ||
+        stored.data.status !== "matched" ||
+        people === undefined
+      ) {
+        return stored;
+      }
+
+      const noticed = await people.notice(stored.data);
+
+      return noticed.ok ? stored : noticed;
     });
 
   const client: Enrichment = {
@@ -260,6 +332,10 @@ export function createEnrichment(options: EnrichmentOptions): Enrichment {
         let failed = 0;
 
         for (const target of due.data) {
+          if (target.kind === "person" && options.people === undefined) {
+            continue;
+          }
+
           const result = await enrichTarget(
             target,
             options.fill ?? true,

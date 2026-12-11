@@ -13,6 +13,7 @@ import { sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { searchColumnSql } from "../search-column.ts";
 import { schemaPreamble, tenantIdKey } from "../shared.ts";
+import { contactCodeChecks, contactCodesUpgrade } from "./contacts-codes.ts";
 import { partyFunctions, partyJson } from "./contacts-functions.ts";
 import { identitiesTable, identityFunctions } from "./contacts-identities.ts";
 import { personReferences } from "./contacts-inbox.ts";
@@ -391,7 +392,7 @@ create table if not exists ${t("companies")} (
   ${co("domain")} text check (${co("domain")} = lower(${co("domain")}) and ${co("domain")} ~ '^[a-z0-9.-]+\\.[a-z]{2,}$'),
   ${co("website")} text,${column("companies", "vatId", (name) => `${name} text`)}${column("companies", "legalName", (name) => `${name} text constraint ${ctx.naming.rename("bsb_companies_legal_name")} check (length(${name}) between 1 and 300)`)}${column("companies", "registrationId", (name) => `${name} text constraint ${ctx.naming.rename("bsb_companies_registration_id")} check (length(${name}) between 1 and 100)`)}${column("companies", "phone", (name) => `${name} text`)}${column("companies", "billingEmail", (name) => `${name} text`)}${column("companies", "billTo", (name) => `${name} uuid`)}
   ${co("lifecycle")} text not null,${column("companies", "owner", (name) => `${name} uuid`)}${column("companies", "address", (name) => `${name} jsonb check (${name} is null or jsonb_typeof(${name}) = 'object')`)}${roleColumns(ctx, "companies")}
-  ${co("mergedInto")} uuid references ${t("companies")} (${co("id")}),
+  ${co("mergedInto")} uuid references ${t("companies")} (${co("id")}) on delete no action,
   ${co("archivedAt")} timestamptz,${column("companies", "createdBy", (name) => `${name} uuid`)}
   ${co("createdAt")} timestamptz not null default now(),
   ${co("updatedAt")} timestamptz not null default now()
@@ -413,7 +414,7 @@ create table if not exists ${t("people")} (
   ${pe("lifecycle")} text not null,
   ${pe("owner")} uuid,
   ${pe("user")} uuid,${column("people", "avatarUrl", (name) => `${name} text`)}${column("people", "metadata", (name) => `${name} jsonb not null default '{}'::jsonb check (jsonb_typeof(${name}) = 'object')`)}${roleColumns(ctx, "people")}
-  ${pe("mergedInto")} uuid references ${t("people")} (${pe("id")}),
+  ${pe("mergedInto")} uuid references ${t("people")} (${pe("id")}) on delete no action,
   ${pe("archivedAt")} timestamptz,${column("people", "createdBy", (name) => `${name} uuid`)}
   ${pe("createdAt")} timestamptz not null default now(),
   ${pe("updatedAt")} timestamptz not null default now()
@@ -473,7 +474,7 @@ function build(ctx: BlockSqlContext): string {
 
   return `${schemaPreamble(ctx)}
 -- Companies and people an organization works with, and who works where.
-${tables(ctx, names)}${partyPlaceTables(ctx, names)}${deliveryTable(ctx, names)}${identitiesTable(ctx, names)}${partyFunctions(ctx, names)}${termsFunctions(ctx, names)}${roleFunctions(ctx, names, (kind, alias) => partyJson(ctx, kind, alias))}${identityFunctions(ctx, names)}${personReferences(ctx, names)}${representativeFunctions(ctx, names)}${partyImportSql(ctx, names)}`;
+${tables(ctx, names)}${partyPlaceTables(ctx, names)}${deliveryTable(ctx, names)}${identitiesTable(ctx, names)}${partyFunctions(ctx, names)}${termsFunctions(ctx, names)}${roleFunctions(ctx, names, (kind, alias) => partyJson(ctx, kind, alias))}${identityFunctions(ctx, names)}${personReferences(ctx, names)}${representativeFunctions(ctx, names)}${partyImportSql(ctx, names)}${contactCodeChecks(ctx)}`;
 }
 
 const CONTRIBUTES: BlockContributes = {
@@ -614,7 +615,8 @@ export const PARTIES: BlockSqlDefinition = {
   ],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 3,
+  version: 4,
+  upgrades: [contactCodesUpgrade],
   internal: [
     "resolve_person",
     "payment_term_write",

@@ -66,8 +66,9 @@ describe("maintained open items", () => {
   it("pages the stored table and caps the total", () => {
     const body = between('"open_items_page"', '"open_items_for_party"');
 
-    expect(body).toContain("limit least(");
-    expect(body).toContain("offset greatest(");
+    expect(body).toContain("limit v_limit + 1");
+    expect(body).not.toContain("offset greatest(");
+    expect(body).toContain("'nextCursor'");
     expect(body).toContain(
       "least(v_total, coalesce(open_items_page.count_cap, 10000))",
     );

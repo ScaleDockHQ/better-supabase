@@ -71,6 +71,12 @@ export interface TemplateType<Settings = unknown, Body = unknown> {
   readonly body?: StandardSchemaV1<unknown, Body>;
   readonly mergeFields?: MergeFieldCatalog;
   /**
+   * How `preview` escapes merge field values in the body's strings. Default:
+   * `html` for a string under a key named `html` or ending in `Html`, and
+   * `text` for the others.
+   */
+  readonly escape?: MergeEscape;
+  /**
    * Creates the record from the published snapshot and names it. A method, so a
    * type with typed settings is still a `TemplateType` in `types`.
    */
@@ -360,7 +366,8 @@ export interface Templates<F extends object = Record<never, never>> {
    * Renders the template's newest published body (its draft with `draft: true`)
    * with `values`, falling back to each field's `example`, and lists the fields
    * the type doesn't define. Strings anywhere in the body are rendered; other
-   * values stay as they are. Nothing is written.
+   * values stay as they are. `escape` overrides the type's `escape` for every
+   * string. Nothing is written.
    */
   preview(input: {
     template: string;
@@ -665,7 +672,16 @@ export function createTemplates<
         const catalog = typeOf(detail.type)?.mergeFields;
         const unknownFields = new Set<string>();
 
-        const render = (node: unknown): unknown => {
+        const typeEscape = typeOf(detail.type)?.escape;
+
+        const escapeFor = (key: string | undefined): MergeEscape =>
+          escape ??
+          typeEscape ??
+          (key !== undefined && (key === "html" || key.endsWith("Html"))
+            ? "html"
+            : "text");
+
+        const render = (node: unknown, key?: string): unknown => {
           if (typeof node === "string") {
             for (const name of catalog?.unknown(node) ?? []) {
               unknownFields.add(name);
@@ -674,17 +690,20 @@ export function createTemplates<
             return renderMergeFields(
               node,
               { ...catalog?.examples(), ...values },
-              { escape: escape ?? "text" },
+              { escape: escapeFor(key) },
             );
           }
 
           if (Array.isArray(node)) {
-            return node.map(render);
+            return node.map((item: unknown) => render(item, key));
           }
 
           if (isRecord(node)) {
             return Object.fromEntries(
-              Object.entries(node).map(([key, entry]) => [key, render(entry)]),
+              Object.entries(node).map(([name, entry]) => [
+                name,
+                render(entry, name),
+              ]),
             );
           }
 

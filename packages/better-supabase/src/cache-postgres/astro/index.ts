@@ -30,8 +30,8 @@ export interface AstroPostgresCacheConfig extends PostgresCacheTables {
   /** Name of the env variable with the project URL. Default: `SUPABASE_URL`. */
   readonly urlEnv?: string;
   /**
-   * Env variable with the service role key. Default:
-   * `SUPABASE_SERVICE_ROLE_KEY`.
+   * Env variable with the secret key (`sb_secret_...`). Default:
+   * `SUPABASE_SECRET_KEY`.
    */
   readonly keyEnv?: string;
 }
@@ -235,11 +235,11 @@ export default function astroPostgresCacheProvider(
     }
 
     const url = envOf(config?.urlEnv ?? "SUPABASE_URL");
-    const key = envOf(config?.keyEnv ?? "SUPABASE_SERVICE_ROLE_KEY");
+    const key = envOf(config?.keyEnv ?? "SUPABASE_SECRET_KEY");
 
     if (!url || !key) {
       throw new TypeError(
-        "The Postgres Astro cache needs the project URL and the service role key in the env",
+        "The Postgres Astro cache needs the project URL (SUPABASE_URL) and the secret key (SUPABASE_SECRET_KEY) in the env",
       );
     }
 

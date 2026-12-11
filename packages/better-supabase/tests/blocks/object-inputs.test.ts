@@ -37,6 +37,8 @@ const POSITIONAL = new Set<string>([
   "banking/berlin-group.ts:transactions",
   "bulk-actions/bulk-actions.ts:bulk",
   "scores/scores.ts:rowOf",
+  // An SSF event handler, called by the receiver as (set, context).
+  "security-events/caep-handlers.ts:async",
   "expenses/expenses.ts:rowOf",
   "billable-time/billable-time.ts:rowOf",
   "banking/banking.ts:rowOf",
@@ -184,6 +186,7 @@ const POSITIONAL = new Set<string>([
   "ledger/record-binding.ts:get",
   "mail-sync/providers.ts:get",
   "mail-sync/providers.ts:post",
+  "mail-sync/providers.ts:postText",
   "medications/medications.ts:get",
   "medications/medications.ts:search",
   "memory/memory.ts:call",
@@ -219,6 +222,7 @@ const POSITIONAL = new Set<string>([
   "pipelines/client.ts:BoardSnapshot",
   "push/push.ts:onTickets",
   "push/push.ts:send",
+  "push/web-push.ts:send",
   "queue/backends.ts:advance",
   "queue/backends.ts:advanceSchedule",
   "queue/backends.ts:async",
@@ -248,6 +252,8 @@ const POSITIONAL = new Set<string>([
   "queue/lease.ts:acquire",
   "queue/lease.ts:extend",
   "queue/lease.ts:release",
+  // The cron route handler, called as (request, instance).
+  "queue/maintenance-route.ts:async",
   "queue/queue.ts:unschedule",
   "queue/backends.ts:disableSchedule",
   "queue/backends.ts:enableSchedule",

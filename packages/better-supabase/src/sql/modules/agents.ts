@@ -47,6 +47,7 @@ const AGENTS = {
   starters: "starters",
   visibility: "visibility",
   publishedAt: "published_at",
+  publishedVersion: "published_version",
   installCount: "install_count",
   ratingCount: "rating_count",
   ratingSum: "rating_sum",
@@ -59,8 +60,34 @@ const INSTALLS = {
   agent: "agent_id",
   user: "user_id",
   tenant: "tenant_id",
+  version: "version",
   installedAt: "installed_at",
 } as const;
+
+const VERSIONS = {
+  id: "id",
+  agent: "agent_id",
+  tenant: "tenant_id",
+  version: "version",
+  snapshot: "snapshot",
+  publishedBy: "published_by",
+  createdAt: "created_at",
+} as const;
+
+/**
+ * The agent columns a published version freezes: what a run reads. Skills,
+ * ratings and counts stay live.
+ */
+const SNAPSHOT_KEYS = [
+  "name",
+  "description",
+  "instructions",
+  "model",
+  "tools",
+  "connectors",
+  "knowledgeScope",
+  "starters",
+] as const;
 
 const RATINGS = {
   agent: "agent_id",
@@ -94,7 +121,7 @@ const EVENTS: BlockSqlEvents<AgentsEvents> = {
   },
   "agent.published": {
     subject: "organizations",
-    payload: ["organizationId", "agentId", "slug", "visibility"],
+    payload: ["organizationId", "agentId", "slug", "visibility", "version"],
   },
   "agent.archived": {
     subject: "organizations",
@@ -163,6 +190,12 @@ const NAMES: BlockSqlNames = {
       app: {},
       optional: ["createdAt"],
     },
+    versions: {
+      name: "agent_versions",
+      columns: VERSIONS,
+      lifecycle: { tenant: "tenant" },
+      app: {},
+    },
   },
 };
 
@@ -173,6 +206,8 @@ const AGENT_KEYS: readonly string[] = [
   "installed",
   "my_rating",
   "fields",
+  "version",
+  "has_unpublished_changes",
 ];
 
 const SLUG = "^[a-z0-9]+(-[a-z0-9]+)*$";
@@ -208,6 +243,38 @@ function presentColumns<T extends Readonly<Record<string, string>>>(
   ) as Columns<T>;
 }
 
+/**
+ * The agent_versions table and its read policy: one frozen snapshot per
+ * publish. The upgrade to version 3 creates it before the module file.
+ */
+function versionsTable(ctx: BlockSqlContext): string {
+  const v = presentColumns(ctx, "versions", VERSIONS);
+  const versions = ctx.table("versions");
+  const agents = ctx.table("agents");
+  const agentId = ctx.col("agents", "id");
+
+  return `create table if not exists ${versions} (
+  ${v.id} uuid primary key default gen_random_uuid(),
+  ${v.agent} uuid not null references ${agents} (${agentId}) on delete cascade,
+  ${v.tenant} ${ctx.idType} not null,
+  ${v.version} integer not null check (${v.version} >= 1),
+  ${v.snapshot} jsonb not null check (jsonb_typeof(${v.snapshot}) = 'object'),
+  ${v.publishedBy} uuid references auth.users (id) on delete set null,
+  ${v.createdAt} timestamptz not null default now(),
+  unique (${v.agent}, ${v.version})
+);
+create index if not exists ${ctx.naming.rename("agent_versions_tenant_idx")} on ${versions} (${v.tenant});
+create index if not exists ${ctx.naming.rename("agent_versions_published_by_idx")} on ${versions} (${v.publishedBy}) where ${v.publishedBy} is not null;`;
+}
+
+/** A jsonb snapshot of the frozen agent columns of `row`. */
+function snapshotOf(ctx: BlockSqlContext, row: string): string {
+  return `jsonb_build_object(${SNAPSHOT_KEYS.map(
+    (key) =>
+      `'${AGENTS[key]}', ${ctx.has("agents", key) ? `${row}.${ctx.col("agents", key)}` : (AGENT_DEFAULTS[key] ?? "null")}`,
+  ).join(", ")})`;
+}
+
 function build(ctx: BlockSqlContext): string {
   const id = ctx.idType;
   const fn = (name: string): string => ctx.fn(name);
@@ -215,6 +282,7 @@ function build(ctx: BlockSqlContext): string {
   const i = presentColumns(ctx, "installs", INSTALLS);
   const r = presentColumns(ctx, "ratings", RATINGS);
   const s = presentColumns(ctx, "skills", SKILLS);
+  const v = presentColumns(ctx, "versions", VERSIONS);
   const agent = (column: string): boolean => ctx.has("agents", column);
 
   const line = (present: boolean, definition: string): string =>
@@ -224,6 +292,7 @@ function build(ctx: BlockSqlContext): string {
   const installs = ctx.table("installs");
   const ratings = ctx.table("ratings");
   const skills = ctx.table("skills");
+  const versions = ctx.table("versions");
   const permissions = moduleOperations("agents");
   const read = ctx.permission("read", permissions.read);
   const create = ctx.permission("create", permissions.create);
@@ -252,6 +321,21 @@ function build(ctx: BlockSqlContext): string {
       row,
       extras,
     );
+
+  // What a caller reads: the owner reads the draft (the live columns), anyone
+  // else the version their install pins in tenant, or else the published
+  // version. version is the version shown (null for the draft), and
+  // has_unpublished_changes says the draft differs from the published version.
+  const view = (row: string, tenant: string): string =>
+    `${json(row)} || jsonb_build_object('has_unpublished_changes', ${row}.${a.publishedVersion} is null or ${snapshotOf(ctx, row)} is distinct from (select pv.${v.snapshot} from ${versions} pv where pv.${v.agent} = ${row}.${a.id} and pv.${v.version} = ${row}.${a.publishedVersion}), 'version', null) || coalesce(case when coalesce(${row}.${a.owner} = auth.uid(), false) then null else (
+      select pv.${v.snapshot} || jsonb_build_object('version', pv.${v.version}) from ${versions} pv
+      where pv.${v.agent} = ${row}.${a.id} and pv.${v.version} = coalesce((
+        select n.${i.version} from ${installs} n
+        where n.${i.agent} = ${row}.${a.id} and n.${i.user} = auth.uid() and n.${i.version} is not null
+        order by (n.${i.tenant} = ${tenant}) desc nulls last
+        limit 1
+      ), ${row}.${a.publishedVersion})
+    ) end, '{}'::jsonb)`;
 
   const setText = (
     key: "slug" | "name" | "description" | "instructions",
@@ -349,7 +433,7 @@ function build(ctx: BlockSqlContext): string {
       ],
     },
     facets: { visibility: `x.${a.visibility}` },
-    rowJson: `${json("x")} || jsonb_build_object('installed', exists (select 1 from ${installs} n where n.${i.agent} = x.${a.id} and n.${i.user} = auth.uid() and n.${i.tenant} = page_agents.tenant))`,
+    rowJson: `${view("x", "page_agents.tenant")} || jsonb_build_object('installed', exists (select 1 from ${installs} n where n.${i.agent} = x.${a.id} and n.${i.user} = auth.uid() and n.${i.tenant} = page_agents.tenant))`,
     defaultLimit: 50,
     maxLimit: 200,
     invalid: (message: string) => fail("AGENT_INVALID", message, "22023"),
@@ -448,7 +532,8 @@ create table if not exists ${agents} (
   ${a.name} text not null check (length(${a.name}) between 1 and 200),${line(agent("description"), `${a.description} text not null default '' check (length(${a.description}) <= 2000)`)}
   ${a.instructions} text not null default '' check (length(${a.instructions}) <= ${String(maxInstructions)}),${line(agent("model"), `${a.model} text`)}${line(agent("tools"), `${a.tools} jsonb not null default '[]' check (jsonb_typeof(${a.tools}) = 'array')`)}${line(agent("connectors"), `${a.connectors} uuid[] not null default '{}'`)}${line(agent("knowledgeScope"), `${a.knowledgeScope} jsonb not null default '[]' check (jsonb_typeof(${a.knowledgeScope}) = 'array')`)}${line(agent("starters"), `${a.starters} jsonb not null default '[]' check (jsonb_typeof(${a.starters}) = 'array')`)}
   ${a.visibility} text not null default 'private' check (${a.visibility} in ('private', 'organization', 'public')),
-  ${a.publishedAt} timestamptz,${line(agent("installCount"), `${a.installCount} integer not null default 0`)}${line(agent("ratingCount"), `${a.ratingCount} integer not null default 0`)}${line(agent("ratingSum"), `${a.ratingSum} integer not null default 0`)}${line(agent("createdAt"), `${a.createdAt} timestamptz not null default now()`)}
+  ${a.publishedAt} timestamptz,
+  ${a.publishedVersion} integer check (${a.publishedVersion} >= 1),${line(agent("installCount"), `${a.installCount} integer not null default 0`)}${line(agent("ratingCount"), `${a.ratingCount} integer not null default 0`)}${line(agent("ratingSum"), `${a.ratingSum} integer not null default 0`)}${line(agent("createdAt"), `${a.createdAt} timestamptz not null default now()`)}
   ${a.updatedAt} timestamptz not null default now(),${line(archivable, `${a.archivedAt} timestamptz`)}
   unique (${a.tenant}, ${a.slug})
 );
@@ -463,7 +548,8 @@ ${renderPolicy(makePolicy({ name: ctx.naming.rename("agents_read"), table: agent
 create table if not exists ${installs} (
   ${i.agent} uuid not null references ${agents} (${a.id}) on delete cascade,
   ${i.user} uuid not null references auth.users (id) on delete cascade,
-  ${i.tenant} ${id} not null,${line(ctx.has("installs", "installedAt"), `${i.installedAt} timestamptz not null default now()`)}
+  ${i.tenant} ${id} not null,
+  ${i.version} integer check (${i.version} >= 1),${line(ctx.has("installs", "installedAt"), `${i.installedAt} timestamptz not null default now()`)}
   primary key (${i.agent}, ${i.user}, ${i.tenant})
 );${ctx.owns("installs") ? "" : `\ncreate unique index if not exists ${sqlIdent(`bsb_${ctx.tableName("installs").name}_install_key`)} on ${installs} (${i.agent}, ${i.user}, ${i.tenant});`}
 create index if not exists ${ctx.naming.rename("agent_installs_user_idx")} on ${installs} (${i.user}, ${i.tenant});
@@ -485,6 +571,16 @@ ${revokeTable(ratings)}
 grant select on ${ratings} to authenticated;
 grant all on ${ratings} to service_role;
 ${renderPolicy(makePolicy({ table: ratings, name: ctx.naming.rename("agent_ratings_read"), command: "select", roles: ["authenticated"], using: `exists (select 1 from ${agents} x where x.${a.id} = ${r.agent})` }), { target: ratings })}
+
+-- What an agent looked like each time it was published. Readers who don't own
+-- the agent read the version their install pins, or else the latest published
+-- one, so an edit stays a draft until the owner publishes again.
+${versionsTable(ctx)}
+alter table ${versions} enable row level security;
+${revokeTable(versions)}
+grant select on ${versions} to authenticated;
+grant all on ${versions} to service_role;
+${renderPolicy(makePolicy({ table: versions, name: ctx.naming.rename("agent_versions_read"), command: "select", roles: ["authenticated"], using: `exists (select 1 from ${agents} x where x.${a.id} = ${v.agent})` }), { target: versions })}
 
 -- Skills an agent loads from a provider (a reference such as a skill id).
 create table if not exists ${skills} (
@@ -554,6 +650,9 @@ ${userGrant(`${fn("upsert_agent")}(${id}, uuid, jsonb)`)}
 
 -- Publishes an agent to the organization or the public store, or makes it
 -- private again. The owner needs ${publish}; a moderator may always unpublish.
+-- Publishing freezes the agent's instructions, model, tools, connectors,
+-- knowledge scopes and starters as a new version when they changed since the
+-- last one; readers run that version until the next publish.
 create or replace function ${fn("publish_agent")}(id uuid, visibility text)
 returns jsonb
 language plpgsql
@@ -562,6 +661,7 @@ set search_path = ''
 as $$
 declare
   v_row ${agents}%rowtype;
+  v_version integer;
 begin
   if publish_agent.visibility is null or publish_agent.visibility not in ('private', 'organization', 'public') then
     ${raise("visibility is private, organization or public", "22023", "AGENT_INVALID")}
@@ -574,13 +674,22 @@ begin
     or (coalesce(v_row.${a.owner} = auth.uid(), false) and ${ctx.scope.can(`v_row.${a.tenant}`, publish)})) then
     ${raise("you may not publish agents here", "42501", "AGENT_FORBIDDEN")}
   end if;
+  v_version := v_row.${a.publishedVersion};
+  if publish_agent.visibility <> 'private' and (v_version is null or ${snapshotOf(ctx, "v_row")} is distinct from (
+    select pv.${v.snapshot} from ${versions} pv where pv.${v.agent} = v_row.${a.id} and pv.${v.version} = v_version
+  )) then
+    select coalesce(max(pv.${v.version}), 0) + 1 into v_version from ${versions} pv where pv.${v.agent} = v_row.${a.id};
+    insert into ${versions} (${v.agent}, ${v.tenant}, ${v.version}, ${v.snapshot}, ${v.publishedBy})
+    values (v_row.${a.id}, v_row.${a.tenant}, v_version, ${snapshotOf(ctx, "v_row")}, auth.uid());
+  end if;
   update ${agents} x set
     ${a.visibility} = ${ctx.cast("agents", "visibility", "publish_agent.visibility")},
     ${a.publishedAt} = case when publish_agent.visibility = 'private' then null else coalesce(x.${a.publishedAt}, now()) end,
+    ${a.publishedVersion} = v_version,
     ${a.updatedAt} = now()
   where x.${a.id} = v_row.${a.id}
   returning * into v_row;
-  ${agentEvent("agent.published", "v_row", ", 'visibility', publish_agent.visibility")}
+  ${agentEvent("agent.published", "v_row", ", 'visibility', publish_agent.visibility, 'version', v_version")}
   return ${json("v_row")};
 end;
 $$;
@@ -650,7 +759,9 @@ end;
 $$;
 ${userGrant(`${fn("purge_agent")}(uuid)`)}
 
--- An agent by id or by slug in a tenant, with its skills, when the caller may read it.
+-- An agent by id or by slug in a tenant, with its skills, when the caller may
+-- read it: the draft for its owner, the pinned or published version for anyone
+-- else.
 create or replace function ${fn("get_agent")}(id uuid default null, tenant ${id} default null, slug text default null)
 returns jsonb
 language plpgsql
@@ -667,7 +778,7 @@ begin
   if not found then
     return null;
   end if;
-  return ${json("v_row")} || jsonb_build_object(
+  return ${view("v_row", "get_agent.tenant")} || jsonb_build_object(
     'skills', coalesce((select jsonb_agg(jsonb_build_object('id', k.${s.id}, 'provider', k.${s.provider}, 'reference', k.${s.reference}, 'name', k.${s.name}, 'files', k.${s.files}, 'content_hash', k.${s.contentHash}, 'latest_version', k.${s.latestVersion}, 'provider_refs', k.${s.providerRefs}) order by k.${ctx.has("skills", "createdAt") ? s.createdAt : s.id}) from ${skills} k where k.${s.agent} = v_row.${a.id}), '[]'),
     'installed', exists (select 1 from ${installs} n where n.${i.agent} = v_row.${a.id} and n.${i.user} = auth.uid()),
     'my_rating', (select g.${r.rating} from ${ratings} g where g.${r.agent} = v_row.${a.id} and g.${r.user} = auth.uid())
@@ -688,7 +799,7 @@ set search_path = ''
 as $$
   select coalesce(jsonb_agg(y.row order by y.at desc), '[]')
   from (
-    select ${json("x")} || jsonb_build_object('installed', exists (select 1 from ${installs} n where n.${i.agent} = x.${a.id} and n.${i.user} = auth.uid() and n.${i.tenant} = list_agents.tenant)) as row,
+    select ${view("x", "list_agents.tenant")} || jsonb_build_object('installed', exists (select 1 from ${installs} n where n.${i.agent} = x.${a.id} and n.${i.user} = auth.uid() and n.${i.tenant} = list_agents.tenant)) as row,
       coalesce(x.${a.publishedAt}, x.${a.updatedAt}) as at
     from ${agents} x
     where case list_agents.filter
@@ -707,7 +818,7 @@ ${userGrant(`${fn("list_agents")}(${id}, text, text, integer${archivable ? ", bo
 -- filters is { mode ('store' by default, 'mine' or 'installed'), visibility (a
 -- value or a list), includeArchived, search (name, description), sort (name,
 -- updatedAt, createdAt, installCount), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }. The default order is the newest published
+-- paged, total, totalCap }. The default order is the newest published
 -- or updated agent first.
 create or replace function ${fn("page_agents")}(tenant ${id}, filters jsonb default '{}')
 returns jsonb
@@ -734,15 +845,20 @@ end;
 $$;
 ${userGrant(`${fn("page_agents")}(${id}, jsonb)`)}
 
--- Adds a readable agent to the caller's list in a tenant they belong to, or removes it.
+-- Adds a readable agent to the caller's list in a tenant they belong to, or
+-- removes it. An install pins the agent's published version; installing again
+-- moves the pin to the latest published version.
 create or replace function ${fn("install_agent")}(tenant ${id}, agent_id uuid, installed boolean default true)
 returns boolean
 language plpgsql
 security definer
 set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   v_count integer;
+  v_new boolean := false;
+  v_version integer;
 begin
   if auth.uid() is null or not ${ctx.scope.can("install_agent.tenant", read)} then
     ${raise("you may not use agents here", "42501", "AGENT_FORBIDDEN")}
@@ -765,10 +881,14 @@ ${
   end if;
 `
     : ""
-}  insert into ${installs} (${i.agent}, ${i.user}, ${i.tenant}) values (install_agent.agent_id, auth.uid(), install_agent.tenant)
-  on conflict do nothing;
-  get diagnostics v_count = row_count;${installCount(`x.${a.installCount} + v_count`, "  ")}
-  if v_count > 0 then
+}  select x.${a.publishedVersion} into v_version from ${agents} x where x.${a.id} = install_agent.agent_id;
+  insert into ${installs} as n (${i.agent}, ${i.user}, ${i.tenant}, ${i.version}) values (install_agent.agent_id, auth.uid(), install_agent.tenant, v_version)
+  on conflict (${i.agent}, ${i.user}, ${i.tenant}) do update set ${i.version} = excluded.${i.version}
+    where n.${i.version} is distinct from excluded.${i.version}
+  returning (xmax = 0) into v_new;
+  get diagnostics v_count = row_count;
+  v_new := coalesce(v_new, false);${installCount(`x.${a.installCount} + (case when v_new then 1 else 0 end)`, "  ")}
+  if v_new then
     ${installEvent("agent.installed")}
   end if;
   return v_count > 0;
@@ -803,7 +923,7 @@ begin
     insert into ${ratings} (${r.agent}, ${r.user}, ${r.rating}${ctx.has("ratings", "comment") ? `, ${r.comment}` : ""})
     values (v_row.${a.id}, auth.uid(), rate_agent.rating${ctx.has("ratings", "comment") ? ", rate_agent.comment" : ""});
   end if;${ratingTotals}
-  return ${json("v_row")};
+  return ${view("v_row", "null")};
 end;
 $$;
 ${userGrant(`${fn("rate_agent")}(uuid, integer, text)`)}
@@ -870,7 +990,37 @@ export const AGENTS_MODULE: BlockSqlDefinition = {
     "Custom assistants with instructions, a model, tools, connectors, knowledge scopes and starters; private until published to the organization or the public store, with installs, ratings and provider skills.",
   requires: ["memberships", "permissions"],
   target: "schema",
-  version: 2,
+  version: 3,
   names: NAMES,
+  upgrades: [
+    {
+      from: 2,
+      description:
+        "Agents are versioned: publish_agent freezes the instructions, model, tools, connectors, knowledge scopes and starters as a row of agent_versions, agents.published_version points at it, and agent_installs.version pins the version an install runs. A reader who does not own the agent reads the pinned or published version, so an edit stays a draft until the next publish. Each published agent gets version 1 from its current columns, and its installs pin it.",
+      sql: (ctx) => {
+        const agents = ctx.table("agents");
+        const installs = ctx.table("installs");
+        const versions = ctx.table("versions");
+        const a = (key: keyof typeof AGENTS): string => ctx.col("agents", key);
+
+        const v = (key: keyof typeof VERSIONS): string =>
+          ctx.col("versions", key);
+
+        return `alter table ${agents} add column if not exists ${a("publishedVersion")} integer check (${a("publishedVersion")} >= 1);
+alter table ${installs} add column if not exists ${ctx.col("installs", "version")} integer check (${ctx.col("installs", "version")} >= 1);
+${versionsTable(ctx)}
+insert into ${versions} (${v("agent")}, ${v("tenant")}, ${v("version")}, ${v("snapshot")}, ${v("publishedBy")})
+select x.${a("id")}, x.${a("tenant")}, 1, ${snapshotOf(ctx, "x")}, x.${a("owner")}
+from ${agents} x
+where x.${a("publishedAt")} is not null and x.${a("publishedVersion")} is null
+on conflict do nothing;
+update ${agents} x set ${a("publishedVersion")} = 1
+where x.${a("publishedAt")} is not null and x.${a("publishedVersion")} is null;
+update ${installs} n set ${ctx.col("installs", "version")} = x.${a("publishedVersion")}
+from ${agents} x
+where x.${a("id")} = n.${ctx.col("installs", "agent")} and n.${ctx.col("installs", "version")} is null;`;
+      },
+    },
+  ],
   build,
 };
