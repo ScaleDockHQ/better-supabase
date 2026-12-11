@@ -6,18 +6,20 @@
 begin;
 select plan(18);
 
-select set_config('test.invoice', (
-  select i.id::text from better_supabase.invoices i
-  where i.tenant_id = '00000000-0000-4000-8000-000000000001' and i.status = 'issued' and i.currency = 'EUR'
-  order by i.total, i.id limit 1
-), true);
-
 select set_config(
   'request.jwt.claims',
   '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","app_metadata":{"tenant_id":"00000000-0000-4000-8000-000000000001"}}',
   true
 );
 set local role authenticated;
+
+-- CI seeds only seed.sql, so the test issues its own invoice.
+select set_config('test.party', better_supabase.upsert_company('00000000-0000-4000-8000-000000000001', null, '{"name": "Payments customer"}') ->> 'id', true);
+select set_config('test.invoice', better_supabase.create_invoice('00000000-0000-4000-8000-000000000001',
+  jsonb_build_object('title', 'Payments pgTAP', 'currency', 'EUR', 'termsDays', 14,
+    'company', jsonb_build_object('id', current_setting('test.party'))),
+  jsonb_build_array(jsonb_build_object('description', 'Service', 'quantity', 1, 'unitAmount', 10000))) ->> 'id', true);
+select better_supabase.issue_invoice(current_setting('test.invoice')::uuid, current_date);
 
 select is(
   better_supabase.save_payment_account('00000000-0000-4000-8000-000000000001', 'stripe', 'acct_pgtap_1') ->> 'isDefault',
