@@ -2403,6 +2403,7 @@
               "state-machine",
               "streams",
               "subjects",
+              "sync",
               "tags",
               "tasks",
               "tax",
@@ -2606,6 +2607,7 @@
                   "state-machine",
                   "streams",
                   "subjects",
+                  "sync",
                   "tags",
                   "tasks",
                   "tax",
@@ -3139,6 +3141,9 @@
             },
             "subjects": {
               "$ref": "#/$defs/blocks/subjects"
+            },
+            "sync": {
+              "$ref": "#/$defs/blocks/sync"
             },
             "tags": {
               "$ref": "#/$defs/blocks/tags"
@@ -9091,6 +9096,34 @@
             "properties": {
               "recordTeam": {},
               "reads": {}
+            }
+          }
+        }
+      },
+      "sync": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "maxAttempts": {
+                "type": "number",
+                "default": 8
+              },
+              "retryBaseSeconds": {
+                "type": "number",
+                "default": 30
+              },
+              "retryMaxSeconds": {
+                "type": "number",
+                "default": 3600
+              },
+              "leaseSeconds": {
+                "type": "number",
+                "default": 300
+              }
             }
           }
         }

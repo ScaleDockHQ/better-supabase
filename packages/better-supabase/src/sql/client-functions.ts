@@ -304,6 +304,7 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
   subjects:
     "can_subject can_subject_for create_subject_member end_subject_member list_subject_members my_subjects my_work record_summary subject_titles subject_types",
   tags: "create_tag delete_tag get_tag list_tags page_tags rank_tag subject_tags subjects_tags tag untag update_tag",
+  sync: "advance_sync_cursor claim_sync_states complete_sync_state connect_sync delete_sync_connection due_sync_connections fail_sync_state get_sync_connection get_sync_credential get_sync_cursor get_sync_state link_sync_id list_sync_connections list_sync_states lookup_sync_id record_sync_webhook report_sync_connection_error request_sync resolve_sync_state set_sync_connection_status",
   tasks:
     "accept_task archive_project archive_task archive_tasks claim_next_task claim_task clone_project clone_task close_task create_task create_tasks decline_task delegate_task delete_task delete_task_checklist_item delete_tasks get_iteration get_project get_task hold_task iteration_burnup list_task_checklist list_tasks mark_duplicate page_iterations page_milestones page_projects page_tasks purge_task purge_tasks release_task_claim release_task_hold remove_iteration remove_milestone remove_project renew_task_claim save_iteration_cadence save_milestone set_task_assignees snooze_task task_stage_times task_tree update_tasks upsert_iteration upsert_project upsert_task_checklist_item",
   teams:

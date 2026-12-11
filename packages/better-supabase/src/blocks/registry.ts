@@ -182,6 +182,7 @@ import { stateMachineBlock } from "./state-machine/manifest.ts";
 import { streamsBlock } from "./streams/manifest.ts";
 import { subjectsBlock } from "./subjects/manifest.ts";
 import { supportBlock } from "./support/manifest.ts";
+import { syncBlock } from "./sync/manifest.ts";
 import { tagsBlock } from "./tags/manifest.ts";
 import { tasksBlock } from "./tasks/manifest.ts";
 import { taxBlock } from "./tax/manifest.ts";
@@ -275,6 +276,7 @@ export const BLOCK_MANIFESTS: readonly AnyBlock[] = [
   financingBlock,
   rentalsBlock,
   reportsBlock,
+  syncBlock,
   expensesBlock,
   donationsBlock,
   dispatchBlock,

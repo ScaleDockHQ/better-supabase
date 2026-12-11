@@ -124,6 +124,7 @@ import type { SsoSqlOptions } from "./sso/options.ts";
 import type { StateMachineSqlOptions } from "./state-machine/options.ts";
 import type { StreamsSqlOptions } from "./streams/options.ts";
 import type { SubjectsSqlOptions } from "./subjects/options.ts";
+import type { SyncSqlOptions } from "./sync/options.ts";
 import type { TagsSqlOptions } from "./tags/options.ts";
 import type { TasksSqlOptions } from "./tasks/options.ts";
 import type { TeamsSqlOptions } from "./teams/options.ts";
@@ -269,6 +270,7 @@ import { ssoSqlOptions } from "./sso/options.ts";
 import { stateMachineSqlOptions } from "./state-machine/options.ts";
 import { streamsSqlOptions } from "./streams/options.ts";
 import { subjectsSqlOptions } from "./subjects/options.ts";
+import { syncSqlOptions } from "./sync/options.ts";
 import { tagsSqlOptions } from "./tags/options.ts";
 import { tasksSqlOptions } from "./tasks/options.ts";
 import { teamsSqlOptions } from "./teams/options.ts";
@@ -467,6 +469,7 @@ export interface BlockOptionsRegistry {
   readonly "state-machine": StateMachineSqlOptions;
   readonly streams: StreamsSqlOptions;
   readonly subjects: SubjectsSqlOptions;
+  readonly sync: SyncSqlOptions;
   readonly tags: TagsSqlOptions;
   readonly tasks: TasksSqlOptions;
   readonly teams: TeamsSqlOptions;
@@ -666,6 +669,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   "state-machine": stateMachineSqlOptions,
   streams: streamsSqlOptions,
   subjects: subjectsSqlOptions,
+  sync: syncSqlOptions,
   tags: tagsSqlOptions,
   tasks: tasksSqlOptions,
   teams: teamsSqlOptions,

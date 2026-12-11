@@ -272,6 +272,7 @@ expose the module schema itself.
 | [Search](/docs/blocks/search)                                       | `better-supabase/blocks/search`                                                                               | `search`                                              |
 | [Metrics](/docs/blocks/metrics)                                     | `better-supabase/blocks/metrics`                                                                              | `metrics`                                             |
 | [Reports](/docs/blocks/reports)                                     | `better-supabase/blocks/reports`                                                                              | `reports`                                             |
+| [Sync](/docs/blocks/sync)                                           | `better-supabase/blocks/sync`                                                                                 | `sync`                                                |
 | [Calendar](/docs/blocks/calendar)                                   | `better-supabase/blocks/calendar`                                                                             | `calendar`                                            |
 | [Bookings](/docs/blocks/bookings)                                   | `better-supabase/blocks/bookings`                                                                             | `bookings`                                            |
 | [Versions](/docs/blocks/versions)                                   | `better-supabase/blocks/versions`                                                                             | `versions`                                            |
@@ -597,6 +598,7 @@ events to the [outbox](/docs/blocks/outbox) when the outbox is installed.
 | `rentals` | `memberships`, `permissions`, `subjects`, `assets`, `ledger` | `outbox`, `audit` |
 | `financing` | `memberships`, `permissions`, `subjects`, `assets`, `ledger` | `outbox`, `audit` |
 | `reports` | `memberships`, `permissions` | `queue`, `outbox`, `audit` |
+| `sync` | `memberships`, `permissions` | `queue`, `outbox`, `audit`, `credentials` |
 
 {/* module-matrix:end */}
 

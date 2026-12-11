@@ -5747,6 +5747,37 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/reports",
       "react": null,
+      "docs": "/docs/blocks/reports"
+    },
+    {
+      "name": "sync",
+      "title": "Sync",
+      "category": "Admin & compliance",
+      "description": "Outbound sync to outside systems such as accounting packages: connections with credentials held by reference, id maps between local and remote records, a status per record with leases, retries with backoff and rate limit holds, pull cursors and webhook de-duplication, behind a provider port.",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "queue",
+        "outbox",
+        "audit",
+        "credentials"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "sync_connection.created",
+        "sync_connection.deleted",
+        "sync_connection.updated",
+        "sync_state.conflicted",
+        "sync_state.failed",
+        "sync_state.synced"
+      ],
+      "subpath": "better-supabase/blocks/sync",
+      "react": null,
       "docs": "/docs/blocks/sql"
     }
   ],
@@ -7996,7 +8027,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "rls-guard",
         "record-shares",
         "rentals",
-        "financing"
+        "financing",
+        "reports"
       ]
     }
   ]

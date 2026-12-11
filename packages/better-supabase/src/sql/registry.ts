@@ -178,6 +178,7 @@ import { STATE_MACHINE } from "./modules/state-machine.ts";
 import { STREAMS } from "./modules/streams.ts";
 import { SUBJECTS } from "./modules/subjects.ts";
 import { SUPPORT_SESSIONS } from "./modules/support.ts";
+import { SYNC } from "./modules/sync.ts";
 import { TAGS } from "./modules/tags.ts";
 import { WORK_ITEMS } from "./modules/tasks.ts";
 import { TAX } from "./modules/tax.ts";
@@ -490,6 +491,7 @@ export const SQL_MODULES: Readonly<Record<string, BlockSql>> =
       built(RENTALS),
       built(FINANCING),
       built(REPORTS),
+      built(SYNC),
     ].map((module) => [module.name, module]),
   );
 

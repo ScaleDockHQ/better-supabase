@@ -845,6 +845,12 @@ may be your own enum or domain.
   - `better_supabase.stream_entries`: `key`, `value`, `expires_at`
 - `subjects`
   - `better_supabase.subject_members`: `id`, `tenant_id`, `subject_type`, `subject_id`, `user_id`, `team_id`, `role`, `starts_on`, `ends_on`, `emergency`, `reason`, `created_by`, `created_at`
+- `sync`
+  - `better_supabase.sync_connections`: `id`, `tenant_id`, `provider`, `name`, `status`, `credential_ref`, `scopes`, `settings`, `conflict_policy`, `terms_accepted_at`, `terms_accepted_by`, `blocked_until`, `last_synced_at`, `last_error`, `created_by`, `created_at`, `updated_at`
+  - `better_supabase.sync_id_maps`: `id`, `tenant_id`, `connection_id`, `entity`, `local_id`, `remote_id`, `remote_version`, `content_hash`, `synced_at`
+  - `better_supabase.sync_states`: `id`, `tenant_id`, `connection_id`, `entity`, `local_id`, `direction`, `status`, `payload_hash`, `attempts`, `max_attempts`, `next_attempt_at`, `claim`, `lease_expires_at`, `remote_id`, `last_error`, `last_error_code`, `synced_at`, `created_at`, `updated_at`
+  - `better_supabase.sync_connection_cursors`: `tenant_id`, `connection_id`, `stream`, `cursor`, `updated_at`
+  - `better_supabase.sync_connection_webhook_keys`: `tenant_id`, `connection_id`, `dedupe_key`, `received_at`
 - `tags`
   - `better_supabase.tags`: `id`, `tenant_id`, `kind`, `name`, `slug`, `color`, `description`, `created_at`, `updated_at`; typed: `kind`
   - `better_supabase.taggings`: `tenant_id`, `tag_id`, `subject_type`, `subject_id`, `created_at`; typed: `subject_type`

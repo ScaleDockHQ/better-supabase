@@ -13363,6 +13363,109 @@ export const PRESET_CATALOG: PresetCatalog = {
           "export": "reports.export"
         }
       }
+    },
+    {
+      "name": "sync",
+      "title": "Sync",
+      "category": "admin",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "queue",
+        "outbox",
+        "audit",
+        "credentials"
+      ],
+      "manifest": "sync",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "sync_connection": {
+            "table": "connections",
+            "singular": "sync_connection",
+            "primary": true
+          },
+          "sync_id_map": {
+            "table": "idMaps",
+            "singular": "sync_id_map"
+          },
+          "sync_state": {
+            "table": "states",
+            "singular": "sync_state"
+          }
+        },
+        "tables": {
+          "connections": {
+            "name": "sync_connections",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "provider": "provider",
+              "name": "name",
+              "status": "status",
+              "credentialRef": "credential_ref",
+              "scopes": "scopes",
+              "settings": "settings",
+              "conflictPolicy": "conflict_policy",
+              "termsAcceptedAt": "terms_accepted_at",
+              "termsAcceptedBy": "terms_accepted_by",
+              "blockedUntil": "blocked_until",
+              "lastSyncedAt": "last_synced_at",
+              "lastError": "last_error",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "idMaps": {
+            "name": "sync_id_maps",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "connection": "connection_id",
+              "entity": "entity",
+              "localId": "local_id",
+              "remoteId": "remote_id",
+              "remoteVersion": "remote_version",
+              "contentHash": "content_hash",
+              "syncedAt": "synced_at"
+            }
+          },
+          "states": {
+            "name": "sync_states",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "connection": "connection_id",
+              "entity": "entity",
+              "localId": "local_id",
+              "direction": "direction",
+              "status": "status",
+              "payloadHash": "payload_hash",
+              "attempts": "attempts",
+              "maxAttempts": "max_attempts",
+              "nextAttemptAt": "next_attempt_at",
+              "claim": "claim",
+              "leaseUntil": "lease_expires_at",
+              "remoteId": "remote_id",
+              "lastError": "last_error",
+              "lastErrorCode": "last_error_code",
+              "syncedAt": "synced_at",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "sync.read",
+          "request": "sync.request",
+          "manage": "sync.manage"
+        }
+      }
     }
   ],
   "manifests": [
@@ -20533,6 +20636,19 @@ export const PRESET_CATALOG: PresetCatalog = {
       "client": {
         "export": "reportsBlock",
         "subpath": "better-supabase/blocks/reports"
+      },
+      "consumes": {},
+      "provides": []
+    },
+    {
+      "name": "sync",
+      "sql": [
+        "sync"
+      ],
+      "category": "admin",
+      "client": {
+        "export": "syncBlock",
+        "subpath": "better-supabase/blocks/sync"
       },
       "consumes": {},
       "provides": []

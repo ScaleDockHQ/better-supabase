@@ -181,6 +181,7 @@ import type { stateMachineBlock } from "../../src/blocks/state-machine/manifest.
 import type { streamsBlock } from "../../src/blocks/streams/manifest.ts";
 import type { subjectsBlock } from "../../src/blocks/subjects/manifest.ts";
 import type { supportBlock } from "../../src/blocks/support/manifest.ts";
+import type { syncBlock } from "../../src/blocks/sync/manifest.ts";
 import type { tagsBlock } from "../../src/blocks/tags/manifest.ts";
 import type { tasksBlock } from "../../src/blocks/tasks/manifest.ts";
 import type { taxBlock } from "../../src/blocks/tax/manifest.ts";
@@ -277,6 +278,7 @@ export type AllBlocks = {
   readonly leases: typeof leasesBlock;
   readonly financing: typeof financingBlock;
   readonly reports: typeof reportsBlock;
+  readonly sync: typeof syncBlock;
   readonly rentals: typeof rentalsBlock;
   readonly expenses: typeof expensesBlock;
   readonly donations: typeof donationsBlock;

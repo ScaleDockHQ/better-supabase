@@ -2492,6 +2492,24 @@ export interface BlockNameRegistry {
     readonly entities: {};
     readonly primary: never;
   };
+  readonly "sync": {
+    readonly tables: {
+      readonly "connections": "id" | "tenant" | "provider" | "name" | "status" | "credentialRef" | "scopes" | "settings" | "conflictPolicy" | "termsAcceptedAt" | "termsAcceptedBy" | "blockedUntil" | "lastSyncedAt" | "lastError" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "idMaps": "id" | "tenant" | "connection" | "entity" | "localId" | "remoteId" | "remoteVersion" | "contentHash" | "syncedAt";
+      readonly "states": "id" | "tenant" | "connection" | "entity" | "localId" | "direction" | "status" | "payloadHash" | "attempts" | "maxAttempts" | "nextAttemptAt" | "claim" | "leaseUntil" | "remoteId" | "lastError" | "lastErrorCode" | "syncedAt" | "createdAt" | "updatedAt";
+      readonly "cursors": "tenant" | "connection" | "stream" | "cursor" | "updatedAt";
+      readonly "webhookKeys": "tenant" | "connection" | "key" | "receivedAt";
+    };
+    readonly functions: "advance_sync_cursor" | "claim_sync_states" | "complete_sync_state" | "connect_sync" | "delete_sync_connection" | "due_sync_connections" | "fail_sync_state" | "get_sync_connection" | "get_sync_credential" | "get_sync_cursor" | "get_sync_state" | "link_sync_id" | "list_sync_connections" | "list_sync_states" | "lookup_sync_id" | "record_sync_webhook" | "report_sync_connection_error" | "request_sync" | "resolve_sync_state" | "set_sync_connection_status";
+    readonly actions: "read" | "request" | "manage";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "sync_connection": "id" | "tenant_id" | "provider" | "name" | "status" | "credential_ref" | "scopes" | "settings" | "conflict_policy" | "terms_accepted_at" | "terms_accepted_by" | "blocked_until" | "last_synced_at" | "last_error" | "created_by" | "created_at" | "updated_at";
+      readonly "sync_id_map": "id" | "tenant_id" | "connection_id" | "entity" | "local_id" | "remote_id" | "remote_version" | "content_hash" | "synced_at";
+      readonly "sync_state": "id" | "tenant_id" | "connection_id" | "entity" | "local_id" | "direction" | "status" | "payload_hash" | "attempts" | "max_attempts" | "next_attempt_at" | "claim" | "lease_expires_at" | "remote_id" | "last_error" | "last_error_code" | "synced_at" | "created_at" | "updated_at";
+    };
+    readonly primary: "sync_connection";
+  };
   readonly "tags": {
     readonly tables: {
       readonly "tags": "id" | "tenant" | "kind" | "name" | "slug" | "color" | "description" | "rank" | "createdAt" | "updatedAt";

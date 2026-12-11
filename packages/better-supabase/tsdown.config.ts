@@ -114,6 +114,7 @@ const entries = [
   "blocks/leases/index",
   "blocks/financing/index",
   "blocks/reports/index",
+  "blocks/sync/index",
   "blocks/rentals/index",
   "blocks/expenses/index",
   "blocks/donations/index",

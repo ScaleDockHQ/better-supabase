@@ -1,0 +1,193 @@
+---
+title: Sync
+description: Push records to an outside system such as an accounting package, with connections, id maps, per-record status, retries that respect rate limits and a provider port you implement once per system.
+---
+
+`sync` keeps records in your database in step with a system outside it. It is
+built for accounting connectors such as Exact, Twinfield, Yuki and SnelStart, but
+it knows nothing about any of them. The block stores what a sync needs: the
+connection, the map between local and remote ids, the status of every record and
+the retry schedule. You write a small provider for the system and call `run`.
+
+```bash
+better-supabase add sync
+```
+
+```ts
+import { SyncProviderError, createSync } from "better-supabase/blocks/sync";
+```
+
+The module needs `memberships` and `permissions`. It works with `queue` to wake
+a worker, with `outbox` for its events, with `audit` and with `credentials`.
+
+## Connect
+
+```ts
+const sync = createSync({ transport, tenant: organizationId });
+
+const connection = await sync
+  .connect({
+    provider: "exact",
+    name: "main",
+    credentialRef: { provider: "vault", id: secretId },
+    scopes: ["invoices"],
+    settings: { division: 7 },
+    conflictPolicy: { invoice: "last_write_wins" },
+    acceptTerms: true,
+  })
+  .orThrow();
+```
+
+A connection belongs to one tenant, one provider and a name. Connecting again
+with the same three updates it. The block never stores a secret: `credentialRef`
+points at the secret in your credential provider, and `settings` is refused when a
+key looks like a secret, such as `apiKey` or `token`. Reads return
+`hasCredential`, never the reference. `disconnect` returns the reference so you
+can revoke the secret, and removes the id maps and states with the connection.
+
+A connection is `active`, `paused`, `needs_auth` or `disabled`. A new one starts
+in `needs_auth` until you set it `active`; a provider that answers `unauthorized`
+moves it back. `acceptTerms` records who accepted the provider's partner terms
+and when.
+
+## Request a sync
+
+```ts
+await sync
+  .request({
+    connectionId: connection.id,
+    entity: "invoice",
+    localId: invoice.id,
+    payloadHash: hash(invoice),
+  })
+  .orThrow();
+```
+
+`payloadHash` is a hash of the content you would send. Asking again with the
+hash that already synced does nothing and answers `queued: false`, so a handler
+that fires twice pushes once. New content resets the record to `pending`. A
+record being pushed right now keeps its claim and goes again afterwards.
+
+## Run a connection
+
+```ts
+const summary = await sync
+  .run(connection.id, {
+    provider: exactProvider,
+    load: async (state) => {
+      const invoice = await loadInvoice(state.localId);
+      return invoice === null ? null : { payload: toExact(invoice) };
+    },
+  })
+  .orThrow();
+
+summary; // { claimed, synced, retried, failed, conflicts, skipped }
+```
+
+`run` is for a worker with the service role. It checks the provider's terms,
+claims the records that are due, loads each one, pushes it and records the
+outcome. A record that fails never stops the others. `sync.due()` lists the
+connections that have work, so a cron job can call `run` for each.
+
+Every claim carries an idempotency key, the state id and the payload hash, and
+the remote id when the record synced before. A provider that passes the key on
+creates nothing twice, and a retried push updates the same remote record. The
+id map keeps the link, so pushing an invoice twice gives one remote invoice.
+
+## Retries and rate limits
+
+A failure has a kind, and the SQL module schedules the retry from it.
+
+| Kind           | What happens                                                      |
+| -------------- | ----------------------------------------------------------------- |
+| `transient`    | Retry after an exponential backoff, until `maxAttempts`           |
+| `rate_limited` | Retry after the provider's `retryAfterSeconds`, or the backoff    |
+| `unauthorized` | The connection goes to `needs_auth` and the attempt is given back |
+| `conflict`     | The conflict policy decides, or the record waits for `resolve`    |
+| `permanent`    | The record is `failed` and emits `sync_state.failed`              |
+
+A rate limit holds back only the record that hit it. When the limit covers the
+whole account, throw `scope: "connection"` and the connection stops claiming
+until the delay passes. Any other error a provider throws counts as `transient`.
+
+## Conflicts
+
+Set `conflictPolicy` per entity to `local_wins`, `remote_wins` or
+`last_write_wins`. A provider throws `SyncProviderError` with `kind: "conflict"`
+and the remote record. `local_wins` pushes again with `force: true`;
+`remote_wins` calls your `onRemote` hook and keeps the remote record;
+`last_write_wins` compares the change times and the local side wins a tie. With
+no policy the record waits in `conflict`, and `sync.resolve(id, "retry")` or
+`"skip"` decides.
+
+## The provider port
+
+```ts
+import type { SyncProvider } from "better-supabase/blocks/sync";
+
+export const exactProvider: SyncProvider = {
+  apiVersion: 1,
+  name: "exact",
+  terms: { version: "2026-01", url: "https://example.com/partner-terms" },
+  limits: { batch: 25, concurrency: 2 },
+  async push({ connection, entity, remoteId, payload, idempotencyKey, force }) {
+    const response = await exact.post(connection, entity, {
+      id: remoteId,
+      payload,
+      idempotencyKey,
+      force,
+    });
+
+    if (response.status === 429) {
+      throw new SyncProviderError("rate limited", {
+        kind: "rate_limited",
+        retryAfterSeconds: response.retryAfter,
+      });
+    }
+
+    return { remoteId: response.id, remoteVersion: response.version };
+  },
+};
+```
+
+`pull` and `verifyWebhook` are optional. `sync.pull` reads a stream page by page
+from the cursor the block stores per connection and stream, and `apply` stores
+each item and returns its local id so the id map links them.
+`sync.handleWebhook` verifies a delivery with the provider and drops one it has
+seen, by the provider's delivery key. `resolveConflict` and `backoffSeconds` are
+exported for providers that want the same rules.
+
+## Options
+
+| Key                | Default | What it sets                                                   |
+| ------------------ | ------- | -------------------------------------------------------------- |
+| `maxAttempts`      | `8`     | Tries before a record fails for good                           |
+| `retryBaseSeconds` | `30`    | The first backoff, doubled per try                             |
+| `retryMaxSeconds`  | `3600`  | The longest backoff                                            |
+| `leaseSeconds`     | `300`   | How long a claim holds a record before another worker takes it |
+
+## Permissions
+
+| Key            | Allows                                                          |
+| -------------- | --------------------------------------------------------------- |
+| `sync.read`    | Reading record status and id maps                               |
+| `sync.request` | Requesting a sync and resolving a record                        |
+| `sync.manage`  | Connecting, changing and removing connections, and reading them |
+
+Admins hold `sync.*`. Members hold none by default. Claiming, completing and
+failing records, cursors and webhook keys are service role only.
+
+## Events
+
+`sync_connection.created`, `sync_connection.updated`,
+`sync_connection.deleted`, `sync_state.synced`, `sync_state.failed` and
+`sync_state.conflicted`. The [events reference](/docs/extending/events) lists
+their payloads.
+
+## Tables
+
+`sync_connections`, `sync_id_maps`, `sync_states`, `sync_connection_cursors` and
+`sync_connection_webhook_keys`, each with row level security. Connections are
+readable with `sync.manage` because they hold the credential reference; id maps
+and states need `sync.read`. The cursor and webhook key tables are service role
+only.
