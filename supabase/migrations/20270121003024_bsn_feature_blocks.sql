@@ -43278,6 +43278,9 @@ CREATE INDEX reports_owner_idx ON better_supabase.reports USING btree (owner_id)
 
 CREATE INDEX reports_tenant_idx ON better_supabase.reports USING btree (tenant_id, visibility, name);
 
+CREATE INDEX row_scopes_created_by_idx ON better_supabase.row_scopes USING btree (created_by)
+  WHERE (created_by IS NOT NULL);
+
 CREATE UNIQUE INDEX row_scopes_default_idx ON better_supabase.row_scopes USING btree (tenant_id, user_id, kind)
   WHERE is_default;
 
@@ -43348,6 +43351,8 @@ CREATE INDEX time_rule_lines_user_idx ON better_supabase.time_rule_lines USING b
 
 CREATE UNIQUE INDEX time_rule_profiles_name_key ON better_supabase.time_rule_profiles USING btree (tenant_id, lower(name));
 
+CREATE INDEX time_rule_runs_profile_idx ON better_supabase.time_rule_runs USING btree (profile_id);
+
 CREATE INDEX time_rule_runs_tenant_idx ON better_supabase.time_rule_runs USING btree (tenant_id, from_date DESC);
 
 CREATE INDEX time_rules_tenant_idx ON better_supabase.time_rules USING btree (tenant_id);
@@ -43358,7 +43363,9 @@ CREATE INDEX value_lots_expiry_idx ON better_supabase.value_lots USING btree (te
 CREATE INDEX value_lots_spend_idx ON better_supabase.value_lots USING btree (wallet_id, expires_at)
   WHERE ((status = 'active'::text) AND (remaining > 0));
 
-CREATE INDEX value_movements_lot_idx ON better_supabase.value_movements USING btree (lot_id)
+CREATE INDEX value_lots_wallet_idx ON better_supabase.value_lots USING btree (tenant_id, wallet_id);
+
+CREATE INDEX value_movements_lot_idx ON better_supabase.value_movements USING btree (tenant_id, lot_id)
   WHERE (lot_id IS NOT NULL);
 
 CREATE UNIQUE INDEX value_movements_request_key ON better_supabase.value_movements USING btree (tenant_id, kind, request_key, slice)
@@ -43367,7 +43374,7 @@ CREATE UNIQUE INDEX value_movements_request_key ON better_supabase.value_movemen
 CREATE UNIQUE INDEX value_movements_restore_key ON better_supabase.value_movements USING btree (restores_id)
   WHERE (restores_id IS NOT NULL);
 
-CREATE INDEX value_movements_wallet_idx ON better_supabase.value_movements USING btree (wallet_id, created_at DESC);
+CREATE INDEX value_movements_wallet_idx ON better_supabase.value_movements USING btree (tenant_id, wallet_id, created_at DESC);
 
 CREATE UNIQUE INDEX value_wallets_code_key ON better_supabase.value_wallets USING btree (tenant_id, code_hash)
   WHERE (code_hash IS NOT NULL);

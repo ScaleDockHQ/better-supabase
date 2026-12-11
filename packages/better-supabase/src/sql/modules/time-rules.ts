@@ -211,6 +211,7 @@ create table if not exists ${runs} (
   unique (${n("tenant")}, ${n("id")})
 );
 create index if not exists ${index("runs", "tenant_idx")} on ${runs} (${n("tenant")}, ${n("fromDate")} desc);
+create index if not exists ${index("runs", "profile_idx")} on ${runs} (${n("profile")});
 ${lockTable(runs, { read: true })}
 ${readPolicy("runs", runs, n("tenant"))}
 

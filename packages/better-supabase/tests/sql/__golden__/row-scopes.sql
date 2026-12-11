@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_201_row_scopes.sql
 -- better-supabase module: row-scopes
 -- @bsb-block row-scopes@1 managed
--- @bsb-hash sha256:11429767af4799c2551f1966a61f647ebe70a3bf2ee6962267b2e2cf3a31c980
+-- @bsb-hash sha256:28cd8cc8d9fa16e8d9e6c9e0b278377b5e3ef0db304b9a55de2f512d834f0faa
 -- Limits what a user sees inside a tenant by a link value (a branch, a legal entity), by ownership or through a linked record, with a restrictive policy on each scoped record type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -23,6 +23,7 @@ create table "better_supabase"."row_scopes" (
 create unique index row_scopes_unique_idx on "better_supabase"."row_scopes" ("tenant_id", "user_id", "kind", (coalesce("value_id", '00000000-0000-0000-0000-000000000000'::uuid)));
 create unique index row_scopes_default_idx on "better_supabase"."row_scopes" ("tenant_id", "user_id", "kind") where "is_default";
 create index row_scopes_user_idx on "better_supabase"."row_scopes" ("user_id", "kind");
+create index row_scopes_created_by_idx on "better_supabase"."row_scopes" ("created_by") where "created_by" is not null;
 alter table "better_supabase"."row_scopes" enable row level security;
 revoke all on "better_supabase"."row_scopes" from public, anon, authenticated;
 grant select on "better_supabase"."row_scopes" to authenticated;
@@ -267,7 +268,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_201_row_scopes.sql
 -- better-supabase module: row-scopes
 -- @bsb-block row-scopes@1 managed
--- @bsb-hash sha256:ccb19d019c8c1b442be37551ac1604b571643481f0a84fd81d630f7722cc2d97
+-- @bsb-hash sha256:04adb82c0995677da4ef512a2c486d464264fe94558ce399c43e03f8a87be9eb
 -- Limits what a user sees inside a tenant by a link value (a branch, a legal entity), by ownership or through a linked record, with a restrictive policy on each scoped record type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -289,6 +290,7 @@ create table "better_supabase"."row_scopes" (
 create unique index row_scopes_unique_idx on "better_supabase"."row_scopes" ("tenant_id", "user_id", "kind", (coalesce("value_id", '00000000-0000-0000-0000-000000000000'::uuid)));
 create unique index row_scopes_default_idx on "better_supabase"."row_scopes" ("tenant_id", "user_id", "kind") where "is_default";
 create index row_scopes_user_idx on "better_supabase"."row_scopes" ("user_id", "kind");
+create index row_scopes_created_by_idx on "better_supabase"."row_scopes" ("created_by") where "created_by" is not null;
 alter table "better_supabase"."row_scopes" enable row level security;
 revoke all on "better_supabase"."row_scopes" from public, anon, authenticated;
 grant select on "better_supabase"."row_scopes" to authenticated;
@@ -563,7 +565,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_201_row_scopes.sql
 -- better-supabase module: row-scopes
 -- @bsb-block row-scopes@1 managed
--- @bsb-hash sha256:73c5593b2be80259ae2e7e9070fd38ed6214414ec47bc8f05f62643da2e839d7
+-- @bsb-hash sha256:41fdb1a7bc33fd7fb9b8c48f776dda6f6583ffe72cde8696198d1cb2d71f55aa
 -- Limits what a user sees inside a tenant by a link value (a branch, a legal entity), by ownership or through a linked record, with a restrictive policy on each scoped record type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -590,6 +592,7 @@ create table "app_private"."row_scopes" (
 create unique index row_scopes_unique_idx on "app_private"."row_scopes" ("tenant_id", "user_id", "kind", (coalesce("value_id", '00000000-0000-0000-0000-000000000000'::uuid)));
 create unique index row_scopes_default_idx on "app_private"."row_scopes" ("tenant_id", "user_id", "kind") where "is_default";
 create index row_scopes_user_idx on "app_private"."row_scopes" ("user_id", "kind");
+create index row_scopes_created_by_idx on "app_private"."row_scopes" ("created_by") where "created_by" is not null;
 alter table "app_private"."row_scopes" enable row level security;
 revoke all on "app_private"."row_scopes" from public, anon, authenticated;
 grant select on "app_private"."row_scopes" to authenticated;
@@ -834,7 +837,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_201_row_scopes.sql
 -- better-supabase module: row-scopes
 -- @bsb-block row-scopes@1 managed
--- @bsb-hash sha256:005efc520bd2b339a5960b6f5aa2d2ee8b017abb7e8cedf0ec59a87a4d74f355
+-- @bsb-hash sha256:b493480c0d62d13b7bfe3c3d5e6748ab883d55715507dfc5578e153bfddfc5f7
 -- Limits what a user sees inside a tenant by a link value (a branch, a legal entity), by ownership or through a linked record, with a restrictive policy on each scoped record type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -856,6 +859,7 @@ create table "better_supabase"."row_scopes" (
 create unique index row_scopes_unique_idx on "better_supabase"."row_scopes" ("tenant_id", "user_id", "kind", (coalesce("value_id", '00000000-0000-0000-0000-000000000000'::uuid)));
 create unique index row_scopes_default_idx on "better_supabase"."row_scopes" ("tenant_id", "user_id", "kind") where "is_default";
 create index row_scopes_user_idx on "better_supabase"."row_scopes" ("user_id", "kind");
+create index row_scopes_created_by_idx on "better_supabase"."row_scopes" ("created_by") where "created_by" is not null;
 alter table "better_supabase"."row_scopes" enable row level security;
 revoke all on "better_supabase"."row_scopes" from public, anon, authenticated;
 grant select on "better_supabase"."row_scopes" to authenticated;
@@ -1145,7 +1149,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_201_row_scopes.sql
 -- better-supabase module: row-scopes
 -- @bsb-block row-scopes@1 managed
--- @bsb-hash sha256:3e26fdccb94d176eda23d726f8ac7400ef03ee2bfaf08b4966db54ac838fd557
+-- @bsb-hash sha256:351de13821d467e2b446690775e5d20b0cefc63ecb2831577bd1ff888225d414
 -- Limits what a user sees inside a tenant by a link value (a branch, a legal entity), by ownership or through a linked record, with a restrictive policy on each scoped record type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1166,6 +1170,7 @@ alter table "better_supabase"."row_scopes" add column if not exists "created_at"
 create unique index if not exists row_scopes_unique_idx on "better_supabase"."row_scopes" ("tenant_id", "user_id", "kind", (coalesce("value_id", '00000000-0000-0000-0000-000000000000'::uuid)));
 create unique index if not exists row_scopes_default_idx on "better_supabase"."row_scopes" ("tenant_id", "user_id", "kind") where "is_default";
 create index if not exists row_scopes_user_idx on "better_supabase"."row_scopes" ("user_id", "kind");
+create index if not exists row_scopes_created_by_idx on "better_supabase"."row_scopes" ("created_by") where "created_by" is not null;
 alter table "better_supabase"."row_scopes" enable row level security;
 grant select on "better_supabase"."row_scopes" to authenticated;
 grant all on "better_supabase"."row_scopes" to service_role;
@@ -1409,7 +1414,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_201_row_scopes.sql
 -- better-supabase module: row-scopes
 -- @bsb-block row-scopes@1 managed
--- @bsb-hash sha256:39b850a730e9e6a5f3c53deddc8807beac06f40a3b6e8015603aad7f8a131b6a
+-- @bsb-hash sha256:a9f8e6bbf7f8c948c2c2b79dc0aa5fe71de806640145acf0800342b12601b962
 -- Limits what a user sees inside a tenant by a link value (a branch, a legal entity), by ownership or through a linked record, with a restrictive policy on each scoped record type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1431,6 +1436,7 @@ create table "better_supabase"."row_scopes" (
 create unique index row_scopes_unique_idx on "better_supabase"."row_scopes" ("org_id", "user_id", "kind", (coalesce("value_id", '00000000-0000-0000-0000-000000000000'::uuid)));
 create unique index row_scopes_default_idx on "better_supabase"."row_scopes" ("org_id", "user_id", "kind") where "is_default";
 create index row_scopes_user_idx on "better_supabase"."row_scopes" ("user_id", "kind");
+create index row_scopes_created_by_idx on "better_supabase"."row_scopes" ("created_by") where "created_by" is not null;
 alter table "better_supabase"."row_scopes" enable row level security;
 revoke all on "better_supabase"."row_scopes" from public, anon, authenticated;
 grant select on "better_supabase"."row_scopes" to authenticated;

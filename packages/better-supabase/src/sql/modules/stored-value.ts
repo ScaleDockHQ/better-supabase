@@ -240,6 +240,7 @@ create table if not exists ${lots} (
   check (${l("released")} + ${l("refunded")} <= ${l("paid")})
 );
 create index if not exists ${index("lots", "spend_idx")} on ${lots} (${l("wallet")}, ${l("expiresAt")}) where ${l("status")} = 'active' and ${l("remaining")} > 0;
+create index if not exists ${index("lots", "wallet_idx")} on ${lots} (${l("tenant")}, ${l("wallet")});
 create index if not exists ${index("lots", "expiry_idx")} on ${lots} (${l("tenant")}, ${l("expiresAt")}) where ${l("status")} = 'active' and ${l("remaining")} > 0 and ${l("expiresAt")} is not null;
 ${lockTable(lots, { read: true })}
 ${readPolicy("lots", lots, l("tenant"))}
@@ -275,8 +276,8 @@ create table if not exists ${movements} (
 );
 create unique index if not exists ${index("movements", "request_key")} on ${movements} (${m("tenant")}, ${m("kind")}, ${m("requestKey")}, ${m("slice")}) where ${m("requestKey")} is not null;
 create unique index if not exists ${index("movements", "restore_key")} on ${movements} (${m("restores")}) where ${m("restores")} is not null;
-create index if not exists ${index("movements", "wallet_idx")} on ${movements} (${m("wallet")}, ${m("createdAt")} desc);
-create index if not exists ${index("movements", "lot_idx")} on ${movements} (${m("lot")}) where ${m("lot")} is not null;
+create index if not exists ${index("movements", "wallet_idx")} on ${movements} (${m("tenant")}, ${m("wallet")}, ${m("createdAt")} desc);
+create index if not exists ${index("movements", "lot_idx")} on ${movements} (${m("tenant")}, ${m("lot")}) where ${m("lot")} is not null;
 ${lockTable(movements, { read: true })}
 ${readPolicy("movements", movements, m("tenant"))}
 `;

@@ -147,7 +147,7 @@ ${has("createdBy") ? `  ${c("createdBy")} uuid references auth.users (id) on del
 );
 create unique index if not exists ${ctx.naming.rename("row_scopes_unique_idx")} on ${t} (${c("tenant")}, ${c("user")}, ${c("kind")}, (coalesce(${c("value")}, ${NIL})));
 create unique index if not exists ${ctx.naming.rename("row_scopes_default_idx")} on ${t} (${c("tenant")}, ${c("user")}, ${c("kind")}) where ${c("isDefault")};
-create index if not exists ${ctx.naming.rename("row_scopes_user_idx")} on ${t} (${c("user")}, ${c("kind")});
+create index if not exists ${ctx.naming.rename("row_scopes_user_idx")} on ${t} (${c("user")}, ${c("kind")});${has("createdBy") ? `\ncreate index if not exists ${ctx.naming.rename("row_scopes_created_by_idx")} on ${t} (${c("createdBy")}) where ${c("createdBy")} is not null;` : ""}
 ${lockTable(t, { read: true })}
 ${renderPolicy(makePolicy({ table: t, name: `${ctx.tableName("scopes").name}_read`, command: "select", roles: ["authenticated"], using: read }), { target: t })}
 `;

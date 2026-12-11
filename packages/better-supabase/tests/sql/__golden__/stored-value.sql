@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_192_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
--- @bsb-hash sha256:ab851ea97a302d45121e9679dce52a960ada0c5606e9bd58ab9d515a8cea4ab0
+-- @bsb-hash sha256:9c49e0b2aaf2e0c0be429deb093b74a2ecb240cb8c81d71d8f1e733860eb4cbc
 -- Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -81,6 +81,7 @@ create table "better_supabase"."value_lots" (
   constraint bsb_value_lots_check2 check ("released" + "refunded" <= "paid")
 );
 create index "value_lots_spend_idx" on "better_supabase"."value_lots" ("wallet_id", "expires_at") where "status" = 'active' and "remaining" > 0;
+create index "value_lots_wallet_idx" on "better_supabase"."value_lots" ("tenant_id", "wallet_id");
 create index "value_lots_expiry_idx" on "better_supabase"."value_lots" ("tenant_id", "expires_at") where "status" = 'active' and "remaining" > 0 and "expires_at" is not null;
 alter table "better_supabase"."value_lots" enable row level security;
 revoke all on "better_supabase"."value_lots" from public, anon, authenticated;
@@ -121,8 +122,8 @@ create table "better_supabase"."value_movements" (
 );
 create unique index "value_movements_request_key" on "better_supabase"."value_movements" ("tenant_id", "kind", "request_key", "slice") where "request_key" is not null;
 create unique index "value_movements_restore_key" on "better_supabase"."value_movements" ("restores_id") where "restores_id" is not null;
-create index "value_movements_wallet_idx" on "better_supabase"."value_movements" ("wallet_id", "created_at" desc);
-create index "value_movements_lot_idx" on "better_supabase"."value_movements" ("lot_id") where "lot_id" is not null;
+create index "value_movements_wallet_idx" on "better_supabase"."value_movements" ("tenant_id", "wallet_id", "created_at" desc);
+create index "value_movements_lot_idx" on "better_supabase"."value_movements" ("tenant_id", "lot_id") where "lot_id" is not null;
 alter table "better_supabase"."value_movements" enable row level security;
 revoke all on "better_supabase"."value_movements" from public, anon, authenticated;
 grant select on "better_supabase"."value_movements" to authenticated;
@@ -1178,7 +1179,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_192_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
--- @bsb-hash sha256:1d10ec88ac38dc71e7da2c73f7f5aeee5b3434813797bb57f7c84307f20f0b65
+-- @bsb-hash sha256:0e3ab33dd7b2833512489b8e5deb34c8ee9fe8eca87cff7f999a96af52b5140b
 -- Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1258,6 +1259,7 @@ create table "better_supabase"."value_lots" (
   constraint bsb_value_lots_check2 check ("released" + "refunded" <= "paid")
 );
 create index "value_lots_spend_idx" on "better_supabase"."value_lots" ("wallet_id", "expires_at") where "status" = 'active' and "remaining" > 0;
+create index "value_lots_wallet_idx" on "better_supabase"."value_lots" ("tenant_id", "wallet_id");
 create index "value_lots_expiry_idx" on "better_supabase"."value_lots" ("tenant_id", "expires_at") where "status" = 'active' and "remaining" > 0 and "expires_at" is not null;
 alter table "better_supabase"."value_lots" enable row level security;
 revoke all on "better_supabase"."value_lots" from public, anon, authenticated;
@@ -1298,8 +1300,8 @@ create table "better_supabase"."value_movements" (
 );
 create unique index "value_movements_request_key" on "better_supabase"."value_movements" ("tenant_id", "kind", "request_key", "slice") where "request_key" is not null;
 create unique index "value_movements_restore_key" on "better_supabase"."value_movements" ("restores_id") where "restores_id" is not null;
-create index "value_movements_wallet_idx" on "better_supabase"."value_movements" ("wallet_id", "created_at" desc);
-create index "value_movements_lot_idx" on "better_supabase"."value_movements" ("lot_id") where "lot_id" is not null;
+create index "value_movements_wallet_idx" on "better_supabase"."value_movements" ("tenant_id", "wallet_id", "created_at" desc);
+create index "value_movements_lot_idx" on "better_supabase"."value_movements" ("tenant_id", "lot_id") where "lot_id" is not null;
 alter table "better_supabase"."value_movements" enable row level security;
 revoke all on "better_supabase"."value_movements" from public, anon, authenticated;
 grant select on "better_supabase"."value_movements" to authenticated;
@@ -2528,7 +2530,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_192_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
--- @bsb-hash sha256:c794bdc68b52ba219a7431c7b5676d0fa9283e2931ac447a35e0e770f945abcb
+-- @bsb-hash sha256:387c29b3de86279a39345bf5eec9518bffb1be70df2c993e416d6db1d390281d
 -- Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2613,6 +2615,7 @@ create table "app_private"."value_lots" (
   constraint bsb_value_lots_check2 check ("released" + "refunded" <= "paid")
 );
 create index "value_lots_spend_idx" on "app_private"."value_lots" ("wallet_id", "expires_at") where "status" = 'active' and "remaining" > 0;
+create index "value_lots_wallet_idx" on "app_private"."value_lots" ("tenant_id", "wallet_id");
 create index "value_lots_expiry_idx" on "app_private"."value_lots" ("tenant_id", "expires_at") where "status" = 'active' and "remaining" > 0 and "expires_at" is not null;
 alter table "app_private"."value_lots" enable row level security;
 revoke all on "app_private"."value_lots" from public, anon, authenticated;
@@ -2653,8 +2656,8 @@ create table "app_private"."value_movements" (
 );
 create unique index "value_movements_request_key" on "app_private"."value_movements" ("tenant_id", "kind", "request_key", "slice") where "request_key" is not null;
 create unique index "value_movements_restore_key" on "app_private"."value_movements" ("restores_id") where "restores_id" is not null;
-create index "value_movements_wallet_idx" on "app_private"."value_movements" ("wallet_id", "created_at" desc);
-create index "value_movements_lot_idx" on "app_private"."value_movements" ("lot_id") where "lot_id" is not null;
+create index "value_movements_wallet_idx" on "app_private"."value_movements" ("tenant_id", "wallet_id", "created_at" desc);
+create index "value_movements_lot_idx" on "app_private"."value_movements" ("tenant_id", "lot_id") where "lot_id" is not null;
 alter table "app_private"."value_movements" enable row level security;
 revoke all on "app_private"."value_movements" from public, anon, authenticated;
 grant select on "app_private"."value_movements" to authenticated;
@@ -3710,7 +3713,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_192_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
--- @bsb-hash sha256:b5983b7f77962b05146545ede9989686f7cbfdba9e1d7361eadcad71e9c3d787
+-- @bsb-hash sha256:1745c2d4748cb22fe94326bf01b9b4e028a2835bd9be1d08145bf13d15572e17
 -- Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3790,6 +3793,7 @@ create table "better_supabase"."value_lots" (
   constraint bsb_value_lots_check2 check ("released" + "refunded" <= "paid")
 );
 create index "value_lots_spend_idx" on "better_supabase"."value_lots" ("wallet_id", "expires_at") where "status" = 'active' and "remaining" > 0;
+create index "value_lots_wallet_idx" on "better_supabase"."value_lots" ("tenant_id", "wallet_id");
 create index "value_lots_expiry_idx" on "better_supabase"."value_lots" ("tenant_id", "expires_at") where "status" = 'active' and "remaining" > 0 and "expires_at" is not null;
 alter table "better_supabase"."value_lots" enable row level security;
 revoke all on "better_supabase"."value_lots" from public, anon, authenticated;
@@ -3830,8 +3834,8 @@ create table "better_supabase"."value_movements" (
 );
 create unique index "value_movements_request_key" on "better_supabase"."value_movements" ("tenant_id", "kind", "request_key", "slice") where "request_key" is not null;
 create unique index "value_movements_restore_key" on "better_supabase"."value_movements" ("restores_id") where "restores_id" is not null;
-create index "value_movements_wallet_idx" on "better_supabase"."value_movements" ("wallet_id", "created_at" desc);
-create index "value_movements_lot_idx" on "better_supabase"."value_movements" ("lot_id") where "lot_id" is not null;
+create index "value_movements_wallet_idx" on "better_supabase"."value_movements" ("tenant_id", "wallet_id", "created_at" desc);
+create index "value_movements_lot_idx" on "better_supabase"."value_movements" ("tenant_id", "lot_id") where "lot_id" is not null;
 alter table "better_supabase"."value_movements" enable row level security;
 revoke all on "better_supabase"."value_movements" from public, anon, authenticated;
 grant select on "better_supabase"."value_movements" to authenticated;
@@ -5015,7 +5019,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_192_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
--- @bsb-hash sha256:c7c77d4673318ccfb7b7d631188063b8f7cf6353aa01ba7bafadb02bccd95d98
+-- @bsb-hash sha256:155e178c603555a1d6b33acfc353da2856edf701d149acfedac0b00dd0281504
 -- Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5081,6 +5085,7 @@ alter table "better_supabase"."value_lots" add column if not exists "note" text 
 alter table "better_supabase"."value_lots" add column if not exists "created_by" uuid;
 alter table "better_supabase"."value_lots" add column if not exists "created_at" timestamptz not null default now();
 create index if not exists "value_lots_spend_idx" on "better_supabase"."value_lots" ("wallet_id", "expires_at") where "status" = 'active' and "remaining" > 0;
+create index if not exists "value_lots_wallet_idx" on "better_supabase"."value_lots" ("tenant_id", "wallet_id");
 create index if not exists "value_lots_expiry_idx" on "better_supabase"."value_lots" ("tenant_id", "expires_at") where "status" = 'active' and "remaining" > 0 and "expires_at" is not null;
 alter table "better_supabase"."value_lots" enable row level security;
 grant select on "better_supabase"."value_lots" to authenticated;
@@ -5116,8 +5121,8 @@ alter table "better_supabase"."value_movements" add column if not exists "actor_
 alter table "better_supabase"."value_movements" add column if not exists "created_at" timestamptz not null default clock_timestamp();
 create unique index if not exists "value_movements_request_key" on "better_supabase"."value_movements" ("tenant_id", "kind", "request_key", "slice") where "request_key" is not null;
 create unique index if not exists "value_movements_restore_key" on "better_supabase"."value_movements" ("restores_id") where "restores_id" is not null;
-create index if not exists "value_movements_wallet_idx" on "better_supabase"."value_movements" ("wallet_id", "created_at" desc);
-create index if not exists "value_movements_lot_idx" on "better_supabase"."value_movements" ("lot_id") where "lot_id" is not null;
+create index if not exists "value_movements_wallet_idx" on "better_supabase"."value_movements" ("tenant_id", "wallet_id", "created_at" desc);
+create index if not exists "value_movements_lot_idx" on "better_supabase"."value_movements" ("tenant_id", "lot_id") where "lot_id" is not null;
 alter table "better_supabase"."value_movements" enable row level security;
 grant select on "better_supabase"."value_movements" to authenticated;
 grant all on "better_supabase"."value_movements" to service_role;
@@ -6172,7 +6177,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_192_stored_value.sql
 -- better-supabase module: stored-value
 -- @bsb-block stored-value@1 managed
--- @bsb-hash sha256:2a8bea2f59c6d73c87c1631b7b2ac38536a56636ae272137ac4a1277b4f920c2
+-- @bsb-hash sha256:ff14a2d0ecaa1cc0760acdc745c252438695fc8f7e920422b01bcf33e53ef870
 -- Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6252,6 +6257,7 @@ create table "better_supabase"."value_lots" (
   constraint bsb_value_lots_check2 check ("released" + "refunded" <= "paid")
 );
 create index "value_lots_spend_idx" on "better_supabase"."value_lots" ("wallet_id", "expires_at") where "status" = 'active' and "remaining" > 0;
+create index "value_lots_wallet_idx" on "better_supabase"."value_lots" ("org_id", "wallet_id");
 create index "value_lots_expiry_idx" on "better_supabase"."value_lots" ("org_id", "expires_at") where "status" = 'active' and "remaining" > 0 and "expires_at" is not null;
 alter table "better_supabase"."value_lots" enable row level security;
 revoke all on "better_supabase"."value_lots" from public, anon, authenticated;
@@ -6292,8 +6298,8 @@ create table "better_supabase"."value_movements" (
 );
 create unique index "value_movements_request_key" on "better_supabase"."value_movements" ("org_id", "kind", "request_key", "slice") where "request_key" is not null;
 create unique index "value_movements_restore_key" on "better_supabase"."value_movements" ("restores_id") where "restores_id" is not null;
-create index "value_movements_wallet_idx" on "better_supabase"."value_movements" ("wallet_id", "created_at" desc);
-create index "value_movements_lot_idx" on "better_supabase"."value_movements" ("lot_id") where "lot_id" is not null;
+create index "value_movements_wallet_idx" on "better_supabase"."value_movements" ("org_id", "wallet_id", "created_at" desc);
+create index "value_movements_lot_idx" on "better_supabase"."value_movements" ("org_id", "lot_id") where "lot_id" is not null;
 alter table "better_supabase"."value_movements" enable row level security;
 revoke all on "better_supabase"."value_movements" from public, anon, authenticated;
 grant select on "better_supabase"."value_movements" to authenticated;

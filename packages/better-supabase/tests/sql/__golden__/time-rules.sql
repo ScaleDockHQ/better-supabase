@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block time-rules@1 managed
--- @bsb-hash sha256:75381a1b99bc77f82b5d431d7e87738254386a39414fc34380cdfd6e65442994
+-- @bsb-hash sha256:2c14e523616bb72e8477dfcb7794474b311bb4f30b2435357daa0a2fca72c268
 -- Profiles of ordered rules that turn logged hours into hour types and wage components by weekday, time band, public holiday and weekly total, with a break rule, a dry run that shows which rule claimed each stretch and how it differs from the last run, reversal by run, and totals that feed payroll export.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -85,6 +85,7 @@ create table "better_supabase"."time_rule_runs" (
   unique ("tenant_id", "id")
 );
 create index "time_rule_runs_tenant_idx" on "better_supabase"."time_rule_runs" ("tenant_id", "from_date" desc);
+create index "time_rule_runs_profile_idx" on "better_supabase"."time_rule_runs" ("profile_id");
 alter table "better_supabase"."time_rule_runs" enable row level security;
 revoke all on "better_supabase"."time_rule_runs" from public, anon, authenticated;
 grant select on "better_supabase"."time_rule_runs" to authenticated;
@@ -753,7 +754,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block time-rules@1 managed
--- @bsb-hash sha256:13d03716c86842387221b832b9c3d3103734419df17427467152ba1da77eb47f
+-- @bsb-hash sha256:ec14dd7941d3843c137d9be37bfeb35109d98f93a1fdbe4996f10ec87f064902
 -- Profiles of ordered rules that turn logged hours into hour types and wage components by weekday, time band, public holiday and weekly total, with a break rule, a dry run that shows which rule claimed each stretch and how it differs from the last run, reversal by run, and totals that feed payroll export.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -837,6 +838,7 @@ create table "better_supabase"."time_rule_runs" (
   unique ("tenant_id", "id")
 );
 create index "time_rule_runs_tenant_idx" on "better_supabase"."time_rule_runs" ("tenant_id", "from_date" desc);
+create index "time_rule_runs_profile_idx" on "better_supabase"."time_rule_runs" ("profile_id");
 alter table "better_supabase"."time_rule_runs" enable row level security;
 revoke all on "better_supabase"."time_rule_runs" from public, anon, authenticated;
 grant select on "better_supabase"."time_rule_runs" to authenticated;
@@ -1552,7 +1554,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block time-rules@1 managed
--- @bsb-hash sha256:2f1c7ad123f3b0db64519e8efdc7681cb38ce2069d77d7357f8796714955939c
+-- @bsb-hash sha256:eded26cbda441d3f2ad1fc38bfd756726cf40ce956ecea8cfc3ddf5d8e965b14
 -- Profiles of ordered rules that turn logged hours into hour types and wage components by weekday, time band, public holiday and weekly total, with a break rule, a dry run that shows which rule claimed each stretch and how it differs from the last run, reversal by run, and totals that feed payroll export.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1641,6 +1643,7 @@ create table "app_private"."time_rule_runs" (
   unique ("tenant_id", "id")
 );
 create index "time_rule_runs_tenant_idx" on "app_private"."time_rule_runs" ("tenant_id", "from_date" desc);
+create index "time_rule_runs_profile_idx" on "app_private"."time_rule_runs" ("profile_id");
 alter table "app_private"."time_rule_runs" enable row level security;
 revoke all on "app_private"."time_rule_runs" from public, anon, authenticated;
 grant select on "app_private"."time_rule_runs" to authenticated;
@@ -2309,7 +2312,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block time-rules@1 managed
--- @bsb-hash sha256:99bb395a8685cb820d69d0fa26afbd1c9f69fdeff0750e85c9c695a66bfb9e95
+-- @bsb-hash sha256:33c6e75182a66b134e7d9078273f798d44560711e92b6bf9dd550e21a6a9285c
 -- Profiles of ordered rules that turn logged hours into hour types and wage components by weekday, time band, public holiday and weekly total, with a break rule, a dry run that shows which rule claimed each stretch and how it differs from the last run, reversal by run, and totals that feed payroll export.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2393,6 +2396,7 @@ create table "better_supabase"."time_rule_runs" (
   unique ("tenant_id", "id")
 );
 create index "time_rule_runs_tenant_idx" on "better_supabase"."time_rule_runs" ("tenant_id", "from_date" desc);
+create index "time_rule_runs_profile_idx" on "better_supabase"."time_rule_runs" ("profile_id");
 alter table "better_supabase"."time_rule_runs" enable row level security;
 revoke all on "better_supabase"."time_rule_runs" from public, anon, authenticated;
 grant select on "better_supabase"."time_rule_runs" to authenticated;
@@ -3151,7 +3155,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block time-rules@1 managed
--- @bsb-hash sha256:32168550eae713e218939a4ad79c529e4a3bb1af4c9dfc99faba1b93a6a8d38d
+-- @bsb-hash sha256:67d2a3f1166c8b7637e972283a7c666b8828696cf6374329a91fb9d023e18e91
 -- Profiles of ordered rules that turn logged hours into hour types and wage components by weekday, time band, public holiday and weekly total, with a break rule, a dry run that shows which rule claimed each stretch and how it differs from the last run, reversal by run, and totals that feed payroll export.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3225,6 +3229,7 @@ alter table "better_supabase"."time_rule_runs" add column if not exists "created
 alter table "better_supabase"."time_rule_runs" add column if not exists "reversed_by" uuid;
 alter table "better_supabase"."time_rule_runs" add column if not exists "reversed_at" timestamptz;
 create index if not exists "time_rule_runs_tenant_idx" on "better_supabase"."time_rule_runs" ("tenant_id", "from_date" desc);
+create index if not exists "time_rule_runs_profile_idx" on "better_supabase"."time_rule_runs" ("profile_id");
 alter table "better_supabase"."time_rule_runs" enable row level security;
 grant select on "better_supabase"."time_rule_runs" to authenticated;
 grant all on "better_supabase"."time_rule_runs" to service_role;
@@ -3889,7 +3894,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_205_time_rules.sql
 -- better-supabase module: time-rules
 -- @bsb-block time-rules@1 managed
--- @bsb-hash sha256:0a17996534e630c7f4e5f5a37dd4fb3d0a63b1a852d435a25b852e1759cc1f2d
+-- @bsb-hash sha256:ed97d3e06b4af69bba3cd99ebbfdc9dadb37cdd22201169fa30b27ab0f0dd039
 -- Profiles of ordered rules that turn logged hours into hour types and wage components by weekday, time band, public holiday and weekly total, with a break rule, a dry run that shows which rule claimed each stretch and how it differs from the last run, reversal by run, and totals that feed payroll export.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3973,6 +3978,7 @@ create table "better_supabase"."time_rule_runs" (
   unique ("org_id", "id")
 );
 create index "time_rule_runs_tenant_idx" on "better_supabase"."time_rule_runs" ("org_id", "from_date" desc);
+create index "time_rule_runs_profile_idx" on "better_supabase"."time_rule_runs" ("profile_id");
 alter table "better_supabase"."time_rule_runs" enable row level security;
 revoke all on "better_supabase"."time_rule_runs" from public, anon, authenticated;
 grant select on "better_supabase"."time_rule_runs" to authenticated;
