@@ -26413,6 +26413,27 @@
         "table_id": 8359450161516477,
         "schema": "better_supabase",
         "table": "asset_assignments",
+        "id": "8359450161516477.13",
+        "ordinal_position": 13,
+        "name": "acknowledged_at",
+        "default_value": null,
+        "data_type": "timestamp with time zone",
+        "format": "timestamptz",
+        "type_schema": "pg_catalog",
+        "is_identity": false,
+        "identity_generation": null,
+        "is_generated": false,
+        "is_nullable": true,
+        "is_updatable": true,
+        "is_unique": false,
+        "check": null,
+        "enums": [],
+        "comment": null
+      },
+      {
+        "table_id": 8359450161516477,
+        "schema": "better_supabase",
+        "table": "asset_assignments",
         "id": "8359450161516477.3",
         "ordinal_position": 3,
         "name": "asset_id",
@@ -26518,6 +26539,69 @@
         "table_id": 8359450161516477,
         "schema": "better_supabase",
         "table": "asset_assignments",
+        "id": "8359450161516477.12",
+        "ordinal_position": 12,
+        "name": "condition_in",
+        "default_value": null,
+        "data_type": "text",
+        "format": "text",
+        "type_schema": "pg_catalog",
+        "is_identity": false,
+        "identity_generation": null,
+        "is_generated": false,
+        "is_nullable": true,
+        "is_updatable": true,
+        "is_unique": false,
+        "check": "condition_in IS NULL OR length(condition_in) <= 2000",
+        "enums": [],
+        "comment": null
+      },
+      {
+        "table_id": 8359450161516477,
+        "schema": "better_supabase",
+        "table": "asset_assignments",
+        "id": "8359450161516477.11",
+        "ordinal_position": 11,
+        "name": "condition_out",
+        "default_value": null,
+        "data_type": "text",
+        "format": "text",
+        "type_schema": "pg_catalog",
+        "is_identity": false,
+        "identity_generation": null,
+        "is_generated": false,
+        "is_nullable": true,
+        "is_updatable": true,
+        "is_unique": false,
+        "check": "condition_out IS NULL OR length(condition_out) <= 2000",
+        "enums": [],
+        "comment": null
+      },
+      {
+        "table_id": 8359450161516477,
+        "schema": "better_supabase",
+        "table": "asset_assignments",
+        "id": "8359450161516477.10",
+        "ordinal_position": 10,
+        "name": "expected_return_on",
+        "default_value": null,
+        "data_type": "date",
+        "format": "date",
+        "type_schema": "pg_catalog",
+        "is_identity": false,
+        "identity_generation": null,
+        "is_generated": false,
+        "is_nullable": true,
+        "is_updatable": true,
+        "is_unique": false,
+        "check": null,
+        "enums": [],
+        "comment": null
+      },
+      {
+        "table_id": 8359450161516477,
+        "schema": "better_supabase",
+        "table": "asset_assignments",
         "id": "8359450161516477.1",
         "ordinal_position": 1,
         "name": "id",
@@ -26560,8 +26644,8 @@
         "table_id": 8359450161516477,
         "schema": "better_supabase",
         "table": "asset_assignments",
-        "id": "8359450161516477.10",
-        "ordinal_position": 10,
+        "id": "8359450161516477.14",
+        "ordinal_position": 14,
         "name": "ownership",
         "default_value": null,
         "data_type": "text",
@@ -186575,6 +186659,34 @@
         }
       },
       {
+        "id": 2091621796054304,
+        "schema": "better_supabase",
+        "name": "acknowledge_asset_assignment",
+        "language": "plpgsql",
+        "definition": "\n#variable_conflict use_column\ndeclare\n  v_row \"better_supabase\".\"assets\"%rowtype;\n  v_assignment \"better_supabase\".\"asset_assignments\"%rowtype;\nbegin\n  if not (better_supabase.actor_may_write()) then\n    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';\n  end if;\n  select * into v_row from \"better_supabase\".\"assets\" x where x.\"id\" = acknowledge_asset_assignment.asset_id for update;\n  if not found or not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.\"tenant_id\", 'assets.read'), false)) or (v_row.\"assignee_type\" = 'member' and coalesce(v_row.\"assignee_id\" = auth.uid()::text, false))) then\n    raise exception 'asset not found' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';\n  end if;\n  select * into v_assignment from \"better_supabase\".\"asset_assignments\" y where y.\"asset_id\" = v_row.\"id\" and y.\"released_at\" is null for update;\n  if not found then\n    raise exception 'the asset isn''t assigned to anyone' using errcode = '55000', hint = 'ASSETS_NOT_ASSIGNED';\n  end if;\n  if not (\n    (v_assignment.\"assignee_type\" = 'member' and v_assignment.\"assignee_id\" = auth.uid()::text)\n    or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.\"tenant_id\", 'assets.assign'), false))\n  ) then\n    raise exception 'only the holder or a member who may assign assets can acknowledge' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';\n  end if;\n  if v_assignment.\"acknowledged_at\" is null then\n    update \"better_supabase\".\"asset_assignments\" y set \"acknowledged_at\" = now()\n      where y.\"id\" = v_assignment.\"id\"\n      returning * into v_assignment;\n    perform \"better_supabase\".emit_event('asset.acknowledged', jsonb_build_object('organizationId', v_row.\"tenant_id\", 'id', v_row.\"id\", 'kind', v_row.\"kind\", 'name', v_row.\"name\", 'status', v_row.\"status\", 'locationId', v_row.\"location_id\", 'assigneeType', v_assignment.\"assignee_type\", 'assigneeId', v_assignment.\"assignee_id\", 'assignmentId', v_assignment.\"id\", 'acknowledgedAt', v_assignment.\"acknowledged_at\"), 'assets/' || v_row.\"id\"::text, (v_row.\"tenant_id\")::text, null, 'better-supabase/assets');\n  perform better_supabase.audit_event(\n    event_type => 'asset.acknowledged',\n    category => 'data',\n    target_type => 'asset',\n    record_id => v_row.\"id\"::text,\n    target_label => v_row.\"name\",\n    summary => 'acknowledged asset',\n    tenant => (v_row.\"tenant_id\")::uuid,\n    metadata => jsonb_build_object('organizationId', v_row.\"tenant_id\", 'id', v_row.\"id\", 'kind', v_row.\"kind\", 'name', v_row.\"name\", 'status', v_row.\"status\", 'locationId', v_row.\"location_id\", 'assigneeType', v_assignment.\"assignee_type\", 'assigneeId', v_assignment.\"assignee_id\", 'assignmentId', v_assignment.\"id\", 'acknowledgedAt', v_assignment.\"acknowledged_at\")\n  );\n  end if;\n  return jsonb_build_object('id', v_assignment.\"id\", 'assetId', v_assignment.\"asset_id\", 'assigneeType', v_assignment.\"assignee_type\", 'assigneeId', v_assignment.\"assignee_id\", 'note', v_assignment.\"note\", 'ownership', v_assignment.\"ownership\", 'assignedBy', v_assignment.\"assigned_by\", 'assignedAt', v_assignment.\"assigned_at\", 'releasedAt', v_assignment.\"released_at\", 'expectedReturnOn', v_assignment.\"expected_return_on\", 'conditionOut', v_assignment.\"condition_out\", 'conditionIn', v_assignment.\"condition_in\", 'acknowledgedAt', v_assignment.\"acknowledged_at\");\nend;\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.acknowledge_asset_assignment(asset_id uuid)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\n#variable_conflict use_column\ndeclare\n  v_row \"better_supabase\".\"assets\"%rowtype;\n  v_assignment \"better_supabase\".\"asset_assignments\"%rowtype;\nbegin\n  if not (better_supabase.actor_may_write()) then\n    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';\n  end if;\n  select * into v_row from \"better_supabase\".\"assets\" x where x.\"id\" = acknowledge_asset_assignment.asset_id for update;\n  if not found or not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.\"tenant_id\", 'assets.read'), false)) or (v_row.\"assignee_type\" = 'member' and coalesce(v_row.\"assignee_id\" = auth.uid()::text, false))) then\n    raise exception 'asset not found' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';\n  end if;\n  select * into v_assignment from \"better_supabase\".\"asset_assignments\" y where y.\"asset_id\" = v_row.\"id\" and y.\"released_at\" is null for update;\n  if not found then\n    raise exception 'the asset isn''t assigned to anyone' using errcode = '55000', hint = 'ASSETS_NOT_ASSIGNED';\n  end if;\n  if not (\n    (v_assignment.\"assignee_type\" = 'member' and v_assignment.\"assignee_id\" = auth.uid()::text)\n    or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.\"tenant_id\", 'assets.assign'), false))\n  ) then\n    raise exception 'only the holder or a member who may assign assets can acknowledge' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';\n  end if;\n  if v_assignment.\"acknowledged_at\" is null then\n    update \"better_supabase\".\"asset_assignments\" y set \"acknowledged_at\" = now()\n      where y.\"id\" = v_assignment.\"id\"\n      returning * into v_assignment;\n    perform \"better_supabase\".emit_event('asset.acknowledged', jsonb_build_object('organizationId', v_row.\"tenant_id\", 'id', v_row.\"id\", 'kind', v_row.\"kind\", 'name', v_row.\"name\", 'status', v_row.\"status\", 'locationId', v_row.\"location_id\", 'assigneeType', v_assignment.\"assignee_type\", 'assigneeId', v_assignment.\"assignee_id\", 'assignmentId', v_assignment.\"id\", 'acknowledgedAt', v_assignment.\"acknowledged_at\"), 'assets/' || v_row.\"id\"::text, (v_row.\"tenant_id\")::text, null, 'better-supabase/assets');\n  perform better_supabase.audit_event(\n    event_type => 'asset.acknowledged',\n    category => 'data',\n    target_type => 'asset',\n    record_id => v_row.\"id\"::text,\n    target_label => v_row.\"name\",\n    summary => 'acknowledged asset',\n    tenant => (v_row.\"tenant_id\")::uuid,\n    metadata => jsonb_build_object('organizationId', v_row.\"tenant_id\", 'id', v_row.\"id\", 'kind', v_row.\"kind\", 'name', v_row.\"name\", 'status', v_row.\"status\", 'locationId', v_row.\"location_id\", 'assigneeType', v_assignment.\"assignee_type\", 'assigneeId', v_assignment.\"assignee_id\", 'assignmentId', v_assignment.\"id\", 'acknowledgedAt', v_assignment.\"acknowledged_at\")\n  );\n  end if;\n  return jsonb_build_object('id', v_assignment.\"id\", 'assetId', v_assignment.\"asset_id\", 'assigneeType', v_assignment.\"assignee_type\", 'assigneeId', v_assignment.\"assignee_id\", 'note', v_assignment.\"note\", 'ownership', v_assignment.\"ownership\", 'assignedBy', v_assignment.\"assigned_by\", 'assignedAt', v_assignment.\"assigned_at\", 'releasedAt', v_assignment.\"released_at\", 'expectedReturnOn', v_assignment.\"expected_return_on\", 'conditionOut', v_assignment.\"condition_out\", 'conditionIn', v_assignment.\"condition_in\", 'acknowledgedAt', v_assignment.\"acknowledged_at\");\nend;\n$function$\n",
+        "args": [
+          {
+            "mode": "in",
+            "name": "asset_id",
+            "type_id": 2234752933116849,
+            "has_default": false
+          }
+        ],
+        "argument_types": "asset_id uuid",
+        "identity_argument_types": "asset_id uuid",
+        "return_type_id": 8227894881689444,
+        "return_type": "jsonb",
+        "return_type_relation_id": null,
+        "is_set_returning_function": false,
+        "prorows": null,
+        "behavior": "VOLATILE",
+        "security_definer": true,
+        "config_params": {
+          "search_path": "\"\""
+        }
+      },
+      {
         "id": 78295995168458,
         "schema": "better_supabase",
         "name": "acknowledgement_status",
@@ -192116,6 +192228,40 @@
         }
       },
       {
+        "id": 1781810142981179,
+        "schema": "better_supabase",
+        "name": "asset_ownership_history",
+        "language": "plpgsql",
+        "definition": "\n#variable_conflict use_column\ndeclare\n  v_row \"better_supabase\".\"assets\"%rowtype;\nbegin\n  select * into v_row from \"better_supabase\".\"assets\" x where x.\"id\" = asset_ownership_history.asset_id;\n  if not found or not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.\"tenant_id\", 'assets.read'), false)) or (v_row.\"assignee_type\" = 'member' and coalesce(v_row.\"assignee_id\" = auth.uid()::text, false))) then\n    raise exception 'asset not found' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';\n  end if;\n  return coalesce((\n    select jsonb_agg(jsonb_build_object('id', z.id, 'assetId', z.asset, 'ownerType', z.owner_type, 'ownerId', z.owner_id, 'ownership', z.ownership, 'note', z.note, 'changedBy', z.changed_by, 'startedAt', z.started_at, 'endedAt', z.ended_at) order by z.started_at desc, z.id)\n    from (\n      select p.* from (select y.\"id\" as id, y.\"asset_id\" as asset, y.\"assignee_type\" as owner_type, y.\"assignee_id\" as owner_id, y.\"ownership\"::text as ownership, y.\"note\" as note, y.\"assigned_by\" as changed_by, y.\"assigned_at\" as started_at, y.\"released_at\" as ended_at from \"better_supabase\".\"asset_assignments\" y where y.\"ownership\" is not null) p where p.asset = v_row.\"id\"\n      order by p.started_at desc, p.id\n      limit least(greatest(coalesce(asset_ownership_history.page_size, 50), 1), 500)\n    ) z\n  ), '[]'::jsonb);\nend;\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.asset_ownership_history(asset_id uuid, page_size integer DEFAULT 50)\n RETURNS jsonb\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO ''\nAS $function$\n#variable_conflict use_column\ndeclare\n  v_row \"better_supabase\".\"assets\"%rowtype;\nbegin\n  select * into v_row from \"better_supabase\".\"assets\" x where x.\"id\" = asset_ownership_history.asset_id;\n  if not found or not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.\"tenant_id\", 'assets.read'), false)) or (v_row.\"assignee_type\" = 'member' and coalesce(v_row.\"assignee_id\" = auth.uid()::text, false))) then\n    raise exception 'asset not found' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';\n  end if;\n  return coalesce((\n    select jsonb_agg(jsonb_build_object('id', z.id, 'assetId', z.asset, 'ownerType', z.owner_type, 'ownerId', z.owner_id, 'ownership', z.ownership, 'note', z.note, 'changedBy', z.changed_by, 'startedAt', z.started_at, 'endedAt', z.ended_at) order by z.started_at desc, z.id)\n    from (\n      select p.* from (select y.\"id\" as id, y.\"asset_id\" as asset, y.\"assignee_type\" as owner_type, y.\"assignee_id\" as owner_id, y.\"ownership\"::text as ownership, y.\"note\" as note, y.\"assigned_by\" as changed_by, y.\"assigned_at\" as started_at, y.\"released_at\" as ended_at from \"better_supabase\".\"asset_assignments\" y where y.\"ownership\" is not null) p where p.asset = v_row.\"id\"\n      order by p.started_at desc, p.id\n      limit least(greatest(coalesce(asset_ownership_history.page_size, 50), 1), 500)\n    ) z\n  ), '[]'::jsonb);\nend;\n$function$\n",
+        "args": [
+          {
+            "mode": "in",
+            "name": "asset_id",
+            "type_id": 2234752933116849,
+            "has_default": false
+          },
+          {
+            "mode": "in",
+            "name": "page_size",
+            "type_id": 1135353274569209,
+            "has_default": true
+          }
+        ],
+        "argument_types": "asset_id uuid, page_size integer DEFAULT 50",
+        "identity_argument_types": "asset_id uuid, page_size integer",
+        "return_type_id": 8227894881689444,
+        "return_type": "jsonb",
+        "return_type_relation_id": null,
+        "is_set_returning_function": false,
+        "prorows": null,
+        "behavior": "STABLE",
+        "security_definer": true,
+        "config_params": {
+          "search_path": "\"\""
+        }
+      },
+      {
         "id": 3934745175508033,
         "schema": "better_supabase",
         "name": "asset_updated_at",
@@ -192190,6 +192336,52 @@
         ],
         "argument_types": "tenant uuid, latitude double precision, longitude double precision, radius_meters double precision, kind text DEFAULT NULL::text, page_size integer DEFAULT 50",
         "identity_argument_types": "tenant uuid, latitude double precision, longitude double precision, radius_meters double precision, kind text, page_size integer",
+        "return_type_id": 8227894881689444,
+        "return_type": "jsonb",
+        "return_type_relation_id": null,
+        "is_set_returning_function": false,
+        "prorows": null,
+        "behavior": "STABLE",
+        "security_definer": true,
+        "config_params": {
+          "search_path": "\"\""
+        }
+      },
+      {
+        "id": 2125912913965563,
+        "schema": "better_supabase",
+        "name": "assets_owned_by",
+        "language": "plpgsql",
+        "definition": "\n#variable_conflict use_column\ndeclare\n  v_at timestamptz := coalesce(assets_owned_by.at, now());\nbegin\n  if assets_owned_by.owner_id is null or assets_owned_by.owner_type is null then\n    raise exception 'an owner needs a type and an id' using errcode = '22023', hint = 'ASSETS_OWNER_INVALID';\n  end if;\n  return coalesce((\n    select jsonb_agg(z.item order by z.started_at desc, z.id)\n    from (\n      select jsonb_build_object('id', x.\"id\", 'organizationId', x.\"tenant_id\", 'locationId', x.\"location_id\", 'parentId', x.\"parent_id\", 'kind', x.\"kind\", 'name', x.\"name\", 'tag', x.\"tag\", 'serialNumber', x.\"serial_number\", 'ownership', x.\"ownership\", 'status', x.\"status\", 'assigneeType', x.\"assignee_type\", 'assigneeId', x.\"assignee_id\", 'latitude', x.\"latitude\", 'longitude', x.\"longitude\", 'metadata', x.\"metadata\", 'retiredAt', x.\"retired_at\", 'createdBy', x.\"created_by\", 'createdAt', x.\"created_at\", 'updatedAt', x.\"updated_at\") || jsonb_build_object('acquisitionCost', x.\"acquisition_cost\"::text, 'currency', x.\"currency\", 'acquiredOn', x.\"acquired_on\", 'usefulLifeMonths', x.\"useful_life_months\", 'residualValue', x.\"residual_value\"::text, 'depreciationMethod', x.\"depreciation_method\", 'depreciationRateBps', x.\"depreciation_rate_bps\", 'disposedOn', x.\"disposed_on\", 'disposalAmount', x.\"disposal_amount\"::text) || jsonb_build_object('period', jsonb_build_object('id', p.id, 'assetId', p.asset, 'ownerType', p.owner_type, 'ownerId', p.owner_id, 'ownership', p.ownership, 'note', p.note, 'changedBy', p.changed_by, 'startedAt', p.started_at, 'endedAt', p.ended_at)) as item, p.started_at, x.\"id\" as id\n      from (select y.\"id\" as id, y.\"asset_id\" as asset, y.\"assignee_type\" as owner_type, y.\"assignee_id\" as owner_id, y.\"ownership\"::text as ownership, y.\"note\" as note, y.\"assigned_by\" as changed_by, y.\"assigned_at\" as started_at, y.\"released_at\" as ended_at from \"better_supabase\".\"asset_assignments\" y where y.\"ownership\" is not null) p\n      join \"better_supabase\".\"assets\" x on x.\"id\" = p.asset\n      where p.id in (\n        select y.\"id\" from \"better_supabase\".\"asset_assignments\" y\n        where y.\"assignee_type\" = assets_owned_by.owner_type and y.\"assignee_id\" = assets_owned_by.owner_id\n          and y.\"assigned_at\" <= v_at\n          and (y.\"released_at\" is null or y.\"released_at\" > v_at)\n      )\n        and ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', x.\"tenant_id\", 'assets.read'), false)) or (x.\"assignee_type\" = 'member' and coalesce(x.\"assignee_id\" = auth.uid()::text, false)))\n      order by p.started_at desc, x.\"id\"\n      limit least(greatest(coalesce(assets_owned_by.page_size, 50), 1), 500)\n    ) z\n  ), '[]'::jsonb);\nend;\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.assets_owned_by(owner_id text, owner_type text DEFAULT NULL::text, at timestamp with time zone DEFAULT NULL::timestamp with time zone, page_size integer DEFAULT 50)\n RETURNS jsonb\n LANGUAGE plpgsql\n STABLE SECURITY DEFINER\n SET search_path TO ''\nAS $function$\n#variable_conflict use_column\ndeclare\n  v_at timestamptz := coalesce(assets_owned_by.at, now());\nbegin\n  if assets_owned_by.owner_id is null or assets_owned_by.owner_type is null then\n    raise exception 'an owner needs a type and an id' using errcode = '22023', hint = 'ASSETS_OWNER_INVALID';\n  end if;\n  return coalesce((\n    select jsonb_agg(z.item order by z.started_at desc, z.id)\n    from (\n      select jsonb_build_object('id', x.\"id\", 'organizationId', x.\"tenant_id\", 'locationId', x.\"location_id\", 'parentId', x.\"parent_id\", 'kind', x.\"kind\", 'name', x.\"name\", 'tag', x.\"tag\", 'serialNumber', x.\"serial_number\", 'ownership', x.\"ownership\", 'status', x.\"status\", 'assigneeType', x.\"assignee_type\", 'assigneeId', x.\"assignee_id\", 'latitude', x.\"latitude\", 'longitude', x.\"longitude\", 'metadata', x.\"metadata\", 'retiredAt', x.\"retired_at\", 'createdBy', x.\"created_by\", 'createdAt', x.\"created_at\", 'updatedAt', x.\"updated_at\") || jsonb_build_object('acquisitionCost', x.\"acquisition_cost\"::text, 'currency', x.\"currency\", 'acquiredOn', x.\"acquired_on\", 'usefulLifeMonths', x.\"useful_life_months\", 'residualValue', x.\"residual_value\"::text, 'depreciationMethod', x.\"depreciation_method\", 'depreciationRateBps', x.\"depreciation_rate_bps\", 'disposedOn', x.\"disposed_on\", 'disposalAmount', x.\"disposal_amount\"::text) || jsonb_build_object('period', jsonb_build_object('id', p.id, 'assetId', p.asset, 'ownerType', p.owner_type, 'ownerId', p.owner_id, 'ownership', p.ownership, 'note', p.note, 'changedBy', p.changed_by, 'startedAt', p.started_at, 'endedAt', p.ended_at)) as item, p.started_at, x.\"id\" as id\n      from (select y.\"id\" as id, y.\"asset_id\" as asset, y.\"assignee_type\" as owner_type, y.\"assignee_id\" as owner_id, y.\"ownership\"::text as ownership, y.\"note\" as note, y.\"assigned_by\" as changed_by, y.\"assigned_at\" as started_at, y.\"released_at\" as ended_at from \"better_supabase\".\"asset_assignments\" y where y.\"ownership\" is not null) p\n      join \"better_supabase\".\"assets\" x on x.\"id\" = p.asset\n      where p.id in (\n        select y.\"id\" from \"better_supabase\".\"asset_assignments\" y\n        where y.\"assignee_type\" = assets_owned_by.owner_type and y.\"assignee_id\" = assets_owned_by.owner_id\n          and y.\"assigned_at\" <= v_at\n          and (y.\"released_at\" is null or y.\"released_at\" > v_at)\n      )\n        and ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', x.\"tenant_id\", 'assets.read'), false)) or (x.\"assignee_type\" = 'member' and coalesce(x.\"assignee_id\" = auth.uid()::text, false)))\n      order by p.started_at desc, x.\"id\"\n      limit least(greatest(coalesce(assets_owned_by.page_size, 50), 1), 500)\n    ) z\n  ), '[]'::jsonb);\nend;\n$function$\n",
+        "args": [
+          {
+            "mode": "in",
+            "name": "at",
+            "type_id": 514609688234046,
+            "has_default": true
+          },
+          {
+            "mode": "in",
+            "name": "owner_id",
+            "type_id": 6255758965107677,
+            "has_default": false
+          },
+          {
+            "mode": "in",
+            "name": "owner_type",
+            "type_id": 6255758965107677,
+            "has_default": true
+          },
+          {
+            "mode": "in",
+            "name": "page_size",
+            "type_id": 1135353274569209,
+            "has_default": true
+          }
+        ],
+        "argument_types": "owner_id text, owner_type text DEFAULT NULL::text, at timestamp with time zone DEFAULT NULL::timestamp with time zone, page_size integer DEFAULT 50",
+        "identity_argument_types": "owner_id text, owner_type text, at timestamp with time zone, page_size integer",
         "return_type_id": 8227894881689444,
         "return_type": "jsonb",
         "return_type_relation_id": null,
@@ -192334,6 +192526,64 @@
         ],
         "argument_types": "asset_id uuid, assignee_type text, assignee_id text, note text DEFAULT NULL::text",
         "identity_argument_types": "asset_id uuid, assignee_type text, assignee_id text, note text",
+        "return_type_id": 8227894881689444,
+        "return_type": "jsonb",
+        "return_type_relation_id": null,
+        "is_set_returning_function": false,
+        "prorows": null,
+        "behavior": "VOLATILE",
+        "security_definer": true,
+        "config_params": {
+          "search_path": "\"\""
+        }
+      },
+      {
+        "id": 3036341386853047,
+        "schema": "better_supabase",
+        "name": "assign_asset",
+        "language": "plpgsql",
+        "definition": "\n#variable_conflict use_column\ndeclare\n  v_row \"better_supabase\".\"assets\"%rowtype;\nbegin\n  if not (better_supabase.actor_may_write()) then\n    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';\n  end if;\n  select * into v_row from \"better_supabase\".\"assets\" x where x.\"id\" = assign_asset.asset_id for update;\n  if not found or not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.\"tenant_id\", 'assets.read'), false)) or (v_row.\"assignee_type\" = 'member' and coalesce(v_row.\"assignee_id\" = auth.uid()::text, false))) then\n    raise exception 'asset not found' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';\n  end if;\n  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.\"tenant_id\", 'assets.assign'), false)) then\n    raise exception 'not allowed to assign assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';\n  end if;\n  if v_row.\"status\" = 'retired' then\n    raise exception 'a retired asset can''t be assigned' using errcode = '55000', hint = 'ASSETS_RETIRED';\n  end if;\n  if coalesce(assign_asset.assignee_type, '') !~ '^[a-z][a-z0-9_-]{0,62}$' or coalesce(assign_asset.assignee_id, '') = '' then\n    raise exception 'an assignee needs a lowercase type and an id' using errcode = '22023', hint = 'ASSETS_ASSIGNEE_INVALID';\n  end if;\n  if assign_asset.assignee_type = 'member' and (\n    assign_asset.assignee_id !~ '^[0-9a-fA-F-]{36}$'\n    or not coalesce(better_supabase.can_user(assign_asset.assignee_id::uuid, 'tenant', v_row.\"tenant_id\", 'assets.read'), false)\n  ) then\n    raise exception 'the member can''t see this organization''s assets' using errcode = '22023', hint = 'ASSETS_ASSIGNEE_INVALID';\n  end if;\n  declare\n    v_hook regprocedure := to_regprocedure('\"public\".\"before_asset_assign\"(uuid, text, text)');\n  begin\n    if v_hook is not null then\n      execute format('select %s($1::uuid, $2::text, $3::text)', v_hook::oid::regproc)\n        using v_row.\"id\", assign_asset.assignee_type, assign_asset.assignee_id;\n    end if;\n  end;\n  update \"better_supabase\".\"asset_assignments\" y set \"released_at\" = now()\n    where y.\"asset_id\" = v_row.\"id\" and y.\"released_at\" is null;\n  insert into \"better_supabase\".\"asset_assignments\" (\"tenant_id\", \"asset_id\", \"assignee_type\", \"assignee_id\", \"note\", \"assigned_by\", \"expected_return_on\", \"condition_out\")\n  values (v_row.\"tenant_id\", v_row.\"id\", assign_asset.assignee_type, assign_asset.assignee_id, nullif(trim(assign_asset.note), ''), auth.uid(), assign_asset.expected_return_on, nullif(trim(assign_asset.condition_out), ''));\n  update \"better_supabase\".\"assets\" x set \"assignee_type\" = assign_asset.assignee_type, \"assignee_id\" = assign_asset.assignee_id, \"updated_at\" = now()\n    where x.\"id\" = v_row.\"id\"\n    returning * into v_row;\n  perform \"better_supabase\".emit_event('asset.assigned', jsonb_build_object('organizationId', v_row.\"tenant_id\", 'id', v_row.\"id\", 'kind', v_row.\"kind\", 'name', v_row.\"name\", 'status', v_row.\"status\", 'locationId', v_row.\"location_id\", 'assigneeType', v_row.\"assignee_type\", 'assigneeId', v_row.\"assignee_id\"), 'assets/' || v_row.\"id\"::text, (v_row.\"tenant_id\")::text, null, 'better-supabase/assets');\n  perform better_supabase.audit_event(\n    event_type => 'asset.assigned',\n    category => 'data',\n    target_type => 'asset',\n    record_id => v_row.\"id\"::text,\n    target_label => v_row.\"name\",\n    summary => 'assigned asset',\n    tenant => (v_row.\"tenant_id\")::uuid,\n    metadata => jsonb_build_object('organizationId', v_row.\"tenant_id\", 'id', v_row.\"id\", 'kind', v_row.\"kind\", 'name', v_row.\"name\", 'status', v_row.\"status\", 'locationId', v_row.\"location_id\", 'assigneeType', v_row.\"assignee_type\", 'assigneeId', v_row.\"assignee_id\")\n  );\n  declare\n    v_hook regprocedure := to_regprocedure('\"public\".\"after_asset_assign\"(uuid)');\n  begin\n    if v_hook is not null then\n      execute format('select %s($1::uuid)', v_hook::oid::regproc)\n        using v_row.\"id\";\n    end if;\n  end;\n  return jsonb_build_object('id', v_row.\"id\", 'organizationId', v_row.\"tenant_id\", 'locationId', v_row.\"location_id\", 'parentId', v_row.\"parent_id\", 'kind', v_row.\"kind\", 'name', v_row.\"name\", 'tag', v_row.\"tag\", 'serialNumber', v_row.\"serial_number\", 'ownership', v_row.\"ownership\", 'status', v_row.\"status\", 'assigneeType', v_row.\"assignee_type\", 'assigneeId', v_row.\"assignee_id\", 'latitude', v_row.\"latitude\", 'longitude', v_row.\"longitude\", 'metadata', v_row.\"metadata\", 'retiredAt', v_row.\"retired_at\", 'createdBy', v_row.\"created_by\", 'createdAt', v_row.\"created_at\", 'updatedAt', v_row.\"updated_at\") || jsonb_build_object('acquisitionCost', v_row.\"acquisition_cost\"::text, 'currency', v_row.\"currency\", 'acquiredOn', v_row.\"acquired_on\", 'usefulLifeMonths', v_row.\"useful_life_months\", 'residualValue', v_row.\"residual_value\"::text, 'depreciationMethod', v_row.\"depreciation_method\", 'depreciationRateBps', v_row.\"depreciation_rate_bps\", 'disposedOn', v_row.\"disposed_on\", 'disposalAmount', v_row.\"disposal_amount\"::text);\nend;\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.assign_asset(asset_id uuid, assignee_type text, assignee_id text, note text DEFAULT NULL::text, expected_return_on date DEFAULT NULL::date, condition_out text DEFAULT NULL::text)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\n#variable_conflict use_column\ndeclare\n  v_row \"better_supabase\".\"assets\"%rowtype;\nbegin\n  if not (better_supabase.actor_may_write()) then\n    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';\n  end if;\n  select * into v_row from \"better_supabase\".\"assets\" x where x.\"id\" = assign_asset.asset_id for update;\n  if not found or not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.\"tenant_id\", 'assets.read'), false)) or (v_row.\"assignee_type\" = 'member' and coalesce(v_row.\"assignee_id\" = auth.uid()::text, false))) then\n    raise exception 'asset not found' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';\n  end if;\n  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.\"tenant_id\", 'assets.assign'), false)) then\n    raise exception 'not allowed to assign assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';\n  end if;\n  if v_row.\"status\" = 'retired' then\n    raise exception 'a retired asset can''t be assigned' using errcode = '55000', hint = 'ASSETS_RETIRED';\n  end if;\n  if coalesce(assign_asset.assignee_type, '') !~ '^[a-z][a-z0-9_-]{0,62}$' or coalesce(assign_asset.assignee_id, '') = '' then\n    raise exception 'an assignee needs a lowercase type and an id' using errcode = '22023', hint = 'ASSETS_ASSIGNEE_INVALID';\n  end if;\n  if assign_asset.assignee_type = 'member' and (\n    assign_asset.assignee_id !~ '^[0-9a-fA-F-]{36}$'\n    or not coalesce(better_supabase.can_user(assign_asset.assignee_id::uuid, 'tenant', v_row.\"tenant_id\", 'assets.read'), false)\n  ) then\n    raise exception 'the member can''t see this organization''s assets' using errcode = '22023', hint = 'ASSETS_ASSIGNEE_INVALID';\n  end if;\n  declare\n    v_hook regprocedure := to_regprocedure('\"public\".\"before_asset_assign\"(uuid, text, text)');\n  begin\n    if v_hook is not null then\n      execute format('select %s($1::uuid, $2::text, $3::text)', v_hook::oid::regproc)\n        using v_row.\"id\", assign_asset.assignee_type, assign_asset.assignee_id;\n    end if;\n  end;\n  update \"better_supabase\".\"asset_assignments\" y set \"released_at\" = now()\n    where y.\"asset_id\" = v_row.\"id\" and y.\"released_at\" is null;\n  insert into \"better_supabase\".\"asset_assignments\" (\"tenant_id\", \"asset_id\", \"assignee_type\", \"assignee_id\", \"note\", \"assigned_by\", \"expected_return_on\", \"condition_out\")\n  values (v_row.\"tenant_id\", v_row.\"id\", assign_asset.assignee_type, assign_asset.assignee_id, nullif(trim(assign_asset.note), ''), auth.uid(), assign_asset.expected_return_on, nullif(trim(assign_asset.condition_out), ''));\n  update \"better_supabase\".\"assets\" x set \"assignee_type\" = assign_asset.assignee_type, \"assignee_id\" = assign_asset.assignee_id, \"updated_at\" = now()\n    where x.\"id\" = v_row.\"id\"\n    returning * into v_row;\n  perform \"better_supabase\".emit_event('asset.assigned', jsonb_build_object('organizationId', v_row.\"tenant_id\", 'id', v_row.\"id\", 'kind', v_row.\"kind\", 'name', v_row.\"name\", 'status', v_row.\"status\", 'locationId', v_row.\"location_id\", 'assigneeType', v_row.\"assignee_type\", 'assigneeId', v_row.\"assignee_id\"), 'assets/' || v_row.\"id\"::text, (v_row.\"tenant_id\")::text, null, 'better-supabase/assets');\n  perform better_supabase.audit_event(\n    event_type => 'asset.assigned',\n    category => 'data',\n    target_type => 'asset',\n    record_id => v_row.\"id\"::text,\n    target_label => v_row.\"name\",\n    summary => 'assigned asset',\n    tenant => (v_row.\"tenant_id\")::uuid,\n    metadata => jsonb_build_object('organizationId', v_row.\"tenant_id\", 'id', v_row.\"id\", 'kind', v_row.\"kind\", 'name', v_row.\"name\", 'status', v_row.\"status\", 'locationId', v_row.\"location_id\", 'assigneeType', v_row.\"assignee_type\", 'assigneeId', v_row.\"assignee_id\")\n  );\n  declare\n    v_hook regprocedure := to_regprocedure('\"public\".\"after_asset_assign\"(uuid)');\n  begin\n    if v_hook is not null then\n      execute format('select %s($1::uuid)', v_hook::oid::regproc)\n        using v_row.\"id\";\n    end if;\n  end;\n  return jsonb_build_object('id', v_row.\"id\", 'organizationId', v_row.\"tenant_id\", 'locationId', v_row.\"location_id\", 'parentId', v_row.\"parent_id\", 'kind', v_row.\"kind\", 'name', v_row.\"name\", 'tag', v_row.\"tag\", 'serialNumber', v_row.\"serial_number\", 'ownership', v_row.\"ownership\", 'status', v_row.\"status\", 'assigneeType', v_row.\"assignee_type\", 'assigneeId', v_row.\"assignee_id\", 'latitude', v_row.\"latitude\", 'longitude', v_row.\"longitude\", 'metadata', v_row.\"metadata\", 'retiredAt', v_row.\"retired_at\", 'createdBy', v_row.\"created_by\", 'createdAt', v_row.\"created_at\", 'updatedAt', v_row.\"updated_at\") || jsonb_build_object('acquisitionCost', v_row.\"acquisition_cost\"::text, 'currency', v_row.\"currency\", 'acquiredOn', v_row.\"acquired_on\", 'usefulLifeMonths', v_row.\"useful_life_months\", 'residualValue', v_row.\"residual_value\"::text, 'depreciationMethod', v_row.\"depreciation_method\", 'depreciationRateBps', v_row.\"depreciation_rate_bps\", 'disposedOn', v_row.\"disposed_on\", 'disposalAmount', v_row.\"disposal_amount\"::text);\nend;\n$function$\n",
+        "args": [
+          {
+            "mode": "in",
+            "name": "asset_id",
+            "type_id": 2234752933116849,
+            "has_default": false
+          },
+          {
+            "mode": "in",
+            "name": "assignee_id",
+            "type_id": 6255758965107677,
+            "has_default": false
+          },
+          {
+            "mode": "in",
+            "name": "assignee_type",
+            "type_id": 6255758965107677,
+            "has_default": false
+          },
+          {
+            "mode": "in",
+            "name": "condition_out",
+            "type_id": 6255758965107677,
+            "has_default": true
+          },
+          {
+            "mode": "in",
+            "name": "expected_return_on",
+            "type_id": 330794115738006,
+            "has_default": true
+          },
+          {
+            "mode": "in",
+            "name": "note",
+            "type_id": 6255758965107677,
+            "has_default": true
+          }
+        ],
+        "argument_types": "asset_id uuid, assignee_type text, assignee_id text, note text DEFAULT NULL::text, expected_return_on date DEFAULT NULL::date, condition_out text DEFAULT NULL::text",
+        "identity_argument_types": "asset_id uuid, assignee_type text, assignee_id text, note text, expected_return_on date, condition_out text",
         "return_type_id": 8227894881689444,
         "return_type": "jsonb",
         "return_type_relation_id": null,
@@ -279597,6 +279847,40 @@
         }
       },
       {
+        "id": 3735173843119101,
+        "schema": "better_supabase",
+        "name": "release_asset",
+        "language": "plpgsql",
+        "definition": "\n#variable_conflict use_column\ndeclare\n  v_row \"better_supabase\".\"assets\"%rowtype;\nbegin\n  if not (better_supabase.actor_may_write()) then\n    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';\n  end if;\n  select * into v_row from \"better_supabase\".\"assets\" x where x.\"id\" = release_asset.asset_id for update;\n  if not found or not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.\"tenant_id\", 'assets.read'), false)) or (v_row.\"assignee_type\" = 'member' and coalesce(v_row.\"assignee_id\" = auth.uid()::text, false))) then\n    raise exception 'asset not found' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';\n  end if;\n  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.\"tenant_id\", 'assets.assign'), false)) then\n    raise exception 'not allowed to assign assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';\n  end if;\n  if v_row.\"assignee_type\" is not null then\n    update \"better_supabase\".\"asset_assignments\" y set \"condition_in\" = nullif(trim(release_asset.condition_in), '')\n      where y.\"asset_id\" = v_row.\"id\" and y.\"released_at\" is null;\n    update \"better_supabase\".\"asset_assignments\" y set \"released_at\" = now()\n    where y.\"asset_id\" = v_row.\"id\" and y.\"released_at\" is null;\n    update \"better_supabase\".\"assets\" x set \"assignee_type\" = null, \"assignee_id\" = null, \"updated_at\" = now()\n      where x.\"id\" = v_row.\"id\"\n      returning * into v_row;\n    perform \"better_supabase\".emit_event('asset.released', jsonb_build_object('organizationId', v_row.\"tenant_id\", 'id', v_row.\"id\", 'kind', v_row.\"kind\", 'name', v_row.\"name\", 'status', v_row.\"status\", 'locationId', v_row.\"location_id\", 'assigneeType', v_row.\"assignee_type\", 'assigneeId', v_row.\"assignee_id\"), 'assets/' || v_row.\"id\"::text, (v_row.\"tenant_id\")::text, null, 'better-supabase/assets');\n  perform better_supabase.audit_event(\n    event_type => 'asset.released',\n    category => 'data',\n    target_type => 'asset',\n    record_id => v_row.\"id\"::text,\n    target_label => v_row.\"name\",\n    summary => 'released asset',\n    tenant => (v_row.\"tenant_id\")::uuid,\n    metadata => jsonb_build_object('organizationId', v_row.\"tenant_id\", 'id', v_row.\"id\", 'kind', v_row.\"kind\", 'name', v_row.\"name\", 'status', v_row.\"status\", 'locationId', v_row.\"location_id\", 'assigneeType', v_row.\"assignee_type\", 'assigneeId', v_row.\"assignee_id\")\n  );\n  end if;\n  return jsonb_build_object('id', v_row.\"id\", 'organizationId', v_row.\"tenant_id\", 'locationId', v_row.\"location_id\", 'parentId', v_row.\"parent_id\", 'kind', v_row.\"kind\", 'name', v_row.\"name\", 'tag', v_row.\"tag\", 'serialNumber', v_row.\"serial_number\", 'ownership', v_row.\"ownership\", 'status', v_row.\"status\", 'assigneeType', v_row.\"assignee_type\", 'assigneeId', v_row.\"assignee_id\", 'latitude', v_row.\"latitude\", 'longitude', v_row.\"longitude\", 'metadata', v_row.\"metadata\", 'retiredAt', v_row.\"retired_at\", 'createdBy', v_row.\"created_by\", 'createdAt', v_row.\"created_at\", 'updatedAt', v_row.\"updated_at\") || jsonb_build_object('acquisitionCost', v_row.\"acquisition_cost\"::text, 'currency', v_row.\"currency\", 'acquiredOn', v_row.\"acquired_on\", 'usefulLifeMonths', v_row.\"useful_life_months\", 'residualValue', v_row.\"residual_value\"::text, 'depreciationMethod', v_row.\"depreciation_method\", 'depreciationRateBps', v_row.\"depreciation_rate_bps\", 'disposedOn', v_row.\"disposed_on\", 'disposalAmount', v_row.\"disposal_amount\"::text);\nend;\n",
+        "complete_statement": "CREATE OR REPLACE FUNCTION better_supabase.release_asset(asset_id uuid, condition_in text DEFAULT NULL::text)\n RETURNS jsonb\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\n#variable_conflict use_column\ndeclare\n  v_row \"better_supabase\".\"assets\"%rowtype;\nbegin\n  if not (better_supabase.actor_may_write()) then\n    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';\n  end if;\n  select * into v_row from \"better_supabase\".\"assets\" x where x.\"id\" = release_asset.asset_id for update;\n  if not found or not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.\"tenant_id\", 'assets.read'), false)) or (v_row.\"assignee_type\" = 'member' and coalesce(v_row.\"assignee_id\" = auth.uid()::text, false))) then\n    raise exception 'asset not found' using errcode = 'P0002', hint = 'ASSETS_NOT_FOUND';\n  end if;\n  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row.\"tenant_id\", 'assets.assign'), false)) then\n    raise exception 'not allowed to assign assets' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';\n  end if;\n  if v_row.\"assignee_type\" is not null then\n    update \"better_supabase\".\"asset_assignments\" y set \"condition_in\" = nullif(trim(release_asset.condition_in), '')\n      where y.\"asset_id\" = v_row.\"id\" and y.\"released_at\" is null;\n    update \"better_supabase\".\"asset_assignments\" y set \"released_at\" = now()\n    where y.\"asset_id\" = v_row.\"id\" and y.\"released_at\" is null;\n    update \"better_supabase\".\"assets\" x set \"assignee_type\" = null, \"assignee_id\" = null, \"updated_at\" = now()\n      where x.\"id\" = v_row.\"id\"\n      returning * into v_row;\n    perform \"better_supabase\".emit_event('asset.released', jsonb_build_object('organizationId', v_row.\"tenant_id\", 'id', v_row.\"id\", 'kind', v_row.\"kind\", 'name', v_row.\"name\", 'status', v_row.\"status\", 'locationId', v_row.\"location_id\", 'assigneeType', v_row.\"assignee_type\", 'assigneeId', v_row.\"assignee_id\"), 'assets/' || v_row.\"id\"::text, (v_row.\"tenant_id\")::text, null, 'better-supabase/assets');\n  perform better_supabase.audit_event(\n    event_type => 'asset.released',\n    category => 'data',\n    target_type => 'asset',\n    record_id => v_row.\"id\"::text,\n    target_label => v_row.\"name\",\n    summary => 'released asset',\n    tenant => (v_row.\"tenant_id\")::uuid,\n    metadata => jsonb_build_object('organizationId', v_row.\"tenant_id\", 'id', v_row.\"id\", 'kind', v_row.\"kind\", 'name', v_row.\"name\", 'status', v_row.\"status\", 'locationId', v_row.\"location_id\", 'assigneeType', v_row.\"assignee_type\", 'assigneeId', v_row.\"assignee_id\")\n  );\n  end if;\n  return jsonb_build_object('id', v_row.\"id\", 'organizationId', v_row.\"tenant_id\", 'locationId', v_row.\"location_id\", 'parentId', v_row.\"parent_id\", 'kind', v_row.\"kind\", 'name', v_row.\"name\", 'tag', v_row.\"tag\", 'serialNumber', v_row.\"serial_number\", 'ownership', v_row.\"ownership\", 'status', v_row.\"status\", 'assigneeType', v_row.\"assignee_type\", 'assigneeId', v_row.\"assignee_id\", 'latitude', v_row.\"latitude\", 'longitude', v_row.\"longitude\", 'metadata', v_row.\"metadata\", 'retiredAt', v_row.\"retired_at\", 'createdBy', v_row.\"created_by\", 'createdAt', v_row.\"created_at\", 'updatedAt', v_row.\"updated_at\") || jsonb_build_object('acquisitionCost', v_row.\"acquisition_cost\"::text, 'currency', v_row.\"currency\", 'acquiredOn', v_row.\"acquired_on\", 'usefulLifeMonths', v_row.\"useful_life_months\", 'residualValue', v_row.\"residual_value\"::text, 'depreciationMethod', v_row.\"depreciation_method\", 'depreciationRateBps', v_row.\"depreciation_rate_bps\", 'disposedOn', v_row.\"disposed_on\", 'disposalAmount', v_row.\"disposal_amount\"::text);\nend;\n$function$\n",
+        "args": [
+          {
+            "mode": "in",
+            "name": "asset_id",
+            "type_id": 2234752933116849,
+            "has_default": false
+          },
+          {
+            "mode": "in",
+            "name": "condition_in",
+            "type_id": 6255758965107677,
+            "has_default": true
+          }
+        ],
+        "argument_types": "asset_id uuid, condition_in text DEFAULT NULL::text",
+        "identity_argument_types": "asset_id uuid, condition_in text",
+        "return_type_id": 8227894881689444,
+        "return_type": "jsonb",
+        "return_type_relation_id": null,
+        "is_set_returning_function": false,
+        "prorows": null,
+        "behavior": "VOLATILE",
+        "security_definer": true,
+        "config_params": {
+          "search_path": "\"\""
+        }
+      },
+      {
         "id": 3033070220103632,
         "schema": "better_supabase",
         "name": "release_booking_offer",
@@ -334121,6 +334405,38 @@
       },
       {
         "schema": "better_supabase",
+        "name": "acknowledge_asset_assignment",
+        "overloads": [
+          {
+            "function_id": 2091621796054304,
+            "args": [
+              {
+                "name": "asset_id",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 8227894881689444,
+              "format": "jsonb",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
         "name": "acknowledgement_status",
         "overloads": [
           {
@@ -340805,6 +341121,47 @@
       },
       {
         "schema": "better_supabase",
+        "name": "asset_ownership_history",
+        "overloads": [
+          {
+            "function_id": 1781810142981179,
+            "args": [
+              {
+                "name": "asset_id",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "page_size",
+                "mode": "in",
+                "type_id": 1135353274569209,
+                "format": "int4",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 8227894881689444,
+              "format": "jsonb",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
         "name": "asset_updated_at",
         "overloads": [
           {
@@ -340894,6 +341251,65 @@
                 "format": "uuid",
                 "type_schema": "pg_catalog",
                 "has_default": false,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 8227894881689444,
+              "format": "jsonb",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          }
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "assets_owned_by",
+        "overloads": [
+          {
+            "function_id": 2125912913965563,
+            "args": [
+              {
+                "name": "at",
+                "mode": "in",
+                "type_id": 514609688234046,
+                "format": "timestamptz",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "owner_id",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "owner_type",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "page_size",
+                "mode": "in",
+                "type_id": 1135353274569209,
+                "format": "int4",
+                "type_schema": "pg_catalog",
+                "has_default": true,
                 "relation_id": null
               }
             ],
@@ -341071,6 +341487,77 @@
                 "format": "text",
                 "type_schema": "pg_catalog",
                 "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "note",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 8227894881689444,
+              "format": "jsonb",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
+          },
+          {
+            "function_id": 3036341386853047,
+            "args": [
+              {
+                "name": "asset_id",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "assignee_id",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "assignee_type",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "condition_out",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              },
+              {
+                "name": "expected_return_on",
+                "mode": "in",
+                "type_id": 330794115738006,
+                "format": "date",
+                "type_schema": "pg_catalog",
+                "has_default": true,
                 "relation_id": null
               },
               {
@@ -448228,6 +448715,41 @@
             "setof_options": null,
             "computed_field_of": null,
             "error": null
+          },
+          {
+            "function_id": 3735173843119101,
+            "args": [
+              {
+                "name": "asset_id",
+                "mode": "in",
+                "type_id": 2234752933116849,
+                "format": "uuid",
+                "type_schema": "pg_catalog",
+                "has_default": false,
+                "relation_id": null
+              },
+              {
+                "name": "condition_in",
+                "mode": "in",
+                "type_id": 6255758965107677,
+                "format": "text",
+                "type_schema": "pg_catalog",
+                "has_default": true,
+                "relation_id": null
+              }
+            ],
+            "returns": {
+              "type_id": 8227894881689444,
+              "format": "jsonb",
+              "type_schema": "pg_catalog",
+              "relation_id": null,
+              "columns": null
+            },
+            "is_set_returning": false,
+            "rows_estimate": null,
+            "setof_options": null,
+            "computed_field_of": null,
+            "error": null
           }
         ]
       },
@@ -508483,6 +509005,20 @@
         ],
         "checks": [
           {
+            "name": "bsb_asset_assignments_condition_in_check",
+            "definition": "CHECK (((condition_in IS NULL) OR (length(condition_in) <= 2000)))",
+            "columns": [
+              "condition_in"
+            ]
+          },
+          {
+            "name": "bsb_asset_assignments_condition_out_check",
+            "definition": "CHECK (((condition_out IS NULL) OR (length(condition_out) <= 2000)))",
+            "columns": [
+              "condition_out"
+            ]
+          },
+          {
             "name": "bsb_asset_assignments_note_check",
             "definition": "CHECK (((note IS NULL) OR (length(note) <= 2000)))",
             "columns": [
@@ -508498,6 +509034,19 @@
           }
         ],
         "indexes": [
+          {
+            "name": "asset_assignments_assignee_idx",
+            "columns": [
+              "assignee_type",
+              "assignee_id",
+              "assigned_at"
+            ],
+            "unique": false,
+            "primary": false,
+            "partial": false,
+            "method": "btree",
+            "predicate": null
+          },
           {
             "name": "asset_assignments_history_idx",
             "columns": [
@@ -620236,6 +620785,20 @@
       },
       {
         "schema": "better_supabase",
+        "name": "acknowledge_asset_assignment",
+        "signature": "asset_id uuid",
+        "language": "plpgsql",
+        "volatility": "volatile",
+        "securityDefiner": true,
+        "settings": {
+          "search_path": "\"\""
+        },
+        "execute": [
+          "authenticated"
+        ]
+      },
+      {
+        "schema": "better_supabase",
         "name": "acknowledgement_status",
         "signature": "subject_type text, subject_id text",
         "language": "plpgsql",
@@ -622056,6 +622619,20 @@
       },
       {
         "schema": "better_supabase",
+        "name": "asset_ownership_history",
+        "signature": "asset_id uuid, page_size integer",
+        "language": "plpgsql",
+        "volatility": "stable",
+        "securityDefiner": true,
+        "settings": {
+          "search_path": "\"\""
+        },
+        "execute": [
+          "authenticated"
+        ]
+      },
+      {
+        "schema": "better_supabase",
         "name": "asset_updated_at",
         "signature": "subject_id text",
         "language": "sql",
@@ -622070,6 +622647,20 @@
         "schema": "better_supabase",
         "name": "assets_near",
         "signature": "tenant uuid, latitude double precision, longitude double precision, radius_meters double precision, kind text, page_size integer",
+        "language": "plpgsql",
+        "volatility": "stable",
+        "securityDefiner": true,
+        "settings": {
+          "search_path": "\"\""
+        },
+        "execute": [
+          "authenticated"
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "assets_owned_by",
+        "signature": "owner_id text, owner_type text, at timestamp with time zone, page_size integer",
         "language": "plpgsql",
         "volatility": "stable",
         "securityDefiner": true,
@@ -622110,6 +622701,21 @@
         "schema": "better_supabase",
         "name": "assign_asset",
         "signature": "asset_id uuid, assignee_type text, assignee_id text, note text",
+        "language": "plpgsql",
+        "volatility": "volatile",
+        "securityDefiner": true,
+        "settings": {
+          "search_path": "\"\""
+        },
+        "execute": [
+          "anon",
+          "authenticated"
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "assign_asset",
+        "signature": "asset_id uuid, assignee_type text, assignee_id text, note text, expected_return_on date, condition_out text",
         "language": "plpgsql",
         "volatility": "volatile",
         "securityDefiner": true,
@@ -645700,6 +646306,21 @@
           "search_path": "\"\""
         },
         "execute": [
+          "anon",
+          "authenticated"
+        ]
+      },
+      {
+        "schema": "better_supabase",
+        "name": "release_asset",
+        "signature": "asset_id uuid, condition_in text",
+        "language": "plpgsql",
+        "volatility": "volatile",
+        "securityDefiner": true,
+        "settings": {
+          "search_path": "\"\""
+        },
+        "execute": [
           "authenticated"
         ]
       },
@@ -656809,6 +657430,17 @@
       },
       {
         "schema": "better_supabase",
+        "name": "acknowledge_asset_assignment",
+        "signature": "asset_id uuid",
+        "execute": [
+          "authenticated",
+          "service_role"
+        ],
+        "policy": false,
+        "trigger": false
+      },
+      {
+        "schema": "better_supabase",
         "name": "acknowledgement_status",
         "signature": "subject_type text, subject_id text",
         "execute": [
@@ -658489,6 +659121,17 @@
       },
       {
         "schema": "better_supabase",
+        "name": "asset_ownership_history",
+        "signature": "asset_id uuid, page_size integer",
+        "execute": [
+          "authenticated",
+          "service_role"
+        ],
+        "policy": false,
+        "trigger": false
+      },
+      {
+        "schema": "better_supabase",
         "name": "asset_updated_at",
         "signature": "subject_id text",
         "execute": [
@@ -658501,6 +659144,17 @@
         "schema": "better_supabase",
         "name": "assets_near",
         "signature": "tenant uuid, latitude double precision, longitude double precision, radius_meters double precision, kind text, page_size integer",
+        "execute": [
+          "authenticated",
+          "service_role"
+        ],
+        "policy": false,
+        "trigger": false
+      },
+      {
+        "schema": "better_supabase",
+        "name": "assets_owned_by",
+        "signature": "owner_id text, owner_type text, at timestamp with time zone, page_size integer",
         "execute": [
           "authenticated",
           "service_role"
@@ -658531,6 +659185,18 @@
         "schema": "better_supabase",
         "name": "assign_asset",
         "signature": "asset_id uuid, assignee_type text, assignee_id text, note text",
+        "execute": [
+          "anon",
+          "authenticated",
+          "service_role"
+        ],
+        "policy": false,
+        "trigger": false
+      },
+      {
+        "schema": "better_supabase",
+        "name": "assign_asset",
+        "signature": "asset_id uuid, assignee_type text, assignee_id text, note text, expected_return_on date, condition_out text",
         "execute": [
           "authenticated",
           "service_role"
@@ -684374,6 +685040,18 @@
         "schema": "better_supabase",
         "name": "release_asset",
         "signature": "asset_id uuid",
+        "execute": [
+          "anon",
+          "authenticated",
+          "service_role"
+        ],
+        "policy": false,
+        "trigger": false
+      },
+      {
+        "schema": "better_supabase",
+        "name": "release_asset",
+        "signature": "asset_id uuid, condition_in text",
         "execute": [
           "authenticated",
           "service_role"
