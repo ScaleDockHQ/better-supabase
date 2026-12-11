@@ -1,8 +1,8 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
--- @bsb-block sequences@2 managed
--- @bsb-hash sha256:aa4a87c66d4ab8c53ef090ba4588198262f5a7fb949d54682519fc4f85054465
--- Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run.
+-- @bsb-block sequences@3 managed
+-- @bsb-hash sha256:febd245d3808891bb8e7d800204a29abebe3fd8440662cf258ebed60a1263987
+-- Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run, as does an unsubscribe or a bounce the notifications block suppressed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -43,6 +43,8 @@ alter table "better_supabase"."enrollments" add column "sequence_mail_thread_id"
 alter table "better_supabase"."enrollments" add column "sequence_attempts" integer not null default 0 constraint bsb_enrollments_sequence_attempts_check check ("sequence_attempts" >= 0);
 alter table "better_supabase"."enrollments" add column "sequence_last_error" text constraint bsb_enrollments_sequence_last_error_check check ("sequence_last_error" is null or length("sequence_last_error") <= 2000);
 alter table "better_supabase"."enrollments" add column "sequence_variables" jsonb not null default '{}' constraint bsb_enrollments_sequence_variables_check check (jsonb_typeof("sequence_variables") = 'object');
+alter table "better_supabase"."enrollments" add constraint "bsb_sequences_address_lower"
+  check ("sequence_address" = lower("sequence_address"));
 create index "enrollments_sequence_idx" on "better_supabase"."enrollments" ("sequence_id", "status") where "sequence_id" is not null;
 create index "enrollments_sequence_address_idx" on "better_supabase"."enrollments" ("tenant_id", lower("sequence_address")) where "sequence_id" is not null and "status" = 'active';
 create index "enrollments_sequence_account_idx" on "better_supabase"."enrollments" ("sequence_mail_account_id") where "sequence_mail_account_id" is not null;
@@ -214,9 +216,9 @@ end;
 $$;
 revoke execute on function "better_supabase"."sequence_place"(uuid) from public, anon, authenticated;
 
--- Ends a recipient's run (reason: replied, manual, failed or archived) by
--- cancelling their enrollment; the completed steps stay. A manual exit is
--- audited.
+-- Ends a recipient's run (reason: replied, manual, failed, archived,
+-- unsubscribed or bounced) by cancelling their enrollment; the completed
+-- steps stay. A manual exit is audited.
 create or replace function "better_supabase"."sequence_exit"(enrollment_id uuid, reason text)
 returns void
 language plpgsql
@@ -433,7 +435,7 @@ grant execute on function "better_supabase"."list_sequences"(uuid, text) to auth
 
 -- Sequences by name as a keyset page (ADR 0749, 0779). filters is { status (a
 -- value or a list of them; archived sequences stay out without it), sort,
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_sequences"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -445,7 +447,6 @@ as $$
 declare
   v_filters jsonb := coalesce(page_sequences.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -462,8 +463,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (page_sequences.tenant is not null and coalesce(better_supabase.can('tenant', page_sequences.tenant, 'sequences.read'), false))) then
     raise exception 'not allowed to read sequences' using errcode = '42501', hint = 'SEQUENCE_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SEQUENCE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SEQUENCE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -521,7 +522,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -544,7 +545,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -567,7 +568,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -590,7 +591,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -613,7 +614,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -636,7 +637,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -762,7 +763,7 @@ begin
   if enroll_in_sequence.subject_id is null or length(enroll_in_sequence.subject_id) not between 1 and 200 then
     raise exception 'subject_id must be 1 to 200 characters' using errcode = '22023', hint = 'SEQUENCE_INVALID';
   end if;
-  v_address := nullif(trim(v_attrs ->> 'address'), '');
+  v_address := lower(nullif(trim(v_attrs ->> 'address'), ''));
   v_name := nullif(trim(v_attrs ->> 'name'), '');
   v_account := nullif(v_attrs ->> 'accountId', '')::uuid;
   v_variables := coalesce(v_attrs -> 'variables', '{}'::jsonb);
@@ -872,8 +873,9 @@ revoke execute on function "better_supabase"."change_sequence_enrollment"(uuid, 
 grant execute on function "better_supabase"."change_sequence_enrollment"(uuid, text) to authenticated, service_role;
 
 -- An organization's sequence recipients, newest first. filter is
--- { sequence, subjectType, subjectId, status, limit, before }: before is a
--- createdAt (when the run started) from the previous page.
+-- { sequence, subjectType, subjectId, status, limit, before, beforeId }:
+-- before and beforeId are the enrolledAt (when the run started) and id of the
+-- previous page's last recipient.
 create or replace function "better_supabase"."list_sequence_enrollments"(tenant uuid, filter jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -902,7 +904,7 @@ begin
         and (v_filter ->> 'subjectType' is null or x."subject_type" = v_filter ->> 'subjectType')
         and (v_filter ->> 'subjectId' is null or x."subject_id" = v_filter ->> 'subjectId')
         and (v_filter ->> 'status' is null or (case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end) = v_filter ->> 'status')
-        and (v_filter ->> 'before' is null or x."enrolled_at" < (v_filter ->> 'before')::timestamptz)
+        and ((v_filter ->> 'before')::timestamptz is null or (x."enrolled_at", x."id") < ((v_filter ->> 'before')::timestamptz, coalesce((v_filter ->> 'beforeId')::uuid, '00000000-0000-0000-0000-000000000000'::uuid)))
       order by x."enrolled_at" desc, x."id" desc
       limit least(greatest(coalesce((v_filter ->> 'limit')::integer, 50), 1), 200)
     ) y
@@ -912,7 +914,7 @@ $$;
 revoke execute on function "better_supabase"."list_sequence_enrollments"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."list_sequence_enrollments"(uuid, jsonb) to authenticated, service_role;
 
--- An organization's sequence recipients as a keyset page, newest first (ADR 1077). filters is { sequenceId, subjectType, subjectId, status (each a value or a list), sort (enrolledAt), direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- An organization's sequence recipients as a keyset page, newest first (ADR 1077). filters is { sequenceId, subjectType, subjectId, status (each a value or a list), sort (enrolledAt), direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_sequence_enrollments"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -926,7 +928,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -943,8 +944,8 @@ begin
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (page_sequence_enrollments.tenant is not null and coalesce(better_supabase.can('tenant', page_sequence_enrollments.tenant, 'sequences.read'), false))) or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (page_sequence_enrollments.tenant is not null and coalesce(better_supabase.can('tenant', page_sequence_enrollments.tenant, 'sequences.enroll'), false)))) then
     raise exception 'not allowed to read sequences' using errcode = '42501', hint = 'SEQUENCE_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SEQUENCE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SEQUENCE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -1005,7 +1006,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."enrolled_at" >= (v_after ->> 0)::timestamptz and ((x."enrolled_at" > (v_after ->> 0)::timestamptz) or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."enrolled_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -1027,7 +1028,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."enrolled_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."enrolled_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'enrolledAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1049,7 +1050,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."enrolled_at" >= (v_after ->> 0)::timestamptz and ((x."enrolled_at" > (v_after ->> 0)::timestamptz) or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."enrolled_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'enrolledAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1071,7 +1072,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."enrolled_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."enrolled_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1300,25 +1301,29 @@ create policy bsb_tenant_scope_delete on "better_supabase"."sequences" as restri
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."sequences"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block-data sequences
--- @bsb-hash sha256:882f94cc0c9f6809311120cc5646344d881689fd649d666011977bb8ccc9624a
+-- @bsb-hash sha256:7ed855e467964e38baedad39861d0fb703edb364b793dcc0472f950c4fb5e386
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('sequences', 2, 'managed')
+values ('sequences', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
--- @bsb-block sequences@2 managed
--- @bsb-hash sha256:58fcafa9c5b52a47a35d1240e063280c0e939d336df010d53007cabf83076bc5
--- Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run.
+-- @bsb-block sequences@3 managed
+-- @bsb-hash sha256:b910496e4ad7310b8d47a23e1789436bc8574823c38ce424a0800f52da5d9d33
+-- Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run, as does an unsubscribe or a bounce the notifications block suppressed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -1359,6 +1364,8 @@ alter table "better_supabase"."enrollments" add column "sequence_mail_thread_id"
 alter table "better_supabase"."enrollments" add column "sequence_attempts" integer not null default 0 constraint bsb_enrollments_sequence_attempts_check check ("sequence_attempts" >= 0);
 alter table "better_supabase"."enrollments" add column "sequence_last_error" text constraint bsb_enrollments_sequence_last_error_check check ("sequence_last_error" is null or length("sequence_last_error") <= 2000);
 alter table "better_supabase"."enrollments" add column "sequence_variables" jsonb not null default '{}' constraint bsb_enrollments_sequence_variables_check check (jsonb_typeof("sequence_variables") = 'object');
+alter table "better_supabase"."enrollments" add constraint "bsb_sequences_address_lower"
+  check ("sequence_address" = lower("sequence_address"));
 create index "enrollments_sequence_idx" on "better_supabase"."enrollments" ("sequence_id", "status") where "sequence_id" is not null;
 create index "enrollments_sequence_address_idx" on "better_supabase"."enrollments" ("tenant_id", lower("sequence_address")) where "sequence_id" is not null and "status" = 'active';
 create index "enrollments_sequence_account_idx" on "better_supabase"."enrollments" ("sequence_mail_account_id") where "sequence_mail_account_id" is not null;
@@ -1530,9 +1537,9 @@ end;
 $$;
 revoke execute on function "better_supabase"."sequence_place"(uuid) from public, anon, authenticated;
 
--- Ends a recipient's run (reason: replied, manual, failed or archived) by
--- cancelling their enrollment; the completed steps stay. A manual exit is
--- audited.
+-- Ends a recipient's run (reason: replied, manual, failed, archived,
+-- unsubscribed or bounced) by cancelling their enrollment; the completed
+-- steps stay. A manual exit is audited.
 create or replace function "better_supabase"."sequence_exit"(enrollment_id uuid, reason text)
 returns void
 language plpgsql
@@ -1773,7 +1780,7 @@ grant execute on function "better_supabase"."list_sequences"(uuid, text) to auth
 
 -- Sequences by name as a keyset page (ADR 0749, 0779). filters is { status (a
 -- value or a list of them; archived sequences stay out without it), sort,
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_sequences"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -1785,7 +1792,6 @@ as $$
 declare
   v_filters jsonb := coalesce(page_sequences.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1802,8 +1808,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (page_sequences.tenant is not null and coalesce(better_supabase.can('tenant', page_sequences.tenant, 'sequences.read'), false))) then
     raise exception 'not allowed to read sequences' using errcode = '42501', hint = 'SEQUENCE_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SEQUENCE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SEQUENCE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -1861,7 +1867,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -1884,7 +1890,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1907,7 +1913,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1930,7 +1936,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1953,7 +1959,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1976,7 +1982,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2112,7 +2118,7 @@ begin
   if enroll_in_sequence.subject_id is null or length(enroll_in_sequence.subject_id) not between 1 and 200 then
     raise exception 'subject_id must be 1 to 200 characters' using errcode = '22023', hint = 'SEQUENCE_INVALID';
   end if;
-  v_address := nullif(trim(v_attrs ->> 'address'), '');
+  v_address := lower(nullif(trim(v_attrs ->> 'address'), ''));
   v_name := nullif(trim(v_attrs ->> 'name'), '');
   v_account := nullif(v_attrs ->> 'accountId', '')::uuid;
   v_variables := coalesce(v_attrs -> 'variables', '{}'::jsonb);
@@ -2123,7 +2129,7 @@ begin
     if not found then
       raise exception 'no such person in this organization' using errcode = '22023', hint = 'SEQUENCE_INVALID';
     end if;
-    v_address := coalesce(v_address, v_email);
+    v_address := coalesce(v_address, lower(v_email));
     v_name := coalesce(v_name, v_label);
   end if;
   if v_address is not null and (length(v_address) > 320 or v_address !~ '^[^@[:space:]]+@[^@[:space:]]+$') then
@@ -2247,8 +2253,9 @@ revoke execute on function "better_supabase"."change_sequence_enrollment"(uuid, 
 grant execute on function "better_supabase"."change_sequence_enrollment"(uuid, text) to authenticated, service_role;
 
 -- An organization's sequence recipients, newest first. filter is
--- { sequence, subjectType, subjectId, status, limit, before }: before is a
--- createdAt (when the run started) from the previous page.
+-- { sequence, subjectType, subjectId, status, limit, before, beforeId }:
+-- before and beforeId are the enrolledAt (when the run started) and id of the
+-- previous page's last recipient.
 create or replace function "better_supabase"."list_sequence_enrollments"(tenant uuid, filter jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -2277,7 +2284,7 @@ begin
         and (v_filter ->> 'subjectType' is null or x."subject_type" = v_filter ->> 'subjectType')
         and (v_filter ->> 'subjectId' is null or x."subject_id" = v_filter ->> 'subjectId')
         and (v_filter ->> 'status' is null or (case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end) = v_filter ->> 'status')
-        and (v_filter ->> 'before' is null or x."enrolled_at" < (v_filter ->> 'before')::timestamptz)
+        and ((v_filter ->> 'before')::timestamptz is null or (x."enrolled_at", x."id") < ((v_filter ->> 'before')::timestamptz, coalesce((v_filter ->> 'beforeId')::uuid, '00000000-0000-0000-0000-000000000000'::uuid)))
       order by x."enrolled_at" desc, x."id" desc
       limit least(greatest(coalesce((v_filter ->> 'limit')::integer, 50), 1), 200)
     ) y
@@ -2287,7 +2294,7 @@ $$;
 revoke execute on function "better_supabase"."list_sequence_enrollments"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."list_sequence_enrollments"(uuid, jsonb) to authenticated, service_role;
 
--- An organization's sequence recipients as a keyset page, newest first (ADR 1077). filters is { sequenceId, subjectType, subjectId, status (each a value or a list), sort (enrolledAt), direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- An organization's sequence recipients as a keyset page, newest first (ADR 1077). filters is { sequenceId, subjectType, subjectId, status (each a value or a list), sort (enrolledAt), direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_sequence_enrollments"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -2301,7 +2308,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2318,8 +2324,8 @@ begin
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (page_sequence_enrollments.tenant is not null and coalesce(better_supabase.can('tenant', page_sequence_enrollments.tenant, 'sequences.read'), false))) or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (page_sequence_enrollments.tenant is not null and coalesce(better_supabase.can('tenant', page_sequence_enrollments.tenant, 'sequences.enroll'), false)))) then
     raise exception 'not allowed to read sequences' using errcode = '42501', hint = 'SEQUENCE_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SEQUENCE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SEQUENCE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -2380,7 +2386,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."enrolled_at" >= (v_after ->> 0)::timestamptz and ((x."enrolled_at" > (v_after ->> 0)::timestamptz) or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."enrolled_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -2402,7 +2408,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."enrolled_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."enrolled_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'enrolledAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2424,7 +2430,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."enrolled_at" >= (v_after ->> 0)::timestamptz and ((x."enrolled_at" > (v_after ->> 0)::timestamptz) or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."enrolled_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'enrolledAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2446,7 +2452,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."enrolled_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."enrolled_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2522,6 +2528,7 @@ declare
   v_emails jsonb := '[]'::jsonb;
   v_ran integer := 0;
   v_turns integer;
+  v_suppressed text;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'only the service role runs sequences' using errcode = '42501', hint = 'SEQUENCE_FORBIDDEN';
@@ -2552,6 +2559,12 @@ begin
         continue;
       end if;
       if v_step ->> 'kind' = 'email' then
+        select x."reason" into v_suppressed from "better_supabase"."notification_suppressions" x
+        where x."channel" = 'email' and x."address" = lower(btrim(v_row."sequence_address"));
+        if v_suppressed is not null then
+          perform "better_supabase"."sequence_exit"(v_due, case when v_suppressed = 'bounce' then 'bounced' else 'unsubscribed' end);
+          continue;
+        end if;
         if v_step ? 'consentPurpose' and "better_supabase"."consent_missing"(v_row."tenant_id", v_row."subject_type", v_row."subject_id", v_step ->> 'consentPurpose') then
           perform "better_supabase"."sequence_step_done"(v_due, v_current);
           v_ran := v_ran + 1;
@@ -2703,6 +2716,34 @@ create trigger "bsb_replied"
   for each row when (new."direction" = 'inbound')
   execute function "better_supabase"."sequence_mail_replied"();
 
+-- A suppressed address (a one-click unsubscribe, a bounce or a complaint)
+-- ends every active run that mails it: unsubscribed, or bounced for a bounce.
+create or replace function "better_supabase"."sequence_address_suppressed"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_run uuid;
+begin
+  for v_run in
+    select x."id" from "better_supabase"."enrollments" x
+    where x."sequence_id" is not null and x."status" = 'active'
+      and lower(btrim(x."sequence_address")) = new."address"
+    for update of x
+  loop
+    perform "better_supabase"."sequence_exit"(v_run, case when new."reason" = 'bounce' then 'bounced' else 'unsubscribed' end);
+  end loop;
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."sequence_address_suppressed"() from public, anon, authenticated;
+create trigger "bsb_suppressed"
+  after insert on "better_supabase"."notification_suppressions"
+  for each row when (new."channel" = 'email')
+  execute function "better_supabase"."sequence_address_suppressed"();
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -2723,28 +2764,32 @@ create policy bsb_tenant_scope_delete on "better_supabase"."sequences" as restri
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."sequences"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.sequences deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"sequence","event_prefix":"sequence"}');
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block-data sequences
--- @bsb-hash sha256:882f94cc0c9f6809311120cc5646344d881689fd649d666011977bb8ccc9624a
+-- @bsb-hash sha256:7ed855e467964e38baedad39861d0fb703edb364b793dcc0472f950c4fb5e386
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('sequences', 2, 'managed')
+values ('sequences', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
--- @bsb-block sequences@2 managed
--- @bsb-hash sha256:ae41330df82ccf2c084655b8540e83fa6ccf76fb530992087b3cafdb7d27abb4
--- Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run.
+-- @bsb-block sequences@3 managed
+-- @bsb-hash sha256:b695391e0c1105007683fa07cd684c75b00a6fd33c5ae4762ac9a125d9cb1021
+-- Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run, as does an unsubscribe or a bounce the notifications block suppressed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -2790,6 +2835,8 @@ alter table "better_supabase"."enrollments" add column "sequence_mail_thread_id"
 alter table "better_supabase"."enrollments" add column "sequence_attempts" integer not null default 0 constraint bsb_enrollments_sequence_attempts_check check ("sequence_attempts" >= 0);
 alter table "better_supabase"."enrollments" add column "sequence_last_error" text constraint bsb_enrollments_sequence_last_error_check check ("sequence_last_error" is null or length("sequence_last_error") <= 2000);
 alter table "better_supabase"."enrollments" add column "sequence_variables" jsonb not null default '{}' constraint bsb_enrollments_sequence_variables_check check (jsonb_typeof("sequence_variables") = 'object');
+alter table "better_supabase"."enrollments" add constraint "bsb_sequences_address_lower"
+  check ("sequence_address" = lower("sequence_address"));
 create index "enrollments_sequence_idx" on "better_supabase"."enrollments" ("sequence_id", "status") where "sequence_id" is not null;
 create index "enrollments_sequence_address_idx" on "better_supabase"."enrollments" ("tenant_id", lower("sequence_address")) where "sequence_id" is not null and "status" = 'active';
 create index "enrollments_sequence_account_idx" on "better_supabase"."enrollments" ("sequence_mail_account_id") where "sequence_mail_account_id" is not null;
@@ -2961,9 +3008,9 @@ end;
 $$;
 revoke execute on function "app_private"."sequence_place"(uuid) from public, anon, authenticated;
 
--- Ends a recipient's run (reason: replied, manual, failed or archived) by
--- cancelling their enrollment; the completed steps stay. A manual exit is
--- audited.
+-- Ends a recipient's run (reason: replied, manual, failed, archived,
+-- unsubscribed or bounced) by cancelling their enrollment; the completed
+-- steps stay. A manual exit is audited.
 create or replace function "app_private"."sequence_exit"(enrollment_id uuid, reason text)
 returns void
 language plpgsql
@@ -3180,7 +3227,7 @@ grant execute on function "app_private"."list_sequences"(uuid, text) to authenti
 
 -- Sequences by name as a keyset page (ADR 0749, 0779). filters is { status (a
 -- value or a list of them; archived sequences stay out without it), sort,
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "app_private"."page_sequences"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -3192,7 +3239,6 @@ as $$
 declare
   v_filters jsonb := coalesce(page_sequences.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -3209,8 +3255,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (page_sequences.tenant is not null and coalesce(better_supabase.can('tenant', page_sequences.tenant, 'sequences.read'), false))) then
     raise exception 'not allowed to read sequences' using errcode = '42501', hint = 'SEQUENCE_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SEQUENCE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SEQUENCE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -3268,7 +3314,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -3291,7 +3337,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -3314,7 +3360,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3337,7 +3383,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3360,7 +3406,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3383,7 +3429,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -3509,7 +3555,7 @@ begin
   if enroll_in_sequence.subject_id is null or length(enroll_in_sequence.subject_id) not between 1 and 200 then
     raise exception 'subject_id must be 1 to 200 characters' using errcode = '22023', hint = 'SEQUENCE_INVALID';
   end if;
-  v_address := nullif(trim(v_attrs ->> 'address'), '');
+  v_address := lower(nullif(trim(v_attrs ->> 'address'), ''));
   v_name := nullif(trim(v_attrs ->> 'name'), '');
   v_account := nullif(v_attrs ->> 'accountId', '')::uuid;
   v_variables := coalesce(v_attrs -> 'variables', '{}'::jsonb);
@@ -3619,8 +3665,9 @@ revoke execute on function "app_private"."change_sequence_enrollment"(uuid, text
 grant execute on function "app_private"."change_sequence_enrollment"(uuid, text) to authenticated, service_role;
 
 -- An organization's sequence recipients, newest first. filter is
--- { sequence, subjectType, subjectId, status, limit, before }: before is a
--- createdAt (when the run started) from the previous page.
+-- { sequence, subjectType, subjectId, status, limit, before, beforeId }:
+-- before and beforeId are the enrolledAt (when the run started) and id of the
+-- previous page's last recipient.
 create or replace function "app_private"."list_sequence_enrollments"(tenant uuid, filter jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -3649,7 +3696,7 @@ begin
         and (v_filter ->> 'subjectType' is null or x."subject_type" = v_filter ->> 'subjectType')
         and (v_filter ->> 'subjectId' is null or x."subject_id" = v_filter ->> 'subjectId')
         and (v_filter ->> 'status' is null or (case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end) = v_filter ->> 'status')
-        and (v_filter ->> 'before' is null or x."enrolled_at" < (v_filter ->> 'before')::timestamptz)
+        and ((v_filter ->> 'before')::timestamptz is null or (x."enrolled_at", x."id") < ((v_filter ->> 'before')::timestamptz, coalesce((v_filter ->> 'beforeId')::uuid, '00000000-0000-0000-0000-000000000000'::uuid)))
       order by x."enrolled_at" desc, x."id" desc
       limit least(greatest(coalesce((v_filter ->> 'limit')::integer, 50), 1), 200)
     ) y
@@ -3659,7 +3706,7 @@ $$;
 revoke execute on function "app_private"."list_sequence_enrollments"(uuid, jsonb) from public, anon;
 grant execute on function "app_private"."list_sequence_enrollments"(uuid, jsonb) to authenticated, service_role;
 
--- An organization's sequence recipients as a keyset page, newest first (ADR 1077). filters is { sequenceId, subjectType, subjectId, status (each a value or a list), sort (enrolledAt), direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- An organization's sequence recipients as a keyset page, newest first (ADR 1077). filters is { sequenceId, subjectType, subjectId, status (each a value or a list), sort (enrolledAt), direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "app_private"."page_sequence_enrollments"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -3673,7 +3720,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -3690,8 +3736,8 @@ begin
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (page_sequence_enrollments.tenant is not null and coalesce(better_supabase.can('tenant', page_sequence_enrollments.tenant, 'sequences.read'), false))) or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (page_sequence_enrollments.tenant is not null and coalesce(better_supabase.can('tenant', page_sequence_enrollments.tenant, 'sequences.enroll'), false)))) then
     raise exception 'not allowed to read sequences' using errcode = '42501', hint = 'SEQUENCE_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SEQUENCE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SEQUENCE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -3752,7 +3798,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."enrolled_at" >= (v_after ->> 0)::timestamptz and ((x."enrolled_at" > (v_after ->> 0)::timestamptz) or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."enrolled_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -3774,7 +3820,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."enrolled_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."enrolled_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'enrolledAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3796,7 +3842,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."enrolled_at" >= (v_after ->> 0)::timestamptz and ((x."enrolled_at" > (v_after ->> 0)::timestamptz) or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."enrolled_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'enrolledAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3818,7 +3864,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."enrolled_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."enrolled_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -4047,25 +4093,29 @@ create policy bsb_tenant_scope_delete on "app_private"."sequences" as restrictiv
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "app_private"."sequences"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block-data sequences
--- @bsb-hash sha256:882f94cc0c9f6809311120cc5646344d881689fd649d666011977bb8ccc9624a
+-- @bsb-hash sha256:7ed855e467964e38baedad39861d0fb703edb364b793dcc0472f950c4fb5e386
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('sequences', 2, 'managed')
+values ('sequences', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
--- @bsb-block sequences@2 managed
--- @bsb-hash sha256:db3f48e6b92b5bbbc4b1dca2987d6bbd5aa77b033c8cda649034ef469d0780c7
--- Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run.
+-- @bsb-block sequences@3 managed
+-- @bsb-hash sha256:4e03fb201d614929c8f87f2db62d9beb46dd1e6b43e4d4267d607a99ad223965
+-- Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run, as does an unsubscribe or a bounce the notifications block suppressed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -4106,6 +4156,8 @@ alter table "better_supabase"."enrollments" add column "sequence_mail_thread_id"
 alter table "better_supabase"."enrollments" add column "sequence_attempts" integer not null default 0 constraint bsb_enrollments_sequence_attempts_check check ("sequence_attempts" >= 0);
 alter table "better_supabase"."enrollments" add column "sequence_last_error" text constraint bsb_enrollments_sequence_last_error_check check ("sequence_last_error" is null or length("sequence_last_error") <= 2000);
 alter table "better_supabase"."enrollments" add column "sequence_variables" jsonb not null default '{}' constraint bsb_enrollments_sequence_variables_check check (jsonb_typeof("sequence_variables") = 'object');
+alter table "better_supabase"."enrollments" add constraint "bsb_sequences_address_lower"
+  check ("sequence_address" = lower("sequence_address"));
 create index "enrollments_sequence_idx" on "better_supabase"."enrollments" ("sequence_id", "status") where "sequence_id" is not null;
 create index "enrollments_sequence_address_idx" on "better_supabase"."enrollments" ("tenant_id", lower("sequence_address")) where "sequence_id" is not null and "status" = 'active';
 create index "enrollments_sequence_account_idx" on "better_supabase"."enrollments" ("sequence_mail_account_id") where "sequence_mail_account_id" is not null;
@@ -4277,9 +4329,9 @@ end;
 $$;
 revoke execute on function "better_supabase"."sequence_place"(uuid) from public, anon, authenticated;
 
--- Ends a recipient's run (reason: replied, manual, failed or archived) by
--- cancelling their enrollment; the completed steps stay. A manual exit is
--- audited.
+-- Ends a recipient's run (reason: replied, manual, failed, archived,
+-- unsubscribed or bounced) by cancelling their enrollment; the completed
+-- steps stay. A manual exit is audited.
 create or replace function "better_supabase"."sequence_exit"(enrollment_id uuid, reason text)
 returns void
 language plpgsql
@@ -4496,7 +4548,7 @@ grant execute on function "better_supabase"."list_sequences"(uuid, text) to auth
 
 -- Sequences by name as a keyset page (ADR 0749, 0779). filters is { status (a
 -- value or a list of them; archived sequences stay out without it), sort,
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_sequences"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -4508,7 +4560,6 @@ as $$
 declare
   v_filters jsonb := coalesce(page_sequences.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -4525,8 +4576,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (page_sequences.tenant is not null and coalesce(better_supabase.can('tenant', page_sequences.tenant, 'sequences.read'), false))) then
     raise exception 'not allowed to read sequences' using errcode = '42501', hint = 'SEQUENCE_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SEQUENCE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SEQUENCE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -4584,7 +4635,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -4607,7 +4658,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -4630,7 +4681,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -4653,7 +4704,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4676,7 +4727,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4699,7 +4750,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -4825,7 +4876,7 @@ begin
   if enroll_in_sequence.subject_id is null or length(enroll_in_sequence.subject_id) not between 1 and 200 then
     raise exception 'subject_id must be 1 to 200 characters' using errcode = '22023', hint = 'SEQUENCE_INVALID';
   end if;
-  v_address := nullif(trim(v_attrs ->> 'address'), '');
+  v_address := lower(nullif(trim(v_attrs ->> 'address'), ''));
   v_name := nullif(trim(v_attrs ->> 'name'), '');
   v_account := nullif(v_attrs ->> 'accountId', '')::uuid;
   v_variables := coalesce(v_attrs -> 'variables', '{}'::jsonb);
@@ -4935,8 +4986,9 @@ revoke execute on function "better_supabase"."change_sequence_enrollment"(uuid, 
 grant execute on function "better_supabase"."change_sequence_enrollment"(uuid, text) to authenticated, service_role;
 
 -- An organization's sequence recipients, newest first. filter is
--- { sequence, subjectType, subjectId, status, limit, before }: before is a
--- createdAt (when the run started) from the previous page.
+-- { sequence, subjectType, subjectId, status, limit, before, beforeId }:
+-- before and beforeId are the enrolledAt (when the run started) and id of the
+-- previous page's last recipient.
 create or replace function "better_supabase"."list_sequence_enrollments"(tenant uuid, filter jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -4965,7 +5017,7 @@ begin
         and (v_filter ->> 'subjectType' is null or x."subject_type" = v_filter ->> 'subjectType')
         and (v_filter ->> 'subjectId' is null or x."subject_id" = v_filter ->> 'subjectId')
         and (v_filter ->> 'status' is null or (case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end) = v_filter ->> 'status')
-        and (v_filter ->> 'before' is null or x."enrolled_at" < (v_filter ->> 'before')::timestamptz)
+        and ((v_filter ->> 'before')::timestamptz is null or (x."enrolled_at", x."id") < ((v_filter ->> 'before')::timestamptz, coalesce((v_filter ->> 'beforeId')::uuid, '00000000-0000-0000-0000-000000000000'::uuid)))
       order by x."enrolled_at" desc, x."id" desc
       limit least(greatest(coalesce((v_filter ->> 'limit')::integer, 50), 1), 200)
     ) y
@@ -4975,7 +5027,7 @@ $$;
 revoke execute on function "better_supabase"."list_sequence_enrollments"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."list_sequence_enrollments"(uuid, jsonb) to authenticated, service_role;
 
--- An organization's sequence recipients as a keyset page, newest first (ADR 1077). filters is { sequenceId, subjectType, subjectId, status (each a value or a list), sort (enrolledAt), direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- An organization's sequence recipients as a keyset page, newest first (ADR 1077). filters is { sequenceId, subjectType, subjectId, status (each a value or a list), sort (enrolledAt), direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_sequence_enrollments"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -4989,7 +5041,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -5006,8 +5057,8 @@ begin
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (page_sequence_enrollments.tenant is not null and coalesce(better_supabase.can('tenant', page_sequence_enrollments.tenant, 'sequences.read'), false))) or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (page_sequence_enrollments.tenant is not null and coalesce(better_supabase.can('tenant', page_sequence_enrollments.tenant, 'sequences.enroll'), false)))) then
     raise exception 'not allowed to read sequences' using errcode = '42501', hint = 'SEQUENCE_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SEQUENCE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SEQUENCE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -5068,7 +5119,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."enrolled_at" >= (v_after ->> 0)::timestamptz and ((x."enrolled_at" > (v_after ->> 0)::timestamptz) or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."enrolled_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -5090,7 +5141,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."enrolled_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."enrolled_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'enrolledAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -5112,7 +5163,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."enrolled_at" >= (v_after ->> 0)::timestamptz and ((x."enrolled_at" > (v_after ->> 0)::timestamptz) or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."enrolled_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'enrolledAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -5134,7 +5185,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."enrolled_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."enrolled_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -5363,6 +5414,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."sequences" as restri
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."sequences"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.sequences.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5493,22 +5548,22 @@ grant execute on function "api"."sequence_step_failed"(uuid, text, text) to serv
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block-data sequences
--- @bsb-hash sha256:882f94cc0c9f6809311120cc5646344d881689fd649d666011977bb8ccc9624a
+-- @bsb-hash sha256:7ed855e467964e38baedad39861d0fb703edb364b793dcc0472f950c4fb5e386
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('sequences', 2, 'managed')
+values ('sequences', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
--- @bsb-block sequences@2 managed
--- @bsb-hash sha256:2486bb2e7d85b76d290c80584da4299a51f7eaa99efc5a6d6cd14d85a39b8514
--- Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run.
+-- @bsb-block sequences@3 managed
+-- @bsb-hash sha256:10a79d3af1dcd5649c4805a42ff59694f5d97ddc06fedde84c3525515ece5f58
+-- Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run, as does an unsubscribe or a bounce the notifications block suppressed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -5542,6 +5597,8 @@ alter table "better_supabase"."enrollments" add column "sequence_mail_thread_id"
 alter table "better_supabase"."enrollments" add column "sequence_attempts" integer not null default 0 constraint bsb_enrollments_sequence_attempts_check check ("sequence_attempts" >= 0);
 alter table "better_supabase"."enrollments" add column "sequence_last_error" text constraint bsb_enrollments_sequence_last_error_check check ("sequence_last_error" is null or length("sequence_last_error") <= 2000);
 alter table "better_supabase"."enrollments" add column "sequence_variables" jsonb not null default '{}' constraint bsb_enrollments_sequence_variables_check check (jsonb_typeof("sequence_variables") = 'object');
+alter table "better_supabase"."enrollments" add constraint "bsb_sequences_address_lower"
+  check ("sequence_address" = lower("sequence_address"));
 create index "enrollments_sequence_idx" on "better_supabase"."enrollments" ("sequence_id", "status") where "sequence_id" is not null;
 create index "enrollments_sequence_address_idx" on "better_supabase"."enrollments" ("tenant_id", lower("sequence_address")) where "sequence_id" is not null and "status" = 'active';
 create index "enrollments_sequence_account_idx" on "better_supabase"."enrollments" ("sequence_mail_account_id") where "sequence_mail_account_id" is not null;
@@ -5712,9 +5769,9 @@ end;
 $$;
 revoke execute on function "better_supabase"."sequence_place"(uuid) from public, anon, authenticated;
 
--- Ends a recipient's run (reason: replied, manual, failed or archived) by
--- cancelling their enrollment; the completed steps stay. A manual exit is
--- audited.
+-- Ends a recipient's run (reason: replied, manual, failed, archived,
+-- unsubscribed or bounced) by cancelling their enrollment; the completed
+-- steps stay. A manual exit is audited.
 create or replace function "better_supabase"."sequence_exit"(enrollment_id uuid, reason text)
 returns void
 language plpgsql
@@ -5931,7 +5988,7 @@ grant execute on function "better_supabase"."list_sequences"(uuid, text) to auth
 
 -- Sequences by name as a keyset page (ADR 0749, 0779). filters is { status (a
 -- value or a list of them; archived sequences stay out without it), sort,
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_sequences"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -5943,7 +6000,6 @@ as $$
 declare
   v_filters jsonb := coalesce(page_sequences.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -5960,8 +6016,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (page_sequences.tenant is not null and coalesce(better_supabase.can('tenant', page_sequences.tenant, 'sequences.read'), false))) then
     raise exception 'not allowed to read sequences' using errcode = '42501', hint = 'SEQUENCE_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SEQUENCE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SEQUENCE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -6019,7 +6075,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -6042,7 +6098,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -6065,7 +6121,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -6088,7 +6144,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -6111,7 +6167,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -6134,7 +6190,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -6260,7 +6316,7 @@ begin
   if enroll_in_sequence.subject_id is null or length(enroll_in_sequence.subject_id) not between 1 and 200 then
     raise exception 'subject_id must be 1 to 200 characters' using errcode = '22023', hint = 'SEQUENCE_INVALID';
   end if;
-  v_address := nullif(trim(v_attrs ->> 'address'), '');
+  v_address := lower(nullif(trim(v_attrs ->> 'address'), ''));
   v_name := nullif(trim(v_attrs ->> 'name'), '');
   v_account := nullif(v_attrs ->> 'accountId', '')::uuid;
   v_variables := coalesce(v_attrs -> 'variables', '{}'::jsonb);
@@ -6370,8 +6426,9 @@ revoke execute on function "better_supabase"."change_sequence_enrollment"(uuid, 
 grant execute on function "better_supabase"."change_sequence_enrollment"(uuid, text) to authenticated, service_role;
 
 -- An organization's sequence recipients, newest first. filter is
--- { sequence, subjectType, subjectId, status, limit, before }: before is a
--- createdAt (when the run started) from the previous page.
+-- { sequence, subjectType, subjectId, status, limit, before, beforeId }:
+-- before and beforeId are the enrolledAt (when the run started) and id of the
+-- previous page's last recipient.
 create or replace function "better_supabase"."list_sequence_enrollments"(tenant uuid, filter jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -6400,7 +6457,7 @@ begin
         and (v_filter ->> 'subjectType' is null or x."subject_type" = v_filter ->> 'subjectType')
         and (v_filter ->> 'subjectId' is null or x."subject_id" = v_filter ->> 'subjectId')
         and (v_filter ->> 'status' is null or (case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end) = v_filter ->> 'status')
-        and (v_filter ->> 'before' is null or x."enrolled_at" < (v_filter ->> 'before')::timestamptz)
+        and ((v_filter ->> 'before')::timestamptz is null or (x."enrolled_at", x."id") < ((v_filter ->> 'before')::timestamptz, coalesce((v_filter ->> 'beforeId')::uuid, '00000000-0000-0000-0000-000000000000'::uuid)))
       order by x."enrolled_at" desc, x."id" desc
       limit least(greatest(coalesce((v_filter ->> 'limit')::integer, 50), 1), 200)
     ) y
@@ -6410,7 +6467,7 @@ $$;
 revoke execute on function "better_supabase"."list_sequence_enrollments"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."list_sequence_enrollments"(uuid, jsonb) to authenticated, service_role;
 
--- An organization's sequence recipients as a keyset page, newest first (ADR 1077). filters is { sequenceId, subjectType, subjectId, status (each a value or a list), sort (enrolledAt), direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- An organization's sequence recipients as a keyset page, newest first (ADR 1077). filters is { sequenceId, subjectType, subjectId, status (each a value or a list), sort (enrolledAt), direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_sequence_enrollments"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -6424,7 +6481,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -6441,8 +6497,8 @@ begin
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (page_sequence_enrollments.tenant is not null and coalesce(better_supabase.can('tenant', page_sequence_enrollments.tenant, 'sequences.read'), false))) or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (page_sequence_enrollments.tenant is not null and coalesce(better_supabase.can('tenant', page_sequence_enrollments.tenant, 'sequences.enroll'), false)))) then
     raise exception 'not allowed to read sequences' using errcode = '42501', hint = 'SEQUENCE_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SEQUENCE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SEQUENCE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -6503,7 +6559,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."enrolled_at" >= (v_after ->> 0)::timestamptz and ((x."enrolled_at" > (v_after ->> 0)::timestamptz) or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."enrolled_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -6525,7 +6581,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."enrolled_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."enrolled_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'enrolledAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -6547,7 +6603,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."enrolled_at" >= (v_after ->> 0)::timestamptz and ((x."enrolled_at" > (v_after ->> 0)::timestamptz) or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."enrolled_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'enrolledAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -6569,7 +6625,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."enrolled_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."enrolled_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -6798,25 +6854,29 @@ create policy bsb_tenant_scope_delete on "better_supabase"."sequences" as restri
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+create trigger bsb_updated_at before update on "better_supabase"."sequences"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block-data sequences
--- @bsb-hash sha256:882f94cc0c9f6809311120cc5646344d881689fd649d666011977bb8ccc9624a
+-- @bsb-hash sha256:7ed855e467964e38baedad39861d0fb703edb364b793dcc0472f950c4fb5e386
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('sequences', 2, 'managed')
+values ('sequences', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
--- @bsb-block sequences@2 managed
--- @bsb-hash sha256:4e3d20ec1ec5dd3b7632008ca3eda965dc14defa300433a68bd3991a968aea87
--- Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run.
+-- @bsb-block sequences@3 managed
+-- @bsb-hash sha256:2f795bf692312edb706002e70813c2614ea41c32a42626add556775a16837138
+-- Multi-step outreach sequences whose steps send email through mail-sync, create work items or wait. Each sequence runs as an enrollment program, and a reply on the thread or from the recipient's address ends their run, as does an unsubscribe or a bounce the notifications block suppressed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -6857,6 +6917,8 @@ alter table "better_supabase"."enrollments" add column "sequence_mail_thread_id"
 alter table "better_supabase"."enrollments" add column "sequence_attempts" integer not null default 0 constraint bsb_enrollments_sequence_attempts_check check ("sequence_attempts" >= 0);
 alter table "better_supabase"."enrollments" add column "sequence_last_error" text constraint bsb_enrollments_sequence_last_error_check check ("sequence_last_error" is null or length("sequence_last_error") <= 2000);
 alter table "better_supabase"."enrollments" add column "sequence_variables" jsonb not null default '{}' constraint bsb_enrollments_sequence_variables_check check (jsonb_typeof("sequence_variables") = 'object');
+alter table "better_supabase"."enrollments" add constraint "bsb_sequences_address_lower"
+  check ("sequence_address" = lower("sequence_address"));
 create index "enrollments_sequence_idx" on "better_supabase"."enrollments" ("sequence_id", "status") where "sequence_id" is not null;
 create index "enrollments_sequence_address_idx" on "better_supabase"."enrollments" ("org_id", lower("sequence_address")) where "sequence_id" is not null and "status" = 'active';
 create index "enrollments_sequence_account_idx" on "better_supabase"."enrollments" ("sequence_mail_account_id") where "sequence_mail_account_id" is not null;
@@ -7028,9 +7090,9 @@ end;
 $$;
 revoke execute on function "better_supabase"."sequence_place"(uuid) from public, anon, authenticated;
 
--- Ends a recipient's run (reason: replied, manual, failed or archived) by
--- cancelling their enrollment; the completed steps stay. A manual exit is
--- audited.
+-- Ends a recipient's run (reason: replied, manual, failed, archived,
+-- unsubscribed or bounced) by cancelling their enrollment; the completed
+-- steps stay. A manual exit is audited.
 create or replace function "better_supabase"."sequence_exit"(enrollment_id uuid, reason text)
 returns void
 language plpgsql
@@ -7247,7 +7309,7 @@ grant execute on function "better_supabase"."list_sequences"(uuid, text) to auth
 
 -- Sequences by name as a keyset page (ADR 0749, 0779). filters is { status (a
 -- value or a list of them; archived sequences stay out without it), sort,
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_sequences"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -7259,7 +7321,6 @@ as $$
 declare
   v_filters jsonb := coalesce(page_sequences.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -7276,8 +7337,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (page_sequences.tenant is not null and coalesce(better_supabase.can('tenant', page_sequences.tenant, 'sequences.read'), false))) then
     raise exception 'not allowed to read sequences' using errcode = '42501', hint = 'SEQUENCE_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SEQUENCE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SEQUENCE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -7335,7 +7396,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -7358,7 +7419,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -7381,7 +7442,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -7404,7 +7465,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -7427,7 +7488,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -7450,7 +7511,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -7576,7 +7637,7 @@ begin
   if enroll_in_sequence.subject_id is null or length(enroll_in_sequence.subject_id) not between 1 and 200 then
     raise exception 'subject_id must be 1 to 200 characters' using errcode = '22023', hint = 'SEQUENCE_INVALID';
   end if;
-  v_address := nullif(trim(v_attrs ->> 'address'), '');
+  v_address := lower(nullif(trim(v_attrs ->> 'address'), ''));
   v_name := nullif(trim(v_attrs ->> 'name'), '');
   v_account := nullif(v_attrs ->> 'accountId', '')::uuid;
   v_variables := coalesce(v_attrs -> 'variables', '{}'::jsonb);
@@ -7686,8 +7747,9 @@ revoke execute on function "better_supabase"."change_sequence_enrollment"(uuid, 
 grant execute on function "better_supabase"."change_sequence_enrollment"(uuid, text) to authenticated, service_role;
 
 -- An organization's sequence recipients, newest first. filter is
--- { sequence, subjectType, subjectId, status, limit, before }: before is a
--- createdAt (when the run started) from the previous page.
+-- { sequence, subjectType, subjectId, status, limit, before, beforeId }:
+-- before and beforeId are the enrolledAt (when the run started) and id of the
+-- previous page's last recipient.
 create or replace function "better_supabase"."list_sequence_enrollments"(tenant uuid, filter jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -7716,7 +7778,7 @@ begin
         and (v_filter ->> 'subjectType' is null or x."subject_type" = v_filter ->> 'subjectType')
         and (v_filter ->> 'subjectId' is null or x."subject_id" = v_filter ->> 'subjectId')
         and (v_filter ->> 'status' is null or (case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end) = v_filter ->> 'status')
-        and (v_filter ->> 'before' is null or x."enrolled_at" < (v_filter ->> 'before')::timestamptz)
+        and ((v_filter ->> 'before')::timestamptz is null or (x."enrolled_at", x."id") < ((v_filter ->> 'before')::timestamptz, coalesce((v_filter ->> 'beforeId')::uuid, '00000000-0000-0000-0000-000000000000'::uuid)))
       order by x."enrolled_at" desc, x."id" desc
       limit least(greatest(coalesce((v_filter ->> 'limit')::integer, 50), 1), 200)
     ) y
@@ -7726,7 +7788,7 @@ $$;
 revoke execute on function "better_supabase"."list_sequence_enrollments"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."list_sequence_enrollments"(uuid, jsonb) to authenticated, service_role;
 
--- An organization's sequence recipients as a keyset page, newest first (ADR 1077). filters is { sequenceId, subjectType, subjectId, status (each a value or a list), sort (enrolledAt), direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- An organization's sequence recipients as a keyset page, newest first (ADR 1077). filters is { sequenceId, subjectType, subjectId, status (each a value or a list), sort (enrolledAt), direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_sequence_enrollments"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -7740,7 +7802,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -7757,8 +7818,8 @@ begin
   if not ((coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (page_sequence_enrollments.tenant is not null and coalesce(better_supabase.can('tenant', page_sequence_enrollments.tenant, 'sequences.read'), false))) or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (page_sequence_enrollments.tenant is not null and coalesce(better_supabase.can('tenant', page_sequence_enrollments.tenant, 'sequences.enroll'), false)))) then
     raise exception 'not allowed to read sequences' using errcode = '42501', hint = 'SEQUENCE_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SEQUENCE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SEQUENCE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -7819,7 +7880,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."enrolled_at" >= (v_after ->> 0)::timestamptz and ((x."enrolled_at" > (v_after ->> 0)::timestamptz) or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."enrolled_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -7841,7 +7902,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."enrolled_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."enrolled_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'enrolledAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -7863,7 +7924,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."enrolled_at" >= (v_after ->> 0)::timestamptz and ((x."enrolled_at" > (v_after ->> 0)::timestamptz) or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."enrolled_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'enrolledAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -7885,7 +7946,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or ((case when x."status" = 'cancelled' then 'exited' when x."status" = 'completed' then 'completed' when x."paused_at" is not null then 'paused' else 'active' end))::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."enrolled_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."enrolled_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -8114,16 +8175,20 @@ create policy bsb_tenant_scope_delete on "better_supabase"."sequences" as restri
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."sequences"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_138_sequences.sql
 -- better-supabase module: sequences
 -- @bsb-block-data sequences
--- @bsb-hash sha256:882f94cc0c9f6809311120cc5646344d881689fd649d666011977bb8ccc9624a
+-- @bsb-hash sha256:7ed855e467964e38baedad39861d0fb703edb364b793dcc0472f950c4fb5e386
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('sequences', 2, 'managed')
+values ('sequences', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

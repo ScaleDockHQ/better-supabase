@@ -292,7 +292,7 @@ as $$
 $$;
 ${userGrant(`${fn("list_control_frameworks")}(${idType})`)}
 
--- The frameworks as a keyset page, by name (ADR 1077). Row level security decides what the caller reads. filters is { kind (a value or a list), search (name and key), sort (name, key), direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- The frameworks as a keyset page, by name (ADR 1077). Row level security decides what the caller reads. filters is { kind (a value or a list), search (name and key), sort (name, key), direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_control_frameworks")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -620,7 +620,7 @@ as $$
 $$;
 ${userGrant(`${fn("list_evidence_tasks")}(${idType}, uuid, uuid, boolean)`)}
 
--- The evidence tasks as a keyset page, the earliest due first (ADR 1077). Row level security decides what the caller reads. filters is { controlId, assigneeId (each a value or a list), overdue (true keeps the overdue tasks), search (title), sort (dueOn, title), direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- The evidence tasks as a keyset page, the earliest due first (ADR 1077). Row level security decides what the caller reads. filters is { controlId, assigneeId (each a value or a list), overdue (true keeps the overdue tasks), search (title), sort (dueOn, title), direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_evidence_tasks")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

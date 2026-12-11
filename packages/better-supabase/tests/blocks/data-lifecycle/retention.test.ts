@@ -128,6 +128,25 @@ describe("createRetention", () => {
     ]);
   });
 
+  it("purges the expired storage limitation kinds and returns the Storage objects", async () => {
+    const { transport, calls } = fakeTransport({
+      purge_expired_records: {
+        applications: 3,
+        recordings: 1,
+        objects: [{ bucket: "ai-files", path: "org-1/rec.webm" }],
+      },
+    });
+
+    const retention = createRetention({ transport });
+    const purged = await retention.purgeExpired({ batch: 50 }).orThrow();
+
+    expect(calls).toEqual([["purge_expired_records", { batch: 50 }]]);
+    expect(purged).toEqual({
+      deleted: { applications: 3, recordings: 1 },
+      objects: [{ bucket: "ai-files", path: "org-1/rec.webm" }],
+    });
+  });
+
   it("returns undefined for a hold that wasn't active", async () => {
     const retention = createRetention({
       transport: fakeTransport({ release_legal_hold: null }).transport,

@@ -395,13 +395,13 @@ describe("bookings client", () => {
       serviceId: "s1",
       confirmation: "manual",
       autoConfirmPercent: 100,
-      depositAmount: 1500,
+      depositAmount: "1500",
       currency: "EUR",
       unpaidHoldFor: "02:00:00",
       cancelWindow: "1 day",
       lateCancel: "refuse",
-      lateCancelFee: 0,
-      noShowFee: 500,
+      lateCancelFee: "0",
+      noShowFee: "500",
       waitlist: true,
       offerFor: "02:00:00",
       waitlistLock: "01:00:00",
@@ -413,7 +413,7 @@ describe("bookings client", () => {
       .savePolicy({
         serviceId: "s1",
         policy: {
-          depositAmount: 1500,
+          depositAmount: 1500n,
           currency: "EUR",
           unpaidHoldFor: Temporal.Duration.from({ hours: 2 }),
           lateCancel: "refuse",
@@ -424,7 +424,7 @@ describe("bookings client", () => {
     expect(calls[0]?.args).toEqual({
       service: "s1",
       policy: {
-        depositAmount: 1500,
+        depositAmount: "1500",
         currency: "EUR",
         unpaidHoldFor: "PT2H",
         lateCancel: "refuse",
@@ -432,7 +432,8 @@ describe("bookings client", () => {
     });
     expect(saved).toMatchObject({
       confirmation: "manual",
-      depositAmount: 1500,
+      depositAmount: 1500n,
+      noShowFee: 500n,
       lateCancel: "refuse",
       waitlist: true,
     });
@@ -444,7 +445,7 @@ describe("bookings client", () => {
       id: "c1",
       bookingId: "b1",
       kind: "deposit",
-      amount: 1500,
+      amount: "1500",
       currency: "EUR",
       status: "paid",
       reference: "pi_1",
@@ -464,7 +465,11 @@ describe("bookings client", () => {
 
     const [due] = await bookings.charges("b1").orThrow();
 
-    expect(due).toMatchObject({ kind: "deposit", status: "due", amount: 1500 });
+    expect(due).toMatchObject({
+      kind: "deposit",
+      status: "due",
+      amount: { amount: 1500n, currency: "EUR" },
+    });
     expect(due?.settledAt).toBeUndefined();
 
     expect(
@@ -598,7 +603,7 @@ describe("bookings client", () => {
 
     expect(policy).toMatchObject({
       autoConfirmPercent: 100,
-      depositAmount: 0,
+      depositAmount: 0n,
       lateCancel: "fee",
       waitlist: false,
     });

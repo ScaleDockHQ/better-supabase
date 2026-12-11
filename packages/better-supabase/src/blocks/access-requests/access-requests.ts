@@ -162,6 +162,11 @@ export interface EmergencyListOptions {
   readonly pageSize?: number;
   /** Accesses opened before this time, for the next page. */
   readonly before?: Temporal.Instant;
+  /**
+   * The previous page's last id, with `before`, so accesses opened at the same
+   * time are neither skipped nor repeated.
+   */
+  readonly beforeId?: string;
 }
 
 export interface AccessRequestListOptions {
@@ -452,6 +457,7 @@ export function createAccessRequests<
           unreviewed: list.unreviewed ?? true,
           page_size: list.pageSize ?? null,
           before: list.before?.toString() ?? null,
+          before_id: list.beforeId ?? null,
         },
         (value) =>
           recordsOf(value, "list_emergency_access").map(

@@ -349,7 +349,7 @@ describe.skipIf(!live)("fixed assets and project costing", () => {
           },
         ],
       });
-      expect(costs.budgetUsed).toEqual({ hours: 0.5, amount: 0.68 });
+      expect(costs.budgetUsed).toEqual({ hoursBps: 5000, amountBps: 6800 });
     } finally {
       await s.close();
     }

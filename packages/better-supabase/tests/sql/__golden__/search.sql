@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
--- @bsb-block search@6 managed
--- @bsb-hash sha256:f1cba35a62249a252ae425c3d0b807d44b12fd0c9fc8a00218ea26d0935541c8
+-- @bsb-block search@7 managed
+-- @bsb-hash sha256:a3755f34ac2a9ba8cb92b7e4b9846dc26b3190aea435ab898442d09898004106
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -51,8 +51,10 @@ alter table better_supabase.import_search_dirty enable row level security;
 revoke all on better_supabase.import_search_dirty from public, anon, authenticated;
 grant all on better_supabase.import_search_dirty to service_role;
 
--- Lowercase and without accents. unaccent is stable because its dictionary
--- can change; pinning the dictionary makes this safe to index.
+-- NFC first, so a decomposed accent (e plus a combining acute) folds like the
+-- precomposed one, then lowercase and without accents. unaccent is stable
+-- because its dictionary can change; pinning the dictionary makes this safe to
+-- index.
 create or replace function "better_supabase"."search_normalize"(value text)
 returns text
 language sql
@@ -60,7 +62,7 @@ immutable
 parallel safe
 set search_path = ''
 as $$
-  select lower(extensions.unaccent('extensions.unaccent'::regdictionary, coalesce(value, '')))
+  select lower(extensions.unaccent('extensions.unaccent'::regdictionary, normalize(coalesce(value, ''), nfc)))
 $$;
 revoke execute on function "better_supabase"."search_normalize"(text) from public, anon;
 grant execute on function "better_supabase"."search_normalize"(text) to authenticated, service_role;
@@ -705,10 +707,14 @@ create policy bsb_tenant_scope_delete on "better_supabase"."search_documents" as
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."search_documents"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block-data search
--- @bsb-hash sha256:604ac6efd907bb68247f79f296654227dbecf5bf08c5966e1c5b64156e0837ac
+-- @bsb-hash sha256:6aae13f3deed4549f180ade88c680087db884312f87ede396b61463831bb3488
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -718,14 +724,14 @@ create extension if not exists "pg_trgm" with schema "extensions";
 create extension if not exists "unaccent" with schema "extensions";
 
 insert into better_supabase.blocks (name, version, mode)
-values ('search', 6, 'managed')
+values ('search', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
--- @bsb-block search@6 managed
--- @bsb-hash sha256:776ba793d29bcb8dca27e5308933f851f9bdca39bf24eca45061efc8f4be585c
+-- @bsb-block search@7 managed
+-- @bsb-hash sha256:f80d1564f105aff0e05a19c32c8d5de6da3e1821337c75c3e765936f2cecb550
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -775,8 +781,10 @@ alter table better_supabase.import_search_dirty enable row level security;
 revoke all on better_supabase.import_search_dirty from public, anon, authenticated;
 grant all on better_supabase.import_search_dirty to service_role;
 
--- Lowercase and without accents. unaccent is stable because its dictionary
--- can change; pinning the dictionary makes this safe to index.
+-- NFC first, so a decomposed accent (e plus a combining acute) folds like the
+-- precomposed one, then lowercase and without accents. unaccent is stable
+-- because its dictionary can change; pinning the dictionary makes this safe to
+-- index.
 create or replace function "better_supabase"."search_normalize"(value text)
 returns text
 language sql
@@ -784,7 +792,7 @@ immutable
 parallel safe
 set search_path = ''
 as $$
-  select lower(extensions.unaccent('extensions.unaccent'::regdictionary, coalesce(value, '')))
+  select lower(extensions.unaccent('extensions.unaccent'::regdictionary, normalize(coalesce(value, ''), nfc)))
 $$;
 revoke execute on function "better_supabase"."search_normalize"(text) from public, anon;
 grant execute on function "better_supabase"."search_normalize"(text) to authenticated, service_role;
@@ -1441,10 +1449,14 @@ create policy bsb_tenant_scope_delete on "better_supabase"."search_documents" as
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."search_documents"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block-data search
--- @bsb-hash sha256:604ac6efd907bb68247f79f296654227dbecf5bf08c5966e1c5b64156e0837ac
+-- @bsb-hash sha256:6aae13f3deed4549f180ade88c680087db884312f87ede396b61463831bb3488
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -1454,14 +1466,14 @@ create extension if not exists "pg_trgm" with schema "extensions";
 create extension if not exists "unaccent" with schema "extensions";
 
 insert into better_supabase.blocks (name, version, mode)
-values ('search', 6, 'managed')
+values ('search', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
--- @bsb-block search@6 managed
--- @bsb-hash sha256:45fecea1a0a5c5b9b2d5dd3a046af43a119a66c79fdf6fa7696d7fd03782977d
+-- @bsb-block search@7 managed
+-- @bsb-hash sha256:7de284735153a150172481af01e10b2e97585f1dabe8db8e05105553beb9c108
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1516,8 +1528,10 @@ alter table better_supabase.import_search_dirty enable row level security;
 revoke all on better_supabase.import_search_dirty from public, anon, authenticated;
 grant all on better_supabase.import_search_dirty to service_role;
 
--- Lowercase and without accents. unaccent is stable because its dictionary
--- can change; pinning the dictionary makes this safe to index.
+-- NFC first, so a decomposed accent (e plus a combining acute) folds like the
+-- precomposed one, then lowercase and without accents. unaccent is stable
+-- because its dictionary can change; pinning the dictionary makes this safe to
+-- index.
 create or replace function "app_private"."search_normalize"(value text)
 returns text
 language sql
@@ -1525,7 +1539,7 @@ immutable
 parallel safe
 set search_path = ''
 as $$
-  select lower(extensions.unaccent('extensions.unaccent'::regdictionary, coalesce(value, '')))
+  select lower(extensions.unaccent('extensions.unaccent'::regdictionary, normalize(coalesce(value, ''), nfc)))
 $$;
 revoke execute on function "app_private"."search_normalize"(text) from public, anon;
 grant execute on function "app_private"."search_normalize"(text) to authenticated, service_role;
@@ -2170,10 +2184,14 @@ create policy bsb_tenant_scope_delete on "app_private"."search_documents" as res
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "app_private"."search_documents"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block-data search
--- @bsb-hash sha256:604ac6efd907bb68247f79f296654227dbecf5bf08c5966e1c5b64156e0837ac
+-- @bsb-hash sha256:6aae13f3deed4549f180ade88c680087db884312f87ede396b61463831bb3488
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -2183,14 +2201,14 @@ create extension if not exists "pg_trgm" with schema "extensions";
 create extension if not exists "unaccent" with schema "extensions";
 
 insert into better_supabase.blocks (name, version, mode)
-values ('search', 6, 'managed')
+values ('search', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
--- @bsb-block search@6 managed
--- @bsb-hash sha256:d89204a40e9a8a01c641e5c337c37d39e62c9525684b2c9bd39a67c4a01d1496
+-- @bsb-block search@7 managed
+-- @bsb-hash sha256:688203176bbe5bad769c9bda78a044e927383df1fe2f6ae6af63b5d0a08e6886
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2240,8 +2258,10 @@ alter table better_supabase.import_search_dirty enable row level security;
 revoke all on better_supabase.import_search_dirty from public, anon, authenticated;
 grant all on better_supabase.import_search_dirty to service_role;
 
--- Lowercase and without accents. unaccent is stable because its dictionary
--- can change; pinning the dictionary makes this safe to index.
+-- NFC first, so a decomposed accent (e plus a combining acute) folds like the
+-- precomposed one, then lowercase and without accents. unaccent is stable
+-- because its dictionary can change; pinning the dictionary makes this safe to
+-- index.
 create or replace function "better_supabase"."search_normalize"(value text)
 returns text
 language sql
@@ -2249,7 +2269,7 @@ immutable
 parallel safe
 set search_path = ''
 as $$
-  select lower(extensions.unaccent('extensions.unaccent'::regdictionary, coalesce(value, '')))
+  select lower(extensions.unaccent('extensions.unaccent'::regdictionary, normalize(coalesce(value, ''), nfc)))
 $$;
 revoke execute on function "better_supabase"."search_normalize"(text) from public, anon;
 grant execute on function "better_supabase"."search_normalize"(text) to authenticated, service_role;
@@ -2893,6 +2913,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."search_documents" as
 create policy bsb_tenant_scope_delete on "better_supabase"."search_documents" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."search_documents"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- blocks.search.api: entry points for the Data API.
 create schema if not exists "api";
@@ -2989,7 +3013,7 @@ grant execute on function "api"."search_star"(text, text, boolean) to authentica
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block-data search
--- @bsb-hash sha256:604ac6efd907bb68247f79f296654227dbecf5bf08c5966e1c5b64156e0837ac
+-- @bsb-hash sha256:6aae13f3deed4549f180ade88c680087db884312f87ede396b61463831bb3488
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -2999,14 +3023,14 @@ create extension if not exists "pg_trgm" with schema "extensions";
 create extension if not exists "unaccent" with schema "extensions";
 
 insert into better_supabase.blocks (name, version, mode)
-values ('search', 6, 'managed')
+values ('search', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
--- @bsb-block search@6 managed
--- @bsb-hash sha256:c3f80e8908af85e1281fa12872763a78bb5b191867e46a9e39c4cd3e1e005b6b
+-- @bsb-block search@7 managed
+-- @bsb-hash sha256:95d8c999c32faf51fa8db7c6f79bb28c5d7721ead334598ab544154c0f649858
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3054,8 +3078,10 @@ alter table better_supabase.import_search_dirty enable row level security;
 revoke all on better_supabase.import_search_dirty from public, anon, authenticated;
 grant all on better_supabase.import_search_dirty to service_role;
 
--- Lowercase and without accents. unaccent is stable because its dictionary
--- can change; pinning the dictionary makes this safe to index.
+-- NFC first, so a decomposed accent (e plus a combining acute) folds like the
+-- precomposed one, then lowercase and without accents. unaccent is stable
+-- because its dictionary can change; pinning the dictionary makes this safe to
+-- index.
 create or replace function "better_supabase"."search_normalize"(value text)
 returns text
 language sql
@@ -3063,7 +3089,7 @@ immutable
 parallel safe
 set search_path = ''
 as $$
-  select lower(extensions.unaccent('extensions.unaccent'::regdictionary, coalesce(value, '')))
+  select lower(extensions.unaccent('extensions.unaccent'::regdictionary, normalize(coalesce(value, ''), nfc)))
 $$;
 revoke execute on function "better_supabase"."search_normalize"(text) from public, anon;
 grant execute on function "better_supabase"."search_normalize"(text) to authenticated, service_role;
@@ -3708,10 +3734,14 @@ create policy bsb_tenant_scope_delete on "better_supabase"."search_documents" as
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."search_documents"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block-data search
--- @bsb-hash sha256:604ac6efd907bb68247f79f296654227dbecf5bf08c5966e1c5b64156e0837ac
+-- @bsb-hash sha256:6aae13f3deed4549f180ade88c680087db884312f87ede396b61463831bb3488
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -3721,14 +3751,14 @@ create extension if not exists "pg_trgm" with schema "extensions";
 create extension if not exists "unaccent" with schema "extensions";
 
 insert into better_supabase.blocks (name, version, mode)
-values ('search', 6, 'managed')
+values ('search', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
--- @bsb-block search@6 managed
--- @bsb-hash sha256:1764dbe598e43adaa782d748a4b37170d728ea8f6586014f6f8b6e83650d58c8
+-- @bsb-block search@7 managed
+-- @bsb-hash sha256:fd7576a52ef37f4706397bf5aa1b8a656fd3ffece292b43daea07aa63fd73ce4
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3778,8 +3808,10 @@ alter table better_supabase.import_search_dirty enable row level security;
 revoke all on better_supabase.import_search_dirty from public, anon, authenticated;
 grant all on better_supabase.import_search_dirty to service_role;
 
--- Lowercase and without accents. unaccent is stable because its dictionary
--- can change; pinning the dictionary makes this safe to index.
+-- NFC first, so a decomposed accent (e plus a combining acute) folds like the
+-- precomposed one, then lowercase and without accents. unaccent is stable
+-- because its dictionary can change; pinning the dictionary makes this safe to
+-- index.
 create or replace function "better_supabase"."search_normalize"(value text)
 returns text
 language sql
@@ -3787,7 +3819,7 @@ immutable
 parallel safe
 set search_path = ''
 as $$
-  select lower(extensions.unaccent('extensions.unaccent'::regdictionary, coalesce(value, '')))
+  select lower(extensions.unaccent('extensions.unaccent'::regdictionary, normalize(coalesce(value, ''), nfc)))
 $$;
 revoke execute on function "better_supabase"."search_normalize"(text) from public, anon;
 grant execute on function "better_supabase"."search_normalize"(text) to authenticated, service_role;
@@ -4432,10 +4464,14 @@ create policy bsb_tenant_scope_delete on "better_supabase"."search_documents" as
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."search_documents"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block-data search
--- @bsb-hash sha256:604ac6efd907bb68247f79f296654227dbecf5bf08c5966e1c5b64156e0837ac
+-- @bsb-hash sha256:6aae13f3deed4549f180ade88c680087db884312f87ede396b61463831bb3488
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -4445,14 +4481,14 @@ create extension if not exists "pg_trgm" with schema "extensions";
 create extension if not exists "unaccent" with schema "extensions";
 
 insert into better_supabase.blocks (name, version, mode)
-values ('search', 6, 'managed')
+values ('search', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== searched subject: schema supabase/schemas/900_better_supabase_070_search.sql
 -- better-supabase module: search
--- @bsb-block search@6 managed
--- @bsb-hash sha256:bb73979d735af0e56b369d4f538e9311fcf8fdc3990c5c476a1cda9ce0116fe4
+-- @bsb-block search@7 managed
+-- @bsb-hash sha256:8a97e361580931b4e7ec3ef50cc1d425cd6fb985482c974e8f7448d7681200f8
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4502,8 +4538,10 @@ alter table better_supabase.import_search_dirty enable row level security;
 revoke all on better_supabase.import_search_dirty from public, anon, authenticated;
 grant all on better_supabase.import_search_dirty to service_role;
 
--- Lowercase and without accents. unaccent is stable because its dictionary
--- can change; pinning the dictionary makes this safe to index.
+-- NFC first, so a decomposed accent (e plus a combining acute) folds like the
+-- precomposed one, then lowercase and without accents. unaccent is stable
+-- because its dictionary can change; pinning the dictionary makes this safe to
+-- index.
 create or replace function "better_supabase"."search_normalize"(value text)
 returns text
 language sql
@@ -4511,7 +4549,7 @@ immutable
 parallel safe
 set search_path = ''
 as $$
-  select lower(extensions.unaccent('extensions.unaccent'::regdictionary, coalesce(value, '')))
+  select lower(extensions.unaccent('extensions.unaccent'::regdictionary, normalize(coalesce(value, ''), nfc)))
 $$;
 revoke execute on function "better_supabase"."search_normalize"(text) from public, anon;
 grant execute on function "better_supabase"."search_normalize"(text) to authenticated, service_role;
@@ -5203,10 +5241,14 @@ create policy bsb_tenant_scope_delete on "better_supabase"."search_documents" as
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."search_documents"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== searched subject: data supabase/better-supabase-data/900_better_supabase_070_search.sql
 -- better-supabase module: search
 -- @bsb-block-data search
--- @bsb-hash sha256:6f62d4518d3b53db3e3cb27d801b0ebfed3ab401d890357d9d6b7453850e97c8
+-- @bsb-hash sha256:f3dc9917c6bcd7118993e82af3ef894fe203d910cfc932680c52ad2406c1834d
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -5219,6 +5261,6 @@ create extension if not exists "unaccent" with schema "extensions";
 select "better_supabase"."search_reindex"();
 
 insert into better_supabase.blocks (name, version, mode)
-values ('search', 6, 'managed')
+values ('search', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

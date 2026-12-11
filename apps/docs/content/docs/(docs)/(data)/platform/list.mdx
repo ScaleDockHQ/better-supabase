@@ -548,9 +548,10 @@ const { page, facets } = await risksList
   .orThrow();
 ```
 
-The URL form reads `q`, `sort` (`key` or `key:asc` or `key:desc`), `limit`, repeated `after` values
-and one parameter per declared filter (`status=open,closed`). A sort, filter or `q` the entity does
-not declare comes back as an issue with its path, never as a database error.
+The URL form reads `q`, `sort` (`key` or `key:asc` or `key:desc`), `limit`, `after` and one
+parameter per declared filter (`status=open,closed`). `after` is the previous page's `nextCursor`,
+an opaque string to pass back unchanged; the read that made it checks it. A sort, filter or `q` the
+entity does not declare comes back as an issue with its path, never as a database error.
 
 ### Sort by several columns
 

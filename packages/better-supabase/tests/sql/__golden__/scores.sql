@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_115_scores.sql
 -- better-supabase module: scores
 -- @bsb-block scores@1 managed
--- @bsb-hash sha256:528d7fbd37e0c018e6ae8f9b029493724594233cc7019b8a3bb71cb4a706c68f
+-- @bsb-hash sha256:cec33f1f42fcfbf725a6dd14fecaba5b3e26675460b28af41abd5626c0e23110
 -- Tenant-editable scoring models: rules (a filter tree over the rules field catalog worth points) and metrics (a number times a weight, or a record's vote score) that write versioned scores with bands to any subject. Lead scoring and health scoring are models.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -262,7 +262,7 @@ grant execute on function "better_supabase"."list_score_models"(uuid, text, bool
 -- The organization's score models as a keyset page, by name (ADR 1077). Needs
 -- scores.read. filters is { subjectType, enabled (each a value or a list),
 -- archived (["true"] lists the archived ones), search (name, key), sort (name,
--- key, version), direction, facet, count, limit, after, offset, paged, total,
+-- key, version), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function "better_supabase"."page_score_models"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -277,7 +277,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -294,8 +293,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_score_models.tenant, 'scores.read'), false)) then
     raise exception 'not allowed to read scores' using errcode = '42501', hint = 'SCORES_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SCORES_MODEL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SCORES_MODEL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('subjectType', 'enabled') then
@@ -356,7 +355,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."key" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -378,7 +377,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key" <= (v_after ->> 0)::text and ((x."key" < (v_after ->> 0)::text) or (x."key" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."key" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -400,7 +399,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -422,7 +421,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'key' and coalesce(v_dir, 'asc') = 'asc' then
@@ -444,7 +443,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."key" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'key' and coalesce(v_dir, 'asc') = 'desc' then
@@ -466,7 +465,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key" <= (v_after ->> 0)::text and ((x."key" < (v_after ->> 0)::text) or (x."key" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."key" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'version' and coalesce(v_dir, 'desc') = 'asc' then
@@ -488,7 +487,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."version", x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."version" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'version' and coalesce(v_dir, 'desc') = 'desc' then
@@ -510,7 +509,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."version" <= (v_after ->> 0)::integer and ((x."version" < (v_after ->> 0)::integer) or (x."version" = (v_after ->> 0)::integer and x."id" > (v_after ->> 1)::uuid))))
       order by x."version" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -905,6 +904,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."scores" as restricti
 -- don't start with it.
 create index "score_model_versions_tenant_idx" on "better_supabase"."score_model_versions" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."score_models"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_115_scores.sql
 -- better-supabase module: scores
 -- @bsb-block-data scores
@@ -922,7 +925,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_115_scores.sql
 -- better-supabase module: scores
 -- @bsb-block scores@1 managed
--- @bsb-hash sha256:36727a5c7fcec434c6951c5cab9c1082061a3293e4cb93db40c6d5f70efb0d22
+-- @bsb-hash sha256:09b29b708fc802bfb22cb153e9362f1c9179b10d3de088b60554266f9f3eb136
 -- Tenant-editable scoring models: rules (a filter tree over the rules field catalog worth points) and metrics (a number times a weight, or a record's vote score) that write versioned scores with bands to any subject. Lead scoring and health scoring are models.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1203,7 +1206,7 @@ grant execute on function "better_supabase"."list_score_models"(uuid, text, bool
 -- The organization's score models as a keyset page, by name (ADR 1077). Needs
 -- scores.read. filters is { subjectType, enabled (each a value or a list),
 -- archived (["true"] lists the archived ones), search (name, key), sort (name,
--- key, version), direction, facet, count, limit, after, offset, paged, total,
+-- key, version), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function "better_supabase"."page_score_models"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -1218,7 +1221,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1235,8 +1237,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_score_models.tenant, 'scores.read'), false)) then
     raise exception 'not allowed to read scores' using errcode = '42501', hint = 'SCORES_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SCORES_MODEL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SCORES_MODEL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('subjectType', 'enabled') then
@@ -1297,7 +1299,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."key" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -1319,7 +1321,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key" <= (v_after ->> 0)::text and ((x."key" < (v_after ->> 0)::text) or (x."key" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."key" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1341,7 +1343,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1363,7 +1365,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'key' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1385,7 +1387,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."key" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'key' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1407,7 +1409,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key" <= (v_after ->> 0)::text and ((x."key" < (v_after ->> 0)::text) or (x."key" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."key" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'version' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1429,7 +1431,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."version", x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."version" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'version' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1451,7 +1453,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."version" <= (v_after ->> 0)::integer and ((x."version" < (v_after ->> 0)::integer) or (x."version" = (v_after ->> 0)::integer and x."id" > (v_after ->> 1)::uuid))))
       order by x."version" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1876,6 +1878,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."scores" as restricti
 -- don't start with it.
 create index "score_model_versions_tenant_idx" on "better_supabase"."score_model_versions" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."score_models"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.score_models deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"score_model","event_prefix":"score_model","archive_column":"archived_at"}');
 
@@ -1896,7 +1902,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_115_scores.sql
 -- better-supabase module: scores
 -- @bsb-block scores@1 managed
--- @bsb-hash sha256:0cc12dd9c371723d5faf708fcd8a0f56f2716d90f5ebf4323032e1f17bdd744b
+-- @bsb-hash sha256:17718b9369d98a4dfa97e8f365c5e37c3fab79f97e684bac479c47c1a8d2956b
 -- Tenant-editable scoring models: rules (a filter tree over the rules field catalog worth points) and metrics (a number times a weight, or a record's vote score) that write versioned scores with bands to any subject. Lead scoring and health scoring are models.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2162,7 +2168,7 @@ grant execute on function "app_private"."list_score_models"(uuid, text, boolean)
 -- The organization's score models as a keyset page, by name (ADR 1077). Needs
 -- scores.read. filters is { subjectType, enabled (each a value or a list),
 -- archived (["true"] lists the archived ones), search (name, key), sort (name,
--- key, version), direction, facet, count, limit, after, offset, paged, total,
+-- key, version), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function "app_private"."page_score_models"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -2177,7 +2183,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2194,8 +2199,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_score_models.tenant, 'scores.read'), false)) then
     raise exception 'not allowed to read scores' using errcode = '42501', hint = 'SCORES_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SCORES_MODEL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SCORES_MODEL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('subjectType', 'enabled') then
@@ -2256,7 +2261,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."key" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -2278,7 +2283,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key" <= (v_after ->> 0)::text and ((x."key" < (v_after ->> 0)::text) or (x."key" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."key" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2300,7 +2305,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2322,7 +2327,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'key' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2344,7 +2349,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."key" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'key' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2366,7 +2371,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key" <= (v_after ->> 0)::text and ((x."key" < (v_after ->> 0)::text) or (x."key" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."key" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'version' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2388,7 +2393,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."version", x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."version" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'version' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2410,7 +2415,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."version" <= (v_after ->> 0)::integer and ((x."version" < (v_after ->> 0)::integer) or (x."version" = (v_after ->> 0)::integer and x."id" > (v_after ->> 1)::uuid))))
       order by x."version" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2805,6 +2810,10 @@ create policy bsb_tenant_scope_delete on "app_private"."scores" as restrictive
 -- don't start with it.
 create index "score_model_versions_tenant_idx" on "app_private"."score_model_versions" ("tenant_id");
 
+create trigger bsb_updated_at before update on "app_private"."score_models"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_115_scores.sql
 -- better-supabase module: scores
 -- @bsb-block-data scores
@@ -2822,7 +2831,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_115_scores.sql
 -- better-supabase module: scores
 -- @bsb-block scores@1 managed
--- @bsb-hash sha256:399d0ab8ac9fbb04689916b3670a52d2032274dcca01b02e7856cd8f93da5252
+-- @bsb-hash sha256:4f09dc91e74613dfbc8e5fee06c15fcef3860e8e6d1e881986086aa8d3fe6a6c
 -- Tenant-editable scoring models: rules (a filter tree over the rules field catalog worth points) and metrics (a number times a weight, or a record's vote score) that write versioned scores with bands to any subject. Lead scoring and health scoring are models.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3083,7 +3092,7 @@ grant execute on function "better_supabase"."list_score_models"(uuid, text, bool
 -- The organization's score models as a keyset page, by name (ADR 1077). Needs
 -- scores.read. filters is { subjectType, enabled (each a value or a list),
 -- archived (["true"] lists the archived ones), search (name, key), sort (name,
--- key, version), direction, facet, count, limit, after, offset, paged, total,
+-- key, version), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function "better_supabase"."page_score_models"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -3098,7 +3107,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -3115,8 +3123,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_score_models.tenant, 'scores.read'), false)) then
     raise exception 'not allowed to read scores' using errcode = '42501', hint = 'SCORES_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SCORES_MODEL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SCORES_MODEL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('subjectType', 'enabled') then
@@ -3177,7 +3185,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."key" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -3199,7 +3207,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key" <= (v_after ->> 0)::text and ((x."key" < (v_after ->> 0)::text) or (x."key" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."key" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -3221,7 +3229,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3243,7 +3251,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'key' and coalesce(v_dir, 'asc') = 'asc' then
@@ -3265,7 +3273,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."key" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'key' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3287,7 +3295,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key" <= (v_after ->> 0)::text and ((x."key" < (v_after ->> 0)::text) or (x."key" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."key" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'version' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3309,7 +3317,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."version", x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."version" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'version' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3331,7 +3339,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."version" <= (v_after ->> 0)::integer and ((x."version" < (v_after ->> 0)::integer) or (x."version" = (v_after ->> 0)::integer and x."id" > (v_after ->> 1)::uuid))))
       order by x."version" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -3726,6 +3734,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."scores" as restricti
 -- don't start with it.
 create index "score_model_versions_tenant_idx" on "better_supabase"."score_model_versions" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."score_models"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.scores.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -3852,7 +3864,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_115_scores.sql
 -- better-supabase module: scores
 -- @bsb-block scores@1 managed
--- @bsb-hash sha256:e12f9fded9d6b8dee15d2a186db8e6541dab4f2daf87eafd7525a0f310ae593b
+-- @bsb-hash sha256:a1351a3a8ad540b57b942e04d7047a3f2a1f4ebbddda561442020c31f80a9bff
 -- Tenant-editable scoring models: rules (a filter tree over the rules field catalog worth points) and metrics (a number times a weight, or a record's vote score) that write versioned scores with bands to any subject. Lead scoring and health scoring are models.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4101,7 +4113,7 @@ grant execute on function "better_supabase"."list_score_models"(uuid, text, bool
 -- The organization's score models as a keyset page, by name (ADR 1077). Needs
 -- scores.read. filters is { subjectType, enabled (each a value or a list),
 -- archived (["true"] lists the archived ones), search (name, key), sort (name,
--- key, version), direction, facet, count, limit, after, offset, paged, total,
+-- key, version), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function "better_supabase"."page_score_models"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -4116,7 +4128,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -4133,8 +4144,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_score_models.tenant, 'scores.read'), false)) then
     raise exception 'not allowed to read scores' using errcode = '42501', hint = 'SCORES_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SCORES_MODEL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SCORES_MODEL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('subjectType', 'enabled') then
@@ -4195,7 +4206,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."key" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -4217,7 +4228,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key" <= (v_after ->> 0)::text and ((x."key" < (v_after ->> 0)::text) or (x."key" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."key" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -4239,7 +4250,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -4261,7 +4272,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'key' and coalesce(v_dir, 'asc') = 'asc' then
@@ -4283,7 +4294,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."key" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'key' and coalesce(v_dir, 'asc') = 'desc' then
@@ -4305,7 +4316,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key" <= (v_after ->> 0)::text and ((x."key" < (v_after ->> 0)::text) or (x."key" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."key" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'version' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4327,7 +4338,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."version", x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."version" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'version' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4349,7 +4360,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."version" <= (v_after ->> 0)::integer and ((x."version" < (v_after ->> 0)::integer) or (x."version" = (v_after ->> 0)::integer and x."id" > (v_after ->> 1)::uuid))))
       order by x."version" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -4744,6 +4755,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."scores" as restricti
 -- don't start with it.
 create index if not exists "score_model_versions_tenant_idx" on "better_supabase"."score_model_versions" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."score_models"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_115_scores.sql
 -- better-supabase module: scores
 -- @bsb-block-data scores
@@ -4761,7 +4776,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_115_scores.sql
 -- better-supabase module: scores
 -- @bsb-block scores@1 managed
--- @bsb-hash sha256:0f030ff523c2d01f9d1c86adaea776748d118983fef12e6ae54d30c1a2aa4e09
+-- @bsb-hash sha256:bb46a6ae4887847a7deb44328d0275ccdefe34ec52667358d952fb47e38154bd
 -- Tenant-editable scoring models: rules (a filter tree over the rules field catalog worth points) and metrics (a number times a weight, or a record's vote score) that write versioned scores with bands to any subject. Lead scoring and health scoring are models.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5022,7 +5037,7 @@ grant execute on function "better_supabase"."list_score_models"(uuid, text, bool
 -- The organization's score models as a keyset page, by name (ADR 1077). Needs
 -- scores.read. filters is { subjectType, enabled (each a value or a list),
 -- archived (["true"] lists the archived ones), search (name, key), sort (name,
--- key, version), direction, facet, count, limit, after, offset, paged, total,
+-- key, version), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function "better_supabase"."page_score_models"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -5037,7 +5052,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -5054,8 +5068,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_score_models.tenant, 'scores.read'), false)) then
     raise exception 'not allowed to read scores' using errcode = '42501', hint = 'SCORES_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SCORES_MODEL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SCORES_MODEL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('subjectType', 'enabled') then
@@ -5116,7 +5130,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."key" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -5138,7 +5152,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key" <= (v_after ->> 0)::text and ((x."key" < (v_after ->> 0)::text) or (x."key" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."key" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -5160,7 +5174,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -5182,7 +5196,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'key' and coalesce(v_dir, 'asc') = 'asc' then
@@ -5204,7 +5218,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."key" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'key' and coalesce(v_dir, 'asc') = 'desc' then
@@ -5226,7 +5240,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key" <= (v_after ->> 0)::text and ((x."key" < (v_after ->> 0)::text) or (x."key" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."key" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'version' and coalesce(v_dir, 'desc') = 'asc' then
@@ -5248,7 +5262,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."version", x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."version" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'version' and coalesce(v_dir, 'desc') = 'desc' then
@@ -5270,7 +5284,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."version" <= (v_after ->> 0)::integer and ((x."version" < (v_after ->> 0)::integer) or (x."version" = (v_after ->> 0)::integer and x."id" > (v_after ->> 1)::uuid))))
       order by x."version" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -5664,6 +5678,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."scores" as restricti
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "score_model_versions_tenant_idx" on "better_supabase"."score_model_versions" ("org_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."score_models"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_115_scores.sql
 -- better-supabase module: scores

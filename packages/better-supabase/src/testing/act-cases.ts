@@ -24,10 +24,11 @@ export interface ActCase {
 
 /**
  * `better-supabase/testing/act-cases.json`, versioned so other parsers can pin
- * it.
+ * it. Version 2 reads an agent level without `tools` as no tools and without
+ * `read_only: false` as read-only.
  */
 export interface ActCases {
-  readonly version: 1;
+  readonly version: 2;
   readonly cases: readonly ActCase[];
 }
 

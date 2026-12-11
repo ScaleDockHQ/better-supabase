@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_171_periods.sql
 -- better-supabase module: periods
 -- @bsb-block periods@1 managed
--- @bsb-hash sha256:584b5e6e610a55750da88aae11333a2fa68feacf956330ca8cd5db160b289245
+-- @bsb-hash sha256:a5703e60ff668849c830b38a8aa33c5859d6bffe25a4f0a887062dc86e88cd01
 -- Dated periods per kind with open, closing, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -335,7 +335,7 @@ grant execute on function "better_supabase"."reopen_period"(uuid, text) to authe
 
 -- An organization's periods, newest first. filters is { kind (a value or a
 -- list), status (a value or a list), sort, direction, facet, count, limit,
--- after, offset, paged, total, totalCap } (ADR 0749).
+-- after, paged, total, totalCap } (ADR 0749).
 create or replace function "better_supabase"."list_periods"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -347,7 +347,6 @@ as $$
 declare
   v_filters jsonb := coalesce(list_periods.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 500);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -364,8 +363,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_periods.tenant is not null and coalesce(better_supabase.can('tenant', list_periods.tenant, 'periods.read'), false))) then
     raise exception 'not allowed to read periods' using errcode = '42501', hint = 'PERIOD_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'PERIOD_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'PERIOD_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('kind', 'status') then
@@ -420,7 +419,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."starts_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."starts_on" asc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -440,7 +439,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."starts_on" <= (v_after ->> 0)::date and ((x."starts_on" < (v_after ->> 0)::date) or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."starts_on" desc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'desc') = 'asc' then
@@ -460,7 +459,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."starts_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."starts_on" asc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'desc') = 'desc' then
@@ -480,7 +479,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."starts_on" <= (v_after ->> 0)::date and ((x."starts_on" < (v_after ->> 0)::date) or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."starts_on" desc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'endsOn' and coalesce(v_dir, 'desc') = 'asc' then
@@ -500,7 +499,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."ends_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."ends_on" asc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'endsOn' and coalesce(v_dir, 'desc') = 'desc' then
@@ -520,7 +519,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."ends_on" <= (v_after ->> 0)::date and ((x."ends_on" < (v_after ->> 0)::date) or (x."ends_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."ends_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."ends_on" desc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -581,7 +580,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_171_periods.sql
 -- better-supabase module: periods
 -- @bsb-block periods@1 managed
--- @bsb-hash sha256:a19d17891305702fdc34fe85060b32c04c2d0615793c9c759853f2a5857a2a3c
+-- @bsb-hash sha256:2089aa8dccb23580e9a225abd4363bca486613649f6b3a1a702b02e6c40cc66e
 -- Dated periods per kind with open, closing, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1007,7 +1006,7 @@ grant execute on function "better_supabase"."reopen_period"(uuid, text) to authe
 
 -- An organization's periods, newest first. filters is { kind (a value or a
 -- list), status (a value or a list), sort, direction, facet, count, limit,
--- after, offset, paged, total, totalCap } (ADR 0749).
+-- after, paged, total, totalCap } (ADR 0749).
 create or replace function "better_supabase"."list_periods"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -1019,7 +1018,6 @@ as $$
 declare
   v_filters jsonb := coalesce(list_periods.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 500);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1036,8 +1034,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_periods.tenant is not null and coalesce(better_supabase.can('tenant', list_periods.tenant, 'periods.read'), false))) then
     raise exception 'not allowed to read periods' using errcode = '42501', hint = 'PERIOD_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'PERIOD_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'PERIOD_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('kind', 'status') then
@@ -1092,7 +1090,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."starts_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."starts_on" asc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -1112,7 +1110,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."starts_on" <= (v_after ->> 0)::date and ((x."starts_on" < (v_after ->> 0)::date) or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."starts_on" desc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1132,7 +1130,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."starts_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."starts_on" asc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1152,7 +1150,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."starts_on" <= (v_after ->> 0)::date and ((x."starts_on" < (v_after ->> 0)::date) or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."starts_on" desc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'endsOn' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1172,7 +1170,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."ends_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."ends_on" asc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'endsOn' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1192,7 +1190,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."ends_on" <= (v_after ->> 0)::date and ((x."ends_on" < (v_after ->> 0)::date) or (x."ends_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."ends_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."ends_on" desc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1256,7 +1254,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_171_periods.sql
 -- better-supabase module: periods
 -- @bsb-block periods@1 managed
--- @bsb-hash sha256:438d2b800e782d535dff619121f300a71d3d95af649940c00d4690f965b6ca49
+-- @bsb-hash sha256:2436ee7a4d634000df65b4c0756c32b27d621d196baffa6846440ac49fedb46c
 -- Dated periods per kind with open, closing, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1595,7 +1593,7 @@ grant execute on function "app_private"."reopen_period"(uuid, text) to authentic
 
 -- An organization's periods, newest first. filters is { kind (a value or a
 -- list), status (a value or a list), sort, direction, facet, count, limit,
--- after, offset, paged, total, totalCap } (ADR 0749).
+-- after, paged, total, totalCap } (ADR 0749).
 create or replace function "app_private"."list_periods"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -1607,7 +1605,6 @@ as $$
 declare
   v_filters jsonb := coalesce(list_periods.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 500);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1624,8 +1621,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_periods.tenant is not null and coalesce(better_supabase.can('tenant', list_periods.tenant, 'periods.read'), false))) then
     raise exception 'not allowed to read periods' using errcode = '42501', hint = 'PERIOD_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'PERIOD_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'PERIOD_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('kind', 'status') then
@@ -1680,7 +1677,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."starts_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."starts_on" asc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -1700,7 +1697,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."starts_on" <= (v_after ->> 0)::date and ((x."starts_on" < (v_after ->> 0)::date) or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."starts_on" desc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1720,7 +1717,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."starts_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."starts_on" asc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1740,7 +1737,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."starts_on" <= (v_after ->> 0)::date and ((x."starts_on" < (v_after ->> 0)::date) or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."starts_on" desc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'endsOn' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1760,7 +1757,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."ends_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."ends_on" asc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'endsOn' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1780,7 +1777,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."ends_on" <= (v_after ->> 0)::date and ((x."ends_on" < (v_after ->> 0)::date) or (x."ends_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."ends_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."ends_on" desc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1841,7 +1838,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_171_periods.sql
 -- better-supabase module: periods
 -- @bsb-block periods@1 managed
--- @bsb-hash sha256:7265f890f5e81ea8f6538e4cf7ed2db39241f250e2245cab08c523f67201d3e0
+-- @bsb-hash sha256:a24725f86553f53b6c3a6358f9e190f0096bcca79d8b5bff0e5626fb59147094
 -- Dated periods per kind with open, closing, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2175,7 +2172,7 @@ grant execute on function "better_supabase"."reopen_period"(uuid, text) to authe
 
 -- An organization's periods, newest first. filters is { kind (a value or a
 -- list), status (a value or a list), sort, direction, facet, count, limit,
--- after, offset, paged, total, totalCap } (ADR 0749).
+-- after, paged, total, totalCap } (ADR 0749).
 create or replace function "better_supabase"."list_periods"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -2187,7 +2184,6 @@ as $$
 declare
   v_filters jsonb := coalesce(list_periods.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 500);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2204,8 +2200,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_periods.tenant is not null and coalesce(better_supabase.can('tenant', list_periods.tenant, 'periods.read'), false))) then
     raise exception 'not allowed to read periods' using errcode = '42501', hint = 'PERIOD_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'PERIOD_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'PERIOD_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('kind', 'status') then
@@ -2260,7 +2256,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."starts_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."starts_on" asc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -2280,7 +2276,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."starts_on" <= (v_after ->> 0)::date and ((x."starts_on" < (v_after ->> 0)::date) or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."starts_on" desc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2300,7 +2296,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."starts_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."starts_on" asc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2320,7 +2316,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."starts_on" <= (v_after ->> 0)::date and ((x."starts_on" < (v_after ->> 0)::date) or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."starts_on" desc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'endsOn' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2340,7 +2336,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."ends_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."ends_on" asc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'endsOn' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2360,7 +2356,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."ends_on" <= (v_after ->> 0)::date and ((x."ends_on" < (v_after ->> 0)::date) or (x."ends_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."ends_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."ends_on" desc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2518,7 +2514,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_171_periods.sql
 -- better-supabase module: periods
 -- @bsb-block periods@1 managed
--- @bsb-hash sha256:63e54af74fde390e2d1a2f696dfa6761102d9f0b6177efd661fd36a3aeac2b34
+-- @bsb-hash sha256:8d78eef16793d61ee5d50e59848c8958d6099b7b4e1e8641c046a3ef1892d458
 -- Dated periods per kind with open, closing, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2849,7 +2845,7 @@ grant execute on function "better_supabase"."reopen_period"(uuid, text) to authe
 
 -- An organization's periods, newest first. filters is { kind (a value or a
 -- list), status (a value or a list), sort, direction, facet, count, limit,
--- after, offset, paged, total, totalCap } (ADR 0749).
+-- after, paged, total, totalCap } (ADR 0749).
 create or replace function "better_supabase"."list_periods"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -2861,7 +2857,6 @@ as $$
 declare
   v_filters jsonb := coalesce(list_periods.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 500);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2878,8 +2873,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_periods.tenant is not null and coalesce(better_supabase.can('tenant', list_periods.tenant, 'periods.read'), false))) then
     raise exception 'not allowed to read periods' using errcode = '42501', hint = 'PERIOD_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'PERIOD_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'PERIOD_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('kind', 'status') then
@@ -2934,7 +2929,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."starts_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."starts_on" asc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -2954,7 +2949,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."starts_on" <= (v_after ->> 0)::date and ((x."starts_on" < (v_after ->> 0)::date) or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."starts_on" desc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2974,7 +2969,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."starts_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."starts_on" asc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2994,7 +2989,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."starts_on" <= (v_after ->> 0)::date and ((x."starts_on" < (v_after ->> 0)::date) or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."starts_on" desc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'endsOn' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3014,7 +3009,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."ends_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."ends_on" asc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'endsOn' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3034,7 +3029,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."ends_on" <= (v_after ->> 0)::date and ((x."ends_on" < (v_after ->> 0)::date) or (x."ends_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."ends_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."ends_on" desc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -3095,7 +3090,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_171_periods.sql
 -- better-supabase module: periods
 -- @bsb-block periods@1 managed
--- @bsb-hash sha256:c1f9291678e2660652bbdd23bea14bfc773353c75bb84755ca409d83f010cdc0
+-- @bsb-hash sha256:9ccd23c3202106f675d5a92c9b0b69a5f06d59a07dc744c6bdb843d8bd5b96cf
 -- Dated periods per kind with open, closing, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3429,7 +3424,7 @@ grant execute on function "better_supabase"."reopen_period"(uuid, text) to authe
 
 -- An organization's periods, newest first. filters is { kind (a value or a
 -- list), status (a value or a list), sort, direction, facet, count, limit,
--- after, offset, paged, total, totalCap } (ADR 0749).
+-- after, paged, total, totalCap } (ADR 0749).
 create or replace function "better_supabase"."list_periods"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -3441,7 +3436,6 @@ as $$
 declare
   v_filters jsonb := coalesce(list_periods.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 500);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -3458,8 +3452,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_periods.tenant is not null and coalesce(better_supabase.can('tenant', list_periods.tenant, 'periods.read'), false))) then
     raise exception 'not allowed to read periods' using errcode = '42501', hint = 'PERIOD_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'PERIOD_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'PERIOD_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('kind', 'status') then
@@ -3514,7 +3508,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."starts_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."starts_on" asc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -3534,7 +3528,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."starts_on" <= (v_after ->> 0)::date and ((x."starts_on" < (v_after ->> 0)::date) or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."starts_on" desc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3554,7 +3548,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."starts_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."starts_on" asc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3574,7 +3568,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."starts_on" <= (v_after ->> 0)::date and ((x."starts_on" < (v_after ->> 0)::date) or (x."starts_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."starts_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."starts_on" desc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'endsOn' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3594,7 +3588,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."ends_on", x."kind", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."ends_on" asc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'endsOn' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3614,7 +3608,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or (x."status")::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."ends_on" <= (v_after ->> 0)::date and ((x."ends_on" < (v_after ->> 0)::date) or (x."ends_on" = (v_after ->> 0)::date and x."kind" > (v_after ->> 1)::text) or (x."ends_on" = (v_after ->> 0)::date and x."kind" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."ends_on" desc, x."kind" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;

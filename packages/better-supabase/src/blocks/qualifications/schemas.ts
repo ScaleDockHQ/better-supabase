@@ -6,7 +6,7 @@ import type {
 
 import { entitySchema } from "../entity-schema.ts";
 
-const HOLDER_TYPES = ["member", "company", "asset"] as const;
+const HOLDER_TYPES = ["member", "company", "asset", "employee"] as const;
 
 /** What `saveType` takes. */
 export const qualificationTypeInputSchema: EntitySchema<QualificationTypeInput> =
@@ -40,6 +40,7 @@ export const qualificationGrantInputSchema: EntitySchema<QualificationGrantInput
       grantedOn: { kind: "plainDate", optional: true },
       evidenceAttachmentId: { kind: "uuid", optional: true },
       evidenceNote: { kind: "string", optional: true, maxLength: 10_000 },
+      level: { kind: "integer", optional: true, minimum: 1, maximum: 5 },
       fields: {
         kind: "json",
         optional: true,

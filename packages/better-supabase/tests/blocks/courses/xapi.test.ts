@@ -34,6 +34,34 @@ describe("xAPI statements", () => {
     expect(JSON.stringify(data?.actor)).not.toContain("mailto");
   });
 
+  it("takes a Temporal.Instant and refuses a future timestamp", () => {
+    const object = { id: "https://app.example/lessons/2" };
+
+    const instant = xapiStatement({
+      actor,
+      verb: "completed",
+      object,
+      timestamp: Temporal.Instant.from("2026-10-01T10:00:00Z"),
+    });
+
+    expect(instant.ok && instant.data.timestamp).toBe(
+      "2026-10-01T10:00:00.000Z",
+    );
+
+    const future = xapiStatement({
+      actor,
+      verb: "completed",
+      object,
+      timestamp: Temporal.Now.instant().add({ hours: 1 }),
+    });
+
+    expect(
+      !future.ok &&
+        future.error.kind === "validation" &&
+        future.error.issues[0]?.path,
+    ).toEqual(["timestamp"]);
+  });
+
   it("picks passed or failed for a quiz and checks the score", () => {
     const quiz = { id: "https://app.example/quizzes/1" };
 

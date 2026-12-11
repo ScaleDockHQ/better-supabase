@@ -374,6 +374,7 @@ describe("testAdapter", () => {
         }).tool({
           name: "run",
           description: "Runs the module.",
+          permission: null,
           run: (_a, ctx) => run(ctx),
         });
 

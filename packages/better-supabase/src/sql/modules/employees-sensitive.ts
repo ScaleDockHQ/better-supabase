@@ -58,9 +58,14 @@ const DETAILS: readonly Detail[] = [
   {
     key: "personalEmail",
     column: "personalEmail",
-    value: (v) => `nullif(trim(${v}), '')`,
+    value: (v) => `lower(nullif(trim(${v}), ''))`,
   },
-  { key: "phone", column: "phone", value: (v) => `nullif(trim(${v}), '')` },
+  {
+    key: "phone",
+    column: "phone",
+    value: (v) =>
+      `nullif(better_supabase.normalize_phone(nullif(trim(${v}), '')), '')`,
+  },
   {
     key: "address",
     column: "address",

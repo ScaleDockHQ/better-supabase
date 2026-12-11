@@ -113,7 +113,7 @@ export function calendarPageSql(h: CalendarPageParts): string {
 -- status, subjectType, subjectId (each a value or a list), from, to (the first
 -- value counts: events that overlap the window), search (title, location),
 -- sort (startsAt, title, updatedAt), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function ${fn("page_calendar_events")}(filters jsonb default '{}')
 returns jsonb
 language plpgsql

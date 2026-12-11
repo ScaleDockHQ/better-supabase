@@ -14,7 +14,7 @@ import { AsyncResult } from "../../../src/core/result.ts";
 import { signingKey, store } from "./fixtures.ts";
 
 const ISSUER = "https://tx.example";
-const RECEIVER = { receiver: "rx" };
+const RECEIVER = { receiver: "rx", appWide: true };
 const STREAM = "/ssf/stream";
 
 type Options = Parameters<typeof createSsfTransmitter>[0];
@@ -110,6 +110,21 @@ describe("transmitter methods", () => {
     expect(!result.ok && result.error.message).toMatch(
       /Unknown stream status weird/,
     );
+  });
+
+  it("refuses a stream without a tenant unless it is app-wide", async () => {
+    const r = await rig();
+
+    const result = await r.transmitter.createStream({
+      receiver: { receiver: "rx" },
+      method: "poll",
+      eventsRequested: [CAEP_EVENTS.sessionRevoked],
+    });
+
+    expect(!result.ok && result.error).toMatchObject({
+      kind: "invalid_input",
+      message: expect.stringMatching(/needs a tenant/),
+    });
   });
 
   it("keeps the tenant and a list of audiences on the stream and its credential", async () => {

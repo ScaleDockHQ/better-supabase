@@ -1,6 +1,6 @@
 -- better-supabase module: passes
 -- @bsb-block passes@2 managed
--- @bsb-hash sha256:93ba5c1a62abbbfdc03468167064d37cb1cbb999eb5aafbb1dc2430f5260a3cc
+-- @bsb-hash sha256:341306d947162a30a82458161ca7426dfd2e470f84803860d8efc46ca1766f96
 -- Admission passes on QR codes and NFC tags, signed with the signing-keys block: a ticket for a booking or a pass with a number of uses for a resource, a log of every scan, class credits that pay for bookings and come back on an early cancellation, and drop-ins counted against the resource's capacity with its bookings.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -63,7 +63,7 @@ create table "better_supabase"."pass_check_ins" (
   "created_at" timestamptz not null default now(),
   constraint bsb_pass_check_ins_check check ("admitted" = ("reason" is null))
 );
-create index "pass_check_ins_log_idx" on "better_supabase"."pass_check_ins" ("pass_id", "created_at" desc);
+create index "pass_check_ins_log_idx" on "better_supabase"."pass_check_ins" ("pass_id", "created_at" desc, "id" desc);
 create index "pass_check_ins_drop_in_idx" on "better_supabase"."pass_check_ins" ("resource_id", "created_at") where "admitted" and "booking_id" is null;
 alter table "better_supabase"."pass_check_ins" enable row level security;
 revoke all on "better_supabase"."pass_check_ins" from public, anon, authenticated;
@@ -360,7 +360,9 @@ revoke execute on function "better_supabase"."check_in_pass"(uuid, text, text, t
 grant execute on function "better_supabase"."check_in_pass"(uuid, text, text, text, uuid) to authenticated, service_role;
 
 -- A tenant's passes, newest first, filtered by holder, record or status.
-create or replace function "better_supabase"."list_passes"(tenant uuid, holder_user uuid default null, subject_type text default null, subject_id text default null, status text default null, before timestamptz default null, page_size integer default 50)
+-- before and before_id (the last pass's createdAt and id) page back.
+
+create or replace function "better_supabase"."list_passes"(tenant uuid, holder_user uuid default null, subject_type text default null, subject_id text default null, status text default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -381,19 +383,19 @@ begin
         and (list_passes.holder_user is null or x."holder_id" = list_passes.holder_user)
         and (list_passes.subject_type is null or (x."subject_type" = list_passes.subject_type and x."subject_id" = list_passes.subject_id))
         and (list_passes.status is null or x."status" = list_passes.status)
-        and (list_passes.before is null or x."created_at" < list_passes.before)
+        and (list_passes.before is null or (x."created_at", x."id") < (list_passes.before, coalesce(list_passes.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       order by x."created_at" desc, x."id" desc
       limit least(greatest(coalesce(list_passes.page_size, 50), 1), 500)
     ) z
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_passes"(uuid, uuid, text, text, text, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_passes"(uuid, uuid, text, text, text, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_passes"(uuid, uuid, text, text, text, timestamptz, uuid, integer) from public, anon;
+grant execute on function "better_supabase"."list_passes"(uuid, uuid, text, text, text, timestamptz, uuid, integer) to authenticated, service_role;
 
 -- A tenant's passes as a keyset page, newest first (ADR 0749, 0779). filters is
 -- { holderUserId, status (each a value or a list of them), sort, direction,
--- facet, count, limit, after, offset, paged, total, totalCap }.
+-- facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_passes"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -407,7 +409,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -424,8 +425,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_passes.tenant, 'passes.read'), false)) then
     raise exception 'not allowed to read passes' using errcode = '42501', hint = 'PASS_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'PASS_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'PASS_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -483,7 +484,7 @@ begin
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -504,7 +505,7 @@ begin
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -525,7 +526,7 @@ begin
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -546,7 +547,7 @@ begin
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'validFrom' and coalesce(v_dir, 'desc') = 'asc' then
@@ -567,7 +568,7 @@ begin
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (x."starts_at" >= (v_after ->> 0)::timestamptz and ((x."starts_at" > (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."starts_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'validFrom' and coalesce(v_dir, 'desc') = 'desc' then
@@ -588,7 +589,7 @@ begin
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (x."starts_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'validUntil' and coalesce(v_dir, 'asc') = 'asc' then
@@ -609,7 +610,7 @@ begin
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (coalesce(x."expires_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."expires_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."expires_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."expires_at", 'infinity'::timestamptz) asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'validUntil' and coalesce(v_dir, 'asc') = 'desc' then
@@ -630,7 +631,7 @@ begin
         and (v_search is null or coalesce(x."holder_name", '') ilike v_search or coalesce(x."holder_email", '') ilike v_search)
         and (v_after is null or (coalesce(x."expires_at", 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."expires_at", 'infinity'::timestamptz) desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -673,8 +674,10 @@ $$;
 revoke execute on function "better_supabase"."my_passes"() from public, anon;
 grant execute on function "better_supabase"."my_passes"() to authenticated, service_role;
 
--- A pass's scans, newest first.
-create or replace function "better_supabase"."list_pass_check_ins"(pass_id uuid, before timestamptz default null, page_size integer default 50)
+-- A pass's scans, newest first; before and before_id (the last scan's
+-- createdAt and id) page back.
+
+create or replace function "better_supabase"."list_pass_check_ins"(pass_id uuid, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -695,15 +698,15 @@ begin
       select jsonb_build_object('id', y."id", 'organizationId', y."tenant_id"::text, 'passId', y."pass_id", 'resourceId', y."resource_id", 'bookingId', y."booking_id", 'gate', y."gate", 'method', y."method", 'admitted', y."admitted", 'reason', y."reason", 'checkedInBy', y."checked_in_by", 'createdAt', y."created_at") as item, y."created_at" as created, y."id" as id
       from "better_supabase"."pass_check_ins" y
       where y."pass_id" = v_pass."id"
-        and (list_pass_check_ins.before is null or y."created_at" < list_pass_check_ins.before)
+        and (list_pass_check_ins.before is null or (y."created_at", y."id") < (list_pass_check_ins.before, coalesce(list_pass_check_ins.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       order by y."created_at" desc, y."id" desc
       limit least(greatest(coalesce(list_pass_check_ins.page_size, 50), 1), 500)
     ) z
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_pass_check_ins"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_pass_check_ins"(uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_pass_check_ins"(uuid, timestamptz, uuid, integer) from public, anon;
+grant execute on function "better_supabase"."list_pass_check_ins"(uuid, timestamptz, uuid, integer) to authenticated, service_role;
 
 -- How full a resource is now: seats taken by bookings and drop-ins admitted
 -- within the drop-in length, for a door display.
@@ -917,6 +920,10 @@ $$;
 revoke execute on function "better_supabase"."list_pass_credits"(uuid) from public, anon;
 grant execute on function "better_supabase"."list_pass_credits"(uuid) to authenticated, service_role;
 
+create trigger bsb_updated_at before update on "better_supabase"."passes"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.passes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"pass","event_prefix":"pass"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.pass_check_ins deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"pass_check_in","event_prefix":"pass_check_in"}');
@@ -962,15 +969,15 @@ as $$ select "better_supabase"."check_in_pass"($1, $2, $3, $4, $5) $$;
 revoke execute on function "api"."check_in_pass"(uuid, text, text, text, uuid) from public, anon;
 grant execute on function "api"."check_in_pass"(uuid, text, text, text, uuid) to authenticated, service_role;
 
-create or replace function "api"."list_passes"(tenant uuid, holder_user uuid default null, subject_type text default null, subject_id text default null, status text default null, before timestamptz default null, page_size integer default 50)
+create or replace function "api"."list_passes"(tenant uuid, holder_user uuid default null, subject_type text default null, subject_id text default null, status text default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."list_passes"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."list_passes"(uuid, uuid, text, text, text, timestamptz, integer) from public, anon;
-grant execute on function "api"."list_passes"(uuid, uuid, text, text, text, timestamptz, integer) to authenticated, service_role;
+as $$ select "better_supabase"."list_passes"($1, $2, $3, $4, $5, $6, $7, $8) $$;
+revoke execute on function "api"."list_passes"(uuid, uuid, text, text, text, timestamptz, uuid, integer) from public, anon;
+grant execute on function "api"."list_passes"(uuid, uuid, text, text, text, timestamptz, uuid, integer) to authenticated, service_role;
 
 create or replace function "api"."page_passes"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -992,15 +999,15 @@ as $$ select "better_supabase"."my_passes"() $$;
 revoke execute on function "api"."my_passes"() from public, anon;
 grant execute on function "api"."my_passes"() to authenticated, service_role;
 
-create or replace function "api"."list_pass_check_ins"(pass_id uuid, before timestamptz default null, page_size integer default 50)
+create or replace function "api"."list_pass_check_ins"(pass_id uuid, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."list_pass_check_ins"($1, $2, $3) $$;
-revoke execute on function "api"."list_pass_check_ins"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "api"."list_pass_check_ins"(uuid, timestamptz, integer) to authenticated, service_role;
+as $$ select "better_supabase"."list_pass_check_ins"($1, $2, $3, $4) $$;
+revoke execute on function "api"."list_pass_check_ins"(uuid, timestamptz, uuid, integer) from public, anon;
+grant execute on function "api"."list_pass_check_ins"(uuid, timestamptz, uuid, integer) to authenticated, service_role;
 
 create or replace function "api"."pass_occupancy"(resource_id uuid)
 returns jsonb

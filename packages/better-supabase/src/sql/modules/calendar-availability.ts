@@ -19,6 +19,13 @@ import {
   recurrenceSql,
 } from "./calendar-features.ts";
 import {
+  cycleWeekOf,
+  defaultHoursFunctions,
+  unusedWorkingHoursColumns,
+  workingHoursPeople,
+  workingHoursSettings,
+} from "./calendar-working-hours.ts";
+import {
   leaveEndPart,
   leaveRequestUser,
   leaveStartPart,
@@ -28,18 +35,21 @@ import { moduleOperations } from "./permissions-model.ts";
 /** The weekly hours a member works, in their own time zone. */
 export const WORKING_HOURS_TABLE: BlockSqlTableSpec = {
   name: "calendar_working_hours",
-  app: {},
+  app: { unused: unusedWorkingHoursColumns },
   lifecycle: { tenant: "tenant", user: "user", export: true },
   optionalTable: true,
   columns: {
     id: "id",
     tenant: "tenant_id",
     user: "user_id",
+    employee: "employee_id",
     weekday: "weekday",
+    cycleWeek: "cycle_week",
     startsAt: "starts_at",
     endsAt: "ends_at",
     tz: "tz",
   },
+  optional: ["user", "employee", "cycleWeek"],
 };
 
 export const EVENT_KINDS = "('event', 'out_of_office', 'focus_time')";
@@ -173,7 +183,7 @@ function busyBlocks(ctx: BlockSqlContext): string {
   }
 
   const hoursTz = ctx.hasTable("workingHours")
-    ? `coalesce((select h.${ctx.col("workingHours", "tz")} from ${ctx.table("workingHours")} h where h.${ctx.col("workingHours", "tenant")} = calendar_busy_blocks.tenant and h.${ctx.col("workingHours", "user")} = ${ctx.installed("leave") ? leaveRequestUser(ctx.of("leave"), "r") : "r.user_id"} limit 1), 'UTC')`
+    ? `coalesce((select h.${ctx.col("workingHours", "tz")} from ${ctx.table("workingHours")} h where h.${ctx.col("workingHours", "tenant")} = calendar_busy_blocks.tenant and ${workingHoursPeople(ctx).userOf(`h.${workingHoursPeople(ctx).col}`)} = ${ctx.installed("leave") ? leaveRequestUser(ctx.of("leave"), "r") : "r.user_id"} limit 1), 'UTC')`
     : "'UTC'";
 
   const eventBlocks =
@@ -265,11 +275,31 @@ function workingHoursFunctions(ctx: BlockSqlContext): string {
   const allowed = (tenant: string, key: string) =>
     `(auth.role() = 'service_role' or ${ctx.scope.can(tenant, key)})`;
 
-  return `
+  const settings = workingHoursSettings(ctx);
+  const people = workingHoursPeople(ctx);
+  const byEmployee = settings.employee;
+  const cycle = settings.cycleWeeks > 1;
+  const person = people.col;
+  const staff = byEmployee ? ctx.of("employees") : undefined;
+
+  const st = (column: string): string => staff?.col("employees", column) ?? "";
+
+  const resolve = byEmployee
+    ? `coalesce(set_calendar_working_hours.employee_id, (select we.${st("id")} from ${staff?.table("employees") ?? ""} we where we.${st("tenant")} = set_calendar_working_hours.tenant and we.${st("user")} = coalesce(set_calendar_working_hours.user_id, auth.uid()) limit 1))`
+    : "coalesce(set_calendar_working_hours.user_id, auth.uid())";
+
+  const userToo = byEmployee && ctx.has("workingHours", "user");
+
+  const cycleCheck = cycle
+    ? `
+        or coalesce(x ->> 'week', '1') !~ '^[1-${settings.cycleWeeks}]$'`
+    : "";
+
+  return `${defaultHoursFunctions(ctx)}
 -- Replaces a member's weekly hours: hours is [{ weekday, start, end }] with
 -- ISO weekdays (1 is Monday) and local times in tz. Members set their own;
 -- calendar managers set anyone's. An empty list clears them.
-create or replace function ${ctx.fn("set_calendar_working_hours")}(tenant ${ctx.idType}, user_id uuid, tz text, hours jsonb)
+create or replace function ${ctx.fn("set_calendar_working_hours")}(tenant ${ctx.idType}, user_id uuid, tz text, hours jsonb${byEmployee ? ", employee_id uuid default null" : ""})
 returns integer
 language plpgsql
 security definer
@@ -277,15 +307,22 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 declare
-  v_user uuid := coalesce(set_calendar_working_hours.user_id, auth.uid());
+  v_user uuid := ${resolve};
   v_count integer;
 begin
   if v_user is null then
-    ${fail("CALENDAR_FORBIDDEN", "sign in or pass a user id")}
-  end if;
+    ${fail("CALENDAR_FORBIDDEN", byEmployee ? "sign in as an employee or pass an employee id" : "sign in or pass a user id")}
+  end if;${
+    byEmployee
+      ? `
+  if not exists (select 1 from ${staff?.table("employees") ?? ""} we where we.${st("tenant")} = set_calendar_working_hours.tenant and we.${st("id")} = v_user) then
+    ${fail("CALENDAR_FORBIDDEN", "the employee isn't in this organization")}
+  end if;`
+      : ""
+  }
   if not (
     ${allowed("set_calendar_working_hours.tenant", manage)}
-    or (coalesce(v_user = auth.uid(), false) and ${ctx.scope.can("set_calendar_working_hours.tenant", read)})
+    or (coalesce(${people.userOf("v_user")} = auth.uid(), false) and ${ctx.scope.can("set_calendar_working_hours.tenant", read)})
   ) then
     ${fail("CALENDAR_FORBIDDEN", "not allowed to set these working hours")}
   end if;
@@ -298,43 +335,109 @@ begin
       when jsonb_typeof(x) <> 'object'
         or coalesce(x ->> 'weekday', '') !~ '^[1-7]$'
         or coalesce(x ->> 'start', '') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
-        or coalesce(x ->> 'end', '') !~ '^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$' then true
+        or coalesce(x ->> 'end', '') !~ '^(([01][0-9]|2[0-3]):[0-5][0-9]|24:00)$'${cycleCheck} then true
       else x ->> 'end' <> '24:00' and (x ->> 'end')::time <= (x ->> 'start')::time
     end
   ) then
-    ${fail("CALENDAR_HOURS_INVALID", "hours must be [{ weekday 1-7, start HH:MM, end HH:MM }] with end after start", "22023")}
+    ${fail("CALENDAR_HOURS_INVALID", `hours must be [{ weekday 1-7, start HH:MM, end HH:MM${cycle ? `, week 1-${settings.cycleWeeks}` : ""} }] with end after start`, "22023")}
   end if;
-  delete from ${hours} where ${h("tenant")} = set_calendar_working_hours.tenant and ${h("user")} = v_user;
-  insert into ${hours} (${h("tenant")}, ${h("user")}, ${h("weekday")}, ${h("startsAt")}, ${h("endsAt")}, ${h("tz")})
-  select distinct set_calendar_working_hours.tenant, v_user, (x ->> 'weekday')::smallint, (x ->> 'start')::time, (x ->> 'end')::time, coalesce(set_calendar_working_hours.tz, 'UTC')
+  delete from ${hours} where ${h("tenant")} = set_calendar_working_hours.tenant and ${person} = v_user;
+  insert into ${hours} (${h("tenant")}, ${person}${userToo ? `, ${h("user")}` : ""}, ${h("weekday")}${cycle ? `, ${h("cycleWeek")}` : ""}, ${h("startsAt")}, ${h("endsAt")}, ${h("tz")})
+  select distinct set_calendar_working_hours.tenant, v_user${userToo ? `, ${people.userOf("v_user")}` : ""}, (x ->> 'weekday')::smallint${cycle ? ", coalesce((x ->> 'week')::smallint, 1)" : ""}, (x ->> 'start')::time, (x ->> 'end')::time, coalesce(set_calendar_working_hours.tz, 'UTC')
   from jsonb_array_elements(coalesce(set_calendar_working_hours.hours, '[]'::jsonb)) x;
   get diagnostics v_count = row_count;
   return v_count;
 end;
 $$;
-${userGrant(`${ctx.fn("set_calendar_working_hours")}(${ctx.idType}, uuid, text, jsonb)`)}
+${userGrant(`${ctx.fn("set_calendar_working_hours")}(${ctx.idType}, uuid, text, jsonb${byEmployee ? ", uuid" : ""})`)}
 
 -- [{ userId, tz, hours: [{ weekday, start, end }] }] for the members that set
 -- working hours. Runs as the caller, so the table's policy decides.
-create or replace function ${ctx.fn("list_calendar_working_hours")}(tenant ${ctx.idType}, user_ids uuid[])
+create or replace function ${ctx.fn("list_calendar_working_hours")}(tenant ${ctx.idType}, user_ids uuid[]${byEmployee ? ", employee_ids uuid[] default null" : ""})
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('userId', w.user_id, 'tz', w.tz, 'hours', w.hours) order by w.user_id), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('userId', ${byEmployee ? people.userOf("w.user_id") : "w.user_id"}${byEmployee ? ", 'employeeId', w.user_id" : ""}, 'tz', w.tz, 'hours', w.hours) order by w.user_id), '[]'::jsonb)
   from (
-    select h.${h("user")} as user_id, min(h.${h("tz")}) as tz,
-      jsonb_agg(jsonb_build_object('weekday', h.${h("weekday")}, 'start', to_char(h.${h("startsAt")}, 'HH24:MI'), 'end', case when h.${h("endsAt")} = time '24:00' then '24:00' else to_char(h.${h("endsAt")}, 'HH24:MI') end) order by h.${h("weekday")}, h.${h("startsAt")}) as hours
+    select h.${person} as user_id, min(h.${h("tz")}) as tz,
+      jsonb_agg(jsonb_build_object('weekday', h.${h("weekday")}${cycle ? `, 'week', h.${h("cycleWeek")}` : ""}, 'start', to_char(h.${h("startsAt")}, 'HH24:MI'), 'end', case when h.${h("endsAt")} = time '24:00' then '24:00' else to_char(h.${h("endsAt")}, 'HH24:MI') end) order by ${cycle ? `h.${h("cycleWeek")}, ` : ""}h.${h("weekday")}, h.${h("startsAt")}) as hours
     from ${hours} h
     where h.${h("tenant")} = list_calendar_working_hours.tenant
-      and (list_calendar_working_hours.user_ids is null or h.${h("user")} = any (list_calendar_working_hours.user_ids))
-    group by h.${h("user")}
+      and (list_calendar_working_hours.user_ids is null or ${byEmployee ? people.userOf(`h.${person}`) : `h.${h("user")}`} = any (list_calendar_working_hours.user_ids))${
+        byEmployee
+          ? `
+      and (list_calendar_working_hours.employee_ids is null or h.${person} = any (list_calendar_working_hours.employee_ids))`
+          : ""
+      }
+    group by h.${person}
   ) w
 $$;
-${userGrant(`${ctx.fn("list_calendar_working_hours")}(${ctx.idType}, uuid[])`)}
+${userGrant(`${ctx.fn("list_calendar_working_hours")}(${ctx.idType}, uuid[]${byEmployee ? ", uuid[]" : ""})`)}
 `;
+}
+
+/**
+ * The free/busy `hours` CTE with employee owners, a rota of several weeks or
+ * the organization's default week: rows of (user_id, tz, during, brk), where
+ * brk marks a default break that comes off the working hours.
+ */
+function extendedHours(ctx: BlockSqlContext): string {
+  const settings = workingHoursSettings(ctx);
+  const people = workingHoursPeople(ctx);
+  const h = (column: string) => `h.${ctx.col("workingHours", column)}`;
+  const user = people.userOf(`h.${people.col}`);
+
+  const days = (tz: string): string => `cross join lateral generate_series(
+      ((calendar_free_busy.range_start at time zone ${tz})::date - 1)::timestamp,
+      ((calendar_free_busy.range_end at time zone ${tz})::date)::timestamp,
+      interval '1 day'
+    ) d (day)`;
+
+  const week = (column: string): string =>
+    settings.cycleWeeks > 1
+      ? `
+      and ${column} = ${cycleWeekOf(settings, "d.day")}`
+      : "";
+
+  const own = `
+    select ${user} as user_id, ${h("tz")} as tz,
+      tstzrange((d.day + ${h("startsAt")}) at time zone ${h("tz")}, (d.day + ${h("endsAt")}) at time zone ${h("tz")}) * v_window as during,
+      false as brk
+    from ${ctx.table("workingHours")} h
+    ${days(h("tz"))}
+    where ${h("tenant")} = calendar_free_busy.tenant
+      and ${user} = any (calendar_free_busy.user_ids)
+      and extract(isodow from d.day) = ${h("weekday")}${week(h("cycleWeek"))}`;
+
+  if (!settings.defaults) {
+    return `,
+  hours as (${own}
+  )`;
+  }
+
+  const f = (column: string) => `f.${ctx.col("defaultHours", column)}`;
+
+  return `,
+  hours as (${own}
+    union all
+    select m.user_id, ${f("tz")},
+      tstzrange((d.day + ${f("startsAt")}) at time zone ${f("tz")}, (d.day + ${f("endsAt")}) at time zone ${f("tz")}) * v_window,
+      ${f("kind")} = 'break'
+    from unnest(calendar_free_busy.user_ids) m (user_id)
+    cross join ${ctx.table("defaultHours")} f
+    ${days(f("tz"))}
+    where ${f("tenant")} = calendar_free_busy.tenant
+      and m.user_id is not null
+      and not ${f("paid")}
+      and extract(isodow from d.day) = ${f("weekday")}${week(f("cycleWeek"))}
+      and not exists (
+        select 1 from ${ctx.table("workingHours")} h
+        where ${h("tenant")} = calendar_free_busy.tenant and ${user} = m.user_id
+      )
+  )`;
 }
 
 function freeBusy(ctx: BlockSqlContext): string {
@@ -343,8 +446,17 @@ function freeBusy(ctx: BlockSqlContext): string {
   const read = ctx.permission("read", perms.read);
   const h = (column: string) => `h.${ctx.col("workingHours", column)}`;
 
-  const hours = ctx.hasTable("workingHours")
-    ? `,
+  const settings = ctx.hasTable("workingHours")
+    ? workingHoursSettings(ctx)
+    : undefined;
+
+  const plain =
+    settings === undefined ||
+    (!settings.employee && settings.cycleWeeks === 1 && !settings.defaults);
+
+  const table = ctx.hasTable("workingHours");
+
+  const plainHours = (): string => `,
   hours as (
     select ${h("user")} as user_id, ${h("tz")} as tz,
       tstzrange((d.day + ${h("startsAt")}) at time zone ${h("tz")}, (d.day + ${h("endsAt")}) at time zone ${h("tz")}) * v_window as during
@@ -357,15 +469,20 @@ function freeBusy(ctx: BlockSqlContext): string {
     where ${h("tenant")} = calendar_free_busy.tenant
       and ${h("user")} = any (calendar_free_busy.user_ids)
       and extract(isodow from d.day) = ${h("weekday")}
-  )`
-    : "";
+  )`;
 
-  const working = ctx.hasTable("workingHours")
-    ? `,
+  const plainWorking = (): string => `,
       'tz', (select min(w.tz) from hours w where w.user_id = u.user_id),
       'workingHours', case when exists (select 1 from hours w where w.user_id = u.user_id)
-        then ${rangesJson("(select range_agg(w.during) from hours w where w.user_id = u.user_id)")} end`
-    : "";
+        then ${rangesJson("(select range_agg(w.during) from hours w where w.user_id = u.user_id)")} end`;
+
+  const extendedWorking = (): string => `,
+      'tz', (select min(w.tz) from hours w where w.user_id = u.user_id),
+      'workingHours', case when exists (select 1 from hours w where w.user_id = u.user_id and not w.brk)
+        then ${rangesJson("(select range_agg(w.during) filter (where not w.brk) - coalesce(range_agg(w.during) filter (where w.brk), '{}'::tstzmultirange) from hours w where w.user_id = u.user_id)")} end`;
+
+  const hours = table ? (plain ? plainHours() : extendedHours(ctx)) : "";
+  const working = table ? (plain ? plainWorking() : extendedWorking()) : "";
 
   const of = (filter: string) =>
     rangesJson(
@@ -543,19 +660,35 @@ export function workingHoursTable(ctx: BlockSqlContext): string {
   const name = ctx.tableName("workingHours").name;
   const read = ctx.permission("read", moduleOperations("calendar").read);
 
+  const settings = workingHoursSettings(ctx);
+  const people = workingHoursPeople(ctx);
+  const cycle = settings.cycleWeeks > 1;
+
+  const person = settings.employee
+    ? `${ctx.has("workingHours", "user") ? `${h("user")} uuid,\n  ` : ""}${h("employee")} uuid not null`
+    : `${h("user")} uuid not null`;
+
+  const week = cycle
+    ? `\n  ${h("cycleWeek")} smallint not null default 1 check (${h("cycleWeek")} between 1 and ${settings.cycleWeeks}),`
+    : "";
+
+  const own = settings.employee
+    ? `${people.userOf(people.col)} = (select auth.uid())`
+    : `${h("user")} = (select auth.uid())`;
+
   return `create table if not exists ${hours} (
   ${h("id")} uuid primary key default gen_random_uuid(),
   ${h("tenant")} ${ctx.idType} not null,
-  ${h("user")} uuid not null,
-  ${h("weekday")} smallint not null check (${h("weekday")} between 1 and 7),
+  ${person},
+  ${h("weekday")} smallint not null check (${h("weekday")} between 1 and 7),${week}
   ${h("startsAt")} time not null,
   ${h("endsAt")} time not null,
   ${h("tz")} text not null default 'UTC',
   check (${h("endsAt")} > ${h("startsAt")}),
-  unique (${h("tenant")}, ${h("user")}, ${h("weekday")}, ${h("startsAt")})
+  unique (${h("tenant")}, ${people.col}, ${h("weekday")}, ${cycle ? `${h("cycleWeek")}, ` : ""}${h("startsAt")})
 );
 ${lockTable(hours, { read: true })}
-${renderPolicy(makePolicy({ table: hours, name: `${name}_read`, command: "select", roles: ["authenticated"], using: `${ctx.scope.check(h("tenant"), read)} or ${h("user")} = (select auth.uid())` }), { target: hours })}
+${renderPolicy(makePolicy({ table: hours, name: `${name}_read`, command: "select", roles: ["authenticated"], using: `${ctx.scope.check(h("tenant"), read)} or ${own}` }), { target: hours })}
 `;
 }
 
@@ -582,14 +715,32 @@ export function availabilityContract(
       ? [
           {
             name: "set_calendar_working_hours",
-            args: ["{id}", "uuid", "text", "jsonb"],
+            args: workingHoursSettings(ctx).employee
+              ? ["{id}", "uuid", "text", "jsonb", "uuid"]
+              : ["{id}", "uuid", "text", "jsonb"],
             returns: "integer",
           },
           {
             name: "list_calendar_working_hours",
-            args: ["{id}", "uuid[]"],
+            args: workingHoursSettings(ctx).employee
+              ? ["{id}", "uuid[]", "uuid[]"]
+              : ["{id}", "uuid[]"],
             returns: "jsonb",
           },
+          ...(workingHoursSettings(ctx).defaults
+            ? [
+                {
+                  name: "set_calendar_default_hours",
+                  args: ["{id}", "text", "jsonb", "jsonb"],
+                  returns: "integer",
+                },
+                {
+                  name: "get_calendar_default_hours",
+                  args: ["{id}"],
+                  returns: "jsonb",
+                },
+              ]
+            : []),
         ]
       : []),
   ];

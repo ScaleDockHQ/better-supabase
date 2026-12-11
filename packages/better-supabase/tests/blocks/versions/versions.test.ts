@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { createVersions } from "../../../src/blocks/versions/index.ts";
+import {
+  createVersions,
+  versionContentHash,
+} from "../../../src/blocks/versions/index.ts";
 
 const DOC = { type: "doc", id: "d1" };
 
@@ -290,5 +293,28 @@ describe("versions page", () => {
       .orThrow();
 
     expect(page.items.map((version) => version.id)).toEqual(["v1"]);
+  });
+});
+
+describe("versionContentHash", () => {
+  it("hashes the canonical JSON of the content and the file hash, else the path", async () => {
+    const sha = (text: string): Promise<string> =>
+      crypto.subtle
+        .digest("SHA-256", new TextEncoder().encode(text))
+        .then((digest) => Buffer.from(digest).toString("hex"));
+
+    expect(await versionContentHash({ content: { b: 1, a: [1.5, "x"] } })).toBe(
+      await sha('{"a":[1.5,"x"],"b":1}'),
+    );
+    expect(
+      await versionContentHash({
+        content: { a: 1 },
+        fileSha256: "f".repeat(64),
+        storagePath: "docs/a.pdf",
+      }),
+    ).toBe(await sha(`{"a":1}${"f".repeat(64)}`));
+    expect(await versionContentHash({ storagePath: "docs/a.pdf" })).toBe(
+      await sha("docs/a.pdf"),
+    );
   });
 });

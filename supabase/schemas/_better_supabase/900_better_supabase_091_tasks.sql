@@ -1,6 +1,6 @@
 -- better-supabase module: tasks
 -- @bsb-block tasks@10 managed
--- @bsb-hash sha256:9422846cf4554ca98a91aa854c514ba8556b7af6f41f846a97d2087de3f909da
+-- @bsb-hash sha256:a715de8b2fb58006d92367857daa198c99ad6d2182b5168c6f740255b1e25970
 -- @bsb-names tasks task=work_item/work_items project=work_project/work_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -84,6 +84,7 @@ create table "better_supabase"."work_items" (
   "start_at" timestamptz,
   "end_at" timestamptz,
   "due_at" timestamptz,
+  "due_on" date,
   "pipeline_id" uuid,
   "stage_id" uuid,
   "stage_entered_at" timestamptz,
@@ -421,7 +422,7 @@ begin
       raise exception 'the parent is in another organization' using errcode = '22023', hint = 'TASK_PARENT_INVALID';
     end if;
   end if;
-  if tg_op = 'UPDATE' and old."locked" and not (auth.role() = 'service_role') and (new."start_at" is distinct from old."start_at" or new."end_at" is distinct from old."end_at" or new."due_at" is distinct from old."due_at") then
+  if tg_op = 'UPDATE' and old."locked" and not (auth.role() = 'service_role') and (new."start_at" is distinct from old."start_at" or new."end_at" is distinct from old."end_at" or new."due_at" is distinct from old."due_at" or new."due_on" is distinct from old."due_on") then
     raise exception 'the item is locked; its dates can''t change' using errcode = '55000', hint = 'TASK_LOCKED';
   end if;
   if tg_op = 'INSERT' then
@@ -502,7 +503,7 @@ grant execute on function "better_supabase"."work_item_claim"(uuid) to authentic
 
 -- Creates a work item. attrs: title (required), body, parentId, teamId,
 -- projectId, iterationId, priority (0 none, 1 low, 2 medium, 3 high, 4 urgent), estimate,
--- progress, startAt, endAt, dueAt, pipelineId, stageId, and fields (the
+-- progress, startAt, endAt, dueAt, dueOn, pipelineId, stageId, and fields (the
 -- extra columns, by name). assignees: user ids.
 create or replace function "better_supabase"."create_work_item"(tenant uuid, attrs jsonb, assignees uuid[])
 returns jsonb
@@ -567,12 +568,12 @@ begin
   
   begin
     insert into "better_supabase"."work_items" ("tenant_id", "number", "identifier", "title", "body", "parent_id", "team_id", "work_project_id", "iteration_id",
-      "priority", "estimate", "progress", "start_at", "end_at", "due_at", "pipeline_id", "stage_id", "created_by")
+      "priority", "estimate", "progress", "start_at", "end_at", "due_at", "due_on", "pipeline_id", "stage_id", "created_by")
     values (create_work_item.tenant, v_seq, v_identifier, trim(create_work_item.attrs ->> 'title'), create_work_item.attrs ->> 'body',
       (create_work_item.attrs ->> 'parentId')::uuid, (create_work_item.attrs ->> 'teamId')::uuid, (create_work_item.attrs ->> 'workProjectId')::uuid,
       (create_work_item.attrs ->> 'iterationId')::uuid, coalesce((create_work_item.attrs ->> 'priority')::smallint, 0),
       (create_work_item.attrs ->> 'estimate')::numeric, (create_work_item.attrs ->> 'progress')::smallint,
-      (create_work_item.attrs ->> 'startAt')::timestamptz, (create_work_item.attrs ->> 'endAt')::timestamptz, (create_work_item.attrs ->> 'dueAt')::timestamptz,
+      (create_work_item.attrs ->> 'startAt')::timestamptz, (create_work_item.attrs ->> 'endAt')::timestamptz, (create_work_item.attrs ->> 'dueAt')::timestamptz, (create_work_item.attrs ->> 'dueOn')::date,
       (create_work_item.attrs ->> 'pipelineId')::uuid, (create_work_item.attrs ->> 'stageId')::uuid, auth.uid())
     returning "id" into v_id;
   exception when check_violation or invalid_text_representation or datetime_field_overflow or numeric_value_out_of_range or foreign_key_violation then
@@ -708,6 +709,8 @@ begin
         update "better_supabase"."work_items" x set "end_at" = (v_change -> 'value' #>> '{}')::timestamptz where x."id" = v_item;
       when 'dueAt' then
         update "better_supabase"."work_items" x set "due_at" = (v_change -> 'value' #>> '{}')::timestamptz where x."id" = v_item;
+      when 'dueOn' then
+        update "better_supabase"."work_items" x set "due_on" = (v_change -> 'value' #>> '{}')::date where x."id" = v_item;
       when 'stageId' then
         update "better_supabase"."work_items" x set "stage_id" = (v_change -> 'value' #>> '{}')::uuid where x."id" = v_item;
       when 'closeReason' then
@@ -1051,7 +1054,7 @@ as $$
   )
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', tree."id", 'parentId', tree."parent_id", 'identifier', tree."identifier", 'title', tree."title",
-    'state', tree."state", 'startAt', tree."start_at", 'endAt', tree."end_at", 'dueAt', tree."due_at",
+    'state', tree."state", 'startAt', tree."start_at", 'endAt', tree."end_at", 'dueAt', tree."due_at", 'dueOn', tree."due_on",
     'locked', tree."locked", 'depth', tree.depth,
     'progress', coalesce(tree."progress", (
       select case when count(*) filter (where ch."state" <> 'canceled') = 0 then
@@ -1104,7 +1107,7 @@ grant execute on function "better_supabase"."list_work_items"(uuid, jsonb, text,
 -- (each a value or a list), open (true keeps unclosed items), dueFrom, dueTo,
 -- templates
 -- (include, only), search (title, identifier), sort (number, title, dueAt,
--- createdAt), direction, facet, count, limit, after, offset, paged, total,
+-- createdAt), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function "better_supabase"."page_work_items"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -1119,7 +1122,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1133,8 +1135,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'TASK_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'TASK_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('state', 'priority') then
@@ -1234,7 +1236,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."number", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."number" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -1269,7 +1271,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."number" <= (v_after ->> 0)::bigint and ((x."number" < (v_after ->> 0)::bigint) or (x."number" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
       order by x."number" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'number' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1304,7 +1306,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."number", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."number" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'number' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1339,7 +1341,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."number" <= (v_after ->> 0)::bigint and ((x."number" < (v_after ->> 0)::bigint) or (x."number" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
       order by x."number" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1374,7 +1376,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1409,7 +1411,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'dueAt' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1444,7 +1446,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (coalesce(x."due_at", 'infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."due_at", 'infinity'::timestamptz) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'dueAt' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1479,7 +1481,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (coalesce(x."due_at", 'infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."due_at", 'infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."due_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."due_at", 'infinity'::timestamptz) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1514,7 +1516,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1549,7 +1551,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."identifier" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1643,6 +1645,7 @@ begin
     'startAt', v_src."start_at",
     'endAt', v_src."end_at",
     'dueAt', v_src."due_at",
+    'dueOn', v_src."due_on",
     'priority', v_src."priority",
     'templateId', null,
     'sourceTemplateId', null
@@ -2203,14 +2206,17 @@ begin
   if set_work_item_recurrence.rrule is null then
     delete from "better_supabase"."recurrence_rules" rr where rr."tenant_id" = v_row."tenant_id" and rr."subject_type" = 'work_item' and rr."subject_id" = v_row."id"::text;
   else
-    if set_work_item_recurrence.rrule !~ '^(RRULE:)?FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(;[A-Z]+=[-+,0-9A-Z]+)*$' then
-      raise exception 'rrule must be an RRULE such as FREQ=WEEKLY;BYDAY=MO' using errcode = '22023', hint = 'TASK_RECURRENCE_INVALID';
+    -- The reminders block installs the recurrence module, whose rrule_problem
+    -- applies the same rules as validateRrule in TypeScript.
+    if better_supabase.rrule_problem(set_work_item_recurrence.rrule) is not null then
+      raise exception 'rrule must be an RRULE such as FREQ=WEEKLY;BYDAY=MO: %', better_supabase.rrule_problem(set_work_item_recurrence.rrule)
+        using errcode = '22023', hint = 'TASK_RECURRENCE_INVALID';
     end if;
     if not exists (select 1 from pg_catalog.pg_timezone_names z where z.name = coalesce(set_work_item_recurrence.tzid, 'UTC')) then
       raise exception 'tzid must be an IANA time zone' using errcode = '22023', hint = 'TASK_RECURRENCE_INVALID';
     end if;
     insert into "better_supabase"."recurrence_rules" ("tenant_id", "subject_type", "subject_id", "dtstart", "tzid", "rrule")
-    values (v_row."tenant_id", 'work_item', v_row."id"::text, coalesce(v_row."due_at", now()), coalesce(set_work_item_recurrence.tzid, 'UTC'), regexp_replace(set_work_item_recurrence.rrule, '^RRULE:', ''))
+    values (v_row."tenant_id", 'work_item', v_row."id"::text, coalesce(v_row."due_at", now()), coalesce(set_work_item_recurrence.tzid, 'UTC'), better_supabase.rrule_normalize(set_work_item_recurrence.rrule))
     on conflict ("tenant_id", "subject_type", "subject_id")
     do update set "dtstart" = excluded."dtstart", "tzid" = excluded."tzid", "rrule" = excluded."rrule";
   end if;
@@ -2466,7 +2472,7 @@ grant execute on function "better_supabase"."remove_work_project"(uuid) to authe
 -- A tenant's projects as a keyset page, by name (ADR 1077). It runs as
 -- invoker. filters is { status, ownerId (each a value or a list), archived
 -- (true adds archived ones), search (name, key), sort (name, key, createdAt),
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_work_projects"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -2480,7 +2486,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2494,8 +2499,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'TASK_PROJECT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'TASK_PROJECT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -2559,7 +2564,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -2584,7 +2589,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2609,7 +2614,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2634,7 +2639,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'key' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2659,7 +2664,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."key" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'key' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2684,7 +2689,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."key" <= (v_after ->> 0)::text and ((x."key" < (v_after ->> 0)::text) or (x."key" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."key" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2709,7 +2714,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2734,7 +2739,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."key" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -3065,7 +3070,7 @@ declare
   v_id uuid;
   v_ref jsonb;
   v_prereqs uuid[];
-  v_known text[] := array['key', 'title', 'body', 'parentId', 'teamId', 'workProjectId', 'iterationId', 'priority', 'estimate', 'progress', 'startAt', 'endAt', 'dueAt', 'pipelineId', 'stageId', 'fields', 'assignees', 'needs'];
+  v_known text[] := array['key', 'title', 'body', 'parentId', 'teamId', 'workProjectId', 'iterationId', 'priority', 'estimate', 'progress', 'startAt', 'endAt', 'dueAt', 'dueOn', 'pipelineId', 'stageId', 'fields', 'assignees', 'needs'];
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -3932,6 +3937,16 @@ create index "work_item_specification_lines_tenant_idx" on "better_supabase"."wo
 create index "work_item_material_lines_tenant_idx" on "better_supabase"."work_item_material_lines" ("tenant_id");
 create index "work_item_checklist_items_tenant_idx" on "better_supabase"."work_item_checklist_items" ("tenant_id");
 create index "work_item_assignees_tenant_idx" on "better_supabase"."work_item_assignees" ("tenant_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."work_items"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."work_projects"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."milestones"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger "bsb_search_work_item_index"
   after insert or delete on "better_supabase"."work_items"
   for each row execute function "better_supabase"."search_index_row"('work_item', 'id');

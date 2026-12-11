@@ -792,7 +792,7 @@ ${userGrant(`${fn("get_appraisal")}(uuid)`)}
 
 -- Appraisals of an organization. filters is { cycleId, status, subjectUserId
 -- (each a value or a list of them), mine: true, sort, direction, facet, count,
--- limit, after, offset, paged, total, totalCap } (ADR 0749). Readers see all of
+-- limit, after, paged, total, totalCap } (ADR 0749). Readers see all of
 -- them; everyone else sees the ones they are the subject or a reviewer of.
 create or replace function ${fn("list_appraisals")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb

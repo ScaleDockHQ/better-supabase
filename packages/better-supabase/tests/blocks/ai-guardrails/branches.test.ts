@@ -54,7 +54,7 @@ describe("policy mapping", () => {
         }),
     });
 
-    const policy = await createAiGuardrails({ transport })
+    const policy = await createAiGuardrails({ access: "trusted", transport })
       .policies.upsert({
         agent: "bot",
         stage: "output",
@@ -92,7 +92,7 @@ describe("policy mapping", () => {
         ),
     });
 
-    const guardrails = createAiGuardrails({ transport });
+    const guardrails = createAiGuardrails({ access: "trusted", transport });
 
     const saved = await guardrails.policies
       .upsert({ agent: "bot", stage: "input", config: {} })
@@ -116,7 +116,7 @@ describe("policy mapping", () => {
         policyRow({ pii: { action: "block", kinds: [] } }),
     });
 
-    const got = await createAiGuardrails({ transport })
+    const got = await createAiGuardrails({ access: "trusted", transport })
       .policies.get({ agent: "bot", stage: "input" })
       .orThrow();
 
@@ -127,7 +127,7 @@ describe("policy mapping", () => {
     const { transport } = fake({ get_guardrail_policy: () => undefined });
 
     await expect(
-      createAiGuardrails({ transport })
+      createAiGuardrails({ access: "trusted", transport })
         .policies.get({ agent: "x", stage: "input" })
         .orThrow(),
     ).resolves.toBeUndefined();
@@ -166,7 +166,7 @@ describe("decisions", () => {
       purge_guardrail_decisions: () => "3",
     });
 
-    const guardrails = createAiGuardrails({ transport });
+    const guardrails = createAiGuardrails({ access: "trusted", transport });
 
     const listed = await guardrails.decisions
       .list({ agent: "bot", decision: "block", organizationId: "o", limit: 5 })
@@ -217,7 +217,7 @@ describe("check", () => {
       }),
     });
 
-    const verdict = await createAiGuardrails({ transport })
+    const verdict = await createAiGuardrails({ access: "trusted", transport })
       .check({
         agent: "bot",
         stage: "output",
@@ -247,11 +247,10 @@ describe("check", () => {
       call: () => Promise.reject(new Error("down")),
     };
 
-    const result = await createAiGuardrails({ transport }).check({
-      agent: "bot",
-      stage: "input",
-      text: "hi",
-    });
+    const result = await createAiGuardrails({
+      access: "trusted",
+      transport,
+    }).check({ agent: "bot", stage: "input", text: "hi" });
 
     expect(result.ok).toBe(false);
   });
@@ -280,7 +279,7 @@ describe("evaluateGuardrails", () => {
       "ada@example.com and +31 20 123 4567",
     );
 
-    expect(flagged.decision).toBe("allow");
+    expect(flagged.decision).toBe("flag");
     expect(flagged.reasons).toHaveLength(1);
     expect(flagged.text).toContain("ada@example.com");
   });
@@ -374,6 +373,8 @@ describe("guardText", () => {
     )("hi", () => Promise.resolve("ok"));
 
     expect(result.blockedAt).toBeUndefined();
-    expect(result.input.reasons).toEqual([]);
+    expect(result.input.reasons).toEqual([
+      { code: "unavailable", detail: "guardrail_unavailable", blocking: false },
+    ]);
   });
 });

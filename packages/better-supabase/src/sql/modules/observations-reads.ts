@@ -6,7 +6,7 @@ import {
   observationJson,
   observationValue,
 } from "./observations-functions.ts";
-import { BUCKETS, sqlList } from "./observations-shared.ts";
+import { BUCKETS, CURRENT, sqlList } from "./observations-shared.ts";
 
 /** The most observations one `list_observations` call returns. */
 const MAX_ROWS = 1000;
@@ -50,7 +50,7 @@ as $$
 $$;
 ${userGrant(`${fn("list_observation_definitions")}(${idType}, boolean)`)}
 
--- A record's observations, the latest first: the final ones, or with
+-- A record's observations, the latest first: the final and corrected ones, or with
 -- include_all the amended and entered-in-error ones too.
 create or replace function ${fn("list_observations")}(subject_type text, subject_id text, definition_key text default null, include_all boolean default false, max_rows integer default 100)
 returns jsonb
@@ -67,7 +67,7 @@ as $$
     where x.${o("subjectType")} = list_observations.subject_type
       and x.${o("subjectId")} = list_observations.subject_id
       and (list_observations.definition_key is null or y.${d("key")} = list_observations.definition_key)
-      and (coalesce(list_observations.include_all, false) or x.${o("status")} = 'final')
+      and (coalesce(list_observations.include_all, false) or x.${o("status")} in ${CURRENT})
     order by x.${o("observedAt")} desc, x.${o("createdAt")} desc
     limit ${pageSize("list_observations.max_rows", 100, MAX_ROWS)}
   ) r
@@ -100,7 +100,7 @@ begin
       where x.${o("subjectType")} = observation_series.subject_type
         and x.${o("subjectId")} = observation_series.subject_id
         and y.${d("key")} = observation_series.definition_key
-        and x.${o("status")} = 'final'
+        and x.${o("status")} in ${CURRENT}
         and (observation_series.since is null or x.${o("observedAt")} >= observation_series.since)
         and (observation_series.until is null or x.${o("observedAt")} < observation_series.until)
     );
@@ -113,7 +113,7 @@ begin
       where x.${o("subjectType")} = observation_series.subject_type
         and x.${o("subjectId")} = observation_series.subject_id
         and y.${d("key")} = observation_series.definition_key
-        and x.${o("status")} = 'final'
+        and x.${o("status")} in ${CURRENT}
         and (observation_series.since is null or x.${o("observedAt")} >= observation_series.since)
         and (observation_series.until is null or x.${o("observedAt")} < observation_series.until)
     ),
@@ -159,7 +159,7 @@ as $$
     join ${definitions} y on y.${d("id")} = x.${o("definition")}
     where x.${o("subjectType")} = latest_observations.subject_type
       and x.${o("subjectId")} = latest_observations.subject_id
-      and x.${o("status")} = 'final'
+      and x.${o("status")} in ${CURRENT}
     order by y.${d("key")}, x.${o("observedAt")} desc, x.${o("createdAt")} desc
   ) r
 $$;

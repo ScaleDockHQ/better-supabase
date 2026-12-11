@@ -24,14 +24,19 @@ describe("renderMergeFields", () => {
     ).toBe("Flat");
   });
 
-  it("escapes for HTML with {{ }} and leaves {{{ }}} raw", () => {
+  it("escapes for HTML by default with {{ }} and leaves {{{ }}} raw", () => {
     const values = { name: `<b>"Ada" & 'co'</b>`, link: "<a href='/x'>x</a>" };
     expect(
       renderMergeFields("{{ name }} {{{ link }}}", values, { escape: "html" }),
     ).toBe(
       "&lt;b&gt;&quot;Ada&quot; &amp; &#39;co&#39;&lt;/b&gt; <a href='/x'>x</a>",
     );
-    expect(renderMergeFields("{{ name }}", values)).toBe(values.name);
+    expect(renderMergeFields("{{ name }}", values)).toBe(
+      "&lt;b&gt;&quot;Ada&quot; &amp; &#39;co&#39;&lt;/b&gt;",
+    );
+    expect(renderMergeFields("{{ name }}", values, { escape: "text" })).toBe(
+      values.name,
+    );
   });
 
   it("renders a missing field as empty, or keeps it", () => {
@@ -43,11 +48,11 @@ describe("renderMergeFields", () => {
 
   it("formats arrays, objects and dates, and takes a custom format", () => {
     expect(
-      renderMergeFields("{{ a }}|{{ o }}|{{ d }}", {
-        a: ["x", 2],
-        o: { k: 1 },
-        d: new Date("2026-01-02T03:04:05Z"),
-      }),
+      renderMergeFields(
+        "{{ a }}|{{ o }}|{{ d }}",
+        { a: ["x", 2], o: { k: 1 }, d: new Date("2026-01-02T03:04:05Z") },
+        { escape: "text" },
+      ),
     ).toBe(`x, 2|{"k":1}|2026-01-02T03:04:05.000Z`);
     expect(
       renderMergeFields(

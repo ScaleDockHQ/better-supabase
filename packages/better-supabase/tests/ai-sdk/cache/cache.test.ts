@@ -5,7 +5,10 @@ import { describe, expect, it, vi } from "vitest";
 import type { AiCache } from "../../../src/blocks/ai-cache/index.ts";
 import type { DbError } from "../../../src/core/errors.ts";
 
-import { cacheMiddleware } from "../../../src/ai-sdk/cache/index.ts";
+import {
+  cacheMiddleware,
+  deterministicCall,
+} from "../../../src/ai-sdk/cache/index.ts";
 import { dbError } from "../../../src/core/errors.ts";
 import { AsyncResult } from "../../../src/core/result.ts";
 
@@ -144,7 +147,7 @@ describe("cacheMiddleware", () => {
 
     const model = wrapLanguageModel({
       model: generateModel("error"),
-      middleware: cacheMiddleware({ cache, ttl: 60 }),
+      middleware: cacheMiddleware({ cache, ttl: 60, shared: true }),
     });
 
     await generateText({ model, prompt: "Hi" });
@@ -157,7 +160,7 @@ describe("cacheMiddleware", () => {
 
     const model = wrapLanguageModel({
       model: inner,
-      middleware: cacheMiddleware({ cache, ttl: 60 }),
+      middleware: cacheMiddleware({ cache, ttl: 60, shared: true }),
     });
 
     const first = await streamText({ model, prompt: "Hi" }).text;
@@ -173,7 +176,7 @@ describe("cacheMiddleware", () => {
 
     const model = wrapLanguageModel({
       model: streamModel("error"),
-      middleware: cacheMiddleware({ cache, ttl: 60 }),
+      middleware: cacheMiddleware({ cache, ttl: 60, shared: true }),
     });
 
     const result = streamText({ model, prompt: "Hi", onError: () => {} });
@@ -190,6 +193,7 @@ describe("cacheMiddleware", () => {
       middleware: cacheMiddleware({
         cache,
         ttl: 60,
+        shared: true,
         when: (call) => call.params.temperature === undefined,
         key: () => "same",
       }),
@@ -203,7 +207,12 @@ describe("cacheMiddleware", () => {
 
     const streaming = wrapLanguageModel({
       model: streamModel(),
-      middleware: cacheMiddleware({ cache, ttl: 60, when: () => false }),
+      middleware: cacheMiddleware({
+        cache,
+        ttl: 60,
+        shared: true,
+        when: () => false,
+      }),
     });
 
     expect(await streamText({ model: streaming, prompt: "A" }).text).toBe(
@@ -221,6 +230,7 @@ describe("cacheMiddleware", () => {
         middleware: cacheMiddleware({
           cache,
           ttl: 60,
+          shared: true,
           onError: (error) => errors.push(error),
         }),
       });
@@ -232,7 +242,7 @@ describe("cacheMiddleware", () => {
 
   it("revives URLs and dates in a cached result", async () => {
     const { cache } = memoryCache();
-    const middleware = cacheMiddleware({ cache, ttl: 60 });
+    const middleware = cacheMiddleware({ cache, ttl: 60, shared: true });
     const model = new MockLanguageModelV4();
 
     const doGenerate = vi.fn(async () => ({
@@ -269,5 +279,41 @@ describe("cacheMiddleware", () => {
     expect(cached.response?.timestamp).toEqual(
       new Date("2026-01-01T00:00:00Z"),
     );
+  });
+
+  it("needs a tenant or shared: true", () => {
+    const { cache } = memoryCache();
+
+    expect(() =>
+      // SAFETY: the test passes options the type rejects, as plain JS would.
+      cacheMiddleware({ cache, ttl: 60 } as never),
+    ).toThrow(TypeError);
+  });
+
+  it("skips a call that samples without a seed by default", async () => {
+    const { cache, sets } = memoryCache();
+    const inner = generateModel();
+
+    const model = wrapLanguageModel({
+      model: inner,
+      middleware: cacheMiddleware({ cache, ttl: 60, organizationId: "o1" }),
+    });
+
+    await generateText({ model, prompt: "A", temperature: 0.7 });
+    expect(sets).toEqual([]);
+    await generateText({ model, prompt: "A", temperature: 0.7, seed: 1 });
+    await generateText({ model, prompt: "A", temperature: 0 });
+    expect(sets).toHaveLength(2);
+  });
+
+  it("calls a call deterministic at temperature 0 or with a seed", () => {
+    const call = (params: object) =>
+      // SAFETY: deterministicCall reads only params.temperature and params.seed.
+      ({ params }) as unknown as Parameters<typeof deterministicCall>[0];
+
+    expect(deterministicCall(call({}))).toBe(true);
+    expect(deterministicCall(call({ temperature: 0 }))).toBe(true);
+    expect(deterministicCall(call({ temperature: 1, seed: 3 }))).toBe(true);
+    expect(deterministicCall(call({ temperature: 1 }))).toBe(false);
   });
 });

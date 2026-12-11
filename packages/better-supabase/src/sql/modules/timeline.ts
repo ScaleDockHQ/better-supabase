@@ -11,7 +11,7 @@ import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { SERVICE_CALLER, schemaPreamble, pageSize, fail } from "../shared.ts";
 import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
-import { activityReads } from "./timeline-reads.ts";
+import { activityBefore, activityReads } from "./timeline-reads.ts";
 
 const NAMES: BlockSqlNames = {
   entities: {
@@ -174,16 +174,20 @@ end;
 $$;
 
 -- A tenant's activity, newest first, or one subject's timeline with
--- subject_type and subject_id; before pages back, and sources (null for
--- all) picks the kinds of entry. Runs as the caller, and each entry carries
+-- subject_type and subject_id; before and before_id (the last entry's
+-- occurred_at and id) page back, and sources (null for all) picks the kinds
+-- of entry. Entries order by time, then by id as text in byte order. Runs as
+-- the caller, and each entry carries
 -- source: ${sourcesComment(reads.sources)}.${reads.gate === "" ? "" : "\n-- A registered subject's timeline is empty unless can_subject grants read."}
+drop function if exists ${fn("list_activity")}(${id}, text, text, timestamptz, integer, text[]);
 create or replace function ${fn("list_activity")}(
   tenant ${id},
   subject_type text default null,
   subject_id text default null,
   before timestamptz default null,
   max_rows integer default 50,
-  sources text[] default null
+  sources text[] default null,
+  before_id text default null
 )
 returns jsonb
 language plpgsql
@@ -195,7 +199,7 @@ declare
   v_limit integer := ${pageSize("list_activity.max_rows", 50, 500)};
   v_rows jsonb;${reads.auditBranch === "" ? "" : "\n  v_table text;"}
 begin${reads.gate}${reads.auditSetup}
-  select coalesce(jsonb_agg(x.entry order by x.at desc, x.id desc), '[]'::jsonb)
+  select coalesce(jsonb_agg(x.entry order by x.at desc, x.id collate "C" desc), '[]'::jsonb)
   into v_rows
   from (
     select u.entry, u.at, u.id from (
@@ -206,19 +210,19 @@ begin${reads.gate}${reads.auditSetup}
       and (list_activity.sources is null or 'event' = any (list_activity.sources))
       and (list_activity.subject_type is null or y.${a("subjectType")} = list_activity.subject_type)
       and (list_activity.subject_id is null or y.${a("subjectId")} = list_activity.subject_id)
-      and (list_activity.before is null or y.${a("occurredAt")} < list_activity.before)${reads.eventDedupe}
-    order by y.${a("occurredAt")} desc, y.${a("id")} desc
+      and ${activityBefore(`y.${a("occurredAt")}`, `y.${a("id")}::text`)}${reads.eventDedupe}
+    order by y.${a("occurredAt")} desc, y.${a("id")}::text collate "C" desc
     limit v_limit)${reads.auditBranch}${reads.sourceBranches}
     ) u
-    order by u.at desc, u.id desc
+    order by u.at desc, u.id collate "C" desc
     limit v_limit
   ) x;${logRead}
   return v_rows;
 end;
 $$;
-revoke execute on function ${fn("list_activity")}(${id}, text, text, timestamptz, integer, text[]) from public, anon;
+revoke execute on function ${fn("list_activity")}(${id}, text, text, timestamptz, integer, text[], text) from public, anon;
 revoke execute on function ${fn("record_activity")}(jsonb) from public, anon, authenticated;
-grant execute on function ${fn("list_activity")}(${id}, text, text, timestamptz, integer, text[]) to authenticated, service_role;
+grant execute on function ${fn("list_activity")}(${id}, text, text, timestamptz, integer, text[], text) to authenticated, service_role;
 grant execute on function ${fn("record_activity")}(jsonb) to service_role;`;
 }
 
@@ -233,6 +237,7 @@ function contract(): readonly BlockSqlContractFunction[] {
         "timestamp with time zone",
         "integer",
         "text[]",
+        "text",
       ],
       returns: "jsonb",
     },

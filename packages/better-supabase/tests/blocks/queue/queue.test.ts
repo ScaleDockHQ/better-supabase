@@ -2975,6 +2975,64 @@ describe("createIdempotency", () => {
     );
   });
 
+  it("stores and replays Location, ETag, Cache-Control and Content-Location", async () => {
+    const fake = fakeSql([
+      ["begin_idempotent", [{ state: "started", holder: "h1" }]],
+      ["complete_idempotent", [{ complete_idempotent: true }]],
+    ]);
+
+    await createIdempotency({ sql: fake.sql }).handle({
+      request: new Request("https://api.test/x", {
+        method: "POST",
+        headers: { "idempotency-key": "k" },
+      }),
+      handler: async () =>
+        new Response("made", {
+          status: 201,
+          headers: { location: "/x/1", etag: '"v1"', "set-cookie": "a=b" },
+        }),
+    });
+
+    const stored = fake.calls.find((call) =>
+      call.text.includes("complete_idempotent"),
+    );
+
+    expect(JSON.parse(String(stored?.values.at(-1)))).toMatchObject({
+      headers: { location: "/x/1", etag: '"v1"' },
+    });
+    expect(String(stored?.values.at(-1))).not.toContain("set-cookie");
+
+    const replaying = fakeSql([
+      [
+        "begin_idempotent",
+        [
+          {
+            state: "replay",
+            status_code: 201,
+            response: {
+              body: "made",
+              contentType: "text/plain",
+              headers: { location: "/x/1", etag: '"v1"' },
+            },
+          },
+        ],
+      ],
+    ]);
+
+    const replayed = await createIdempotency({ sql: replaying.sql }).handle({
+      request: new Request("https://api.test/x", {
+        method: "POST",
+        headers: { "idempotency-key": "k" },
+      }),
+      handler: vi.fn(),
+    });
+
+    expect(replayed.status).toBe(201);
+    expect(replayed.headers.get("location")).toBe("/x/1");
+    expect(replayed.headers.get("etag")).toBe('"v1"');
+    expect(replayed.headers.get("content-type")).toBe("text/plain");
+  });
+
   it("replays a stored response without a content type as 200", async () => {
     const fake = fakeSql([
       [

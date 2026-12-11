@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_122_donations.sql
 -- better-supabase module: donations
 -- @bsb-block donations@2 managed
--- @bsb-hash sha256:28567749001d75113d41e60185e8c2f3a2636f452eab7e7ceaff489cd014f5a0
+-- @bsb-hash sha256:a50c09196bb221d0f2513c7cd14e920750e143002625b8fa5358e0e299a30310
 -- Gifts and pledges from donors (registered subjects) to funds and campaigns, each posted gift on the ledger in bigint minor units, charges through the versioned payments provider interface, and tax receipts numbered per organization with a yearly summary.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -504,7 +504,7 @@ revoke execute on function "better_supabase"."get_gift"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_gift"(uuid) to authenticated, service_role;
 
 -- Gifts, latest first. filters is { donorType, donorId, fundId, pledgeId, status
--- (each a value or a list), search (the donor id, payment reference or note), sort, direction, facet, count, limit, after, offset,
+-- (each a value or a list), search (the donor id, payment reference or note), sort, direction, facet, count, limit, after,
 -- paged, total, totalCap } (ADR 0749).
 create or replace function "better_supabase"."list_gifts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -519,7 +519,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 1000);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -536,8 +535,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_gifts.tenant, 'donations.read'), false)) then
     raise exception 'not allowed to read donations' using errcode = '42501', hint = 'DONATIONS_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DONATION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DONATION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'fundId') then
@@ -604,7 +603,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."received_on" >= (v_after ->> 0)::date and ((x."received_on" > (v_after ->> 0)::date) or (x."received_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."received_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."received_on" asc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -628,7 +627,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."received_on", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."received_on" desc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'receivedOn' and coalesce(v_dir, 'desc') = 'asc' then
@@ -652,7 +651,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."received_on" >= (v_after ->> 0)::date and ((x."received_on" > (v_after ->> 0)::date) or (x."received_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."received_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."received_on" asc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'receivedOn' and coalesce(v_dir, 'desc') = 'desc' then
@@ -676,7 +675,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."received_on", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."received_on" desc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -700,7 +699,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -724,7 +723,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -847,7 +846,7 @@ revoke execute on function "better_supabase"."update_pledge"(uuid, text, date, b
 grant execute on function "better_supabase"."update_pledge"(uuid, text, date, bigint) to authenticated, service_role;
 
 -- Pledges, newest first. filters is { donorType, donorId, status (each a value
--- or a list), search (the donor id or note), sort, direction, facet, count, limit, after, offset, paged, total,
+-- or a list), search (the donor id or note), sort, direction, facet, count, limit, after, paged, total,
 -- totalCap } (ADR 0749).
 create or replace function "better_supabase"."list_pledges"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -862,7 +861,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 1000);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -879,8 +877,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_pledges.tenant, 'donations.read'), false)) then
     raise exception 'not allowed to read donations' using errcode = '42501', hint = 'DONATIONS_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DONATION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DONATION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -941,7 +939,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -963,7 +961,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -985,7 +983,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1007,7 +1005,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1376,6 +1374,16 @@ create policy bsb_tenant_scope_delete on "better_supabase"."donations" as restri
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."donation_funds"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."pledges"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."donations"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_122_donations.sql
 -- better-supabase module: donations
 -- @bsb-block-data donations
@@ -1393,7 +1401,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_122_donations.sql
 -- better-supabase module: donations
 -- @bsb-block donations@2 managed
--- @bsb-hash sha256:0b88567b95723ef0df499d1647d6f8be6af0e146b53bbbf762fd816417a3f72d
+-- @bsb-hash sha256:2fb61154cd63a2d68a5d7e1d5718558b8057e915d30d68d101e56b6f9ceb1d93
 -- Gifts and pledges from donors (registered subjects) to funds and campaigns, each posted gift on the ledger in bigint minor units, charges through the versioned payments provider interface, and tax receipts numbered per organization with a yearly summary.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1943,7 +1951,7 @@ revoke execute on function "better_supabase"."get_gift"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_gift"(uuid) to authenticated, service_role;
 
 -- Gifts, latest first. filters is { donorType, donorId, fundId, pledgeId, status
--- (each a value or a list), search (the donor id, payment reference or note), sort, direction, facet, count, limit, after, offset,
+-- (each a value or a list), search (the donor id, payment reference or note), sort, direction, facet, count, limit, after,
 -- paged, total, totalCap } (ADR 0749).
 create or replace function "better_supabase"."list_gifts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -1958,7 +1966,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 1000);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1975,8 +1982,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_gifts.tenant, 'donations.read'), false)) then
     raise exception 'not allowed to read donations' using errcode = '42501', hint = 'DONATIONS_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DONATION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DONATION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'fundId') then
@@ -2043,7 +2050,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."received_on" >= (v_after ->> 0)::date and ((x."received_on" > (v_after ->> 0)::date) or (x."received_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."received_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."received_on" asc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -2067,7 +2074,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."received_on", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."received_on" desc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'receivedOn' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2091,7 +2098,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."received_on" >= (v_after ->> 0)::date and ((x."received_on" > (v_after ->> 0)::date) or (x."received_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."received_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."received_on" asc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'receivedOn' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2115,7 +2122,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."received_on", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."received_on" desc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2139,7 +2146,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2163,7 +2170,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2304,7 +2311,7 @@ revoke execute on function "better_supabase"."update_pledge"(uuid, text, date, b
 grant execute on function "better_supabase"."update_pledge"(uuid, text, date, bigint) to authenticated, service_role;
 
 -- Pledges, newest first. filters is { donorType, donorId, status (each a value
--- or a list), search (the donor id or note), sort, direction, facet, count, limit, after, offset, paged, total,
+-- or a list), search (the donor id or note), sort, direction, facet, count, limit, after, paged, total,
 -- totalCap } (ADR 0749).
 create or replace function "better_supabase"."list_pledges"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -2319,7 +2326,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 1000);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2336,8 +2342,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_pledges.tenant, 'donations.read'), false)) then
     raise exception 'not allowed to read donations' using errcode = '42501', hint = 'DONATIONS_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DONATION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DONATION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -2398,7 +2404,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -2420,7 +2426,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2442,7 +2448,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2464,7 +2470,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2885,6 +2891,16 @@ create policy bsb_tenant_scope_delete on "better_supabase"."donations" as restri
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."donation_funds"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."pledges"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."donations"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.donations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"donation","event_prefix":"donation"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.pledges deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"pledge","event_prefix":"pledge"}');
@@ -2908,7 +2924,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_122_donations.sql
 -- better-supabase module: donations
 -- @bsb-block donations@2 managed
--- @bsb-hash sha256:e368b8956243d75144f9c9c78e16de2eef78152d8073c8f785eec73e368cf7a0
+-- @bsb-hash sha256:190a4fa18d9961f992da65f551b17e82c2f46247fb5e6a5ac7cd7792f12f7676
 -- Gifts and pledges from donors (registered subjects) to funds and campaigns, each posted gift on the ledger in bigint minor units, charges through the versioned payments provider interface, and tax receipts numbered per organization with a yearly summary.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3416,7 +3432,7 @@ revoke execute on function "app_private"."get_gift"(uuid) from public, anon;
 grant execute on function "app_private"."get_gift"(uuid) to authenticated, service_role;
 
 -- Gifts, latest first. filters is { donorType, donorId, fundId, pledgeId, status
--- (each a value or a list), search (the donor id, payment reference or note), sort, direction, facet, count, limit, after, offset,
+-- (each a value or a list), search (the donor id, payment reference or note), sort, direction, facet, count, limit, after,
 -- paged, total, totalCap } (ADR 0749).
 create or replace function "app_private"."list_gifts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -3431,7 +3447,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 1000);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -3448,8 +3463,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_gifts.tenant, 'donations.read'), false)) then
     raise exception 'not allowed to read donations' using errcode = '42501', hint = 'DONATIONS_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DONATION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DONATION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'fundId') then
@@ -3516,7 +3531,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."received_on" >= (v_after ->> 0)::date and ((x."received_on" > (v_after ->> 0)::date) or (x."received_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."received_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."received_on" asc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -3540,7 +3555,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."received_on", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."received_on" desc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'receivedOn' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3564,7 +3579,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."received_on" >= (v_after ->> 0)::date and ((x."received_on" > (v_after ->> 0)::date) or (x."received_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."received_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."received_on" asc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'receivedOn' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3588,7 +3603,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."received_on", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."received_on" desc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3612,7 +3627,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3636,7 +3651,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -3759,7 +3774,7 @@ revoke execute on function "app_private"."update_pledge"(uuid, text, date, bigin
 grant execute on function "app_private"."update_pledge"(uuid, text, date, bigint) to authenticated, service_role;
 
 -- Pledges, newest first. filters is { donorType, donorId, status (each a value
--- or a list), search (the donor id or note), sort, direction, facet, count, limit, after, offset, paged, total,
+-- or a list), search (the donor id or note), sort, direction, facet, count, limit, after, paged, total,
 -- totalCap } (ADR 0749).
 create or replace function "app_private"."list_pledges"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -3774,7 +3789,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 1000);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -3791,8 +3805,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_pledges.tenant, 'donations.read'), false)) then
     raise exception 'not allowed to read donations' using errcode = '42501', hint = 'DONATIONS_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DONATION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DONATION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -3853,7 +3867,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -3875,7 +3889,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3897,7 +3911,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3919,7 +3933,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -4288,6 +4302,16 @@ create policy bsb_tenant_scope_delete on "app_private"."donations" as restrictiv
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "app_private"."donation_funds"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."pledges"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."donations"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_122_donations.sql
 -- better-supabase module: donations
 -- @bsb-block-data donations
@@ -4305,7 +4329,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_122_donations.sql
 -- better-supabase module: donations
 -- @bsb-block donations@2 managed
--- @bsb-hash sha256:61fd1a5c24d1029a2a681b4326c2167d222eee51d62d84626447c6e2713f54da
+-- @bsb-hash sha256:679dc442566d1b971190013559b20d55742512b7697d5ed82a0b8a57e2acd310
 -- Gifts and pledges from donors (registered subjects) to funds and campaigns, each posted gift on the ledger in bigint minor units, charges through the versioned payments provider interface, and tax receipts numbered per organization with a yearly summary.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4808,7 +4832,7 @@ revoke execute on function "better_supabase"."get_gift"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_gift"(uuid) to authenticated, service_role;
 
 -- Gifts, latest first. filters is { donorType, donorId, fundId, pledgeId, status
--- (each a value or a list), search (the donor id, payment reference or note), sort, direction, facet, count, limit, after, offset,
+-- (each a value or a list), search (the donor id, payment reference or note), sort, direction, facet, count, limit, after,
 -- paged, total, totalCap } (ADR 0749).
 create or replace function "better_supabase"."list_gifts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -4823,7 +4847,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 1000);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -4840,8 +4863,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_gifts.tenant, 'donations.read'), false)) then
     raise exception 'not allowed to read donations' using errcode = '42501', hint = 'DONATIONS_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DONATION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DONATION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'fundId') then
@@ -4908,7 +4931,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."received_on" >= (v_after ->> 0)::date and ((x."received_on" > (v_after ->> 0)::date) or (x."received_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."received_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."received_on" asc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -4932,7 +4955,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."received_on", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."received_on" desc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'receivedOn' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4956,7 +4979,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."received_on" >= (v_after ->> 0)::date and ((x."received_on" > (v_after ->> 0)::date) or (x."received_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."received_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."received_on" asc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'receivedOn' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4980,7 +5003,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."received_on", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."received_on" desc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -5004,7 +5027,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -5028,7 +5051,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -5151,7 +5174,7 @@ revoke execute on function "better_supabase"."update_pledge"(uuid, text, date, b
 grant execute on function "better_supabase"."update_pledge"(uuid, text, date, bigint) to authenticated, service_role;
 
 -- Pledges, newest first. filters is { donorType, donorId, status (each a value
--- or a list), search (the donor id or note), sort, direction, facet, count, limit, after, offset, paged, total,
+-- or a list), search (the donor id or note), sort, direction, facet, count, limit, after, paged, total,
 -- totalCap } (ADR 0749).
 create or replace function "better_supabase"."list_pledges"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -5166,7 +5189,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 1000);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -5183,8 +5205,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_pledges.tenant, 'donations.read'), false)) then
     raise exception 'not allowed to read donations' using errcode = '42501', hint = 'DONATIONS_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DONATION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DONATION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -5245,7 +5267,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -5267,7 +5289,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -5289,7 +5311,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -5311,7 +5333,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -5680,6 +5702,16 @@ create policy bsb_tenant_scope_delete on "better_supabase"."donations" as restri
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."donation_funds"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."pledges"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."donations"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.donations.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5870,7 +5902,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_122_donations.sql
 -- better-supabase module: donations
 -- @bsb-block donations@2 managed
--- @bsb-hash sha256:269428da7a7047124d957db9813e0b3e1e633e64521fb10284f33e28f02e9132
+-- @bsb-hash sha256:c0094ffe7de587a20d9f86f71c2d2ce92d59592b823b429fd3e9b116e4b755fd
 -- Gifts and pledges from donors (registered subjects) to funds and campaigns, each posted gift on the ledger in bigint minor units, charges through the versioned payments provider interface, and tax receipts numbered per organization with a yearly summary.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6358,7 +6390,7 @@ revoke execute on function "better_supabase"."get_gift"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_gift"(uuid) to authenticated, service_role;
 
 -- Gifts, latest first. filters is { donorType, donorId, fundId, pledgeId, status
--- (each a value or a list), search (the donor id, payment reference or note), sort, direction, facet, count, limit, after, offset,
+-- (each a value or a list), search (the donor id, payment reference or note), sort, direction, facet, count, limit, after,
 -- paged, total, totalCap } (ADR 0749).
 create or replace function "better_supabase"."list_gifts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -6373,7 +6405,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 1000);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -6390,8 +6421,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_gifts.tenant, 'donations.read'), false)) then
     raise exception 'not allowed to read donations' using errcode = '42501', hint = 'DONATIONS_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DONATION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DONATION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'fundId') then
@@ -6458,7 +6489,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."received_on" >= (v_after ->> 0)::date and ((x."received_on" > (v_after ->> 0)::date) or (x."received_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."received_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."received_on" asc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -6482,7 +6513,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."received_on", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."received_on" desc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'receivedOn' and coalesce(v_dir, 'desc') = 'asc' then
@@ -6506,7 +6537,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."received_on" >= (v_after ->> 0)::date and ((x."received_on" > (v_after ->> 0)::date) or (x."received_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."received_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."received_on" asc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'receivedOn' and coalesce(v_dir, 'desc') = 'desc' then
@@ -6530,7 +6561,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."received_on", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."received_on" desc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -6554,7 +6585,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -6578,7 +6609,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -6701,7 +6732,7 @@ revoke execute on function "better_supabase"."update_pledge"(uuid, text, date, b
 grant execute on function "better_supabase"."update_pledge"(uuid, text, date, bigint) to authenticated, service_role;
 
 -- Pledges, newest first. filters is { donorType, donorId, status (each a value
--- or a list), search (the donor id or note), sort, direction, facet, count, limit, after, offset, paged, total,
+-- or a list), search (the donor id or note), sort, direction, facet, count, limit, after, paged, total,
 -- totalCap } (ADR 0749).
 create or replace function "better_supabase"."list_pledges"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -6716,7 +6747,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 1000);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -6733,8 +6763,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_pledges.tenant, 'donations.read'), false)) then
     raise exception 'not allowed to read donations' using errcode = '42501', hint = 'DONATIONS_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DONATION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DONATION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -6795,7 +6825,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -6817,7 +6847,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -6839,7 +6869,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -6861,7 +6891,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -7230,6 +7260,16 @@ create policy bsb_tenant_scope_delete on "better_supabase"."donations" as restri
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."donation_funds"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."pledges"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."donations"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_122_donations.sql
 -- better-supabase module: donations
 -- @bsb-block-data donations
@@ -7247,7 +7287,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_122_donations.sql
 -- better-supabase module: donations
 -- @bsb-block donations@2 managed
--- @bsb-hash sha256:5c1ff9534c405ddcff2f1335d0127f0e922b591d41610e0aa1c17016ee22c844
+-- @bsb-hash sha256:474dd94892d717687181bc4edc6d0467181bb230ef6d2abf2ecfcf7e9482da47
 -- Gifts and pledges from donors (registered subjects) to funds and campaigns, each posted gift on the ledger in bigint minor units, charges through the versioned payments provider interface, and tax receipts numbered per organization with a yearly summary.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7750,7 +7790,7 @@ revoke execute on function "better_supabase"."get_gift"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_gift"(uuid) to authenticated, service_role;
 
 -- Gifts, latest first. filters is { donorType, donorId, fundId, pledgeId, status
--- (each a value or a list), search (the donor id, payment reference or note), sort, direction, facet, count, limit, after, offset,
+-- (each a value or a list), search (the donor id, payment reference or note), sort, direction, facet, count, limit, after,
 -- paged, total, totalCap } (ADR 0749).
 create or replace function "better_supabase"."list_gifts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -7765,7 +7805,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 1000);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -7782,8 +7821,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_gifts.tenant, 'donations.read'), false)) then
     raise exception 'not allowed to read donations' using errcode = '42501', hint = 'DONATIONS_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DONATION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DONATION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'fundId') then
@@ -7850,7 +7889,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."received_on" >= (v_after ->> 0)::date and ((x."received_on" > (v_after ->> 0)::date) or (x."received_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."received_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."received_on" asc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -7874,7 +7913,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."received_on", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."received_on" desc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'receivedOn' and coalesce(v_dir, 'desc') = 'asc' then
@@ -7898,7 +7937,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."received_on" >= (v_after ->> 0)::date and ((x."received_on" > (v_after ->> 0)::date) or (x."received_on" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."received_on" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."received_on" asc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'receivedOn' and coalesce(v_dir, 'desc') = 'desc' then
@@ -7922,7 +7961,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."received_on", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."received_on" desc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -7946,7 +7985,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -7970,7 +8009,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."payment_reference", '') ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -8093,7 +8132,7 @@ revoke execute on function "better_supabase"."update_pledge"(uuid, text, date, b
 grant execute on function "better_supabase"."update_pledge"(uuid, text, date, bigint) to authenticated, service_role;
 
 -- Pledges, newest first. filters is { donorType, donorId, status (each a value
--- or a list), search (the donor id or note), sort, direction, facet, count, limit, after, offset, paged, total,
+-- or a list), search (the donor id or note), sort, direction, facet, count, limit, after, paged, total,
 -- totalCap } (ADR 0749).
 create or replace function "better_supabase"."list_pledges"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -8108,7 +8147,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 1000);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -8125,8 +8163,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_pledges.tenant, 'donations.read'), false)) then
     raise exception 'not allowed to read donations' using errcode = '42501', hint = 'DONATIONS_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DONATION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DONATION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -8187,7 +8225,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -8209,7 +8247,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -8231,7 +8269,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -8253,7 +8291,7 @@ begin
         and (v_search is null or x."donor_id" ilike v_search or coalesce(x."note", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -8621,6 +8659,16 @@ create policy bsb_tenant_scope_update on "better_supabase"."donations" as restri
 create policy bsb_tenant_scope_delete on "better_supabase"."donations" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."donation_funds"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."pledges"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."donations"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_122_donations.sql
 -- better-supabase module: donations

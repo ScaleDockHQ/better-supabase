@@ -1,6 +1,6 @@
 -- better-supabase module: organizations
--- @bsb-block organizations@1 managed
--- @bsb-hash sha256:eb8fb156867ea0bc80dd265d21854cdc289d319acc6ae87aef8bd98fdd73d750
+-- @bsb-block organizations@2 managed
+-- @bsb-hash sha256:aead7ee57523bb49d048681ab1cc331434f8d4ae4567daa6ffd90a71d245730f
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -812,7 +812,7 @@ $$;
 
 -- The members of an organization as a keyset page, by role then user. filters
 -- is { role (a value or a list), sort, direction, facet, count, limit, after,
--- offset, paged, total, totalCap } (ADR 0749, 1077).
+-- paged, total, totalCap } (ADR 0749, 1077).
 create or replace function "better_supabase"."page_organization_members"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -824,7 +824,6 @@ as $$
 declare
   v_filters jsonb := coalesce(page_organization_members.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -841,8 +840,8 @@ begin
   if not coalesce(better_supabase.member_can((select auth.uid()), tenant, 'members.read'), false) then
     raise exception 'Not allowed to list members' using errcode = '42501', hint = 'ORGANIZATION_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'ORGANIZATION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'ORGANIZATION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('role') then
@@ -894,7 +893,7 @@ begin
         and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_after is null or (m."role"::text, m."user_id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by m."role"::text asc, m."user_id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) m
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -913,7 +912,7 @@ begin
         and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_after is null or (m."role"::text <= (v_after ->> 0)::text and ((m."role"::text < (v_after ->> 0)::text) or (m."role"::text = (v_after ->> 0)::text and m."user_id" > (v_after ->> 1)::uuid))))
       order by m."role"::text desc, m."user_id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) m
   ) p;
   elsif v_sort = 'role' and coalesce(v_dir, 'asc') = 'asc' then
@@ -932,7 +931,7 @@ begin
         and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_after is null or (m."role"::text, m."user_id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by m."role"::text asc, m."user_id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) m
   ) p;
   elsif v_sort = 'role' and coalesce(v_dir, 'asc') = 'desc' then
@@ -951,7 +950,7 @@ begin
         and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_after is null or (m."role"::text <= (v_after ->> 0)::text and ((m."role"::text < (v_after ->> 0)::text) or (m."role"::text = (v_after ->> 0)::text and m."user_id" > (v_after ->> 1)::uuid))))
       order by m."role"::text desc, m."user_id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) m
   ) p;
   elsif v_sort = 'userId' and coalesce(v_dir, 'asc') = 'asc' then
@@ -970,7 +969,7 @@ begin
         and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_after is null or (m."user_id") > ((v_after ->> 0)::uuid))
       order by m."user_id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) m
   ) p;
   elsif v_sort = 'userId' and coalesce(v_dir, 'asc') = 'desc' then
@@ -989,7 +988,7 @@ begin
         and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_after is null or (m."user_id") < ((v_after ->> 0)::uuid))
       order by m."user_id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) m
   ) p;
   end if;

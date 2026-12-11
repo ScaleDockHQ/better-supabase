@@ -66,9 +66,11 @@ approval: strictestApproval(
 ## Permission scopes for approvals
 
 `approvalPolicy` gives the agent the `approvals.read` and `approvals.request`
-scopes for the request it files, and nothing else. The answer comes from the
-person who answers eve's prompt, as that person, so the block's own permission
-check (`approvals.decide` and the policy's approver roles) decides, not the
-agent's scopes. A tool's own `scopes` (see
+scopes for the request it files, and nothing else. Agents are read-only by
+default, so the policy files the request with `read_only: false` in the `act`
+claim, and uses that connection only for the approvals block. The answer comes
+from the person who answers eve's prompt, as that person, so the block's own
+permission check (`approvals.decide` and the policy's approver roles)
+decides, not the agent's scopes. A tool's own `scopes` (see
 [Tools under row-level security](/docs/eve/tools)) stay separate: they lend the
 agent the user's keys for the tool's queries only.

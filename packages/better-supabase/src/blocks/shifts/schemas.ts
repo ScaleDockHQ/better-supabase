@@ -88,5 +88,6 @@ export const shiftAvailabilityInputSchema: EntitySchema<ShiftAvailabilityInput> 
       },
       note: { kind: "string", optional: true, maxLength: 10_000 },
       userId: { kind: "uuid", optional: true },
+      employeeId: { kind: "uuid", optional: true },
     },
   });

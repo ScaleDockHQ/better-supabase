@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:3879aaa3448a1402dd8d3d88601ce14f2c75d60203c44448e1511e0df4aef9fc
+-- @bsb-hash sha256:8aad11e7810e8c08399e68b521751e5a5d8393e559a10936c316ed0a38c0d08f
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -508,8 +508,10 @@ revoke execute on function "better_supabase"."get_work_order"(uuid) from public,
 grant execute on function "better_supabase"."get_work_order"(uuid) to authenticated, service_role;
 
 -- A tenant's work orders, newest first, filtered by status, technician,
--- record or a window their slot overlaps.
-create or replace function "better_supabase"."list_work_orders"(tenant uuid, status text default null, technician uuid default null, subject_type text default null, subject_id text default null, from_at timestamptz default null, until_at timestamptz default null, before timestamptz default null, page_size integer default 50)
+-- record or a window their slot overlaps. before and before_id (the last
+-- row's createdAt and id) page back.
+
+create or replace function "better_supabase"."list_work_orders"(tenant uuid, status text default null, technician uuid default null, subject_type text default null, subject_id text default null, from_at timestamptz default null, until_at timestamptz default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -532,20 +534,20 @@ begin
         and (list_work_orders.subject_type is null or (x."subject_type" = list_work_orders.subject_type and x."subject_id" = list_work_orders.subject_id))
         and (list_work_orders.from_at is null or x."ends_at" > list_work_orders.from_at)
         and (list_work_orders.until_at is null or x."starts_at" < list_work_orders.until_at)
-        and (list_work_orders.before is null or x."created_at" < list_work_orders.before)
+        and (list_work_orders.before is null or (x."created_at", x."id") < (list_work_orders.before, coalesce(list_work_orders.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       order by x."created_at" desc, x."id" desc
       limit least(greatest(coalesce(list_work_orders.page_size, 50), 1), 500)
     ) z
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, uuid, integer) from public, anon;
+grant execute on function "better_supabase"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, uuid, integer) to authenticated, service_role;
 
 -- A tenant's work orders as a keyset page (ADR 0749, 0949). filters is { status,
 -- priority, technicianId, assetId, subjectType, subjectId (each a value or a
 -- list of them), from (slot ends after), until (slot starts before), search
--- (title), sort, direction, facet, count, limit, after, offset, paged, total,
+-- (title), sort, direction, facet, count, limit, after, paged, total,
 -- totalCap }. Needs dispatch.read.
 create or replace function "better_supabase"."page_work_orders"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -562,7 +564,6 @@ declare
   v_from timestamptz;
   v_until timestamptz;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -591,8 +592,8 @@ begin
   exception when others then
     raise exception 'from and until must be timestamps' using errcode = '22023', hint = 'DISPATCH_INVALID';
   end;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DISPATCH_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DISPATCH_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'priority') then
@@ -668,7 +669,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -695,7 +696,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -722,7 +723,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -749,7 +750,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'asc') = 'asc' then
@@ -776,7 +777,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'asc') = 'desc' then
@@ -803,7 +804,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -830,7 +831,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."title", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."title" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -857,7 +858,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."title" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1851,6 +1852,16 @@ create policy bsb_tenant_scope_delete on "better_supabase"."work_order_parts" as
 create index "dispatch_route_stops_tenant_idx" on "better_supabase"."dispatch_route_stops" ("tenant_id");
 create index "work_order_parts_tenant_idx" on "better_supabase"."work_order_parts" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."work_orders"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."dispatch_routes"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."dispatch_bookings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block-data dispatch
@@ -1868,7 +1879,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:cefee9adb05ab8b3a87b72a750914d436809cdc1afe8f9527e2a260e45cf3ead
+-- @bsb-hash sha256:fc128390b73712c2d55cbfa96a3e6a1ccebd472d0cc40f72cc18caed887c0327
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2479,8 +2490,10 @@ revoke execute on function "better_supabase"."get_work_order"(uuid) from public,
 grant execute on function "better_supabase"."get_work_order"(uuid) to authenticated, service_role;
 
 -- A tenant's work orders, newest first, filtered by status, technician,
--- record or a window their slot overlaps.
-create or replace function "better_supabase"."list_work_orders"(tenant uuid, status text default null, technician uuid default null, subject_type text default null, subject_id text default null, from_at timestamptz default null, until_at timestamptz default null, before timestamptz default null, page_size integer default 50)
+-- record or a window their slot overlaps. before and before_id (the last
+-- row's createdAt and id) page back.
+
+create or replace function "better_supabase"."list_work_orders"(tenant uuid, status text default null, technician uuid default null, subject_type text default null, subject_id text default null, from_at timestamptz default null, until_at timestamptz default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -2503,20 +2516,20 @@ begin
         and (list_work_orders.subject_type is null or (x."subject_type" = list_work_orders.subject_type and x."subject_id" = list_work_orders.subject_id))
         and (list_work_orders.from_at is null or x."ends_at" > list_work_orders.from_at)
         and (list_work_orders.until_at is null or x."starts_at" < list_work_orders.until_at)
-        and (list_work_orders.before is null or x."created_at" < list_work_orders.before)
+        and (list_work_orders.before is null or (x."created_at", x."id") < (list_work_orders.before, coalesce(list_work_orders.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       order by x."created_at" desc, x."id" desc
       limit least(greatest(coalesce(list_work_orders.page_size, 50), 1), 500)
     ) z
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, uuid, integer) from public, anon;
+grant execute on function "better_supabase"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, uuid, integer) to authenticated, service_role;
 
 -- A tenant's work orders as a keyset page (ADR 0749, 0949). filters is { status,
 -- priority, technicianId, assetId, subjectType, subjectId (each a value or a
 -- list of them), from (slot ends after), until (slot starts before), search
--- (title), sort, direction, facet, count, limit, after, offset, paged, total,
+-- (title), sort, direction, facet, count, limit, after, paged, total,
 -- totalCap }. Needs dispatch.read.
 create or replace function "better_supabase"."page_work_orders"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -2533,7 +2546,6 @@ declare
   v_from timestamptz;
   v_until timestamptz;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2562,8 +2574,8 @@ begin
   exception when others then
     raise exception 'from and until must be timestamps' using errcode = '22023', hint = 'DISPATCH_INVALID';
   end;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DISPATCH_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DISPATCH_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'priority') then
@@ -2639,7 +2651,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -2666,7 +2678,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2693,7 +2705,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2720,7 +2732,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2747,7 +2759,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2774,7 +2786,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2801,7 +2813,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."title", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."title" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2828,7 +2840,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."title" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -3879,6 +3891,16 @@ create policy bsb_tenant_scope_delete on "better_supabase"."work_order_parts" as
 create index "dispatch_route_stops_tenant_idx" on "better_supabase"."dispatch_route_stops" ("tenant_id");
 create index "work_order_parts_tenant_idx" on "better_supabase"."work_order_parts" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."work_orders"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."dispatch_routes"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."dispatch_bookings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.work_orders deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"work_order","event_prefix":"work_order"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.dispatch_routes deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"dispatch_route","event_prefix":"dispatch_route"}');
@@ -3901,7 +3923,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:c1639fb43f3f043a320d0b0c4466cc33637ff6a6c5e0e07f1b8b779968349b3a
+-- @bsb-hash sha256:f866a9f8b0bc8e249c56f7b29c30851f07da3a7d1a4a9ebe4d8f0c57c82202f6
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4413,8 +4435,10 @@ revoke execute on function "app_private"."get_work_order"(uuid) from public, ano
 grant execute on function "app_private"."get_work_order"(uuid) to authenticated, service_role;
 
 -- A tenant's work orders, newest first, filtered by status, technician,
--- record or a window their slot overlaps.
-create or replace function "app_private"."list_work_orders"(tenant uuid, status text default null, technician uuid default null, subject_type text default null, subject_id text default null, from_at timestamptz default null, until_at timestamptz default null, before timestamptz default null, page_size integer default 50)
+-- record or a window their slot overlaps. before and before_id (the last
+-- row's createdAt and id) page back.
+
+create or replace function "app_private"."list_work_orders"(tenant uuid, status text default null, technician uuid default null, subject_type text default null, subject_id text default null, from_at timestamptz default null, until_at timestamptz default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -4437,20 +4461,20 @@ begin
         and (list_work_orders.subject_type is null or (x."subject_type" = list_work_orders.subject_type and x."subject_id" = list_work_orders.subject_id))
         and (list_work_orders.from_at is null or x."ends_at" > list_work_orders.from_at)
         and (list_work_orders.until_at is null or x."starts_at" < list_work_orders.until_at)
-        and (list_work_orders.before is null or x."created_at" < list_work_orders.before)
+        and (list_work_orders.before is null or (x."created_at", x."id") < (list_work_orders.before, coalesce(list_work_orders.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       order by x."created_at" desc, x."id" desc
       limit least(greatest(coalesce(list_work_orders.page_size, 50), 1), 500)
     ) z
   );
 end;
 $$;
-revoke execute on function "app_private"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, integer) from public, anon;
-grant execute on function "app_private"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "app_private"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, uuid, integer) from public, anon;
+grant execute on function "app_private"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, uuid, integer) to authenticated, service_role;
 
 -- A tenant's work orders as a keyset page (ADR 0749, 0949). filters is { status,
 -- priority, technicianId, assetId, subjectType, subjectId (each a value or a
 -- list of them), from (slot ends after), until (slot starts before), search
--- (title), sort, direction, facet, count, limit, after, offset, paged, total,
+-- (title), sort, direction, facet, count, limit, after, paged, total,
 -- totalCap }. Needs dispatch.read.
 create or replace function "app_private"."page_work_orders"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -4467,7 +4491,6 @@ declare
   v_from timestamptz;
   v_until timestamptz;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -4496,8 +4519,8 @@ begin
   exception when others then
     raise exception 'from and until must be timestamps' using errcode = '22023', hint = 'DISPATCH_INVALID';
   end;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DISPATCH_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DISPATCH_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'priority') then
@@ -4573,7 +4596,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -4600,7 +4623,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4627,7 +4650,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4654,7 +4677,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'asc') = 'asc' then
@@ -4681,7 +4704,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'asc') = 'desc' then
@@ -4708,7 +4731,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -4735,7 +4758,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."title", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."title" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -4762,7 +4785,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."title" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -5756,6 +5779,16 @@ create policy bsb_tenant_scope_delete on "app_private"."work_order_parts" as res
 create index "dispatch_route_stops_tenant_idx" on "app_private"."dispatch_route_stops" ("tenant_id");
 create index "work_order_parts_tenant_idx" on "app_private"."work_order_parts" ("tenant_id");
 
+create trigger bsb_updated_at before update on "app_private"."work_orders"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."dispatch_routes"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."dispatch_bookings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block-data dispatch
@@ -5773,7 +5806,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:60f964bbe83d731b2493d2da006a1223957e36581d94cc7bf0c937f6a1bcc8c1
+-- @bsb-hash sha256:b34425ec203c1b60e9481ceecfacd519d3f769070dd7ec103ef86c42e670b5cd
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6280,8 +6313,10 @@ revoke execute on function "better_supabase"."get_work_order"(uuid) from public,
 grant execute on function "better_supabase"."get_work_order"(uuid) to authenticated, service_role;
 
 -- A tenant's work orders, newest first, filtered by status, technician,
--- record or a window their slot overlaps.
-create or replace function "better_supabase"."list_work_orders"(tenant uuid, status text default null, technician uuid default null, subject_type text default null, subject_id text default null, from_at timestamptz default null, until_at timestamptz default null, before timestamptz default null, page_size integer default 50)
+-- record or a window their slot overlaps. before and before_id (the last
+-- row's createdAt and id) page back.
+
+create or replace function "better_supabase"."list_work_orders"(tenant uuid, status text default null, technician uuid default null, subject_type text default null, subject_id text default null, from_at timestamptz default null, until_at timestamptz default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -6304,20 +6339,20 @@ begin
         and (list_work_orders.subject_type is null or (x."subject_type" = list_work_orders.subject_type and x."subject_id" = list_work_orders.subject_id))
         and (list_work_orders.from_at is null or x."ends_at" > list_work_orders.from_at)
         and (list_work_orders.until_at is null or x."starts_at" < list_work_orders.until_at)
-        and (list_work_orders.before is null or x."created_at" < list_work_orders.before)
+        and (list_work_orders.before is null or (x."created_at", x."id") < (list_work_orders.before, coalesce(list_work_orders.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       order by x."created_at" desc, x."id" desc
       limit least(greatest(coalesce(list_work_orders.page_size, 50), 1), 500)
     ) z
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, uuid, integer) from public, anon;
+grant execute on function "better_supabase"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, uuid, integer) to authenticated, service_role;
 
 -- A tenant's work orders as a keyset page (ADR 0749, 0949). filters is { status,
 -- priority, technicianId, assetId, subjectType, subjectId (each a value or a
 -- list of them), from (slot ends after), until (slot starts before), search
--- (title), sort, direction, facet, count, limit, after, offset, paged, total,
+-- (title), sort, direction, facet, count, limit, after, paged, total,
 -- totalCap }. Needs dispatch.read.
 create or replace function "better_supabase"."page_work_orders"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -6334,7 +6369,6 @@ declare
   v_from timestamptz;
   v_until timestamptz;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -6363,8 +6397,8 @@ begin
   exception when others then
     raise exception 'from and until must be timestamps' using errcode = '22023', hint = 'DISPATCH_INVALID';
   end;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DISPATCH_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DISPATCH_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'priority') then
@@ -6440,7 +6474,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -6467,7 +6501,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -6494,7 +6528,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -6521,7 +6555,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'asc') = 'asc' then
@@ -6548,7 +6582,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'asc') = 'desc' then
@@ -6575,7 +6609,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -6602,7 +6636,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."title", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."title" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -6629,7 +6663,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."title" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -7623,6 +7657,16 @@ create policy bsb_tenant_scope_delete on "better_supabase"."work_order_parts" as
 create index "dispatch_route_stops_tenant_idx" on "better_supabase"."dispatch_route_stops" ("tenant_id");
 create index "work_order_parts_tenant_idx" on "better_supabase"."work_order_parts" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."work_orders"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."dispatch_routes"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."dispatch_bookings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.dispatch.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -7682,15 +7726,15 @@ as $$ select "better_supabase"."get_work_order"($1) $$;
 revoke execute on function "api"."get_work_order"(uuid) from public, anon;
 grant execute on function "api"."get_work_order"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_work_orders"(tenant uuid, status text default null, technician uuid default null, subject_type text default null, subject_id text default null, from_at timestamptz default null, until_at timestamptz default null, before timestamptz default null, page_size integer default 50)
+create or replace function "api"."list_work_orders"(tenant uuid, status text default null, technician uuid default null, subject_type text default null, subject_id text default null, from_at timestamptz default null, until_at timestamptz default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."list_work_orders"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
-revoke execute on function "api"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, integer) from public, anon;
-grant execute on function "api"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, integer) to authenticated, service_role;
+as $$ select "better_supabase"."list_work_orders"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
+revoke execute on function "api"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, uuid, integer) from public, anon;
+grant execute on function "api"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, uuid, integer) to authenticated, service_role;
 
 create or replace function "api"."page_work_orders"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -7870,7 +7914,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:50212c0e1ebec2309a3b2e58eaa5fa268a88ea2026ee465fec504b4465b6b405
+-- @bsb-hash sha256:723dc86d0a05c45fedb0a9c9c576c3d88bdc2343293b507e360719fcff623e14
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8359,8 +8403,10 @@ revoke execute on function "better_supabase"."get_work_order"(uuid) from public,
 grant execute on function "better_supabase"."get_work_order"(uuid) to authenticated, service_role;
 
 -- A tenant's work orders, newest first, filtered by status, technician,
--- record or a window their slot overlaps.
-create or replace function "better_supabase"."list_work_orders"(tenant uuid, status text default null, technician uuid default null, subject_type text default null, subject_id text default null, from_at timestamptz default null, until_at timestamptz default null, before timestamptz default null, page_size integer default 50)
+-- record or a window their slot overlaps. before and before_id (the last
+-- row's createdAt and id) page back.
+
+create or replace function "better_supabase"."list_work_orders"(tenant uuid, status text default null, technician uuid default null, subject_type text default null, subject_id text default null, from_at timestamptz default null, until_at timestamptz default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -8383,20 +8429,20 @@ begin
         and (list_work_orders.subject_type is null or (x."subject_type" = list_work_orders.subject_type and x."subject_id" = list_work_orders.subject_id))
         and (list_work_orders.from_at is null or x."ends_at" > list_work_orders.from_at)
         and (list_work_orders.until_at is null or x."starts_at" < list_work_orders.until_at)
-        and (list_work_orders.before is null or x."created_at" < list_work_orders.before)
+        and (list_work_orders.before is null or (x."created_at", x."id") < (list_work_orders.before, coalesce(list_work_orders.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       order by x."created_at" desc, x."id" desc
       limit least(greatest(coalesce(list_work_orders.page_size, 50), 1), 500)
     ) z
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, uuid, integer) from public, anon;
+grant execute on function "better_supabase"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, uuid, integer) to authenticated, service_role;
 
 -- A tenant's work orders as a keyset page (ADR 0749, 0949). filters is { status,
 -- priority, technicianId, assetId, subjectType, subjectId (each a value or a
 -- list of them), from (slot ends after), until (slot starts before), search
--- (title), sort, direction, facet, count, limit, after, offset, paged, total,
+-- (title), sort, direction, facet, count, limit, after, paged, total,
 -- totalCap }. Needs dispatch.read.
 create or replace function "better_supabase"."page_work_orders"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -8413,7 +8459,6 @@ declare
   v_from timestamptz;
   v_until timestamptz;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -8442,8 +8487,8 @@ begin
   exception when others then
     raise exception 'from and until must be timestamps' using errcode = '22023', hint = 'DISPATCH_INVALID';
   end;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DISPATCH_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DISPATCH_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'priority') then
@@ -8519,7 +8564,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -8546,7 +8591,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -8573,7 +8618,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -8600,7 +8645,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'asc') = 'asc' then
@@ -8627,7 +8672,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'asc') = 'desc' then
@@ -8654,7 +8699,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -8681,7 +8726,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."title", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."title" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -8708,7 +8753,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."title" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -9702,6 +9747,16 @@ create policy bsb_tenant_scope_delete on "better_supabase"."work_order_parts" as
 create index if not exists "dispatch_route_stops_tenant_idx" on "better_supabase"."dispatch_route_stops" ("tenant_id");
 create index if not exists "work_order_parts_tenant_idx" on "better_supabase"."work_order_parts" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."work_orders"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."dispatch_routes"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."dispatch_bookings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block-data dispatch
@@ -9719,7 +9774,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:f7c85ef3aab7565d1aab73d52b98a2480308fc3dfcadc530f07aa547055c588a
+-- @bsb-hash sha256:64fd2a4cfa08f74a7684735ce5987fc1019c6e9d6efdbab83f6ccfec70ea6ccf
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10226,8 +10281,10 @@ revoke execute on function "better_supabase"."get_work_order"(uuid) from public,
 grant execute on function "better_supabase"."get_work_order"(uuid) to authenticated, service_role;
 
 -- A tenant's work orders, newest first, filtered by status, technician,
--- record or a window their slot overlaps.
-create or replace function "better_supabase"."list_work_orders"(tenant uuid, status text default null, technician uuid default null, subject_type text default null, subject_id text default null, from_at timestamptz default null, until_at timestamptz default null, before timestamptz default null, page_size integer default 50)
+-- record or a window their slot overlaps. before and before_id (the last
+-- row's createdAt and id) page back.
+
+create or replace function "better_supabase"."list_work_orders"(tenant uuid, status text default null, technician uuid default null, subject_type text default null, subject_id text default null, from_at timestamptz default null, until_at timestamptz default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -10250,20 +10307,20 @@ begin
         and (list_work_orders.subject_type is null or (x."subject_type" = list_work_orders.subject_type and x."subject_id" = list_work_orders.subject_id))
         and (list_work_orders.from_at is null or x."ends_at" > list_work_orders.from_at)
         and (list_work_orders.until_at is null or x."starts_at" < list_work_orders.until_at)
-        and (list_work_orders.before is null or x."created_at" < list_work_orders.before)
+        and (list_work_orders.before is null or (x."created_at", x."id") < (list_work_orders.before, coalesce(list_work_orders.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       order by x."created_at" desc, x."id" desc
       limit least(greatest(coalesce(list_work_orders.page_size, 50), 1), 500)
     ) z
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, uuid, integer) from public, anon;
+grant execute on function "better_supabase"."list_work_orders"(uuid, text, uuid, text, text, timestamptz, timestamptz, timestamptz, uuid, integer) to authenticated, service_role;
 
 -- A tenant's work orders as a keyset page (ADR 0749, 0949). filters is { status,
 -- priority, technicianId, assetId, subjectType, subjectId (each a value or a
 -- list of them), from (slot ends after), until (slot starts before), search
--- (title), sort, direction, facet, count, limit, after, offset, paged, total,
+-- (title), sort, direction, facet, count, limit, after, paged, total,
 -- totalCap }. Needs dispatch.read.
 create or replace function "better_supabase"."page_work_orders"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -10280,7 +10337,6 @@ declare
   v_from timestamptz;
   v_until timestamptz;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -10309,8 +10365,8 @@ begin
   exception when others then
     raise exception 'from and until must be timestamps' using errcode = '22023', hint = 'DISPATCH_INVALID';
   end;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DISPATCH_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DISPATCH_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'priority') then
@@ -10386,7 +10442,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -10413,7 +10469,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -10440,7 +10496,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -10467,7 +10523,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'asc') = 'asc' then
@@ -10494,7 +10550,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'asc') = 'desc' then
@@ -10521,7 +10577,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -10548,7 +10604,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."title", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."title" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -10575,7 +10631,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."title" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -11568,6 +11624,16 @@ create policy bsb_tenant_scope_delete on "better_supabase"."work_order_parts" as
 -- don't start with it.
 create index "dispatch_route_stops_tenant_idx" on "better_supabase"."dispatch_route_stops" ("org_id");
 create index "work_order_parts_tenant_idx" on "better_supabase"."work_order_parts" ("org_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."work_orders"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."dispatch_routes"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."dispatch_bookings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_123_dispatch.sql
 -- better-supabase module: dispatch

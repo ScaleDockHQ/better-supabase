@@ -5,6 +5,7 @@ export {
   type LegalEntities,
   type LegalEntitiesOptions,
   type LegalEntity,
+  type LegalEntityAddress,
   type LegalEntityFiscal,
   type LegalEntityInput,
   type NumberCollision,

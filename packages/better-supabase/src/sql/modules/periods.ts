@@ -533,7 +533,7 @@ ${userGrant(`${fn("reopen_period")}(uuid, text)`)}
 
 -- An organization's periods, newest first. filters is { kind (a value or a
 -- list), status (a value or a list), sort, direction, facet, count, limit,
--- after, offset, paged, total, totalCap } (ADR 0749).
+-- after, paged, total, totalCap } (ADR 0749).
 create or replace function ${fn("list_periods")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

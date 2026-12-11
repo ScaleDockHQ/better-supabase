@@ -37,6 +37,25 @@ export {
 } from "./scanners.ts";
 
 export {
+  inlineSafe,
+  mediaTypeEssence,
+  mediaTypesAgree,
+  SNIFF_BYTES,
+  sniffMimeType,
+} from "./sniff.ts";
+
+export {
+  FILE_NAME_MAX_LENGTH,
+  type FileNameProblem,
+  normalizeFileName,
+} from "../../text/file-name.ts";
+
+export {
+  contentDisposition,
+  type ContentDispositionOptions,
+} from "../../server/content-disposition.ts";
+
+export {
   type DocumentField,
   type DocumentType,
   documentTypeOf,

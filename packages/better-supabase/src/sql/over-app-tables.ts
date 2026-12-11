@@ -13,13 +13,40 @@ import {
 
 const TABLE_NAME = String.raw`${NAME}(?:\s*\.\s*${NAME})?`;
 
-/** Comments replaced by spaces, so offsets into `text` stay the same. */
+/**
+ * Comments replaced by spaces, so offsets into `text` stay the same. A `--` or
+ * `/*` inside a quoted string or identifier, such as the pattern
+ * `'[a-z0-9]{2}--'`, is not a comment. Function bodies are scanned as SQL, so
+ * their comments are masked too.
+ */
 export function maskComments(text: string): string {
-  return text
-    .replaceAll(/--[^\n]*/g, (comment) => " ".repeat(comment.length))
-    .replaceAll(/\/\*[\s\S]*?\*\//g, (comment) =>
-      comment.replaceAll(/[^\n]/g, " "),
-    );
+  let out = "";
+  let at = 0;
+
+  while (at < text.length) {
+    const char = text[at];
+    let end = at;
+
+    if (text.startsWith("--", at)) {
+      end = text.indexOf("\n", at);
+      end = end === -1 ? text.length : end;
+      out += " ".repeat(end - at);
+    } else if (text.startsWith("/*", at)) {
+      end = text.indexOf("*/", at + 2);
+      end = end === -1 ? text.length : end + 2;
+      out += text.slice(at, end).replaceAll(/[^\n]/g, " ");
+    } else if (char === "'" || char === '"') {
+      end = skipQuoted(text, at);
+      out += text.slice(at, end);
+    } else {
+      end = at + 1;
+      out += char;
+    }
+
+    at = end;
+  }
+
+  return out;
 }
 
 /**

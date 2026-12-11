@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_181_prompts.sql
 -- better-supabase module: prompts
--- @bsb-block prompts@1 managed
--- @bsb-hash sha256:da20a109a2e690dc6e93321d5a3b326d81c28c3c21efab25441e0f80fafc79bd
+-- @bsb-block prompts@2 managed
+-- @bsb-hash sha256:71747bbc9dbdd8ea7e1d366c56fd6d28bdede2b4b6e2180a897539c007a50c07
 -- Versioned prompt templates by name, per tenant or for the whole system, with labels such as production that point at one version; only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17,6 +17,7 @@ create table "better_supabase"."prompt_versions" (
   "version" integer not null constraint bsb_prompt_versions_version_check check ("version" >= 1),
   "template" text not null constraint bsb_prompt_versions_template_check check (length("template") >= 1 and length("template") <= 102400),
   "variables" jsonb not null default '[]'::jsonb constraint bsb_prompt_versions_variables_check check (jsonb_typeof("variables") = 'array'),
+  "config" jsonb not null default '{}'::jsonb constraint bsb_prompt_versions_config_check check (jsonb_typeof("config") = 'object'),
   "created_at" timestamptz not null default now()
 );
 create unique index "bsb_prompt_versions_key" on "better_supabase"."prompt_versions" ((coalesce("tenant_id"::text, '')), "name", "version");
@@ -38,9 +39,12 @@ alter table "better_supabase"."prompt_labels" enable row level security;
 revoke all on "better_supabase"."prompt_labels" from public, anon, authenticated;
 grant all on "better_supabase"."prompt_labels" to service_role;
 
--- Creates template as the next version of name and returns it. A label moves to
--- the new version in the same call.
-create or replace function "better_supabase"."create_prompt_version"(name text, template text, tenant uuid default null, variables jsonb default '[]'::jsonb, label text default null)
+-- Creates template as the next version of name and returns it. config holds
+-- the model and sampling settings the version was written for. A label moves
+-- to the new version in the same call; actor is the user the call acts for and
+-- goes on the prompt_label.changed event.
+
+create or replace function "better_supabase"."create_prompt_version"(name text, template text, tenant uuid default null, variables jsonb default '[]'::jsonb, label text default null, config jsonb default null, actor uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -50,25 +54,37 @@ as $$
 declare
   v_row "better_supabase"."prompt_versions"%rowtype;
   v_next integer;
+  v_previous integer;
+  v_label_version integer;
 begin
+  if create_prompt_version.config is not null and jsonb_typeof(create_prompt_version.config) <> 'object' then
+    raise exception 'config must be a JSON object' using errcode = '22023', hint = 'PROMPT_INVALID';
+  end if;
   perform pg_advisory_xact_lock(hashtextextended(coalesce(create_prompt_version.tenant::text, '') || ':' || create_prompt_version.name, 0));
   select coalesce(max(x."version"), 0) + 1 into v_next from "better_supabase"."prompt_versions" x
   where coalesce(x."tenant_id"::text, '') = coalesce(create_prompt_version.tenant::text, '') and x."name" = create_prompt_version.name;
-  insert into "better_supabase"."prompt_versions" ("tenant_id", "name", "version", "template", "variables")
-  values (create_prompt_version.tenant, create_prompt_version.name, v_next, create_prompt_version.template, coalesce(create_prompt_version.variables, '[]'::jsonb))
+  insert into "better_supabase"."prompt_versions" ("tenant_id", "name", "version", "template", "variables", "config")
+  values (create_prompt_version.tenant, create_prompt_version.name, v_next, create_prompt_version.template, coalesce(create_prompt_version.variables, '[]'::jsonb), coalesce(create_prompt_version.config, '{}'::jsonb))
   returning * into v_row;
   if create_prompt_version.label is not null then
-    insert into "better_supabase"."prompt_labels" ("tenant_id", "name", "label", "version")
-    values (create_prompt_version.tenant, create_prompt_version.name, create_prompt_version.label, v_next)
-    on conflict ((coalesce("tenant_id"::text, '')), "name", "label") do update set
-      "version" = excluded."version",
-      "updated_at" = now();
+    select y."version" into v_previous from "better_supabase"."prompt_labels" y
+      where coalesce(y."tenant_id"::text, '') = coalesce(create_prompt_version.tenant::text, '') and y."name" = create_prompt_version.name and y."label" = create_prompt_version.label
+      for update;
+      v_label_version := v_next;
+      insert into "better_supabase"."prompt_labels" ("tenant_id", "name", "label", "version")
+      values (create_prompt_version.tenant, create_prompt_version.name, create_prompt_version.label, v_label_version)
+      on conflict ((coalesce("tenant_id"::text, '')), "name", "label") do update set
+        "version" = excluded."version",
+        "updated_at" = now();
+      if v_previous is distinct from v_label_version then
+        null;
+      end if;
   end if;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'created_at', v_row."created_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'config', v_row."config", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_prompt_version"(text, text, uuid, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."create_prompt_version"(text, text, uuid, jsonb, text) to service_role;
+revoke execute on function "better_supabase"."create_prompt_version"(text, text, uuid, jsonb, text, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."create_prompt_version"(text, text, uuid, jsonb, text, jsonb, uuid) to service_role;
 
 -- The version of name that label (default production) points at, or the
 -- exact version when one is given. A tenant's own prompt wins over the
@@ -102,14 +118,17 @@ begin
   if not found then
     return null;
   end if;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'created_at', v_row."created_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'config', v_row."config", 'created_at', v_row."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."get_prompt"(text, text, integer, uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."get_prompt"(text, text, integer, uuid) to service_role;
 
--- Points label at an existing version of name and returns the version.
-create or replace function "better_supabase"."set_prompt_label"(name text, label text, version integer, tenant uuid default null)
+-- Points label at an existing version of name and returns the version. When
+-- the label moves, it records prompt_label.changed with the previous version
+-- and actor, the user the call acts for.
+
+create or replace function "better_supabase"."set_prompt_label"(name text, label text, version integer, tenant uuid default null, actor uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -118,6 +137,8 @@ as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."prompt_versions"%rowtype;
+  v_previous integer;
+  v_label_version integer;
 begin
   select x.* into v_row from "better_supabase"."prompt_versions" x
   where x."name" = set_prompt_label.name
@@ -126,16 +147,23 @@ begin
   if not found then
     raise exception 'No version % of prompt %', set_prompt_label.version, set_prompt_label.name using errcode = 'P0002', hint = 'PROMPT_NOT_FOUND';
   end if;
+  select y."version" into v_previous from "better_supabase"."prompt_labels" y
+  where coalesce(y."tenant_id"::text, '') = coalesce(set_prompt_label.tenant::text, '') and y."name" = set_prompt_label.name and y."label" = set_prompt_label.label
+  for update;
+  v_label_version := set_prompt_label.version;
   insert into "better_supabase"."prompt_labels" ("tenant_id", "name", "label", "version")
-  values (set_prompt_label.tenant, set_prompt_label.name, set_prompt_label.label, set_prompt_label.version)
+  values (set_prompt_label.tenant, set_prompt_label.name, set_prompt_label.label, v_label_version)
   on conflict ((coalesce("tenant_id"::text, '')), "name", "label") do update set
     "version" = excluded."version",
     "updated_at" = now();
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'created_at', v_row."created_at");
+  if v_previous is distinct from v_label_version then
+    null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'config', v_row."config", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."set_prompt_label"(text, text, integer, uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."set_prompt_label"(text, text, integer, uuid) to service_role;
+revoke execute on function "better_supabase"."set_prompt_label"(text, text, integer, uuid, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."set_prompt_label"(text, text, integer, uuid, uuid) to service_role;
 
 -- Every version of name for a tenant (or the system when tenant is null),
 -- newest first, each with the labels that point at it.
@@ -149,7 +177,7 @@ as $$
 #variable_conflict use_column
 begin
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'version', x."version", 'template', x."template", 'variables', x."variables", 'created_at', x."created_at") || jsonb_build_object('labels', coalesce((
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'version', x."version", 'template', x."template", 'variables', x."variables", 'config', x."config", 'created_at', x."created_at") || jsonb_build_object('labels', coalesce((
       select jsonb_agg(y."label" order by y."label") from "better_supabase"."prompt_labels" y
       where coalesce(y."tenant_id"::text, '') = coalesce(x."tenant_id"::text, '')
         and y."name" = x."name" and y."version" = x."version"
@@ -218,7 +246,7 @@ grant execute on function "better_supabase"."list_prompts"(uuid, text, integer) 
 -- The prompt names of a tenant (the system when tenant is null) as a keyset
 -- page (ADR 1077), with the same items as list_prompts. filters is { name,
 -- label (each a value or a list), search (name), sort (name, updatedAt,
--- versionCount), direction, count, limit, after, offset, paged, total,
+-- versionCount), direction, count, limit, after, paged, total,
 -- totalCap }. Service role only, and it reads no template.
 create or replace function "better_supabase"."page_prompts"(tenant uuid default null, filters jsonb default '{}')
 returns jsonb
@@ -233,7 +261,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -247,8 +274,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'PROMPT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'PROMPT_INVALID';
   end if;
   if v_count then
     select count(*) into v_total from (
@@ -307,7 +334,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) > ((v_after ->> 0)::text))
       order by x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -339,7 +366,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) < ((v_after ->> 0)::text))
       order by x.name desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -371,7 +398,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) > ((v_after ->> 0)::text))
       order by x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -403,7 +430,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) < ((v_after ->> 0)::text))
       order by x.name desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -435,7 +462,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (coalesce(x.updated_at, 'epoch'::timestamptz), x.name) > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::text))
       order by coalesce(x.updated_at, 'epoch'::timestamptz) asc, x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -467,7 +494,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (coalesce(x.updated_at, 'epoch'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x.updated_at, 'epoch'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x.updated_at, 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x.name > (v_after ->> 1)::text))))
       order by coalesce(x.updated_at, 'epoch'::timestamptz) desc, x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'versionCount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -499,7 +526,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.version_count, x.name) > ((v_after ->> 0)::bigint, (v_after ->> 1)::text))
       order by x.version_count asc, x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'versionCount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -531,7 +558,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.version_count <= (v_after ->> 0)::bigint and ((x.version_count < (v_after ->> 0)::bigint) or (x.version_count = (v_after ->> 0)::bigint and x.name > (v_after ->> 1)::text))))
       order by x.version_count desc, x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -570,21 +597,21 @@ grant execute on function "better_supabase"."page_prompts"(uuid, jsonb) to servi
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_181_prompts.sql
 -- better-supabase module: prompts
 -- @bsb-block-data prompts
--- @bsb-hash sha256:6d90da15641b1eaef7619745e7292b6267b22f2a04096c5141bb18d15584c34e
+-- @bsb-hash sha256:94f5a9ca61ff6b84c3276db2d86fd7fe6634e92b19e9ef152f3dee0e55e06cf5
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('prompts', 1, 'managed')
+values ('prompts', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_181_prompts.sql
 -- better-supabase module: prompts
--- @bsb-block prompts@1 managed
--- @bsb-hash sha256:da20a109a2e690dc6e93321d5a3b326d81c28c3c21efab25441e0f80fafc79bd
+-- @bsb-block prompts@2 managed
+-- @bsb-hash sha256:1ae167c5298e770447a3b9fbb3dc9bdc229e480bc4f17498b3e4ac7755047394
 -- Versioned prompt templates by name, per tenant or for the whole system, with labels such as production that point at one version; only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -600,6 +627,7 @@ create table "better_supabase"."prompt_versions" (
   "version" integer not null constraint bsb_prompt_versions_version_check check ("version" >= 1),
   "template" text not null constraint bsb_prompt_versions_template_check check (length("template") >= 1 and length("template") <= 102400),
   "variables" jsonb not null default '[]'::jsonb constraint bsb_prompt_versions_variables_check check (jsonb_typeof("variables") = 'array'),
+  "config" jsonb not null default '{}'::jsonb constraint bsb_prompt_versions_config_check check (jsonb_typeof("config") = 'object'),
   "created_at" timestamptz not null default now()
 );
 create unique index "bsb_prompt_versions_key" on "better_supabase"."prompt_versions" ((coalesce("tenant_id"::text, '')), "name", "version");
@@ -621,9 +649,12 @@ alter table "better_supabase"."prompt_labels" enable row level security;
 revoke all on "better_supabase"."prompt_labels" from public, anon, authenticated;
 grant all on "better_supabase"."prompt_labels" to service_role;
 
--- Creates template as the next version of name and returns it. A label moves to
--- the new version in the same call.
-create or replace function "better_supabase"."create_prompt_version"(name text, template text, tenant uuid default null, variables jsonb default '[]'::jsonb, label text default null)
+-- Creates template as the next version of name and returns it. config holds
+-- the model and sampling settings the version was written for. A label moves
+-- to the new version in the same call; actor is the user the call acts for and
+-- goes on the prompt_label.changed event.
+
+create or replace function "better_supabase"."create_prompt_version"(name text, template text, tenant uuid default null, variables jsonb default '[]'::jsonb, label text default null, config jsonb default null, actor uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -633,25 +664,47 @@ as $$
 declare
   v_row "better_supabase"."prompt_versions"%rowtype;
   v_next integer;
+  v_previous integer;
+  v_label_version integer;
 begin
+  if create_prompt_version.config is not null and jsonb_typeof(create_prompt_version.config) <> 'object' then
+    raise exception 'config must be a JSON object' using errcode = '22023', hint = 'PROMPT_INVALID';
+  end if;
   perform pg_advisory_xact_lock(hashtextextended(coalesce(create_prompt_version.tenant::text, '') || ':' || create_prompt_version.name, 0));
   select coalesce(max(x."version"), 0) + 1 into v_next from "better_supabase"."prompt_versions" x
   where coalesce(x."tenant_id"::text, '') = coalesce(create_prompt_version.tenant::text, '') and x."name" = create_prompt_version.name;
-  insert into "better_supabase"."prompt_versions" ("tenant_id", "name", "version", "template", "variables")
-  values (create_prompt_version.tenant, create_prompt_version.name, v_next, create_prompt_version.template, coalesce(create_prompt_version.variables, '[]'::jsonb))
+  insert into "better_supabase"."prompt_versions" ("tenant_id", "name", "version", "template", "variables", "config")
+  values (create_prompt_version.tenant, create_prompt_version.name, v_next, create_prompt_version.template, coalesce(create_prompt_version.variables, '[]'::jsonb), coalesce(create_prompt_version.config, '{}'::jsonb))
   returning * into v_row;
   if create_prompt_version.label is not null then
-    insert into "better_supabase"."prompt_labels" ("tenant_id", "name", "label", "version")
-    values (create_prompt_version.tenant, create_prompt_version.name, create_prompt_version.label, v_next)
-    on conflict ((coalesce("tenant_id"::text, '')), "name", "label") do update set
-      "version" = excluded."version",
-      "updated_at" = now();
+    select y."version" into v_previous from "better_supabase"."prompt_labels" y
+      where coalesce(y."tenant_id"::text, '') = coalesce(create_prompt_version.tenant::text, '') and y."name" = create_prompt_version.name and y."label" = create_prompt_version.label
+      for update;
+      v_label_version := v_next;
+      insert into "better_supabase"."prompt_labels" ("tenant_id", "name", "label", "version")
+      values (create_prompt_version.tenant, create_prompt_version.name, create_prompt_version.label, v_label_version)
+      on conflict ((coalesce("tenant_id"::text, '')), "name", "label") do update set
+        "version" = excluded."version",
+        "updated_at" = now();
+      if v_previous is distinct from v_label_version then
+        perform "better_supabase".emit_event('prompt_label.changed', jsonb_build_object('organizationId', create_prompt_version.tenant::text, 'name', create_prompt_version.name, 'label', create_prompt_version.label, 'version', v_label_version, 'previousVersion', v_previous, 'actorId', create_prompt_version.actor::text), 'prompts/' || create_prompt_version.name, (create_prompt_version.tenant)::text, null, 'better-supabase/prompts');
+          perform better_supabase.audit_event(
+            event_type => 'prompt_label.changed',
+            category => 'configuration',
+            target_type => 'prompt_label',
+            record_id => create_prompt_version.name || ':' || create_prompt_version.label,
+            target_label => create_prompt_version.name || '@' || create_prompt_version.label,
+            tenant => (create_prompt_version.tenant)::uuid,
+            metadata => jsonb_build_object('organizationId', create_prompt_version.tenant::text, 'name', create_prompt_version.name, 'label', create_prompt_version.label, 'version', v_label_version, 'previousVersion', v_previous, 'actorId', create_prompt_version.actor::text),
+            actor_id => coalesce(create_prompt_version.actor, auth.uid())
+          );
+      end if;
   end if;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'created_at', v_row."created_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'config', v_row."config", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_prompt_version"(text, text, uuid, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."create_prompt_version"(text, text, uuid, jsonb, text) to service_role;
+revoke execute on function "better_supabase"."create_prompt_version"(text, text, uuid, jsonb, text, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."create_prompt_version"(text, text, uuid, jsonb, text, jsonb, uuid) to service_role;
 
 -- The version of name that label (default production) points at, or the
 -- exact version when one is given. A tenant's own prompt wins over the
@@ -685,14 +738,17 @@ begin
   if not found then
     return null;
   end if;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'created_at', v_row."created_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'config', v_row."config", 'created_at', v_row."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."get_prompt"(text, text, integer, uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."get_prompt"(text, text, integer, uuid) to service_role;
 
--- Points label at an existing version of name and returns the version.
-create or replace function "better_supabase"."set_prompt_label"(name text, label text, version integer, tenant uuid default null)
+-- Points label at an existing version of name and returns the version. When
+-- the label moves, it records prompt_label.changed with the previous version
+-- and actor, the user the call acts for.
+
+create or replace function "better_supabase"."set_prompt_label"(name text, label text, version integer, tenant uuid default null, actor uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -701,6 +757,8 @@ as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."prompt_versions"%rowtype;
+  v_previous integer;
+  v_label_version integer;
 begin
   select x.* into v_row from "better_supabase"."prompt_versions" x
   where x."name" = set_prompt_label.name
@@ -709,16 +767,33 @@ begin
   if not found then
     raise exception 'No version % of prompt %', set_prompt_label.version, set_prompt_label.name using errcode = 'P0002', hint = 'PROMPT_NOT_FOUND';
   end if;
+  select y."version" into v_previous from "better_supabase"."prompt_labels" y
+  where coalesce(y."tenant_id"::text, '') = coalesce(set_prompt_label.tenant::text, '') and y."name" = set_prompt_label.name and y."label" = set_prompt_label.label
+  for update;
+  v_label_version := set_prompt_label.version;
   insert into "better_supabase"."prompt_labels" ("tenant_id", "name", "label", "version")
-  values (set_prompt_label.tenant, set_prompt_label.name, set_prompt_label.label, set_prompt_label.version)
+  values (set_prompt_label.tenant, set_prompt_label.name, set_prompt_label.label, v_label_version)
   on conflict ((coalesce("tenant_id"::text, '')), "name", "label") do update set
     "version" = excluded."version",
     "updated_at" = now();
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'created_at', v_row."created_at");
+  if v_previous is distinct from v_label_version then
+    perform "better_supabase".emit_event('prompt_label.changed', jsonb_build_object('organizationId', set_prompt_label.tenant::text, 'name', set_prompt_label.name, 'label', set_prompt_label.label, 'version', v_label_version, 'previousVersion', v_previous, 'actorId', set_prompt_label.actor::text), 'prompts/' || set_prompt_label.name, (set_prompt_label.tenant)::text, null, 'better-supabase/prompts');
+      perform better_supabase.audit_event(
+        event_type => 'prompt_label.changed',
+        category => 'configuration',
+        target_type => 'prompt_label',
+        record_id => set_prompt_label.name || ':' || set_prompt_label.label,
+        target_label => set_prompt_label.name || '@' || set_prompt_label.label,
+        tenant => (set_prompt_label.tenant)::uuid,
+        metadata => jsonb_build_object('organizationId', set_prompt_label.tenant::text, 'name', set_prompt_label.name, 'label', set_prompt_label.label, 'version', v_label_version, 'previousVersion', v_previous, 'actorId', set_prompt_label.actor::text),
+        actor_id => coalesce(set_prompt_label.actor, auth.uid())
+      );
+  end if;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'config', v_row."config", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."set_prompt_label"(text, text, integer, uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."set_prompt_label"(text, text, integer, uuid) to service_role;
+revoke execute on function "better_supabase"."set_prompt_label"(text, text, integer, uuid, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."set_prompt_label"(text, text, integer, uuid, uuid) to service_role;
 
 -- Every version of name for a tenant (or the system when tenant is null),
 -- newest first, each with the labels that point at it.
@@ -732,7 +807,7 @@ as $$
 #variable_conflict use_column
 begin
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'version', x."version", 'template', x."template", 'variables', x."variables", 'created_at', x."created_at") || jsonb_build_object('labels', coalesce((
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'version', x."version", 'template', x."template", 'variables', x."variables", 'config', x."config", 'created_at', x."created_at") || jsonb_build_object('labels', coalesce((
       select jsonb_agg(y."label" order by y."label") from "better_supabase"."prompt_labels" y
       where coalesce(y."tenant_id"::text, '') = coalesce(x."tenant_id"::text, '')
         and y."name" = x."name" and y."version" = x."version"
@@ -801,7 +876,7 @@ grant execute on function "better_supabase"."list_prompts"(uuid, text, integer) 
 -- The prompt names of a tenant (the system when tenant is null) as a keyset
 -- page (ADR 1077), with the same items as list_prompts. filters is { name,
 -- label (each a value or a list), search (name), sort (name, updatedAt,
--- versionCount), direction, count, limit, after, offset, paged, total,
+-- versionCount), direction, count, limit, after, paged, total,
 -- totalCap }. Service role only, and it reads no template.
 create or replace function "better_supabase"."page_prompts"(tenant uuid default null, filters jsonb default '{}')
 returns jsonb
@@ -816,7 +891,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -830,8 +904,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'PROMPT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'PROMPT_INVALID';
   end if;
   if v_count then
     select count(*) into v_total from (
@@ -890,7 +964,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) > ((v_after ->> 0)::text))
       order by x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -922,7 +996,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) < ((v_after ->> 0)::text))
       order by x.name desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -954,7 +1028,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) > ((v_after ->> 0)::text))
       order by x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -986,7 +1060,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) < ((v_after ->> 0)::text))
       order by x.name desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1018,7 +1092,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (coalesce(x.updated_at, 'epoch'::timestamptz), x.name) > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::text))
       order by coalesce(x.updated_at, 'epoch'::timestamptz) asc, x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1050,7 +1124,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (coalesce(x.updated_at, 'epoch'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x.updated_at, 'epoch'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x.updated_at, 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x.name > (v_after ->> 1)::text))))
       order by coalesce(x.updated_at, 'epoch'::timestamptz) desc, x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'versionCount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1082,7 +1156,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.version_count, x.name) > ((v_after ->> 0)::bigint, (v_after ->> 1)::text))
       order by x.version_count asc, x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'versionCount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1114,7 +1188,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.version_count <= (v_after ->> 0)::bigint and ((x.version_count < (v_after ->> 0)::bigint) or (x.version_count = (v_after ->> 0)::bigint and x.name > (v_after ->> 1)::text))))
       order by x.version_count desc, x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1150,24 +1224,28 @@ $$;
 revoke execute on function "better_supabase"."page_prompts"(uuid, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."page_prompts"(uuid, jsonb) to service_role;
 
+create trigger bsb_updated_at before update on "better_supabase"."prompt_labels"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_181_prompts.sql
 -- better-supabase module: prompts
 -- @bsb-block-data prompts
--- @bsb-hash sha256:6d90da15641b1eaef7619745e7292b6267b22f2a04096c5141bb18d15584c34e
+-- @bsb-hash sha256:94f5a9ca61ff6b84c3276db2d86fd7fe6634e92b19e9ef152f3dee0e55e06cf5
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('prompts', 1, 'managed')
+values ('prompts', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_181_prompts.sql
 -- better-supabase module: prompts
--- @bsb-block prompts@1 managed
--- @bsb-hash sha256:8eb9532b111b78f7356ffb614fb433ccaac6c9dcceb7b31d8e1200624d5bb920
+-- @bsb-block prompts@2 managed
+-- @bsb-hash sha256:c749d43487727cc07af709faca475b6ca74483cb7860e8af34efb0c11406f178
 -- Versioned prompt templates by name, per tenant or for the whole system, with labels such as production that point at one version; only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1188,6 +1266,7 @@ create table "app_private"."prompt_versions" (
   "version" integer not null constraint bsb_prompt_versions_version_check check ("version" >= 1),
   "template" text not null constraint bsb_prompt_versions_template_check check (length("template") >= 1 and length("template") <= 102400),
   "variables" jsonb not null default '[]'::jsonb constraint bsb_prompt_versions_variables_check check (jsonb_typeof("variables") = 'array'),
+  "config" jsonb not null default '{}'::jsonb constraint bsb_prompt_versions_config_check check (jsonb_typeof("config") = 'object'),
   "created_at" timestamptz not null default now()
 );
 create unique index "bsb_prompt_versions_key" on "app_private"."prompt_versions" ((coalesce("tenant_id"::text, '')), "name", "version");
@@ -1209,9 +1288,12 @@ alter table "app_private"."prompt_labels" enable row level security;
 revoke all on "app_private"."prompt_labels" from public, anon, authenticated;
 grant all on "app_private"."prompt_labels" to service_role;
 
--- Creates template as the next version of name and returns it. A label moves to
--- the new version in the same call.
-create or replace function "app_private"."create_prompt_version"(name text, template text, tenant uuid default null, variables jsonb default '[]'::jsonb, label text default null)
+-- Creates template as the next version of name and returns it. config holds
+-- the model and sampling settings the version was written for. A label moves
+-- to the new version in the same call; actor is the user the call acts for and
+-- goes on the prompt_label.changed event.
+
+create or replace function "app_private"."create_prompt_version"(name text, template text, tenant uuid default null, variables jsonb default '[]'::jsonb, label text default null, config jsonb default null, actor uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -1221,25 +1303,37 @@ as $$
 declare
   v_row "app_private"."prompt_versions"%rowtype;
   v_next integer;
+  v_previous integer;
+  v_label_version integer;
 begin
+  if create_prompt_version.config is not null and jsonb_typeof(create_prompt_version.config) <> 'object' then
+    raise exception 'config must be a JSON object' using errcode = '22023', hint = 'PROMPT_INVALID';
+  end if;
   perform pg_advisory_xact_lock(hashtextextended(coalesce(create_prompt_version.tenant::text, '') || ':' || create_prompt_version.name, 0));
   select coalesce(max(x."version"), 0) + 1 into v_next from "app_private"."prompt_versions" x
   where coalesce(x."tenant_id"::text, '') = coalesce(create_prompt_version.tenant::text, '') and x."name" = create_prompt_version.name;
-  insert into "app_private"."prompt_versions" ("tenant_id", "name", "version", "template", "variables")
-  values (create_prompt_version.tenant, create_prompt_version.name, v_next, create_prompt_version.template, coalesce(create_prompt_version.variables, '[]'::jsonb))
+  insert into "app_private"."prompt_versions" ("tenant_id", "name", "version", "template", "variables", "config")
+  values (create_prompt_version.tenant, create_prompt_version.name, v_next, create_prompt_version.template, coalesce(create_prompt_version.variables, '[]'::jsonb), coalesce(create_prompt_version.config, '{}'::jsonb))
   returning * into v_row;
   if create_prompt_version.label is not null then
-    insert into "app_private"."prompt_labels" ("tenant_id", "name", "label", "version")
-    values (create_prompt_version.tenant, create_prompt_version.name, create_prompt_version.label, v_next)
-    on conflict ((coalesce("tenant_id"::text, '')), "name", "label") do update set
-      "version" = excluded."version",
-      "updated_at" = now();
+    select y."version" into v_previous from "app_private"."prompt_labels" y
+      where coalesce(y."tenant_id"::text, '') = coalesce(create_prompt_version.tenant::text, '') and y."name" = create_prompt_version.name and y."label" = create_prompt_version.label
+      for update;
+      v_label_version := v_next;
+      insert into "app_private"."prompt_labels" ("tenant_id", "name", "label", "version")
+      values (create_prompt_version.tenant, create_prompt_version.name, create_prompt_version.label, v_label_version)
+      on conflict ((coalesce("tenant_id"::text, '')), "name", "label") do update set
+        "version" = excluded."version",
+        "updated_at" = now();
+      if v_previous is distinct from v_label_version then
+        null;
+      end if;
   end if;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'created_at', v_row."created_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'config', v_row."config", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "app_private"."create_prompt_version"(text, text, uuid, jsonb, text) from public, anon, authenticated;
-grant execute on function "app_private"."create_prompt_version"(text, text, uuid, jsonb, text) to service_role;
+revoke execute on function "app_private"."create_prompt_version"(text, text, uuid, jsonb, text, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "app_private"."create_prompt_version"(text, text, uuid, jsonb, text, jsonb, uuid) to service_role;
 
 -- The version of name that label (default production) points at, or the
 -- exact version when one is given. A tenant's own prompt wins over the
@@ -1273,14 +1367,17 @@ begin
   if not found then
     return null;
   end if;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'created_at', v_row."created_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'config', v_row."config", 'created_at', v_row."created_at");
 end;
 $$;
 revoke execute on function "app_private"."get_prompt"(text, text, integer, uuid) from public, anon, authenticated;
 grant execute on function "app_private"."get_prompt"(text, text, integer, uuid) to service_role;
 
--- Points label at an existing version of name and returns the version.
-create or replace function "app_private"."set_prompt_label"(name text, label text, version integer, tenant uuid default null)
+-- Points label at an existing version of name and returns the version. When
+-- the label moves, it records prompt_label.changed with the previous version
+-- and actor, the user the call acts for.
+
+create or replace function "app_private"."set_prompt_label"(name text, label text, version integer, tenant uuid default null, actor uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -1289,6 +1386,8 @@ as $$
 #variable_conflict use_column
 declare
   v_row "app_private"."prompt_versions"%rowtype;
+  v_previous integer;
+  v_label_version integer;
 begin
   select x.* into v_row from "app_private"."prompt_versions" x
   where x."name" = set_prompt_label.name
@@ -1297,16 +1396,23 @@ begin
   if not found then
     raise exception 'No version % of prompt %', set_prompt_label.version, set_prompt_label.name using errcode = 'P0002', hint = 'PROMPT_NOT_FOUND';
   end if;
+  select y."version" into v_previous from "app_private"."prompt_labels" y
+  where coalesce(y."tenant_id"::text, '') = coalesce(set_prompt_label.tenant::text, '') and y."name" = set_prompt_label.name and y."label" = set_prompt_label.label
+  for update;
+  v_label_version := set_prompt_label.version;
   insert into "app_private"."prompt_labels" ("tenant_id", "name", "label", "version")
-  values (set_prompt_label.tenant, set_prompt_label.name, set_prompt_label.label, set_prompt_label.version)
+  values (set_prompt_label.tenant, set_prompt_label.name, set_prompt_label.label, v_label_version)
   on conflict ((coalesce("tenant_id"::text, '')), "name", "label") do update set
     "version" = excluded."version",
     "updated_at" = now();
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'created_at', v_row."created_at");
+  if v_previous is distinct from v_label_version then
+    null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'config', v_row."config", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "app_private"."set_prompt_label"(text, text, integer, uuid) from public, anon, authenticated;
-grant execute on function "app_private"."set_prompt_label"(text, text, integer, uuid) to service_role;
+revoke execute on function "app_private"."set_prompt_label"(text, text, integer, uuid, uuid) from public, anon, authenticated;
+grant execute on function "app_private"."set_prompt_label"(text, text, integer, uuid, uuid) to service_role;
 
 -- Every version of name for a tenant (or the system when tenant is null),
 -- newest first, each with the labels that point at it.
@@ -1320,7 +1426,7 @@ as $$
 #variable_conflict use_column
 begin
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'version', x."version", 'template', x."template", 'variables', x."variables", 'created_at', x."created_at") || jsonb_build_object('labels', coalesce((
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'version', x."version", 'template', x."template", 'variables', x."variables", 'config', x."config", 'created_at', x."created_at") || jsonb_build_object('labels', coalesce((
       select jsonb_agg(y."label" order by y."label") from "app_private"."prompt_labels" y
       where coalesce(y."tenant_id"::text, '') = coalesce(x."tenant_id"::text, '')
         and y."name" = x."name" and y."version" = x."version"
@@ -1389,7 +1495,7 @@ grant execute on function "app_private"."list_prompts"(uuid, text, integer) to s
 -- The prompt names of a tenant (the system when tenant is null) as a keyset
 -- page (ADR 1077), with the same items as list_prompts. filters is { name,
 -- label (each a value or a list), search (name), sort (name, updatedAt,
--- versionCount), direction, count, limit, after, offset, paged, total,
+-- versionCount), direction, count, limit, after, paged, total,
 -- totalCap }. Service role only, and it reads no template.
 create or replace function "app_private"."page_prompts"(tenant uuid default null, filters jsonb default '{}')
 returns jsonb
@@ -1404,7 +1510,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1418,8 +1523,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'PROMPT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'PROMPT_INVALID';
   end if;
   if v_count then
     select count(*) into v_total from (
@@ -1478,7 +1583,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) > ((v_after ->> 0)::text))
       order by x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -1510,7 +1615,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) < ((v_after ->> 0)::text))
       order by x.name desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1542,7 +1647,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) > ((v_after ->> 0)::text))
       order by x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1574,7 +1679,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) < ((v_after ->> 0)::text))
       order by x.name desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1606,7 +1711,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (coalesce(x.updated_at, 'epoch'::timestamptz), x.name) > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::text))
       order by coalesce(x.updated_at, 'epoch'::timestamptz) asc, x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1638,7 +1743,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (coalesce(x.updated_at, 'epoch'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x.updated_at, 'epoch'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x.updated_at, 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x.name > (v_after ->> 1)::text))))
       order by coalesce(x.updated_at, 'epoch'::timestamptz) desc, x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'versionCount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1670,7 +1775,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.version_count, x.name) > ((v_after ->> 0)::bigint, (v_after ->> 1)::text))
       order by x.version_count asc, x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'versionCount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1702,7 +1807,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.version_count <= (v_after ->> 0)::bigint and ((x.version_count < (v_after ->> 0)::bigint) or (x.version_count = (v_after ->> 0)::bigint and x.name > (v_after ->> 1)::text))))
       order by x.version_count desc, x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1741,21 +1846,21 @@ grant execute on function "app_private"."page_prompts"(uuid, jsonb) to service_r
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_181_prompts.sql
 -- better-supabase module: prompts
 -- @bsb-block-data prompts
--- @bsb-hash sha256:6d90da15641b1eaef7619745e7292b6267b22f2a04096c5141bb18d15584c34e
+-- @bsb-hash sha256:94f5a9ca61ff6b84c3276db2d86fd7fe6634e92b19e9ef152f3dee0e55e06cf5
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('prompts', 1, 'managed')
+values ('prompts', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_181_prompts.sql
 -- better-supabase module: prompts
--- @bsb-block prompts@1 managed
--- @bsb-hash sha256:a2a8d740759f36183a089b189c3a0476018ff286d1eb1ff9fd526cff366c88dc
+-- @bsb-block prompts@2 managed
+-- @bsb-hash sha256:5a54ca64509202d17bdb0140fd68c4befcd2792460fdc6c7e721caeae566b1df
 -- Versioned prompt templates by name, per tenant or for the whole system, with labels such as production that point at one version; only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1771,6 +1876,7 @@ create table "better_supabase"."prompt_versions" (
   "version" integer not null constraint bsb_prompt_versions_version_check check ("version" >= 1),
   "template" text not null constraint bsb_prompt_versions_template_check check (length("template") >= 1 and length("template") <= 102400),
   "variables" jsonb not null default '[]'::jsonb constraint bsb_prompt_versions_variables_check check (jsonb_typeof("variables") = 'array'),
+  "config" jsonb not null default '{}'::jsonb constraint bsb_prompt_versions_config_check check (jsonb_typeof("config") = 'object'),
   "created_at" timestamptz not null default now()
 );
 create unique index "bsb_prompt_versions_key" on "better_supabase"."prompt_versions" ((coalesce("tenant_id"::text, '')), "name", "version");
@@ -1792,9 +1898,12 @@ alter table "better_supabase"."prompt_labels" enable row level security;
 revoke all on "better_supabase"."prompt_labels" from public, anon, authenticated;
 grant all on "better_supabase"."prompt_labels" to service_role;
 
--- Creates template as the next version of name and returns it. A label moves to
--- the new version in the same call.
-create or replace function "better_supabase"."create_prompt_version"(name text, template text, tenant uuid default null, variables jsonb default '[]'::jsonb, label text default null)
+-- Creates template as the next version of name and returns it. config holds
+-- the model and sampling settings the version was written for. A label moves
+-- to the new version in the same call; actor is the user the call acts for and
+-- goes on the prompt_label.changed event.
+
+create or replace function "better_supabase"."create_prompt_version"(name text, template text, tenant uuid default null, variables jsonb default '[]'::jsonb, label text default null, config jsonb default null, actor uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -1804,25 +1913,37 @@ as $$
 declare
   v_row "better_supabase"."prompt_versions"%rowtype;
   v_next integer;
+  v_previous integer;
+  v_label_version integer;
 begin
+  if create_prompt_version.config is not null and jsonb_typeof(create_prompt_version.config) <> 'object' then
+    raise exception 'config must be a JSON object' using errcode = '22023', hint = 'PROMPT_INVALID';
+  end if;
   perform pg_advisory_xact_lock(hashtextextended(coalesce(create_prompt_version.tenant::text, '') || ':' || create_prompt_version.name, 0));
   select coalesce(max(x."version"), 0) + 1 into v_next from "better_supabase"."prompt_versions" x
   where coalesce(x."tenant_id"::text, '') = coalesce(create_prompt_version.tenant::text, '') and x."name" = create_prompt_version.name;
-  insert into "better_supabase"."prompt_versions" ("tenant_id", "name", "version", "template", "variables")
-  values (create_prompt_version.tenant, create_prompt_version.name, v_next, create_prompt_version.template, coalesce(create_prompt_version.variables, '[]'::jsonb))
+  insert into "better_supabase"."prompt_versions" ("tenant_id", "name", "version", "template", "variables", "config")
+  values (create_prompt_version.tenant, create_prompt_version.name, v_next, create_prompt_version.template, coalesce(create_prompt_version.variables, '[]'::jsonb), coalesce(create_prompt_version.config, '{}'::jsonb))
   returning * into v_row;
   if create_prompt_version.label is not null then
-    insert into "better_supabase"."prompt_labels" ("tenant_id", "name", "label", "version")
-    values (create_prompt_version.tenant, create_prompt_version.name, create_prompt_version.label, v_next)
-    on conflict ((coalesce("tenant_id"::text, '')), "name", "label") do update set
-      "version" = excluded."version",
-      "updated_at" = now();
+    select y."version" into v_previous from "better_supabase"."prompt_labels" y
+      where coalesce(y."tenant_id"::text, '') = coalesce(create_prompt_version.tenant::text, '') and y."name" = create_prompt_version.name and y."label" = create_prompt_version.label
+      for update;
+      v_label_version := v_next;
+      insert into "better_supabase"."prompt_labels" ("tenant_id", "name", "label", "version")
+      values (create_prompt_version.tenant, create_prompt_version.name, create_prompt_version.label, v_label_version)
+      on conflict ((coalesce("tenant_id"::text, '')), "name", "label") do update set
+        "version" = excluded."version",
+        "updated_at" = now();
+      if v_previous is distinct from v_label_version then
+        null;
+      end if;
   end if;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'created_at', v_row."created_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'config', v_row."config", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_prompt_version"(text, text, uuid, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."create_prompt_version"(text, text, uuid, jsonb, text) to service_role;
+revoke execute on function "better_supabase"."create_prompt_version"(text, text, uuid, jsonb, text, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."create_prompt_version"(text, text, uuid, jsonb, text, jsonb, uuid) to service_role;
 
 -- The version of name that label (default production) points at, or the
 -- exact version when one is given. A tenant's own prompt wins over the
@@ -1856,14 +1977,17 @@ begin
   if not found then
     return null;
   end if;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'created_at', v_row."created_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'config', v_row."config", 'created_at', v_row."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."get_prompt"(text, text, integer, uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."get_prompt"(text, text, integer, uuid) to service_role;
 
--- Points label at an existing version of name and returns the version.
-create or replace function "better_supabase"."set_prompt_label"(name text, label text, version integer, tenant uuid default null)
+-- Points label at an existing version of name and returns the version. When
+-- the label moves, it records prompt_label.changed with the previous version
+-- and actor, the user the call acts for.
+
+create or replace function "better_supabase"."set_prompt_label"(name text, label text, version integer, tenant uuid default null, actor uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -1872,6 +1996,8 @@ as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."prompt_versions"%rowtype;
+  v_previous integer;
+  v_label_version integer;
 begin
   select x.* into v_row from "better_supabase"."prompt_versions" x
   where x."name" = set_prompt_label.name
@@ -1880,16 +2006,23 @@ begin
   if not found then
     raise exception 'No version % of prompt %', set_prompt_label.version, set_prompt_label.name using errcode = 'P0002', hint = 'PROMPT_NOT_FOUND';
   end if;
+  select y."version" into v_previous from "better_supabase"."prompt_labels" y
+  where coalesce(y."tenant_id"::text, '') = coalesce(set_prompt_label.tenant::text, '') and y."name" = set_prompt_label.name and y."label" = set_prompt_label.label
+  for update;
+  v_label_version := set_prompt_label.version;
   insert into "better_supabase"."prompt_labels" ("tenant_id", "name", "label", "version")
-  values (set_prompt_label.tenant, set_prompt_label.name, set_prompt_label.label, set_prompt_label.version)
+  values (set_prompt_label.tenant, set_prompt_label.name, set_prompt_label.label, v_label_version)
   on conflict ((coalesce("tenant_id"::text, '')), "name", "label") do update set
     "version" = excluded."version",
     "updated_at" = now();
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'created_at', v_row."created_at");
+  if v_previous is distinct from v_label_version then
+    null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'config', v_row."config", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."set_prompt_label"(text, text, integer, uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."set_prompt_label"(text, text, integer, uuid) to service_role;
+revoke execute on function "better_supabase"."set_prompt_label"(text, text, integer, uuid, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."set_prompt_label"(text, text, integer, uuid, uuid) to service_role;
 
 -- Every version of name for a tenant (or the system when tenant is null),
 -- newest first, each with the labels that point at it.
@@ -1903,7 +2036,7 @@ as $$
 #variable_conflict use_column
 begin
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'version', x."version", 'template', x."template", 'variables', x."variables", 'created_at', x."created_at") || jsonb_build_object('labels', coalesce((
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'version', x."version", 'template', x."template", 'variables', x."variables", 'config', x."config", 'created_at', x."created_at") || jsonb_build_object('labels', coalesce((
       select jsonb_agg(y."label" order by y."label") from "better_supabase"."prompt_labels" y
       where coalesce(y."tenant_id"::text, '') = coalesce(x."tenant_id"::text, '')
         and y."name" = x."name" and y."version" = x."version"
@@ -1972,7 +2105,7 @@ grant execute on function "better_supabase"."list_prompts"(uuid, text, integer) 
 -- The prompt names of a tenant (the system when tenant is null) as a keyset
 -- page (ADR 1077), with the same items as list_prompts. filters is { name,
 -- label (each a value or a list), search (name), sort (name, updatedAt,
--- versionCount), direction, count, limit, after, offset, paged, total,
+-- versionCount), direction, count, limit, after, paged, total,
 -- totalCap }. Service role only, and it reads no template.
 create or replace function "better_supabase"."page_prompts"(tenant uuid default null, filters jsonb default '{}')
 returns jsonb
@@ -1987,7 +2120,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2001,8 +2133,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'PROMPT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'PROMPT_INVALID';
   end if;
   if v_count then
     select count(*) into v_total from (
@@ -2061,7 +2193,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) > ((v_after ->> 0)::text))
       order by x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -2093,7 +2225,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) < ((v_after ->> 0)::text))
       order by x.name desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2125,7 +2257,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) > ((v_after ->> 0)::text))
       order by x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2157,7 +2289,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) < ((v_after ->> 0)::text))
       order by x.name desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2189,7 +2321,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (coalesce(x.updated_at, 'epoch'::timestamptz), x.name) > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::text))
       order by coalesce(x.updated_at, 'epoch'::timestamptz) asc, x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2221,7 +2353,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (coalesce(x.updated_at, 'epoch'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x.updated_at, 'epoch'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x.updated_at, 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x.name > (v_after ->> 1)::text))))
       order by coalesce(x.updated_at, 'epoch'::timestamptz) desc, x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'versionCount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2253,7 +2385,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.version_count, x.name) > ((v_after ->> 0)::bigint, (v_after ->> 1)::text))
       order by x.version_count asc, x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'versionCount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2285,7 +2417,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.version_count <= (v_after ->> 0)::bigint and ((x.version_count < (v_after ->> 0)::bigint) or (x.version_count = (v_after ->> 0)::bigint and x.name > (v_after ->> 1)::text))))
       order by x.version_count desc, x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2325,14 +2457,14 @@ grant execute on function "better_supabase"."page_prompts"(uuid, jsonb) to servi
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."create_prompt_version"(name text, template text, tenant uuid default null, variables jsonb default '[]'::jsonb, label text default null)
+create or replace function "api"."create_prompt_version"(name text, template text, tenant uuid default null, variables jsonb default '[]'::jsonb, label text default null, config jsonb default null, actor uuid default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."create_prompt_version"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."create_prompt_version"(text, text, uuid, jsonb, text) from public, anon, authenticated;
-grant execute on function "api"."create_prompt_version"(text, text, uuid, jsonb, text) to service_role;
+as $$ select "better_supabase"."create_prompt_version"($1, $2, $3, $4, $5, $6, $7) $$;
+revoke execute on function "api"."create_prompt_version"(text, text, uuid, jsonb, text, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "api"."create_prompt_version"(text, text, uuid, jsonb, text, jsonb, uuid) to service_role;
 
 create or replace function "api"."get_prompt"(name text, label text default 'production', version integer default null, tenant uuid default null)
 returns jsonb
@@ -2344,14 +2476,14 @@ as $$ select "better_supabase"."get_prompt"($1, $2, $3, $4) $$;
 revoke execute on function "api"."get_prompt"(text, text, integer, uuid) from public, anon, authenticated;
 grant execute on function "api"."get_prompt"(text, text, integer, uuid) to service_role;
 
-create or replace function "api"."set_prompt_label"(name text, label text, version integer, tenant uuid default null)
+create or replace function "api"."set_prompt_label"(name text, label text, version integer, tenant uuid default null, actor uuid default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."set_prompt_label"($1, $2, $3, $4) $$;
-revoke execute on function "api"."set_prompt_label"(text, text, integer, uuid) from public, anon, authenticated;
-grant execute on function "api"."set_prompt_label"(text, text, integer, uuid) to service_role;
+as $$ select "better_supabase"."set_prompt_label"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."set_prompt_label"(text, text, integer, uuid, uuid) from public, anon, authenticated;
+grant execute on function "api"."set_prompt_label"(text, text, integer, uuid, uuid) to service_role;
 
 create or replace function "api"."list_prompt_versions"(name text, tenant uuid default null)
 returns jsonb
@@ -2386,21 +2518,21 @@ grant execute on function "api"."page_prompts"(uuid, jsonb) to service_role;
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_181_prompts.sql
 -- better-supabase module: prompts
 -- @bsb-block-data prompts
--- @bsb-hash sha256:6d90da15641b1eaef7619745e7292b6267b22f2a04096c5141bb18d15584c34e
+-- @bsb-hash sha256:94f5a9ca61ff6b84c3276db2d86fd7fe6634e92b19e9ef152f3dee0e55e06cf5
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('prompts', 1, 'managed')
+values ('prompts', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_181_prompts.sql
 -- better-supabase module: prompts
--- @bsb-block prompts@1 managed
--- @bsb-hash sha256:c712a9cc3ef7d4e30c09da7ed9d79b71d8007bf9302884efea60bd81e467fa56
+-- @bsb-block prompts@2 managed
+-- @bsb-hash sha256:1b6ee4decd6fb9b7190c89d8c09ff6ea25d12d42a2f0d87d385e2bfb9e688028
 -- Versioned prompt templates by name, per tenant or for the whole system, with labels such as production that point at one version; only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2416,6 +2548,7 @@ alter table "better_supabase"."prompt_versions" add column if not exists "name" 
 alter table "better_supabase"."prompt_versions" add column if not exists "version" integer constraint bsb_prompt_versions_version_check check ("version" >= 1);
 alter table "better_supabase"."prompt_versions" add column if not exists "template" text constraint bsb_prompt_versions_template_check check (length("template") >= 1 and length("template") <= 102400);
 alter table "better_supabase"."prompt_versions" add column if not exists "variables" jsonb not null default '[]'::jsonb constraint bsb_prompt_versions_variables_check check (jsonb_typeof("variables") = 'array');
+alter table "better_supabase"."prompt_versions" add column if not exists "config" jsonb not null default '{}'::jsonb constraint bsb_prompt_versions_config_check check (jsonb_typeof("config") = 'object');
 alter table "better_supabase"."prompt_versions" add column if not exists "created_at" timestamptz not null default now();
 create unique index if not exists "bsb_prompt_versions_key" on "better_supabase"."prompt_versions" ((coalesce("tenant_id"::text, '')), "name", "version");
 create index if not exists "prompt_versions_tenant_idx" on "better_supabase"."prompt_versions" ("tenant_id");
@@ -2433,9 +2566,12 @@ create index if not exists "prompt_labels_tenant_idx" on "better_supabase"."prom
 alter table "better_supabase"."prompt_labels" enable row level security;
 grant all on "better_supabase"."prompt_labels" to service_role;
 
--- Creates template as the next version of name and returns it. A label moves to
--- the new version in the same call.
-create or replace function "better_supabase"."create_prompt_version"(name text, template text, tenant uuid default null, variables jsonb default '[]'::jsonb, label text default null)
+-- Creates template as the next version of name and returns it. config holds
+-- the model and sampling settings the version was written for. A label moves
+-- to the new version in the same call; actor is the user the call acts for and
+-- goes on the prompt_label.changed event.
+
+create or replace function "better_supabase"."create_prompt_version"(name text, template text, tenant uuid default null, variables jsonb default '[]'::jsonb, label text default null, config jsonb default null, actor uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -2445,25 +2581,37 @@ as $$
 declare
   v_row "better_supabase"."prompt_versions"%rowtype;
   v_next integer;
+  v_previous integer;
+  v_label_version integer;
 begin
+  if create_prompt_version.config is not null and jsonb_typeof(create_prompt_version.config) <> 'object' then
+    raise exception 'config must be a JSON object' using errcode = '22023', hint = 'PROMPT_INVALID';
+  end if;
   perform pg_advisory_xact_lock(hashtextextended(coalesce(create_prompt_version.tenant::text, '') || ':' || create_prompt_version.name, 0));
   select coalesce(max(x."version"), 0) + 1 into v_next from "better_supabase"."prompt_versions" x
   where coalesce(x."tenant_id"::text, '') = coalesce(create_prompt_version.tenant::text, '') and x."name" = create_prompt_version.name;
-  insert into "better_supabase"."prompt_versions" ("tenant_id", "name", "version", "template", "variables")
-  values (create_prompt_version.tenant, create_prompt_version.name, v_next, create_prompt_version.template, coalesce(create_prompt_version.variables, '[]'::jsonb))
+  insert into "better_supabase"."prompt_versions" ("tenant_id", "name", "version", "template", "variables", "config")
+  values (create_prompt_version.tenant, create_prompt_version.name, v_next, create_prompt_version.template, coalesce(create_prompt_version.variables, '[]'::jsonb), coalesce(create_prompt_version.config, '{}'::jsonb))
   returning * into v_row;
   if create_prompt_version.label is not null then
-    insert into "better_supabase"."prompt_labels" ("tenant_id", "name", "label", "version")
-    values (create_prompt_version.tenant, create_prompt_version.name, create_prompt_version.label, v_next)
-    on conflict ((coalesce("tenant_id"::text, '')), "name", "label") do update set
-      "version" = excluded."version",
-      "updated_at" = now();
+    select y."version" into v_previous from "better_supabase"."prompt_labels" y
+      where coalesce(y."tenant_id"::text, '') = coalesce(create_prompt_version.tenant::text, '') and y."name" = create_prompt_version.name and y."label" = create_prompt_version.label
+      for update;
+      v_label_version := v_next;
+      insert into "better_supabase"."prompt_labels" ("tenant_id", "name", "label", "version")
+      values (create_prompt_version.tenant, create_prompt_version.name, create_prompt_version.label, v_label_version)
+      on conflict ((coalesce("tenant_id"::text, '')), "name", "label") do update set
+        "version" = excluded."version",
+        "updated_at" = now();
+      if v_previous is distinct from v_label_version then
+        null;
+      end if;
   end if;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'created_at', v_row."created_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'config', v_row."config", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_prompt_version"(text, text, uuid, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."create_prompt_version"(text, text, uuid, jsonb, text) to service_role;
+revoke execute on function "better_supabase"."create_prompt_version"(text, text, uuid, jsonb, text, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."create_prompt_version"(text, text, uuid, jsonb, text, jsonb, uuid) to service_role;
 
 -- The version of name that label (default production) points at, or the
 -- exact version when one is given. A tenant's own prompt wins over the
@@ -2497,14 +2645,17 @@ begin
   if not found then
     return null;
   end if;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'created_at', v_row."created_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'config', v_row."config", 'created_at', v_row."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."get_prompt"(text, text, integer, uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."get_prompt"(text, text, integer, uuid) to service_role;
 
--- Points label at an existing version of name and returns the version.
-create or replace function "better_supabase"."set_prompt_label"(name text, label text, version integer, tenant uuid default null)
+-- Points label at an existing version of name and returns the version. When
+-- the label moves, it records prompt_label.changed with the previous version
+-- and actor, the user the call acts for.
+
+create or replace function "better_supabase"."set_prompt_label"(name text, label text, version integer, tenant uuid default null, actor uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -2513,6 +2664,8 @@ as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."prompt_versions"%rowtype;
+  v_previous integer;
+  v_label_version integer;
 begin
   select x.* into v_row from "better_supabase"."prompt_versions" x
   where x."name" = set_prompt_label.name
@@ -2521,16 +2674,23 @@ begin
   if not found then
     raise exception 'No version % of prompt %', set_prompt_label.version, set_prompt_label.name using errcode = 'P0002', hint = 'PROMPT_NOT_FOUND';
   end if;
+  select y."version" into v_previous from "better_supabase"."prompt_labels" y
+  where coalesce(y."tenant_id"::text, '') = coalesce(set_prompt_label.tenant::text, '') and y."name" = set_prompt_label.name and y."label" = set_prompt_label.label
+  for update;
+  v_label_version := set_prompt_label.version;
   insert into "better_supabase"."prompt_labels" ("tenant_id", "name", "label", "version")
-  values (set_prompt_label.tenant, set_prompt_label.name, set_prompt_label.label, set_prompt_label.version)
+  values (set_prompt_label.tenant, set_prompt_label.name, set_prompt_label.label, v_label_version)
   on conflict ((coalesce("tenant_id"::text, '')), "name", "label") do update set
     "version" = excluded."version",
     "updated_at" = now();
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'created_at', v_row."created_at");
+  if v_previous is distinct from v_label_version then
+    null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'config', v_row."config", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."set_prompt_label"(text, text, integer, uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."set_prompt_label"(text, text, integer, uuid) to service_role;
+revoke execute on function "better_supabase"."set_prompt_label"(text, text, integer, uuid, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."set_prompt_label"(text, text, integer, uuid, uuid) to service_role;
 
 -- Every version of name for a tenant (or the system when tenant is null),
 -- newest first, each with the labels that point at it.
@@ -2544,7 +2704,7 @@ as $$
 #variable_conflict use_column
 begin
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'version', x."version", 'template', x."template", 'variables', x."variables", 'created_at', x."created_at") || jsonb_build_object('labels', coalesce((
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'name', x."name", 'version', x."version", 'template', x."template", 'variables', x."variables", 'config', x."config", 'created_at', x."created_at") || jsonb_build_object('labels', coalesce((
       select jsonb_agg(y."label" order by y."label") from "better_supabase"."prompt_labels" y
       where coalesce(y."tenant_id"::text, '') = coalesce(x."tenant_id"::text, '')
         and y."name" = x."name" and y."version" = x."version"
@@ -2613,7 +2773,7 @@ grant execute on function "better_supabase"."list_prompts"(uuid, text, integer) 
 -- The prompt names of a tenant (the system when tenant is null) as a keyset
 -- page (ADR 1077), with the same items as list_prompts. filters is { name,
 -- label (each a value or a list), search (name), sort (name, updatedAt,
--- versionCount), direction, count, limit, after, offset, paged, total,
+-- versionCount), direction, count, limit, after, paged, total,
 -- totalCap }. Service role only, and it reads no template.
 create or replace function "better_supabase"."page_prompts"(tenant uuid default null, filters jsonb default '{}')
 returns jsonb
@@ -2628,7 +2788,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2642,8 +2801,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'PROMPT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'PROMPT_INVALID';
   end if;
   if v_count then
     select count(*) into v_total from (
@@ -2702,7 +2861,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) > ((v_after ->> 0)::text))
       order by x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -2734,7 +2893,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) < ((v_after ->> 0)::text))
       order by x.name desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2766,7 +2925,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) > ((v_after ->> 0)::text))
       order by x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2798,7 +2957,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) < ((v_after ->> 0)::text))
       order by x.name desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2830,7 +2989,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (coalesce(x.updated_at, 'epoch'::timestamptz), x.name) > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::text))
       order by coalesce(x.updated_at, 'epoch'::timestamptz) asc, x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2862,7 +3021,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (coalesce(x.updated_at, 'epoch'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x.updated_at, 'epoch'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x.updated_at, 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x.name > (v_after ->> 1)::text))))
       order by coalesce(x.updated_at, 'epoch'::timestamptz) desc, x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'versionCount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2894,7 +3053,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.version_count, x.name) > ((v_after ->> 0)::bigint, (v_after ->> 1)::text))
       order by x.version_count asc, x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'versionCount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2926,7 +3085,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.version_count <= (v_after ->> 0)::bigint and ((x.version_count < (v_after ->> 0)::bigint) or (x.version_count = (v_after ->> 0)::bigint and x.name > (v_after ->> 1)::text))))
       order by x.version_count desc, x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2965,21 +3124,21 @@ grant execute on function "better_supabase"."page_prompts"(uuid, jsonb) to servi
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_181_prompts.sql
 -- better-supabase module: prompts
 -- @bsb-block-data prompts
--- @bsb-hash sha256:6d90da15641b1eaef7619745e7292b6267b22f2a04096c5141bb18d15584c34e
+-- @bsb-hash sha256:94f5a9ca61ff6b84c3276db2d86fd7fe6634e92b19e9ef152f3dee0e55e06cf5
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('prompts', 1, 'managed')
+values ('prompts', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_181_prompts.sql
 -- better-supabase module: prompts
--- @bsb-block prompts@1 managed
--- @bsb-hash sha256:3ee7920d86a1e635aeb8f95f279479408b35dadb838a8860b58ae34be0823a19
+-- @bsb-block prompts@2 managed
+-- @bsb-hash sha256:d9b0142c0f6e37369426200a95ddd02fb11707b9053eb3a04fabc734425d380b
 -- Versioned prompt templates by name, per tenant or for the whole system, with labels such as production that point at one version; only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2995,6 +3154,7 @@ create table "better_supabase"."prompt_versions" (
   "version" integer not null constraint bsb_prompt_versions_version_check check ("version" >= 1),
   "template" text not null constraint bsb_prompt_versions_template_check check (length("template") >= 1 and length("template") <= 102400),
   "variables" jsonb not null default '[]'::jsonb constraint bsb_prompt_versions_variables_check check (jsonb_typeof("variables") = 'array'),
+  "config" jsonb not null default '{}'::jsonb constraint bsb_prompt_versions_config_check check (jsonb_typeof("config") = 'object'),
   "created_at" timestamptz not null default now()
 );
 create unique index "bsb_prompt_versions_key" on "better_supabase"."prompt_versions" ((coalesce("org_id"::text, '')), "name", "version");
@@ -3016,9 +3176,12 @@ alter table "better_supabase"."prompt_labels" enable row level security;
 revoke all on "better_supabase"."prompt_labels" from public, anon, authenticated;
 grant all on "better_supabase"."prompt_labels" to service_role;
 
--- Creates template as the next version of name and returns it. A label moves to
--- the new version in the same call.
-create or replace function "better_supabase"."create_prompt_version"(name text, template text, tenant uuid default null, variables jsonb default '[]'::jsonb, label text default null)
+-- Creates template as the next version of name and returns it. config holds
+-- the model and sampling settings the version was written for. A label moves
+-- to the new version in the same call; actor is the user the call acts for and
+-- goes on the prompt_label.changed event.
+
+create or replace function "better_supabase"."create_prompt_version"(name text, template text, tenant uuid default null, variables jsonb default '[]'::jsonb, label text default null, config jsonb default null, actor uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -3028,25 +3191,37 @@ as $$
 declare
   v_row "better_supabase"."prompt_versions"%rowtype;
   v_next integer;
+  v_previous integer;
+  v_label_version integer;
 begin
+  if create_prompt_version.config is not null and jsonb_typeof(create_prompt_version.config) <> 'object' then
+    raise exception 'config must be a JSON object' using errcode = '22023', hint = 'PROMPT_INVALID';
+  end if;
   perform pg_advisory_xact_lock(hashtextextended(coalesce(create_prompt_version.tenant::text, '') || ':' || create_prompt_version.name, 0));
   select coalesce(max(x."version"), 0) + 1 into v_next from "better_supabase"."prompt_versions" x
   where coalesce(x."org_id"::text, '') = coalesce(create_prompt_version.tenant::text, '') and x."name" = create_prompt_version.name;
-  insert into "better_supabase"."prompt_versions" ("org_id", "name", "version", "template", "variables")
-  values (create_prompt_version.tenant, create_prompt_version.name, v_next, create_prompt_version.template, coalesce(create_prompt_version.variables, '[]'::jsonb))
+  insert into "better_supabase"."prompt_versions" ("org_id", "name", "version", "template", "variables", "config")
+  values (create_prompt_version.tenant, create_prompt_version.name, v_next, create_prompt_version.template, coalesce(create_prompt_version.variables, '[]'::jsonb), coalesce(create_prompt_version.config, '{}'::jsonb))
   returning * into v_row;
   if create_prompt_version.label is not null then
-    insert into "better_supabase"."prompt_labels" ("org_id", "name", "label", "version")
-    values (create_prompt_version.tenant, create_prompt_version.name, create_prompt_version.label, v_next)
-    on conflict ((coalesce("org_id"::text, '')), "name", "label") do update set
-      "version" = excluded."version",
-      "updated_at" = now();
+    select y."version" into v_previous from "better_supabase"."prompt_labels" y
+      where coalesce(y."org_id"::text, '') = coalesce(create_prompt_version.tenant::text, '') and y."name" = create_prompt_version.name and y."label" = create_prompt_version.label
+      for update;
+      v_label_version := v_next;
+      insert into "better_supabase"."prompt_labels" ("org_id", "name", "label", "version")
+      values (create_prompt_version.tenant, create_prompt_version.name, create_prompt_version.label, v_label_version)
+      on conflict ((coalesce("org_id"::text, '')), "name", "label") do update set
+        "version" = excluded."version",
+        "updated_at" = now();
+      if v_previous is distinct from v_label_version then
+        null;
+      end if;
   end if;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."org_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'created_at', v_row."created_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."org_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'config', v_row."config", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_prompt_version"(text, text, uuid, jsonb, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."create_prompt_version"(text, text, uuid, jsonb, text) to service_role;
+revoke execute on function "better_supabase"."create_prompt_version"(text, text, uuid, jsonb, text, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."create_prompt_version"(text, text, uuid, jsonb, text, jsonb, uuid) to service_role;
 
 -- The version of name that label (default production) points at, or the
 -- exact version when one is given. A tenant's own prompt wins over the
@@ -3080,14 +3255,17 @@ begin
   if not found then
     return null;
   end if;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."org_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'created_at', v_row."created_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."org_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'config', v_row."config", 'created_at', v_row."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."get_prompt"(text, text, integer, uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."get_prompt"(text, text, integer, uuid) to service_role;
 
--- Points label at an existing version of name and returns the version.
-create or replace function "better_supabase"."set_prompt_label"(name text, label text, version integer, tenant uuid default null)
+-- Points label at an existing version of name and returns the version. When
+-- the label moves, it records prompt_label.changed with the previous version
+-- and actor, the user the call acts for.
+
+create or replace function "better_supabase"."set_prompt_label"(name text, label text, version integer, tenant uuid default null, actor uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -3096,6 +3274,8 @@ as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."prompt_versions"%rowtype;
+  v_previous integer;
+  v_label_version integer;
 begin
   select x.* into v_row from "better_supabase"."prompt_versions" x
   where x."name" = set_prompt_label.name
@@ -3104,16 +3284,23 @@ begin
   if not found then
     raise exception 'No version % of prompt %', set_prompt_label.version, set_prompt_label.name using errcode = 'P0002', hint = 'PROMPT_NOT_FOUND';
   end if;
+  select y."version" into v_previous from "better_supabase"."prompt_labels" y
+  where coalesce(y."org_id"::text, '') = coalesce(set_prompt_label.tenant::text, '') and y."name" = set_prompt_label.name and y."label" = set_prompt_label.label
+  for update;
+  v_label_version := set_prompt_label.version;
   insert into "better_supabase"."prompt_labels" ("org_id", "name", "label", "version")
-  values (set_prompt_label.tenant, set_prompt_label.name, set_prompt_label.label, set_prompt_label.version)
+  values (set_prompt_label.tenant, set_prompt_label.name, set_prompt_label.label, v_label_version)
   on conflict ((coalesce("org_id"::text, '')), "name", "label") do update set
     "version" = excluded."version",
     "updated_at" = now();
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."org_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'created_at', v_row."created_at");
+  if v_previous is distinct from v_label_version then
+    null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."org_id", 'name', v_row."name", 'version', v_row."version", 'template', v_row."template", 'variables', v_row."variables", 'config', v_row."config", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."set_prompt_label"(text, text, integer, uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."set_prompt_label"(text, text, integer, uuid) to service_role;
+revoke execute on function "better_supabase"."set_prompt_label"(text, text, integer, uuid, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."set_prompt_label"(text, text, integer, uuid, uuid) to service_role;
 
 -- Every version of name for a tenant (or the system when tenant is null),
 -- newest first, each with the labels that point at it.
@@ -3127,7 +3314,7 @@ as $$
 #variable_conflict use_column
 begin
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'name', x."name", 'version', x."version", 'template', x."template", 'variables', x."variables", 'created_at', x."created_at") || jsonb_build_object('labels', coalesce((
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'tenant_id', x."org_id", 'name', x."name", 'version', x."version", 'template', x."template", 'variables', x."variables", 'config', x."config", 'created_at', x."created_at") || jsonb_build_object('labels', coalesce((
       select jsonb_agg(y."label" order by y."label") from "better_supabase"."prompt_labels" y
       where coalesce(y."org_id"::text, '') = coalesce(x."org_id"::text, '')
         and y."name" = x."name" and y."version" = x."version"
@@ -3196,7 +3383,7 @@ grant execute on function "better_supabase"."list_prompts"(uuid, text, integer) 
 -- The prompt names of a tenant (the system when tenant is null) as a keyset
 -- page (ADR 1077), with the same items as list_prompts. filters is { name,
 -- label (each a value or a list), search (name), sort (name, updatedAt,
--- versionCount), direction, count, limit, after, offset, paged, total,
+-- versionCount), direction, count, limit, after, paged, total,
 -- totalCap }. Service role only, and it reads no template.
 create or replace function "better_supabase"."page_prompts"(tenant uuid default null, filters jsonb default '{}')
 returns jsonb
@@ -3211,7 +3398,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -3225,8 +3411,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'PROMPT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'PROMPT_INVALID';
   end if;
   if v_count then
     select count(*) into v_total from (
@@ -3285,7 +3471,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) > ((v_after ->> 0)::text))
       order by x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -3317,7 +3503,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) < ((v_after ->> 0)::text))
       order by x.name desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -3349,7 +3535,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) > ((v_after ->> 0)::text))
       order by x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3381,7 +3567,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.name) < ((v_after ->> 0)::text))
       order by x.name desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3413,7 +3599,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (coalesce(x.updated_at, 'epoch'::timestamptz), x.name) > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::text))
       order by coalesce(x.updated_at, 'epoch'::timestamptz) asc, x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3445,7 +3631,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (coalesce(x.updated_at, 'epoch'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x.updated_at, 'epoch'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x.updated_at, 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x.name > (v_after ->> 1)::text))))
       order by coalesce(x.updated_at, 'epoch'::timestamptz) desc, x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'versionCount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3477,7 +3663,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.version_count, x.name) > ((v_after ->> 0)::bigint, (v_after ->> 1)::text))
       order by x.version_count asc, x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'versionCount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3509,7 +3695,7 @@ begin
         and (v_search is null or x.name ilike v_search)
         and (v_after is null or (x.version_count <= (v_after ->> 0)::bigint and ((x.version_count < (v_after ->> 0)::bigint) or (x.version_count = (v_after ->> 0)::bigint and x.name > (v_after ->> 1)::text))))
       order by x.version_count desc, x.name asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -3548,13 +3734,13 @@ grant execute on function "better_supabase"."page_prompts"(uuid, jsonb) to servi
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_181_prompts.sql
 -- better-supabase module: prompts
 -- @bsb-block-data prompts
--- @bsb-hash sha256:6d90da15641b1eaef7619745e7292b6267b22f2a04096c5141bb18d15584c34e
+-- @bsb-hash sha256:94f5a9ca61ff6b84c3276db2d86fd7fe6634e92b19e9ef152f3dee0e55e06cf5
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('prompts', 1, 'managed')
+values ('prompts', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

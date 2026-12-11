@@ -47,13 +47,42 @@ export {
   articleJsonLd,
   breadcrumbJsonLd,
   jsonLdScript,
-  robotsTxt,
+  SITEMAP_MAX_BYTES,
+  SITEMAP_MAX_URL_LENGTH,
   SITEMAP_MAX_URLS,
   sitemapChunks,
   sitemapIndexXml,
   sitemapXml,
   type ArticleJsonLdOptions,
   type JsonLd,
-  type RobotsOptions,
   type SitemapOptions,
 } from "./seo.ts";
+
+export {
+  contentUsageHeader,
+  robotsPath,
+  robotsTxt,
+  type ContentUsage,
+  type RobotsGroup,
+  type RobotsOptions,
+  type ScopedContentUsage,
+} from "./robots.ts";
+
+export {
+  discussionForumPostingJsonLd,
+  openGraphMeta,
+  type DiscussionForumPostingOptions,
+  type ForumAuthor,
+  type ForumComment,
+  type MetaProperty,
+  type OpenGraphOptions,
+} from "./social.ts";
+
+export {
+  llmsTxt,
+  type LlmsTxtLink,
+  type LlmsTxtOptions,
+  type LlmsTxtSection,
+} from "./llms-txt.ts";
+
+export { canonicalLocale } from "./locale.ts";

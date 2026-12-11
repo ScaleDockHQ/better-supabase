@@ -69,7 +69,7 @@ export interface SlaTarget {
 
 /** A holiday: a calendar date that business-hours clocks skip. */
 export interface SlaHoliday {
-  /** `YYYY-MM-DD`, in the business hours' time zone. */
+  /** `YYYY-MM-DD`, in the calendar's time zone. */
   readonly on: string;
   readonly name?: string;
 }
@@ -79,6 +79,11 @@ export interface SlaCalendar {
   readonly id: string;
   readonly name: string;
   readonly holidays: readonly SlaHoliday[];
+  /**
+   * The IANA zone its policies count business hours and holidays in, such as
+   * `America/New_York`. Missing uses `businessHours.timeZone`.
+   */
+  readonly timeZone?: string;
 }
 
 /** A policy. `F` types the extra columns the `fields` schema describes. */
@@ -161,6 +166,11 @@ export interface Sla<F extends object = Record<never, never>> {
     readonly id?: string;
     readonly name?: string;
     readonly holidays?: readonly SlaHoliday[];
+    /**
+     * An IANA zone, or `null` for `businessHours.timeZone`. Fails with
+     * `SLA_CALENDAR_TIME_ZONE_INVALID` for a name Postgres doesn't know.
+     */
+    readonly timeZone?: string | null;
   }): AsyncResult<SlaCalendar>;
   /** The organization's holiday calendars by name. */
   calendars(): AsyncResult<SlaCalendar[]>;
@@ -192,6 +202,8 @@ export interface Sla<F extends object = Record<never, never>> {
     businessHours: boolean;
     /** Dates (`YYYY-MM-DD`) business hours skip. */
     holidays?: readonly string[];
+    /** The IANA zone to count in, such as a calendar's `timeZone`. */
+    timeZone?: string;
   }): AsyncResult<Temporal.Instant>;
 }
 
@@ -266,7 +278,7 @@ function targetsOf(
 function calendarOf(value: unknown): SlaCalendar {
   const row = recordOf(value, "sla calendar");
 
-  return {
+  return compact<SlaCalendar>({
     id: textOf(row["id"]),
     name: textOf(row["name"]),
     holidays: recordsOf(row["holidays"] ?? [], "sla holidays").map((item) =>
@@ -275,7 +287,8 @@ function calendarOf(value: unknown): SlaCalendar {
         name: optionalText(item["name"]),
       }),
     ),
-  };
+    timeZone: optionalText(row["time_zone"]),
+  });
 }
 
 function policyOf(value: unknown): SlaPolicy {
@@ -403,7 +416,7 @@ export function createSla<S extends StandardSchemaV1 | undefined = undefined>(
         clocks,
       ),
     check: () => call("check_sla_clocks", {}, (value) => Number(value ?? 0)),
-    dueAt: ({ start, minutes: total, businessHours, holidays }) =>
+    dueAt: ({ start, minutes: total, businessHours, holidays, timeZone }) =>
       call(
         "sla_due_at",
         {
@@ -411,6 +424,7 @@ export function createSla<S extends StandardSchemaV1 | undefined = undefined>(
           minutes: total,
           business: businessHours,
           ...(holidays === undefined ? {} : { holidays }),
+          ...(timeZone === undefined ? {} : { time_zone: timeZone }),
         },
         (value) => requiredInstant(value, "sla_due_at"),
       ),

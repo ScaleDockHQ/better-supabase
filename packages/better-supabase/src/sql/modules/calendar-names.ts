@@ -3,6 +3,7 @@ import type { BlockSqlEvents, BlockSqlNames } from "../context.ts";
 
 import { WORKING_HOURS_TABLE } from "./calendar-availability.ts";
 import { unusedCalendarColumns } from "./calendar-features.ts";
+import { DEFAULT_HOURS_TABLE } from "./calendar-working-hours.ts";
 
 const EVENTS: BlockSqlEvents<CalendarEvents> = {
   "calendar.created": {
@@ -56,6 +57,7 @@ export const CALENDAR_NAMES: BlockSqlNames = {
     "noOverlap",
     "readOnly",
     "defaultAlarms",
+    "workingHours",
   ],
   tables: {
     calendars: {
@@ -221,6 +223,7 @@ export const CALENDAR_NAMES: BlockSqlNames = {
       typed: ["method"],
     },
     workingHours: WORKING_HOURS_TABLE,
+    defaultHours: DEFAULT_HOURS_TABLE,
     grants: {
       name: "calendar_grants",
       app: { onlyWhenMapped: true },

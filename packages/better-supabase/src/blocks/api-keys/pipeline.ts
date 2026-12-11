@@ -17,7 +17,15 @@ import { problemResponse } from "../../core/problem.ts";
 import { apiKeyResolver } from "./api-keys.ts";
 
 export interface WithApiKeyOptions<F extends object = Record<never, never>>
-  extends ApiKeyResolverOptions<F>, BlockProblemOptions {}
+  extends ApiKeyResolverOptions<F>, BlockProblemOptions {
+  /** `realm` of the Bearer challenge on a 401. Defaults to `api`. */
+  readonly realm?: string;
+  /**
+   * The URL of the protected resource metadata (RFC 9728), sent as
+   * `resource_metadata` in the Bearer challenge on a 401.
+   */
+  readonly resourceMetadata?: string;
+}
 
 /** The API key a request verified with, as `withApiKey` puts it on `ctx.auth`. */
 export type ApiKeyAuth = Extract<AuthState, { readonly kind: "apiKey" }>;
@@ -58,7 +66,10 @@ function withApiKeyAuth<F extends object>(
         {
           instance,
           format: options.problem,
-          headers: { "www-authenticate": 'Bearer realm="api"' },
+          realm: options.realm ?? "api",
+          ...(options.resourceMetadata === undefined
+            ? {}
+            : { resourceMetadata: options.resourceMetadata }),
         },
       );
     },
@@ -66,8 +77,8 @@ function withApiKeyAuth<F extends object>(
 }
 
 /**
- * A `@supabase/server` pipeline entry for routes that take API keys
- * (`x-api-key`, or `Authorization: Bearer` with a key): it verifies the key
+ * A `@supabase/server` pipeline entry for routes that take API keys (the
+ * `api-key` header, or `Authorization: Bearer` with a key): it verifies the key
  * with `keys.verify`, answers a missing, invalid or rate-limited key with
  * Problem Details, and contributes `ctx.auth` and the `withSupabase` keys
  * (`jwtClaims`, `userClaims`, `authMode`) from the key's claims, so

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:e22e15c72057351caadb6d81ba8300a9948075fee84693de9b0388ef5d3f3bf0
+-- @bsb-hash sha256:78b8fc7433657b794180c3a9c1fd80cc7ddc69bffe7b678b7440f0cffe9f466a
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -301,6 +301,10 @@ $$;
 revoke execute on function "better_supabase"."link_initiative_project"(uuid, uuid) from public, anon;
 grant execute on function "better_supabase"."link_initiative_project"(uuid, uuid) to authenticated, service_role;
 
+create trigger bsb_updated_at before update on "better_supabase"."initiatives"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block-data projects
@@ -318,7 +322,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:2aefbc8c3a1f6d9469a429710f2d2746220f79a7ae38b0d2efbfc720f90ab7c0
+-- @bsb-hash sha256:bf8ce9b40b111c019783c59d17edb1691c838e2d5a848d7dec601bd43bc2b95c
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -623,6 +627,10 @@ $$;
 revoke execute on function "better_supabase"."link_initiative_project"(uuid, uuid) from public, anon;
 grant execute on function "better_supabase"."link_initiative_project"(uuid, uuid) to authenticated, service_role;
 
+create trigger bsb_updated_at before update on "better_supabase"."initiatives"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.project_updates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"project_update","event_prefix":"project_update"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.initiatives deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"initiative","event_prefix":"initiative","archive_column":"archived_at"}');
@@ -652,7 +660,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:da9967ab61ceb82dc9ac3bb07678e78def1172ad835ca73ba40db0d889f5212b
+-- @bsb-hash sha256:1399886e60d1884747ba4a81e911a6a2c334fdda1f757a18d938f83f2787a77c
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -957,6 +965,10 @@ $$;
 revoke execute on function "app_private"."link_initiative_project"(uuid, uuid) from public, anon;
 grant execute on function "app_private"."link_initiative_project"(uuid, uuid) to authenticated, service_role;
 
+create trigger bsb_updated_at before update on "app_private"."initiatives"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block-data projects
@@ -974,7 +986,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:7166128610dbe1cf3b22690d34fc565e0451001af4b57fab1e624d8c9634230d
+-- @bsb-hash sha256:b8dc6787f2532014eb9ebf6b819a2eb141a200adc7255afaa0e2c5a3c745a91d
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1274,6 +1286,10 @@ $$;
 revoke execute on function "better_supabase"."link_initiative_project"(uuid, uuid) from public, anon;
 grant execute on function "better_supabase"."link_initiative_project"(uuid, uuid) to authenticated, service_role;
 
+create trigger bsb_updated_at before update on "better_supabase"."initiatives"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.projects.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -1379,7 +1395,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:b6fbaad0f66d3518cc2e9057092da56148bef907c97f3b9e689a4352a4c31734
+-- @bsb-hash sha256:3cbae5c77144d454d53175c70b6d17fa37ceca3e4ff3afc3d7a476931b1c5879
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1675,6 +1691,10 @@ $$;
 revoke execute on function "better_supabase"."link_initiative_project"(uuid, uuid) from public, anon;
 grant execute on function "better_supabase"."link_initiative_project"(uuid, uuid) to authenticated, service_role;
 
+create trigger bsb_updated_at before update on "better_supabase"."initiatives"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block-data projects
@@ -1692,7 +1712,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_186_projects.sql
 -- better-supabase module: projects
 -- @bsb-block projects@1 managed
--- @bsb-hash sha256:4aeaaff44aa58a674df3daa43ed1e4cdb134cb279561e4177423f8a932f5c9af
+-- @bsb-hash sha256:bebd87a3c0737abb873b99f05b7d98738c620c6e7c0607926e50420c3b5697e9
 -- Project updates with a health snapshot, and initiatives that group projects. Tasks owns the project, milestone and iteration rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1991,6 +2011,10 @@ end;
 $$;
 revoke execute on function "better_supabase"."link_initiative_project"(uuid, uuid) from public, anon;
 grant execute on function "better_supabase"."link_initiative_project"(uuid, uuid) to authenticated, service_role;
+
+create trigger bsb_updated_at before update on "better_supabase"."initiatives"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_186_projects.sql
 -- better-supabase module: projects

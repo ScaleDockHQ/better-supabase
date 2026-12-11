@@ -35,6 +35,22 @@ export {
 
 export type { BlockTransport, RpcClient } from "../../core/block-transport.ts";
 
+export {
+  KANTARA_CONSENT_RECEIPT_VERSION,
+  toConsentReceipt,
+  type KantaraConsentReceipt,
+  type KantaraPiiController,
+  type KantaraPurpose,
+  type KantaraReceiptOptions,
+} from "./consent-receipt.ts";
+
+export {
+  gpcFromRequest,
+  gpcWellKnownResponse,
+  type GpcHeaders,
+  type GpcWellKnownOptions,
+} from "./gpc.ts";
+
 export { consentsBlock } from "./manifest.ts";
 
 export { consentPurposeInputSchema } from "./schemas.ts";

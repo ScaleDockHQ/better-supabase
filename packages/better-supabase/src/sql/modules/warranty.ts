@@ -497,7 +497,7 @@ ${userGrant(`${fn("get_warranty_claim")}(uuid)`)}
 
 -- Claims of an organization, newest first. filters is { status, assetId (each a
 -- value or a list of them), sort, direction, facet, count, limit, after,
--- offset, paged, total, totalCap } (ADR 0749).
+-- paged, total, totalCap } (ADR 0749).
 -- Needs warranty.read.
 create or replace function ${fn("list_warranty_claims")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb

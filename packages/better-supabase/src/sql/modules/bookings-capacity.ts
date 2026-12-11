@@ -172,7 +172,7 @@ export const CAPACITY_TABLES: Readonly<Record<string, BlockSqlTableSpec>> = {
 };
 
 /** The policy a service has without a row: the block's behavior before policies. */
-const POLICY_DEFAULTS = `jsonb_build_object('confirmation', 'auto', 'autoConfirmPercent', 100, 'depositAmount', 0, 'currency', null, 'unpaidHoldFor', '24:00:00', 'cancelWindow', '00:00:00', 'lateCancel', 'fee', 'lateCancelFee', 0, 'noShowFee', 0, 'waitlist', false, 'offerFor', '02:00:00', 'waitlistLock', '01:00:00')`;
+const POLICY_DEFAULTS = `jsonb_build_object('confirmation', 'auto', 'autoConfirmPercent', 100, 'depositAmount', '0', 'currency', null, 'unpaidHoldFor', '24:00:00', 'cancelWindow', '00:00:00', 'lateCancel', 'fee', 'lateCancelFee', '0', 'noShowFee', '0', 'waitlist', false, 'offerFor', '02:00:00', 'waitlistLock', '01:00:00')`;
 
 /**
  * The tables and the trigger that keeps every booking's first seat in
@@ -379,7 +379,7 @@ function chargeRecord(
 
   return p.ctx.record({
     type,
-    payload: `jsonb_build_object('organizationId', v_booking.${b("tenant")}, 'id', v_booking.${b("id")}, 'resourceId', v_booking.${b("resource")}, 'serviceId', v_booking.${b("service")}, 'chargeId', v_charge.${ch("id")}, 'kind', v_charge.${ch("kind")}, 'amount', v_charge.${ch("amount")}, 'currency', v_charge.${ch("currency")})`,
+    payload: `jsonb_build_object('organizationId', v_booking.${b("tenant")}, 'id', v_booking.${b("id")}, 'resourceId', v_booking.${b("resource")}, 'serviceId', v_booking.${b("service")}, 'chargeId', v_charge.${ch("id")}, 'kind', v_charge.${ch("kind")}, 'amount', v_charge.${ch("amount")}::text, 'currency', v_charge.${ch("currency")})`,
     subject: `'bookings/' || v_booking.${b("id")}::text`,
     tenant: `v_booking.${b("tenant")}`,
     audit: false,
@@ -443,13 +443,13 @@ function entryJson(p: Parts, alias: string): string {
 function chargeJson(p: Parts, alias: string): string {
   const { ch } = p;
 
-  return `jsonb_build_object('id', ${alias}.${ch("id")}, 'bookingId', ${alias}.${ch("booking")}, 'kind', ${alias}.${ch("kind")}, 'amount', ${alias}.${ch("amount")}, 'currency', ${alias}.${ch("currency")}, 'status', ${alias}.${ch("status")}, 'reference', ${alias}.${ch("reference")}, 'createdAt', ${alias}.${ch("createdAt")}, 'settledAt', ${alias}.${ch("settledAt")})`;
+  return `jsonb_build_object('id', ${alias}.${ch("id")}, 'bookingId', ${alias}.${ch("booking")}, 'kind', ${alias}.${ch("kind")}, 'amount', ${alias}.${ch("amount")}::text, 'currency', ${alias}.${ch("currency")}, 'status', ${alias}.${ch("status")}, 'reference', ${alias}.${ch("reference")}, 'createdAt', ${alias}.${ch("createdAt")}, 'settledAt', ${alias}.${ch("settledAt")})`;
 }
 
 function policyJson(p: Parts, alias: string): string {
   const { po } = p;
 
-  return `jsonb_build_object('confirmation', ${alias}.${po("confirmation")}, 'autoConfirmPercent', ${alias}.${po("autoConfirmPercent")}, 'depositAmount', ${alias}.${po("depositAmount")}, 'currency', ${alias}.${po("currency")}, 'unpaidHoldFor', ${alias}.${po("unpaidHoldFor")}::text, 'cancelWindow', ${alias}.${po("cancelWindow")}::text, 'lateCancel', ${alias}.${po("lateCancel")}, 'lateCancelFee', ${alias}.${po("lateCancelFee")}, 'noShowFee', ${alias}.${po("noShowFee")}, 'waitlist', ${alias}.${po("waitlist")}, 'offerFor', ${alias}.${po("offerFor")}::text, 'waitlistLock', ${alias}.${po("waitlistLock")}::text)`;
+  return `jsonb_build_object('confirmation', ${alias}.${po("confirmation")}, 'autoConfirmPercent', ${alias}.${po("autoConfirmPercent")}, 'depositAmount', ${alias}.${po("depositAmount")}::text, 'currency', ${alias}.${po("currency")}, 'unpaidHoldFor', ${alias}.${po("unpaidHoldFor")}::text, 'cancelWindow', ${alias}.${po("cancelWindow")}::text, 'lateCancel', ${alias}.${po("lateCancel")}, 'lateCancelFee', ${alias}.${po("lateCancelFee")}::text, 'noShowFee', ${alias}.${po("noShowFee")}::text, 'waitlist', ${alias}.${po("waitlist")}, 'offerFor', ${alias}.${po("offerFor")}::text, 'waitlistLock', ${alias}.${po("waitlistLock")}::text)`;
 }
 
 /** The seat helpers `booking_slots` and `place_booking` call. */

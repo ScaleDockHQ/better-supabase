@@ -224,7 +224,6 @@ declarative_schema_path = "./schemas"
           "bsb_identity_email",
           "bsb_profile_email",
           "bsb_profile_sync",
-          "bsb_sso_auth_user",
           "bsb_waitlist_auth_user",
         ]);
       } finally {

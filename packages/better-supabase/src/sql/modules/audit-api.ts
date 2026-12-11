@@ -196,7 +196,8 @@ export function listEntries(
 
   const filterTypes = `${id}[], text[], uuid[], text[], text[], text[], text[], text, text[], text[], text[], timestamptz, timestamptz`;
   const previousListTypes = `${filterTypes}, timestamptz, text, integer, boolean, integer`;
-  const listTypes = `${previousListTypes}, text`;
+  const skipListTypes = `${previousListTypes}, text`;
+  const listTypes = `${filterTypes}, timestamptz, text, integer, boolean, text`;
   const countTypes = `${filterTypes}, integer`;
 
   // A managed log without options.readPolicy grants users no select, so the
@@ -256,19 +257,18 @@ ${revokeUsers(ctx.fn("audit_event_types"), `${id}[]`)}grant execute on function 
   return `-- A page of the entries the caller can read, newest first unless ascending:
 -- the read policy decides (security invoker). Each filter takes several
 -- values; search matches the event type, summary, labels, record and table.
--- Page with the last entry's occurred_at and id as cursor_at and cursor_id,
--- or open page N with skip (an offset) and count_audit_events for the total.
--- skip is ignored with a cursor, so keyset pages never scan skipped rows.
+-- Page with the last entry's occurred_at and id as cursor_at and cursor_id
+-- (keyset, there is no offset); count_audit_events gives the total.
 drop function if exists ${ctx.fn("list_audit_events")}(${id}, text, uuid, text, text, timestamptz, timestamptz, timestamptz, text, integer);
 drop function if exists ${ctx.fn("list_audit_events")}(${filterTypes}, timestamptz, text, integer, boolean);
 drop function if exists ${ctx.fn("list_audit_events")}(${previousListTypes});
+drop function if exists ${ctx.fn("list_audit_events")}(${skipListTypes});
 create or replace function ${ctx.fn("list_audit_events")}(
   ${filters},
   cursor_at timestamptz default null,
   cursor_id text default null,
   max_items integer default 50,
   ascending boolean default false,
-  skip integer default 0,
   entry_fields text default 'full'
 )
 returns jsonb
@@ -280,7 +280,6 @@ as $$
 declare
   v_where text := 'true';
   v_order text := case when ascending then 'asc' else 'desc' end;
-  v_skip text := '';
   v_entry text;
   result jsonb;
 begin
@@ -297,8 +296,6 @@ ${where}
       then $q$ and (l.${c("occurredAt")}, ${idKey}) > ($14, ${cursorKey})$q$
       else $q$ and (l.${c("occurredAt")}, ${idKey}) < ($14, ${cursorKey})$q$
     end;
-  elsif coalesce(skip, 0) > 0 then
-    v_skip := ' offset $17';
   end if;
   -- Only the filters passed reach the query, so the planner sees no
   -- "is null or" branches and can use the (tenant, occurred_at) index.
@@ -308,10 +305,10 @@ ${where}
     from ${log} l
     where $q$ || v_where || $q$
     order by l.${c("occurredAt")} $q$ || v_order || $q$, ${idKey} $q$ || v_order || $q$
-    limit $16$q$ || v_skip || $q$
+    limit $16
   ) x$q$
   into result
-  using ${using}, cursor_at, cursor_id, ${pageSize("max_items", 50, 1000)}, greatest(coalesce(skip, 0), 0);
+  using ${using}, cursor_at, cursor_id, ${pageSize("max_items", 50, 1000)};
   return result;
 end;
 $$;

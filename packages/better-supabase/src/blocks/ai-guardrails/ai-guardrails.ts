@@ -13,17 +13,19 @@ import type {
 } from "../../core/entity-list.ts";
 import type { ErrorMapper } from "../../core/errors.ts";
 import type { Logger } from "../../core/logger.ts";
-import type { AiAccess } from "../ai-access.ts";
+import type { AiAccessOption } from "../ai-access.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
 import type { DenyTopic, PiiKind } from "./heuristics.ts";
+import type { GuardrailDecision, GuardrailStage } from "./vocabulary.ts";
 
 import { pageRowsOf } from "../../core/block-helpers.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
+import { pageCursorKeys } from "../../core/cursor.ts";
 import { entityList, foundOrNotFound } from "../../core/entity-list.ts";
 import { dbError } from "../../core/errors.ts";
 import { consoleLogger } from "../../core/logger.ts";
 import { AsyncResult, ok } from "../../core/result.ts";
-import { accessDenied } from "../ai-access.ts";
+import { accessDenied, accessOf } from "../ai-access.ts";
 import {
   applyTemporal,
   blockCall,
@@ -42,10 +44,14 @@ import {
   scanPii,
 } from "./heuristics.ts";
 import { decisionListSurface, policyListSurface } from "./lists.ts";
+import { unavailableVerdict } from "./unavailable.ts";
+import {
+  INJECTION_STAGES,
+  isGuardrailDecision,
+  isGuardrailStage,
+} from "./vocabulary.ts";
 
-export type GuardrailStage = "input" | "output";
-
-export type GuardrailDecision = "allow" | "redact" | "block";
+export type { GuardrailDecision, GuardrailStage } from "./vocabulary.ts";
 
 /** What a check does when a heuristic matches. `flag` only logs the reason. */
 export type GuardrailAction = "block" | "flag";
@@ -54,7 +60,10 @@ export type PiiAction = "block" | "redact" | "flag";
 
 /** The config of one policy: every key is optional and off when absent. */
 export interface GuardrailPolicyConfig {
-  /** Prompt-injection heuristics (OWASP LLM01), checked on `input` text. */
+  /**
+   * Prompt-injection heuristics (OWASP LLM01), checked on the stages that bring
+   * untrusted text into the context: `input`, `tool_output` and `retrieval`.
+   */
   readonly injection?: { readonly action: GuardrailAction };
   /** PII detection; `redact` replaces matches and lets the text through. */
   readonly pii?: {
@@ -79,11 +88,22 @@ export interface GuardrailPolicy {
   readonly updatedAt: Temporal.Instant;
 }
 
+/** Why a check flagged, redacted or blocked content. */
+export type GuardrailReasonCode =
+  | "injection"
+  | "pii"
+  | "topic"
+  | "tool_depth"
+  | "unavailable";
+
 /** One reason a check flagged, redacted or blocked content. */
 export interface GuardrailReason {
-  /** `injection`, `pii`, `topic` or `tool_depth`. */
-  readonly code: "injection" | "pii" | "topic" | "tool_depth";
-  /** The rule id, PII kind or topic name. */
+  /**
+   * `injection`, `pii`, `topic`, `tool_depth`, or `unavailable` when the check
+   * could not run (the policy store or a classifier was down).
+   */
+  readonly code: GuardrailReasonCode;
+  /** The rule id, PII kind, topic name or the failure. */
   readonly detail: string;
   /** Whether this reason alone blocks. */
   readonly blocking: boolean;
@@ -95,6 +115,8 @@ export interface GuardrailLogEntry {
   readonly agent: string;
   readonly stage: GuardrailStage;
   readonly decision: GuardrailDecision;
+  /** The stored policy that decided, or `undefined` for an inline policy. */
+  readonly policyId: string | undefined;
   readonly reasons: readonly GuardrailReason[];
   readonly chatId: string | undefined;
   readonly contentHash: string | undefined;
@@ -103,6 +125,7 @@ export interface GuardrailLogEntry {
 
 /** The outcome of a check. */
 export interface GuardrailVerdict {
+  /** `allow`, `flag` (reasons found, the text passes), `redact` or `block`. */
   readonly decision: GuardrailDecision;
   /** The text to pass on: redacted for `redact`, unchanged otherwise. */
   readonly text: string;
@@ -135,12 +158,14 @@ export interface AiGuardrailsOptions extends BlockTemporalOptions {
   /** Calls as the service role: the log records which content was blocked. */
   readonly transport: BlockTransport;
   /**
-   * The caller these calls act for. When set, every method fails with
+   * The caller these calls act for, or `"trusted"` for server code that serves
+   * no user. Required: without it every method fails with `forbidden`
+   * (`AI_ACCESS_REQUIRED`). With an `AiAccess`, every method fails with
    * `forbidden` unless the caller has an organization and the permission, a
    * call must name that organization in `organizationId`, and `purge` (which
    * deletes across organizations) is refused.
    */
-  readonly access?: AiAccess;
+  readonly access?: AiAccessOption;
   /**
    * The module schema, or its API schema: `defineBlocks` passes it from
    * `blocks.generated.ts`. Default `better_supabase`.
@@ -203,7 +228,8 @@ export interface AiGuardrails {
       readonly organizationId?: string;
       readonly agent?: string;
       readonly limit?: number;
-      readonly after?: readonly string[];
+      /** The previous page's opaque `nextCursor`. */
+      readonly after?: string;
     }): AsyncResult<ListPage<GuardrailPolicy>>;
   };
   readonly decisions: {
@@ -302,7 +328,7 @@ function configOf(value: unknown): GuardrailPolicyConfig {
 
 function policyOf(value: unknown): GuardrailPolicy {
   const row = recordOf(value, "guardrail_policies");
-  const stage = row["stage"] === "output" ? "output" : "input";
+  const stage = isGuardrailStage(row["stage"]) ? row["stage"] : "input";
 
   return {
     id: textOf(row["id"]),
@@ -330,7 +356,8 @@ function reasonsOf(value: unknown): GuardrailReason[] {
     return code === "injection" ||
       code === "pii" ||
       code === "topic" ||
-      code === "tool_depth"
+      code === "tool_depth" ||
+      code === "unavailable"
       ? [
           {
             code,
@@ -350,9 +377,9 @@ function entryOf(value: unknown): GuardrailLogEntry {
     id: textOf(row["id"]),
     organizationId: optionalText(row["tenant_id"]),
     agent: textOf(row["agent"]),
-    stage: row["stage"] === "output" ? "output" : "input",
-    decision:
-      decision === "block" || decision === "redact" ? decision : "allow",
+    stage: isGuardrailStage(row["stage"]) ? row["stage"] : "input",
+    decision: isGuardrailDecision(decision) ? decision : "allow",
+    policyId: optionalText(row["policy_id"]),
     reasons: reasonsOf(row["reasons"]),
     chatId: optionalText(row["chat_id"]),
     contentHash: optionalText(row["content_hash"]),
@@ -362,7 +389,10 @@ function entryOf(value: unknown): GuardrailLogEntry {
 
 /**
  * Runs a policy over text without any I/O: the pure part of `check`. Injection
- * heuristics only run on `input` text.
+ * heuristics run on `input`, `tool_output` and `retrieval` text. The decision
+ * is `block` when a blocking reason matched, `redact` when PII was replaced,
+ * `flag` when reasons matched that neither block nor redact, and `allow`
+ * otherwise.
  */
 export function evaluateGuardrails(
   config: GuardrailPolicyConfig,
@@ -374,7 +404,7 @@ export function evaluateGuardrails(
   let current = text;
   let redacted = false;
 
-  if (config.injection && stage === "input") {
+  if (config.injection && INJECTION_STAGES.has(stage)) {
     for (const rule of detectInjection(text)) {
       reasons.push({
         code: "injection",
@@ -418,11 +448,15 @@ export function evaluateGuardrails(
 
   const blocking = reasons.some((reason) => reason.blocking);
 
-  return {
-    decision: blocking ? "block" : redacted ? "redact" : "allow",
-    reasons,
-    text: blocking ? text : current,
-  };
+  const decision: GuardrailDecision = blocking
+    ? "block"
+    : redacted
+      ? "redact"
+      : reasons.length > 0
+        ? "flag"
+        : "allow";
+
+  return { decision, reasons, text: blocking ? text : current };
 }
 
 /**
@@ -480,22 +514,27 @@ export function createAiGuardrails(options: AiGuardrailsOptions): AiGuardrails {
           (value) =>
             value === null || value === undefined ? undefined : policyOf(value),
         ),
-      list: (listOptions = {}) =>
-        call(
-          "list_guardrail_policies",
-          {
-            tenant: listOptions.organizationId,
-            agent: listOptions.agent,
-            after_agent: listOptions.after?.[0],
-            after_stage: listOptions.after?.[1],
-            max_rows: listOptions.limit,
-          },
-          (value) => {
-            const page = pageRowsOf(value, "list_guardrail_policies");
+      list: (listOptions = {}) => {
+        const after = pageCursorKeys(listOptions.after);
 
-            return { ...page, items: page.items.map(policyOf) };
-          },
-        ),
+        return after.ok
+          ? call(
+              "list_guardrail_policies",
+              {
+                tenant: listOptions.organizationId,
+                agent: listOptions.agent,
+                after_agent: after.data?.[0],
+                after_stage: after.data?.[1],
+                max_rows: listOptions.limit,
+              },
+              (value) => {
+                const page = pageRowsOf(value, "list_guardrail_policies");
+
+                return { ...page, items: page.items.map(policyOf) };
+              },
+            )
+          : AsyncResult.err(after.error);
+      },
     },
     decisions: {
       page: decisionPages.page,
@@ -553,6 +592,7 @@ export function createAiGuardrails(options: AiGuardrailsOptions): AiGuardrails {
               tenant: input.organizationId,
               chat: input.chatId,
               content_hash: await sha256Hex(input.text),
+              policy: input.policy === undefined ? stored?.id : undefined,
             },
             entryOf,
           );
@@ -570,7 +610,7 @@ export function createAiGuardrails(options: AiGuardrailsOptions): AiGuardrails {
         }),
   };
 
-  const access = options.access;
+  const access = accessOf(options.access);
 
   const scoped: AiGuardrails = {
     policies: {
@@ -612,7 +652,7 @@ export function createAiGuardrails(options: AiGuardrailsOptions): AiGuardrails {
           dbError(
             "forbidden",
             "Reading a policy by id spans every organization; use page with organizationId",
-            access?.permission === undefined
+            access.permission === undefined
               ? {}
               : { permission: access.permission },
           ),
@@ -659,7 +699,7 @@ export function createAiGuardrails(options: AiGuardrailsOptions): AiGuardrails {
           dbError(
             "forbidden",
             "Purging the decision log spans every organization",
-            access?.permission === undefined
+            access.permission === undefined
               ? {}
               : { permission: access.permission },
           ),
@@ -672,10 +712,14 @@ export function createAiGuardrails(options: AiGuardrailsOptions): AiGuardrails {
     },
   };
 
-  return withBlockHooks(access === undefined ? client : scoped, options.hooks, {
-    block: "ai-guardrails",
-    ...(options.logger ? { logger: options.logger } : {}),
-  });
+  return withBlockHooks(
+    options.access === "trusted" ? client : scoped,
+    options.hooks,
+    {
+      block: "ai-guardrails",
+      ...(options.logger ? { logger: options.logger } : {}),
+    },
+  );
 }
 
 /** What `guardText` returns to the caller. */
@@ -734,24 +778,9 @@ export function guardText(
       ...(toolDepth === undefined ? {} : { toolDepth }),
     });
 
-    if (checked.ok) {
-      return checked.data;
-    }
-
-    return {
-      decision: options.failOpen ? "allow" : "block",
-      text,
-      reasons: options.failOpen
-        ? []
-        : [
-            {
-              code: "injection",
-              detail: "guardrail_unavailable",
-              blocking: true,
-            },
-          ],
-      logged: undefined,
-    };
+    return checked.ok
+      ? checked.data
+      : unavailableVerdict(text, options.failOpen);
   };
 
   return async (text, next, context = {}) => {

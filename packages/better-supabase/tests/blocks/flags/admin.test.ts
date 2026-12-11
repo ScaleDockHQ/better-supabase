@@ -11,7 +11,7 @@ const row = {
   default_variant: "off",
   enabled: true,
   rules: [],
-  rollout_percentage: "10",
+  rollout_bps: 1000,
   rollout_variants: [],
   overrides: [],
 };
@@ -39,7 +39,7 @@ describe("createFlags", () => {
     const admin = createFlags({ transport, schema: "app" });
     expect((await admin.list().orThrow())[0]).toMatchObject({
       key: "beta",
-      rolloutPercentage: 10,
+      rolloutBps: 1000,
     });
     expect(
       await admin
@@ -49,7 +49,7 @@ describe("createFlags", () => {
             enabled: false,
             archived: true,
             description: null,
-            rolloutPercentage: 10,
+            rolloutBps: 1000,
             defaultVariant: "off",
           },
         })
@@ -79,7 +79,7 @@ describe("createFlags", () => {
             default_variant: "off",
             enabled: false,
             archived: true,
-            rollout_percentage: 10,
+            rollout_bps: 1000,
           },
         },
       ],

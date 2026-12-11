@@ -195,9 +195,15 @@ describe.skipIf(!live)("security-events module", () => {
       await s.install(["security-events"]);
       await s.service();
       await s.client.query("set local role service_role");
+      // Streams need a tenant unless appWideStreams is set.
       expect(
         await s.hint(
           `select better_supabase.create_ssf_stream(gen_random_uuid(), 'rx', null, '{rx}', 'urn:ietf:rfc:8935', '{}', '{}', null, 'https://rx.example')`,
+        ),
+      ).toBe("SSF_TENANT_REQUIRED");
+      expect(
+        await s.hint(
+          `select better_supabase.create_ssf_stream(gen_random_uuid(), 'rx', 'tenant-1', '{rx}', 'urn:ietf:rfc:8935', '{}', '{}', null, 'https://rx.example')`,
         ),
       ).toBe("SECURITY_EVENT_PUSH_UNAVAILABLE");
       await s.client.query("reset role");

@@ -4,144 +4,183 @@
   },
   "accounting": {
     "security-definer-functions": 318,
-    "row-triggers": 24
+    "row-triggers": 78,
+    "fractional-number-column": 6
   },
   "acknowledgements": {
     "security-definer-functions": 66
   },
   "activities": {
-    "security-definer-functions": 49
+    "security-definer-functions": 49,
+    "row-triggers": 6
   },
   "advisories": {
-    "security-definer-functions": 126
+    "security-definer-functions": 126,
+    "row-triggers": 30,
+    "fractional-number-column": 6
   },
   "agent-checkout": {
-    "security-definer-functions": 60
+    "security-definer-functions": 60,
+    "row-triggers": 6
   },
   "agents": {
-    "security-definer-functions": 48
+    "security-definer-functions": 48,
+    "row-triggers": 6
   },
   "ai-cache": {
     "security-definer-functions": 24
   },
   "ai-chat": {
-    "security-definer-functions": 410
+    "security-definer-functions": 416,
+    "row-triggers": 48,
+    "fractional-number-column": 2
   },
   "ai-evals": {
     "security-definer-functions": 72
   },
   "ai-files": {
     "security-definer-functions": 78,
-    "row-triggers": 6
+    "row-triggers": 12
   },
   "ai-guardrails": {
-    "security-definer-functions": 30
+    "security-definer-functions": 30,
+    "row-triggers": 1
   },
   "ai-keys": {
-    "security-definer-functions": 48
+    "security-definer-functions": 48,
+    "row-triggers": 12
   },
   "ai-schedules": {
-    "security-definer-functions": 54
+    "security-definer-functions": 54,
+    "row-triggers": 6
   },
   "announcements": {
     "security-definer-functions": 50,
-    "row-triggers": 5
+    "row-triggers": 10
   },
   "api-keys": {
     "security-definer-functions": 36
   },
   "appraisals": {
-    "security-definer-functions": 99
+    "security-definer-functions": 99,
+    "row-triggers": 6,
+    "fractional-number-column": 6
   },
   "approvals": {
-    "security-definer-functions": 199
+    "security-definer-functions": 211,
+    "row-triggers": 6
   },
   "assets": {
     "security-definer-functions": 218,
-    "row-triggers": 24
+    "row-triggers": 48,
+    "fractional-number-column": 10
   },
   "assignment": {
-    "security-definer-functions": 48
+    "security-definer-functions": 48,
+    "row-triggers": 6
   },
   "attachments": {
     "security-definer-functions": 71,
-    "row-triggers": 17
+    "row-triggers": 29
   },
   "audit": {
     "security-definer-functions": 80,
     "row-triggers": 5
   },
   "automations": {
-    "security-definer-functions": 102
+    "security-definer-functions": 102,
+    "row-triggers": 18
   },
   "banking": {
-    "security-definer-functions": 127
+    "security-definer-functions": 127,
+    "row-triggers": 24
   },
   "billable-time": {
     "security-definer-functions": 147,
-    "row-triggers": 20
+    "row-triggers": 20,
+    "fractional-number-column": 2,
+    "percent-column": 2
   },
   "billing": {
     "security-definer-functions": 120
   },
   "bookings": {
     "security-definer-functions": 191,
-    "row-triggers": 6
+    "row-triggers": 24,
+    "percent-column": 2
   },
   "bulk-actions": {
     "security-definer-functions": 6
   },
   "calendar": {
     "security-definer-functions": 97,
-    "row-triggers": 12
+    "row-triggers": 18
   },
   "care-plans": {
     "security-definer-functions": 152,
-    "row-triggers": 1
+    "row-triggers": 25
   },
   "cases": {
     "security-definer-functions": 163,
-    "row-triggers": 6
+    "row-triggers": 18
   },
   "catalog": {
-    "security-definer-functions": 394
+    "security-definer-functions": 394,
+    "row-triggers": 78,
+    "fractional-number-column": 2
   },
   "channels": {
-    "security-definer-functions": 36
+    "security-definer-functions": 36,
+    "row-triggers": 6
+  },
+  "chat-sdk-state": {
+    "row-triggers": 2
   },
   "clinical-decision-support": {
-    "security-definer-functions": 66
+    "security-definer-functions": 66,
+    "row-triggers": 12,
+    "fractional-number-column": 6
   },
   "collections": {
-    "security-definer-functions": 96
+    "security-definer-functions": 96,
+    "row-triggers": 6
   },
   "comments": {
     "security-definer-functions": 25
   },
   "commissions": {
-    "security-definer-functions": 108
+    "security-definer-functions": 108,
+    "row-triggers": 6
   },
   "compliance": {
-    "security-definer-functions": 96
+    "security-definer-functions": 96,
+    "row-triggers": 24
   },
   "connectors": {
-    "security-definer-functions": 66
+    "security-definer-functions": 66,
+    "row-triggers": 6
   },
   "consents": {
-    "security-definer-functions": 102
+    "security-definer-functions": 102,
+    "row-triggers": 6
   },
   "contacts": {
-    "security-definer-functions": 206
+    "security-definer-functions": 206,
+    "row-triggers": 42,
+    "fractional-number-column": 4
   },
   "content": {
-    "security-definer-functions": 78
+    "security-definer-functions": 78,
+    "row-triggers": 6
   },
   "contracts": {
     "security-definer-functions": 126,
-    "row-triggers": 6
+    "row-triggers": 18
   },
   "courses": {
-    "security-definer-functions": 151
+    "security-definer-functions": 151,
+    "row-triggers": 24,
+    "fractional-number-column": 4
   },
   "created-by": {
     "security-definer-functions": 4
@@ -151,13 +190,16 @@
     "row-triggers": 1
   },
   "custom-fields": {
-    "security-definer-functions": 110
+    "security-definer-functions": 110,
+    "fractional-number-column": 2
   },
   "dam": {
-    "security-definer-functions": 48
+    "security-definer-functions": 48,
+    "row-triggers": 6
   },
   "data-lifecycle": {
-    "security-definer-functions": 132
+    "security-definer-functions": 150,
+    "row-triggers": 12
   },
   "deadlines": {
     "security-definer-functions": 90,
@@ -165,51 +207,59 @@
   },
   "deals": {
     "security-definer-functions": 78,
-    "row-triggers": 6
+    "row-triggers": 12,
+    "fractional-number-column": 2
   },
   "dispatch": {
-    "security-definer-functions": 144
+    "security-definer-functions": 144,
+    "row-triggers": 18,
+    "fractional-number-column": 2
   },
   "document-templates": {
     "security-definer-functions": 61,
-    "row-triggers": 6
+    "row-triggers": 18
   },
   "documents": {
-    "security-definer-functions": 64
+    "security-definer-functions": 64,
+    "row-triggers": 6
   },
   "domains": {
     "security-definer-functions": 42
   },
   "donations": {
-    "security-definer-functions": 115
+    "security-definer-functions": 115,
+    "row-triggers": 18
   },
   "drive-files": {
     "security-definer-functions": 28,
-    "row-triggers": 4
+    "row-triggers": 3
   },
   "drive": {
     "security-definer-functions": 223,
-    "row-triggers": 12
+    "row-triggers": 23
   },
   "e-prescribing": {
-    "security-definer-functions": 48
+    "security-definer-functions": 48,
+    "row-triggers": 6
   },
   "employees": {
     "security-definer-functions": 88,
-    "row-triggers": 15
+    "row-triggers": 27,
+    "fractional-number-column": 2
   },
   "enrichment": {
     "security-definer-functions": 24
   },
   "enrollments": {
-    "security-definer-functions": 150
+    "security-definer-functions": 150,
+    "row-triggers": 12
   },
   "entitlements": {
     "security-definer-functions": 9
   },
   "expenses": {
     "security-definer-functions": 116,
-    "row-triggers": 12
+    "row-triggers": 30
   },
   "field-encryption": {
     "security-definer-functions": 32
@@ -218,29 +268,38 @@
     "security-definer-functions": 6
   },
   "financing": {
-    "security-definer-functions": 72
+    "security-definer-functions": 72,
+    "row-triggers": 6,
+    "fractional-number-column": 6
   },
   "flags": {
-    "security-definer-functions": 78
+    "security-definer-functions": 78,
+    "row-triggers": 12
   },
   "forecasts": {
     "security-definer-functions": 30
   },
   "forms": {
-    "security-definer-functions": 104
+    "security-definer-functions": 104,
+    "row-triggers": 12,
+    "fractional-number-column": 4
   },
   "funding": {
-    "security-definer-functions": 75
+    "security-definer-functions": 75,
+    "row-triggers": 18,
+    "fractional-number-column": 6
   },
   "goals": {
-    "security-definer-functions": 6
+    "security-definer-functions": 6,
+    "row-triggers": 6
   },
   "guests": {
-    "security-definer-functions": 78
+    "security-definer-functions": 78,
+    "row-triggers": 12
   },
   "hiring": {
     "security-definer-functions": 36,
-    "row-triggers": 6
+    "row-triggers": 18
   },
   "housekeeping": {
     "security-definer-functions": 15
@@ -259,7 +318,8 @@
     "row-triggers": 54
   },
   "incidents": {
-    "security-definer-functions": 99
+    "security-definer-functions": 99,
+    "row-triggers": 30
   },
   "incoming-webhooks": {
     "security-definer-functions": 50,
@@ -267,10 +327,12 @@
   },
   "inspections": {
     "security-definer-functions": 127,
-    "row-triggers": 1
+    "row-triggers": 19
   },
   "inventory": {
-    "security-definer-functions": 367
+    "security-definer-functions": 367,
+    "row-triggers": 66,
+    "fractional-number-column": 50
   },
   "invitations": {
     "security-definer-functions": 78,
@@ -278,124 +340,151 @@
   },
   "invoices": {
     "security-definer-functions": 443,
-    "row-triggers": 18
+    "row-triggers": 42,
+    "fractional-number-column": 3
   },
   "knowledge": {
-    "security-definer-functions": 85
+    "security-definer-functions": 85,
+    "row-triggers": 12
   },
   "lead-scoring": {
     "security-definer-functions": 27,
     "row-triggers": 9
   },
   "leases": {
-    "security-definer-functions": 56
+    "security-definer-functions": 56,
+    "row-triggers": 6
   },
   "leave-self-decide": {
     "security-definer-functions": 1
   },
   "leave": {
     "security-definer-functions": 141,
-    "row-triggers": 2
+    "row-triggers": 14,
+    "fractional-number-column": 6
   },
   "ledger": {
     "security-definer-functions": 120,
-    "row-triggers": 18
+    "row-triggers": 36
   },
   "legal-entities": {
-    "security-definer-functions": 36
+    "security-definer-functions": 36,
+    "row-triggers": 12
   },
   "lims": {
-    "security-definer-functions": 90
+    "security-definer-functions": 90,
+    "row-triggers": 12,
+    "fractional-number-column": 6
   },
   "mail-sync": {
-    "security-definer-functions": 80
+    "security-definer-functions": 80,
+    "row-triggers": 12
   },
   "maintenance": {
     "security-definer-functions": 93,
-    "row-triggers": 2
+    "row-triggers": 8,
+    "fractional-number-column": 10
   },
   "manufacturing": {
-    "security-definer-functions": 169
+    "security-definer-functions": 169,
+    "row-triggers": 18,
+    "fractional-number-column": 24
   },
   "medications": {
-    "security-definer-functions": 84
+    "security-definer-functions": 84,
+    "row-triggers": 12,
+    "fractional-number-column": 6
   },
   "meetings": {
     "security-definer-functions": 115,
-    "row-triggers": 1
+    "row-triggers": 7
   },
   "memberships-many-roles": {
-    "security-definer-functions": 64,
-    "row-triggers": 6
+    "security-definer-functions": 65,
+    "row-triggers": 8
   },
   "memberships-summary-many": {
-    "security-definer-functions": 8,
+    "security-definer-functions": 9,
     "row-triggers": 3
   },
   "memberships-summary": {
-    "security-definer-functions": 6,
+    "security-definer-functions": 7,
     "row-triggers": 1
   },
   "memberships": {
-    "security-definer-functions": 44,
+    "security-definer-functions": 50,
     "row-triggers": 6
   },
   "memory": {
-    "security-definer-functions": 120
+    "security-definer-functions": 120,
+    "row-triggers": 12,
+    "fractional-number-column": 2
   },
   "messaging": {
     "security-definer-functions": 129,
-    "row-triggers": 14
+    "row-triggers": 26
   },
   "metrics": {
-    "security-definer-functions": 18
+    "security-definer-functions": 18,
+    "row-triggers": 6,
+    "fractional-number-column": 2
   },
   "mfa": {
-    "security-definer-functions": 4
+    "security-definer-functions": 8
   },
   "moderation": {
-    "security-definer-functions": 121
+    "security-definer-functions": 121,
+    "row-triggers": 6
   },
   "notifications": {
     "security-definer-functions": 175,
     "row-triggers": 24
   },
   "numbering": {
-    "security-definer-functions": 48
+    "security-definer-functions": 48,
+    "row-triggers": 12
   },
   "oauth-server": {
-    "security-definer-functions": 105
+    "security-definer-functions": 105,
+    "row-triggers": 2
   },
   "observations": {
     "security-definer-functions": 63,
-    "row-triggers": 1
+    "row-triggers": 7,
+    "fractional-number-column": 14
   },
   "onboarding": {
     "security-definer-functions": 12
   },
   "option-sets": {
     "security-definer-functions": 61,
-    "row-triggers": 1
+    "row-triggers": 13
   },
   "orders": {
-    "security-definer-functions": 241
+    "security-definer-functions": 241,
+    "row-triggers": 30,
+    "fractional-number-column": 10
   },
   "organizations": {
     "security-definer-functions": 128,
-    "row-triggers": 12
+    "row-triggers": 24
   },
   "outbox": {
     "security-definer-functions": 60,
-    "row-triggers": 6
+    "row-triggers": 7
   },
   "partners": {
     "security-definer-functions": 61
   },
   "passes": {
-    "security-definer-functions": 49
+    "security-definer-functions": 49,
+    "row-triggers": 6,
+    "email-column-not-lowercased": 2
   },
   "payroll-export": {
-    "security-definer-functions": 48
+    "security-definer-functions": 48,
+    "row-triggers": 6,
+    "fractional-number-column": 2
   },
   "periods": {
     "security-definer-functions": 54
@@ -408,38 +497,42 @@
   },
   "pipelines": {
     "security-definer-functions": 62,
-    "row-triggers": 7
+    "row-triggers": 19
   },
   "posts": {
     "security-definer-functions": 72,
-    "row-triggers": 24
+    "row-triggers": 36
   },
   "profiles": {
     "security-definer-functions": 30,
-    "row-triggers": 5
+    "row-triggers": 6
   },
   "projects": {
-    "security-definer-functions": 36
+    "security-definer-functions": 36,
+    "row-triggers": 6
   },
   "promotions": {
-    "security-definer-functions": 66
+    "security-definer-functions": 66,
+    "row-triggers": 6
   },
   "prompts": {
-    "security-definer-functions": 24
+    "security-definer-functions": 24,
+    "row-triggers": 1
   },
   "push": {
     "security-definer-functions": 24
   },
   "qualifications": {
     "security-definer-functions": 61,
-    "row-triggers": 1
+    "row-triggers": 13
   },
   "queue": {
     "security-definer-functions": 110
   },
   "quotes": {
     "security-definer-functions": 151,
-    "row-triggers": 12
+    "row-triggers": 18,
+    "fractional-number-column": 2
   },
   "rank": {
     "security-definer-functions": 4
@@ -449,7 +542,7 @@
   },
   "reactions": {
     "security-definer-functions": 30,
-    "row-triggers": 18
+    "row-triggers": 24
   },
   "realtime-tables": {
     "security-definer-functions": 8
@@ -465,30 +558,39 @@
     "security-definer-functions": 12
   },
   "reminders": {
-    "security-definer-functions": 42
+    "security-definer-functions": 42,
+    "row-triggers": 6
   },
   "rentals": {
-    "security-definer-functions": 108
+    "security-definer-functions": 108,
+    "row-triggers": 12,
+    "fractional-number-column": 10
   },
   "reviews": {
     "security-definer-functions": 96,
-    "row-triggers": 12
+    "row-triggers": 24
   },
   "rfqs": {
-    "security-definer-functions": 78
+    "security-definer-functions": 78,
+    "row-triggers": 12,
+    "fractional-number-column": 2
   },
   "risks": {
-    "security-definer-functions": 97
+    "security-definer-functions": 97,
+    "row-triggers": 12
   },
   "saved-views": {
-    "security-definer-functions": 54
+    "security-definer-functions": 54,
+    "row-triggers": 12
   },
   "scores": {
-    "security-definer-functions": 66
+    "security-definer-functions": 66,
+    "row-triggers": 6,
+    "fractional-number-column": 2
   },
   "search": {
     "security-definer-functions": 50,
-    "row-triggers": 4
+    "row-triggers": 11
   },
   "security-events": {
     "security-definer-functions": 78,
@@ -498,11 +600,12 @@
     "security-definer-functions": 4
   },
   "segments": {
-    "security-definer-functions": 60
+    "security-definer-functions": 60,
+    "row-triggers": 6
   },
   "sequences": {
-    "security-definer-functions": 109,
-    "row-triggers": 1
+    "security-definer-functions": 110,
+    "row-triggers": 8
   },
   "service-accounts": {
     "security-definer-functions": 24
@@ -515,37 +618,43 @@
     "security-definer-functions": 1
   },
   "sessions": {
-    "security-definer-functions": 24
+    "security-definer-functions": 32
   },
   "settings": {
     "security-definer-functions": 8,
-    "row-triggers": 2
+    "row-triggers": 20
   },
   "share-links": {
     "security-definer-functions": 40
   },
   "shifts": {
-    "security-definer-functions": 97
+    "security-definer-functions": 97,
+    "row-triggers": 18
   },
   "shipments": {
     "security-definer-functions": 87,
-    "row-triggers": 6
+    "row-triggers": 13,
+    "fractional-number-column": 4
   },
   "signatures": {
-    "security-definer-functions": 48
+    "security-definer-functions": 54
   },
   "signing-keys": {
-    "security-definer-functions": 40,
+    "security-definer-functions": 45,
     "row-triggers": 5
   },
   "sla": {
-    "security-definer-functions": 49
+    "security-definer-functions": 55,
+    "row-triggers": 12,
+    "percent-column": 4
   },
   "sso": {
-    "security-definer-functions": 78
+    "security-definer-functions": 84,
+    "row-triggers": 12
   },
   "state-machine": {
-    "security-definer-functions": 1
+    "security-definer-functions": 1,
+    "row-triggers": 6
   },
   "streams": {
     "security-definer-functions": 6
@@ -554,39 +663,46 @@
     "security-definer-functions": 55
   },
   "tags": {
-    "security-definer-functions": 66
+    "security-definer-functions": 66,
+    "row-triggers": 6
   },
   "tasks": {
     "security-definer-functions": 297,
-    "row-triggers": 32
+    "row-triggers": 50,
+    "fractional-number-column": 10
   },
   "tax": {
-    "security-definer-functions": 67
+    "security-definer-functions": 67,
+    "row-triggers": 12
   },
   "teams": {
     "security-definer-functions": 61,
-    "row-triggers": 1
+    "row-triggers": 7
   },
   "templates": {
     "security-definer-functions": 77,
-    "row-triggers": 1
+    "row-triggers": 8
   },
   "tills": {
-    "security-definer-functions": 68
+    "security-definer-functions": 68,
+    "row-triggers": 6
   },
   "time-entries": {
     "security-definer-functions": 126,
-    "row-triggers": 6
+    "row-triggers": 12
   },
   "trash": {
     "security-definer-functions": 66
   },
   "usage": {
-    "security-definer-functions": 134
+    "security-definer-functions": 134,
+    "row-triggers": 6,
+    "fractional-number-column": 10
   },
   "vercel-marketplace": {
     "security-definer-functions": 114,
-    "row-triggers": 24
+    "row-triggers": 24,
+    "fractional-number-column": 4
   },
   "versions": {
     "security-definer-functions": 61
@@ -595,19 +711,22 @@
     "security-definer-functions": 60
   },
   "warehouse": {
-    "security-definer-functions": 210
+    "security-definer-functions": 210,
+    "row-triggers": 12,
+    "fractional-number-column": 10
   },
   "warranty": {
     "security-definer-functions": 42,
-    "row-triggers": 12
+    "row-triggers": 18,
+    "fractional-number-column": 2
   },
   "webhooks": {
     "security-definer-functions": 90,
-    "row-triggers": 18
+    "row-triggers": 24
   },
   "workflow-editor": {
     "security-definer-functions": 120,
-    "row-triggers": 6
+    "row-triggers": 30
   },
   "workflow-sdk": {
     "serial-column": 4,
@@ -616,6 +735,6 @@
   },
   "workflows": {
     "security-definer-functions": 30,
-    "row-triggers": 6
+    "row-triggers": 12
   }
 }

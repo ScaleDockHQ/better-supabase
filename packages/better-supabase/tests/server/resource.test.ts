@@ -109,6 +109,121 @@ describe("defineResource", () => {
     ]);
   });
 
+  it("answers a create with Location and a get with a strong ETag", async () => {
+    const { db } = fakeDb();
+    const customers = defineResource(betterSupabase, "customers");
+
+    const created = await customers.handle(
+      request(
+        "/customers/",
+        json("POST", { name: "Acme", organizationId: "o1" }),
+      ),
+      db,
+      undefined,
+    );
+
+    expect(created.status).toBe(201);
+    expect(created.headers.get("location")).toBe("/customers/c1");
+
+    const read = await customers.handle(request("/customers/c1"), db, "c1");
+    const etag = read.headers.get("etag");
+
+    expect(etag).toMatch(/^"[\w-]+"$/);
+
+    const again = await customers.handle(
+      request("/customers/c1", { headers: { "if-none-match": `W/${etag}` } }),
+      db,
+      "c1",
+    );
+
+    expect(again.status).toBe(304);
+    expect(again.headers.get("etag")).toBe(etag);
+
+    const updated = await customers.handle(
+      request("/customers/c1", {
+        ...json("PATCH", { name: "B" }),
+        headers: { "content-type": "application/json", "if-match": etag! },
+      }),
+      db,
+      "c1",
+    );
+
+    expect(updated.status).toBe(200);
+    expect(updated.headers.get("etag")).toBe(etag);
+  });
+
+  it("refuses a write whose If-Match no longer matches with 412", async () => {
+    const { db, queries } = fakeDb();
+    const customers = defineResource(betterSupabase, "customers");
+
+    const stale = await customers.handle(
+      request("/customers/c1", {
+        method: "DELETE",
+        headers: { "if-match": '"old"' },
+      }),
+      db,
+      "c1",
+    );
+
+    expect(stale.status).toBe(412);
+    expect(stale.headers.get("content-type")).toBe("application/problem+json");
+    expect(queries.map((query) => query.kind)).toEqual(["select"]);
+
+    const any = await customers.handle(
+      request("/customers/c1", {
+        method: "DELETE",
+        headers: { "if-match": "*" },
+      }),
+      db,
+      "c1",
+    );
+
+    expect(any.status).toBe(204);
+  });
+
+  it("answers 413 for a body over maxBodyBytes and problem 404 and 405 bodies", async () => {
+    const { db, queries } = fakeDb();
+
+    const customers = defineResource(betterSupabase, "customers", {
+      maxBodyBytes: 16,
+    });
+
+    const large = await customers.handle(
+      request("/customers", json("POST", { name: "A".repeat(32) })),
+      db,
+      undefined,
+    );
+
+    expect(large.status).toBe(413);
+    expect(await large.json()).toMatchObject({
+      status: 413,
+      title: "Content Too Large",
+      code: "REQUEST_BODY_TOO_LARGE",
+    });
+    expect(queries).toEqual([]);
+
+    const missing = await customers.serve(
+      request("/customers/a/b/c"),
+      db,
+      "a/b/c",
+    );
+
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get("content-type")).toBe(
+      "application/problem+json",
+    );
+
+    const wrong = await customers.handle(
+      request("/customers", { method: "PUT" }),
+      db,
+      undefined,
+    );
+
+    expect(wrong.status).toBe(405);
+    expect(wrong.headers.get("allow")).toBe("GET, POST");
+    expect(await wrong.json()).toMatchObject({ title: "Method Not Allowed" });
+  });
+
   it("rejects bad bodies, paging and methods", async () => {
     const { db, queries } = fakeDb();
 

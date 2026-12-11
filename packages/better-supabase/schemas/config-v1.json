@@ -1101,7 +1101,15 @@
                       "effects": {
                         "type": "array",
                         "items": {
-                          "enum": ["read", "write", "delete", "external"],
+                          "enum": [
+                            "read",
+                            "write",
+                            "delete",
+                            "external",
+                            "pay",
+                            "publish",
+                            "access"
+                          ],
                           "type": "string"
                         }
                       },
@@ -5358,6 +5366,7 @@
                 "type": "number",
                 "default": 600
               },
+              "moderationRetention": {},
               "meterUsage": {
                 "type": "boolean",
                 "default": true
@@ -5929,6 +5938,7 @@
                 "type": "boolean",
                 "default": false
               },
+              "workingHours": {},
               "noOverlap": {
                 "type": "boolean",
                 "default": false
@@ -7138,6 +7148,15 @@
               "reorderChecks": {
                 "type": "boolean",
                 "default": false
+              },
+              "closedStatus": {
+                "type": "boolean",
+                "default": false
+              },
+              "overReceipt": {},
+              "lineRates": {
+                "type": "string",
+                "default": "bps"
               }
             }
           }
@@ -7292,6 +7311,10 @@
                 "type": "boolean",
                 "default": false
               },
+              "dunningEvidence": {
+                "type": "boolean",
+                "default": false
+              },
               "requireParty": {
                 "type": "boolean",
                 "default": false
@@ -7340,6 +7363,18 @@
                 "default": "knowledge_ingest"
               },
               "autoEmbed": {
+                "type": "boolean",
+                "default": false
+              },
+              "priorityDirection": {
+                "type": "string",
+                "default": "desc"
+              },
+              "chunkIds": {
+                "type": "string",
+                "default": "key"
+              },
+              "driveNodes": {
                 "type": "boolean",
                 "default": false
               }
@@ -7599,6 +7634,10 @@
               "claimFormat": {
                 "type": "string",
                 "default": "array"
+              },
+              "claimLimit": {
+                "type": "number",
+                "default": 50
               },
               "roleThrough": {},
               "sameTenant": {},
@@ -8310,6 +8349,14 @@
               "renewalWindowDays": {
                 "type": "number",
                 "default": 30
+              },
+              "levels": {
+                "type": "boolean",
+                "default": false
+              },
+              "records": {
+                "type": "boolean",
+                "default": false
               }
             }
           }
@@ -8563,6 +8610,10 @@
               "noOverlap": {
                 "type": "boolean",
                 "default": false
+              },
+              "timeZone": {
+                "type": "string",
+                "default": "UTC"
               }
             }
           }
@@ -8723,6 +8774,10 @@
             "type": "object",
             "additionalProperties": false,
             "properties": {
+              "appWideStreams": {
+                "type": "boolean",
+                "default": false
+              },
               "retention": {
                 "type": "string",
                 "default": "7 days"
@@ -8811,7 +8866,7 @@
               "hook": {},
               "policies": {
                 "type": "boolean",
-                "default": false
+                "default": true
               }
             }
           }
@@ -8846,6 +8901,9 @@
               "fullRows": {
                 "type": "boolean",
                 "default": false
+              },
+              "stateSubjectType": {
+                "type": "string"
               }
             }
           }
@@ -8870,6 +8928,10 @@
               "timeZone": {
                 "type": "string",
                 "default": "UTC"
+              },
+              "owner": {
+                "type": "string",
+                "default": "user"
               }
             }
           }
@@ -8899,6 +8961,9 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "requireAal": {
+                "type": "string"
               }
             }
           }
@@ -9301,7 +9366,7 @@
             "properties": {
               "currency": {
                 "type": "string",
-                "default": "usd"
+                "default": "USD"
               }
             }
           }

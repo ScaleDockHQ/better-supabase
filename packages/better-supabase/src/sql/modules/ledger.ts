@@ -299,7 +299,7 @@ create table if not exists ${entries} (
   ${e("effectiveAt")} timestamptz not null default now(),
   ${e("createdAt")} timestamptz not null default now()
 );
-create index if not exists ${name("entries", "account_idx")} on ${entries} (${e("account")}, ${e("createdAt")} desc);
+create index if not exists ${name("entries", "account_idx")} on ${entries} (${e("account")}, ${e("createdAt")} desc, ${e("id")} desc);
 create index if not exists ${name("entries", "transaction_idx")} on ${entries} (${e("transaction")});
 create index if not exists ${name("entries", "tenant_idx")} on ${entries} (${e("tenant")}, ${e("effectiveAt")} desc);
 

@@ -1,6 +1,6 @@
 -- better-supabase module: inspections
 -- @bsb-block inspections@1 managed
--- @bsb-hash sha256:78711863ee83d29f4b832c6d5736e1c26cca86bb74d450263d81eeef98069b3f
+-- @bsb-hash sha256:0395916ee4841163baf26456901bcf3cf081e26b9b07e9aa92aa9d9507105bfc
 -- Audit programmes, inspections numbered AUD-2026-001 with a team and a checklist form, findings typed as nonconformities, observations or opportunities, and cases opened from nonconformities before an inspection closes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -242,6 +242,9 @@ as $$
 declare
   v_row "better_supabase"."inspection_programs";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1334,7 +1337,7 @@ grant execute on function "better_supabase"."get_inspection"(uuid) to authentica
 -- The organization's inspections, the latest planned first. filters is
 -- { programId, kind, status, leadId, auditeeType, auditeeId (each a value or a
 -- list of them), from, to (on the planned start), search, sort, direction,
--- facet, count, limit, after, offset, paged, total, totalCap } (ADR 0749). Without inspections.read
+-- facet, count, limit, after, paged, total, totalCap } (ADR 0749). Without inspections.read
 -- the caller sees only the inspections they are a member of.
 create or replace function "better_supabase"."list_inspections"(tenant uuid, filters jsonb default '{}'::jsonb)
 returns jsonb
@@ -1348,7 +1351,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1369,8 +1371,8 @@ begin
   if not v_all and auth.uid() is null then
     raise exception 'not allowed to read inspections' using errcode = '42501', hint = 'INSPECTION_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'INSPECTION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'INSPECTION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'kind') then
@@ -1455,7 +1457,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."scope" ilike v_search or x."summary" ilike v_search)
         and (v_after is null or (coalesce(x."planned_start", '-infinity'::date) >= (v_after ->> 0)::date and ((coalesce(x."planned_start", '-infinity'::date) > (v_after ->> 0)::date) or (coalesce(x."planned_start", '-infinity'::date) = (v_after ->> 0)::date and x."sequence" < (v_after ->> 1)::bigint) or (coalesce(x."planned_start", '-infinity'::date) = (v_after ->> 0)::date and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid))))
       order by coalesce(x."planned_start", '-infinity'::date) asc, x."sequence" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -1485,7 +1487,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."scope" ilike v_search or x."summary" ilike v_search)
         and (v_after is null or (coalesce(x."planned_start", '-infinity'::date) <= (v_after ->> 0)::date and ((coalesce(x."planned_start", '-infinity'::date) < (v_after ->> 0)::date) or (coalesce(x."planned_start", '-infinity'::date) = (v_after ->> 0)::date and x."sequence" < (v_after ->> 1)::bigint) or (coalesce(x."planned_start", '-infinity'::date) = (v_after ->> 0)::date and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid))))
       order by coalesce(x."planned_start", '-infinity'::date) desc, x."sequence" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'plannedStart' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1515,7 +1517,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."scope" ilike v_search or x."summary" ilike v_search)
         and (v_after is null or (coalesce(x."planned_start", '-infinity'::date) >= (v_after ->> 0)::date and ((coalesce(x."planned_start", '-infinity'::date) > (v_after ->> 0)::date) or (coalesce(x."planned_start", '-infinity'::date) = (v_after ->> 0)::date and x."sequence" < (v_after ->> 1)::bigint) or (coalesce(x."planned_start", '-infinity'::date) = (v_after ->> 0)::date and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid))))
       order by coalesce(x."planned_start", '-infinity'::date) asc, x."sequence" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'plannedStart' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1545,7 +1547,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."scope" ilike v_search or x."summary" ilike v_search)
         and (v_after is null or (coalesce(x."planned_start", '-infinity'::date) <= (v_after ->> 0)::date and ((coalesce(x."planned_start", '-infinity'::date) < (v_after ->> 0)::date) or (coalesce(x."planned_start", '-infinity'::date) = (v_after ->> 0)::date and x."sequence" < (v_after ->> 1)::bigint) or (coalesce(x."planned_start", '-infinity'::date) = (v_after ->> 0)::date and x."sequence" = (v_after ->> 1)::bigint and x."id" > (v_after ->> 2)::uuid))))
       order by coalesce(x."planned_start", '-infinity'::date) desc, x."sequence" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'number' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1575,7 +1577,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."scope" ilike v_search or x."summary" ilike v_search)
         and (v_after is null or (x."sequence", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."sequence" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'number' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1605,7 +1607,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."number" ilike v_search or x."scope" ilike v_search or x."summary" ilike v_search)
         and (v_after is null or (x."sequence" <= (v_after ->> 0)::bigint and ((x."sequence" < (v_after ->> 0)::bigint) or (x."sequence" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
       order by x."sequence" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1842,6 +1844,16 @@ create policy bsb_tenant_scope_update on "better_supabase"."inspection_findings"
 create policy bsb_tenant_scope_delete on "better_supabase"."inspection_findings" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."inspection_programs"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."inspections"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."inspection_findings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger "bsb_search_inspection_index"
   after insert or delete on "better_supabase"."inspections"
   for each row execute function "better_supabase"."search_index_row"('inspection', 'id');

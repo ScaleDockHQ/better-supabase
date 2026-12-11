@@ -83,6 +83,11 @@ export interface TrashListOptions {
   readonly pageSize?: number;
   /** Items trashed before this time, for the next page. */
   readonly before?: Temporal.Instant;
+  /**
+   * The previous page's last id, with `before`, so rows that share its time are
+   * neither skipped nor repeated.
+   */
+  readonly beforeId?: string;
 }
 
 export interface Trash<F extends object = Record<never, never>> {
@@ -221,6 +226,7 @@ export function createTrash<S extends StandardSchemaV1 | undefined = undefined>(
           subject_type: page.subjectType ?? null,
           page_size: page.pageSize ?? null,
           before: page.before?.toString() ?? null,
+          before_id: page.beforeId ?? null,
         },
         (value) =>
           recordsOf(value, "list_trash").map((row) =>

@@ -1,6 +1,6 @@
 -- better-supabase module: orders
--- @bsb-block orders@5 managed
--- @bsb-hash sha256:b4e940171ab9112b95f7041fc23bd3f1375026636a787c661f9ac052f983206c
+-- @bsb-block orders@6 managed
+-- @bsb-hash sha256:aca22cc8febf5eb1e9349df03ca8322adac69d0f677d21955d544e9c883c5bb2
 -- Carts on anonymous or signed-in users, checkout priced from the catalog, confirmed orders from lines or an accepted quote with stock allocations, gapless order and invoice numbers, payments, fulfillments, returns and refunds, with an optional kitchen display. With invoices, a paid order gets an issued, paid invoice.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -320,6 +320,9 @@ grant all on "better_supabase"."order_refunds" to service_role;
 create policy bsb_order_refunds_read on "better_supabase"."order_refunds"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('orders.read'))) or exists (select 1 from "better_supabase"."orders" o where o."id" = "order_id" and o."customer_id" = (select auth.uid())));
+alter table "better_supabase"."carts" add constraint "bsb_orders_carts_email_lower"
+  check ("email" = lower("email"));alter table "better_supabase"."orders" add constraint "bsb_orders_email_lower"
+  check ("email" = lower("email"));
 
 -- Creates or updates a shipping rate: a flat amount, plus an amount per
 -- started kilogram for weight rates, free from an order subtotal when
@@ -545,7 +548,7 @@ begin
     end if;
   end if;
   insert into "better_supabase"."carts" as x ("tenant_id", "user_id", "currency", "price_list_id", "email")
-  values (create_cart.tenant, auth.uid(), create_cart.currency, create_cart.price_list, create_cart.email)
+  values (create_cart.tenant, auth.uid(), create_cart.currency, create_cart.price_list, lower(nullif(trim(create_cart.email), '')))
   on conflict ("tenant_id", "user_id", "currency") where "status" = 'open' do update
     set "price_list_id" = coalesce(excluded."price_list_id", x."price_list_id"),
       "email" = coalesce(excluded."email", x."email"), "updated_at" = now()
@@ -684,7 +687,7 @@ begin
     raise exception 'an address is an object whose country is an ISO 3166-1 alpha-2 code' using errcode = '22023', hint = 'ORDERS_ADDRESS_INVALID';
   end if;
   update "better_supabase"."carts" x set
-    "email" = coalesce(set_cart_details.email, x."email"),
+    "email" = coalesce(lower(nullif(trim(set_cart_details.email), '')), x."email"),
     "shipping_address" = coalesce(set_cart_details.shipping_address, x."shipping_address"),
     "billing_address" = coalesce(set_cart_details.billing_address, x."billing_address"),
     "updated_at" = now()
@@ -1056,7 +1059,7 @@ begin
   insert into "better_supabase"."orders" ("tenant_id", "number", "sequence", "cart_id", "customer_id", "email", "currency",
     "subtotal", "discount_total", "shipping_total", "tax_total", "total", "tax_inclusive",
     "shipping_address", "billing_address", "shipping", "promotions", "tax")
-  values (v_cart.tenant, v_number, v_seq, place_order.cart, v_cart.owner, v_cart.email, v_cart.currency,
+  values (v_cart.tenant, v_number, v_seq, place_order.cart, v_cart.owner, lower(v_cart.email), v_cart.currency,
     (v_priced ->> 'subtotal')::bigint, (v_priced ->> 'discountTotal')::bigint, (v_priced ->> 'shippingTotal')::bigint,
     v_tax, v_total, v_inclusive, v_cart.shipping_address, v_cart.billing_address, v_priced -> 'shipping',
     v_priced -> 'promotions', place_order.tax)
@@ -1449,7 +1452,7 @@ begin
   insert into "better_supabase"."orders" ("tenant_id", "number", "sequence", "customer_id", "email", "status", "currency",
     "subtotal", "discount_total", "shipping_total", "tax_total", "total", "tax_inclusive",
     "shipping_address", "billing_address", "origin_type", "origin_id", "channel", "source", "external_id", "invoicing_policy", "delivery_method", "quote_id", "order_discount", "promotion_id", "payment_required", "deposit_amount", "party_type", "party_id")
-  values (p_tenant, v_number, v_seq, nullif(p_attrs ->> 'customerId', '')::uuid, p_attrs ->> 'email', case when coalesce((p_attrs ->> 'draft')::boolean, false) then 'draft' else 'confirmed' end, p_attrs ->> 'currency',
+  values (p_tenant, v_number, v_seq, nullif(p_attrs ->> 'customerId', '')::uuid, lower(nullif(trim(p_attrs ->> 'email'), '')), case when coalesce((p_attrs ->> 'draft')::boolean, false) then 'draft' else 'confirmed' end, p_attrs ->> 'currency',
     (p_attrs ->> 'subtotal')::bigint, (p_attrs ->> 'discountTotal')::bigint, (p_attrs ->> 'shippingTotal')::bigint,
     (p_attrs ->> 'taxTotal')::bigint, (p_attrs ->> 'total')::bigint, coalesce((p_attrs ->> 'taxInclusive')::boolean, false),
     p_attrs -> 'shippingAddress', p_attrs -> 'billingAddress', p_attrs #>> '{origin,type}', p_attrs #>> '{origin,id}', nullif(p_attrs ->> 'channel', ''), nullif(p_attrs ->> 'source', ''), nullif(p_attrs ->> 'externalId', ''), coalesce(nullif(p_attrs ->> 'invoicingPolicy', ''), 'on_order'), nullif(p_attrs ->> 'deliveryMethod', ''), nullif(p_attrs ->> 'quoteId', '')::uuid, coalesce((p_attrs ->> 'orderDiscount')::bigint, 0), nullif(p_attrs ->> 'promotionId', '')::uuid, coalesce((p_attrs ->> 'paymentRequired')::boolean, false), nullif(p_attrs ->> 'deposit', '')::bigint, nullif(p_attrs #>> '{party,type}', ''), nullif(p_attrs #>> '{party,id}', ''))
@@ -2454,6 +2457,9 @@ declare
   v_return record;
   v_order record;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2757,7 +2763,7 @@ begin
   v_number := v_seq::text;
   end if;
   insert into "better_supabase"."orders" ("tenant_id", "number", "sequence", "customer_id", "email", "status", "currency", "subtotal", "discount_total", "shipping_total", "tax_total", "total", "paid_total", "tax_inclusive", "shipping_address", "billing_address", "tax", "invoice_number", "invoice_sequence", "invoiced_at", "placed_at", "paid_at", "fulfilled_at", "completed_at", "cancelled_at", "cancel_reason", "buyer", legal_entity_id)
-  values (v_tenant, v_number, v_seq, nullif(v_data ->> 'customerId', '')::uuid, v_data ->> 'email', coalesce(v_data ->> 'status', 'confirmed'), upper(v_data ->> 'currency'), v_subtotal, v_discount, v_shipping, v_tax, v_total, v_paid, v_inclusive, v_data -> 'shippingAddress', v_data -> 'billingAddress', v_data -> 'taxLines', nullif(v_data ->> 'invoiceNumber', ''), substring(nullif(v_data ->> 'invoiceNumber', '') from '([0-9]+)$')::bigint, nullif(v_data ->> 'invoicedAt', '')::timestamptz, coalesce(nullif(v_data ->> 'placedAt', '')::timestamptz, now()), coalesce(nullif(v_data ->> 'paidAt', '')::timestamptz, v_paid_at), nullif(v_data ->> 'fulfilledAt', '')::timestamptz, nullif(v_data ->> 'completedAt', '')::timestamptz, nullif(v_data ->> 'cancelledAt', '')::timestamptz, nullif(v_data ->> 'cancelReason', ''), case when jsonb_typeof(v_data -> 'buyer') = 'object' then v_data -> 'buyer' end, nullif(v_data ->> 'legalEntityId', '')::uuid)
+  values (v_tenant, v_number, v_seq, nullif(v_data ->> 'customerId', '')::uuid, lower(nullif(trim(v_data ->> 'email'), '')), coalesce(v_data ->> 'status', 'confirmed'), upper(v_data ->> 'currency'), v_subtotal, v_discount, v_shipping, v_tax, v_total, v_paid, v_inclusive, v_data -> 'shippingAddress', v_data -> 'billingAddress', v_data -> 'taxLines', nullif(v_data ->> 'invoiceNumber', ''), substring(nullif(v_data ->> 'invoiceNumber', '') from '([0-9]+)$')::bigint, nullif(v_data ->> 'invoicedAt', '')::timestamptz, coalesce(nullif(v_data ->> 'placedAt', '')::timestamptz, now()), coalesce(nullif(v_data ->> 'paidAt', '')::timestamptz, v_paid_at), nullif(v_data ->> 'fulfilledAt', '')::timestamptz, nullif(v_data ->> 'completedAt', '')::timestamptz, nullif(v_data ->> 'cancelledAt', '')::timestamptz, nullif(v_data ->> 'cancelReason', ''), case when jsonb_typeof(v_data -> 'buyer') = 'object' then v_data -> 'buyer' end, nullif(v_data ->> 'legalEntityId', '')::uuid)
   returning "id", "updated_at" into v_id, v_updated;
 
   insert into "better_supabase"."order_lines" ("tenant_id", "order_id", "position", "variant_id", "product_id", "sku", "title", "quantity", "unit_amount", "subtotal", "discount", "tax", "total", "requires_shipping", "location_id", "tax_code_id", "unit_cost", "cost_source", "bin_id", "billing_party", "billing_party_id", "billing_account_id")
@@ -2844,7 +2850,7 @@ grant execute on function "better_supabase"."order_status_board"(uuid, integer) 
 -- security decides what the caller sees. filters is { status, customerId,
 -- partyId, channel, source, currency (each a value or a list), from and to
 -- (placed at), search (number, email, external id), sort (placedAt, number,
--- total), direction, facet, count, limit, after, offset, paged, total,
+-- total), direction, facet, count, limit, after, paged, total,
 -- totalCap }. Amounts are text.
 create or replace function "better_supabase"."page_orders"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -2859,7 +2865,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2873,8 +2878,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'ORDERS_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'ORDERS_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'currency', 'channel') then
@@ -2953,7 +2958,7 @@ begin
         and (v_search is null or x."number" ilike v_search or x."email" ilike v_search or x."external_id" ilike v_search)
         and (v_after is null or (x."placed_at" >= (v_after ->> 0)::timestamptz and ((x."placed_at" > (v_after ->> 0)::timestamptz) or (x."placed_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."placed_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -2983,7 +2988,7 @@ begin
         and (v_search is null or x."number" ilike v_search or x."email" ilike v_search or x."external_id" ilike v_search)
         and (v_after is null or (x."placed_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."placed_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'placedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3013,7 +3018,7 @@ begin
         and (v_search is null or x."number" ilike v_search or x."email" ilike v_search or x."external_id" ilike v_search)
         and (v_after is null or (x."placed_at" >= (v_after ->> 0)::timestamptz and ((x."placed_at" > (v_after ->> 0)::timestamptz) or (x."placed_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."placed_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'placedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3043,7 +3048,7 @@ begin
         and (v_search is null or x."number" ilike v_search or x."email" ilike v_search or x."external_id" ilike v_search)
         and (v_after is null or (x."placed_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."placed_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'number' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3073,7 +3078,7 @@ begin
         and (v_search is null or x."number" ilike v_search or x."email" ilike v_search or x."external_id" ilike v_search)
         and (v_after is null or (x."sequence" >= (v_after ->> 0)::bigint and ((x."sequence" > (v_after ->> 0)::bigint) or (x."sequence" = (v_after ->> 0)::bigint and x."id" < (v_after ->> 1)::uuid))))
       order by x."sequence" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'number' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3103,7 +3108,7 @@ begin
         and (v_search is null or x."number" ilike v_search or x."email" ilike v_search or x."external_id" ilike v_search)
         and (v_after is null or (x."sequence", x."id") < ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."sequence" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'total' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3133,7 +3138,7 @@ begin
         and (v_search is null or x."number" ilike v_search or x."email" ilike v_search or x."external_id" ilike v_search)
         and (v_after is null or (x."total" >= (v_after ->> 0)::bigint and ((x."total" > (v_after ->> 0)::bigint) or (x."total" = (v_after ->> 0)::bigint and x."id" < (v_after ->> 1)::uuid))))
       order by x."total" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'total' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3163,7 +3168,7 @@ begin
         and (v_search is null or x."number" ilike v_search or x."email" ilike v_search or x."external_id" ilike v_search)
         and (v_after is null or (x."total", x."id") < ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."total" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -3813,6 +3818,28 @@ create index "order_returns_tenant_idx" on "better_supabase"."order_returns" ("t
 create index "order_return_lines_tenant_idx" on "better_supabase"."order_return_lines" ("tenant_id");
 create index "order_refunds_tenant_idx" on "better_supabase"."order_refunds" ("tenant_id");
 create index "order_kitchen_routes_tenant_idx" on "better_supabase"."order_kitchen_routes" ("tenant_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."carts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."cart_lines"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."order_shipping_rates"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."orders"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."order_payments"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."order_kitchen_stations"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."order_line_preparations"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger "bsb_search_order_index"
   after insert or delete on "better_supabase"."orders"
   for each row execute function "better_supabase"."search_index_row"('order', 'id');

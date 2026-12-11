@@ -20,6 +20,8 @@ export default defineTool(
   supabaseTool({
     server: bsb,
     agent: "assistant",
+    // Agents are read-only by default; this tool writes as the user.
+    readOnly: false,
     description: "Adds a note to one of the organization's customers",
     // eve sends the model the JSON Schema of the input.
     inputSchema: toStandardJsonSchema(

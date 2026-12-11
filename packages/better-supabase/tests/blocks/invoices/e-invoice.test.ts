@@ -688,6 +688,7 @@ describe("receiveEInvoices with a readable bill", () => {
     {
       kind: "invoice",
       identifier: "S-1",
+      orderReference: "PO-1",
       issuedOn: Temporal.PlainDate.from("2026-10-01"),
       dueOn: Temporal.PlainDate.from("2026-10-31"),
       currency: "EUR",
@@ -700,6 +701,7 @@ describe("receiveEInvoices with a readable bill", () => {
           unitAmount: money(1000n, "EUR"),
           discountBps: 0,
           taxRateBps: 0,
+          taxCode: "Z",
         },
       ],
       totals: {

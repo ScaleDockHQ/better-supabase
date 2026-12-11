@@ -7,7 +7,7 @@ import type {
 } from "../context.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 
-import { sqlIdent } from "../../core/template.ts";
+import { sqlIdent, sqlString } from "../../core/template.ts";
 import {
   filterAny,
   filterFlag,
@@ -17,6 +17,7 @@ import {
 } from "../list-template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
+  ensureCheck,
   extraFieldsArg,
   extraFieldsJson,
   fail,
@@ -29,7 +30,13 @@ import {
   writeExtraColumns,
 } from "../shared.ts";
 import { subjectReadable, subjectsOption } from "../subjects.ts";
+import { keysetBefore } from "./keyset.ts";
 import { OPERATIONS } from "./permissions-model.ts";
+import {
+  evidenceHashSql,
+  JCS_HASH_ALG,
+  LEGACY_HASH_ALG,
+} from "./signatures-evidence.ts";
 
 const SUBJECT_PAYLOAD = ["organizationId", "subjectType", "subjectId"] as const;
 
@@ -71,7 +78,7 @@ const NAMES: BlockSqlNames = {
     "before_signature_sign",
     "after_signature_sign",
   ],
-  options: ["meanings"],
+  options: ["meanings", "requireAal"],
   tables: {
     requests: {
       name: "signature_requests",
@@ -112,6 +119,12 @@ const NAMES: BlockSqlNames = {
         ip: "ip",
         userAgent: "user_agent",
         signedAt: "signed_at",
+        hashAlg: "hash_alg",
+        aal: "aal",
+        amr: "amr",
+        seal: "seal",
+        timestampToken: "timestamp_token",
+        sealedAt: "sealed_at",
       },
     },
   },
@@ -148,21 +161,30 @@ function meaningsOf(ctx: BlockSqlContext): readonly string[] {
 /** The arguments of create_signature_request before it took a meaning. */
 const PREVIOUS_REQUEST_ARGS = "text, text, uuid[], uuid, text, uuid, text";
 
-/** The hash `versions` stores for a version's content. */
+/**
+ * The hash `versions` stores for a version's content, by its hash_version: 1
+ * hashes the content's jsonb text and storage path, 2 the content's jsonb text
+ * and the file's SHA-256, 3 the RFC 8785 canonical JSON of the content and the
+ * file's SHA-256, else the storage path.
+ */
 const versionHash = (
-  content: string,
-  storagePath: string,
-  fileHash: string,
+  row: string,
+  v: (column: string) => string,
+  canonicalJson: string,
 ): string =>
-  `case when ${fileHash} is null then ${sha256HexSql(
-    `coalesce(${content}::text, '') || coalesce(${storagePath}, '')`,
-  )} else ${sha256HexSql(`coalesce(${content}::text, '') || ${fileHash}`)} end`;
+  `case when ${row}.${v("hashVersion")} = 3 then ${sha256HexSql(
+    `coalesce(${canonicalJson}(nullif(${row}.${v("content")}, 'null'::jsonb)), '') || coalesce(${row}.${v("fileHash")}, ${row}.${v("storagePath")}, '')`,
+  )} when ${row}.${v("fileHash")} is null then ${sha256HexSql(
+    `coalesce(${row}.${v("content")}::text, '') || coalesce(${row}.${v("storagePath")}, '')`,
+  )} else ${sha256HexSql(`coalesce(${row}.${v("content")}::text, '') || ${row}.${v("fileHash")}`)} end`;
 
 /**
- * The hash a signature stores: the request, the signed version's content hash,
- * the signer, how they signed and when, so `verify` can recompute it.
+ * The hash signatures stored before the canonical evidence (`hash_alg`
+ * `sha-256-concat`): the request, the signed version's content hash, the
+ * signer, how they signed and when, joined with colons. Verification still
+ * recomputes it for those rows.
  */
-const signedHash = (parts: {
+const legacyHash = (parts: {
   readonly request: string;
   readonly contentHash: string;
   readonly signer: string;
@@ -174,6 +196,31 @@ const signedHash = (parts: {
   sha256HexSql(
     `${parts.request}::text || ':' || ${parts.contentHash} || ':' || ${parts.signer}::text || ':' || ${parts.method} || ':' || coalesce(${parts.typedName}, '') || ':' || coalesce(${parts.image}::text, '') || ':' || to_char(${parts.signedAt} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`,
   );
+
+const AAL_LEVELS = ["aal1", "aal2", "aal3"] as const;
+
+/**
+ * `blocks.signatures.options.requireAal`: the lowest session level that may
+ * sign.
+ */
+function requiredAal(ctx: BlockSqlContext): string | undefined {
+  const value = ctx.option("requireAal");
+
+  if (value === undefined || value === null) {
+    return undefined;
+  }
+
+  if (
+    typeof value !== "string" ||
+    !AAL_LEVELS.some((level) => level === value)
+  ) {
+    throw new TypeError(
+      "blocks.signatures.options.requireAal is aal1, aal2 or aal3",
+    );
+  }
+
+  return value;
+}
 
 function build(ctx: BlockSqlContext): string {
   if (ctx.mode === "custom") {
@@ -229,7 +276,9 @@ function build(ctx: BlockSqlContext): string {
     `jsonb_build_object('id', ${row}.${r("id")}, 'organizationId', ${row}.${r("tenant")}, 'subjectType', ${row}.${r("subjectType")}, 'subjectId', ${row}.${r("subjectId")}, 'versionId', ${row}.${r("version")}, 'contentHash', ${row}.${r("contentHash")}, 'signers', to_jsonb(${row}.${r("signers")}), 'order', ${row}.${r("order")}, 'status', ${row}.${r("status")}, 'approvalRequestId', ${row}.${r("approval")}, 'message', ${row}.${r("message")}, 'meaning', ${meaning(row)}, 'requestedBy', ${row}.${r("requestedBy")}, 'createdAt', ${row}.${r("createdAt")}, 'completedAt', ${row}.${r("completedAt")}${extraFieldsJson(row, extras)})`;
 
   const signatureJson = (row: string): string =>
-    `jsonb_build_object('id', ${row}.${s("id")}, 'requestId', ${row}.${s("request")}, 'signer', ${row}.${s("signer")}, 'method', ${row}.${s("method")}, 'typedName', ${row}.${s("typedName")}, 'imageAttachmentId', ${row}.${s("image")}, 'signedHash', ${row}.${s("signedHash")}, 'ip', ${row}.${s("ip")}, 'userAgent', ${row}.${s("userAgent")}, 'signedAt', ${row}.${s("signedAt")})`;
+    `jsonb_build_object('id', ${row}.${s("id")}, 'requestId', ${row}.${s("request")}, 'signer', ${row}.${s("signer")}, 'method', ${row}.${s("method")}, 'typedName', ${row}.${s("typedName")}, 'imageAttachmentId', ${row}.${s("image")}, 'signedHash', ${row}.${s("signedHash")}, 'hashAlg', ${row}.${s("hashAlg")}, 'aal', ${row}.${s("aal")}, 'amr', to_jsonb(${row}.${s("amr")}), 'seal', ${row}.${s("seal")}, 'timestampToken', ${row}.${s("timestampToken")}, 'sealedAt', ${row}.${s("sealedAt")}, 'ip', ${row}.${s("ip")}, 'userAgent', ${row}.${s("userAgent")}, 'signedAt', ${row}.${s("signedAt")})`;
+
+  const requireAal = requiredAal(ctx);
 
   const hasMeaning = ctx.has("requests", "meaning");
   const meanings = meaningsOf(ctx);
@@ -373,6 +422,7 @@ function build(ctx: BlockSqlContext): string {
 alter table ${requests} add column if not exists ${r("meaning")} text;
 create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_subject_idx`)} on ${requests} (${r("tenant")}, ${r("subjectType")}, ${r("subjectId")});
 create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_version_idx`)} on ${requests} (${r("version")});
+create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_created_idx`)} on ${requests} (${r("tenant")}, ${r("createdAt")} desc, ${r("id")} desc);
 create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_signers_idx`)} on ${requests} using gin (${r("signers")});
 ${lockTable(requests, { read: true })}
 ${renderPolicy(makePolicy({ table: requests, name: ctx.naming.rename("signature_requests_read"), command: "select", roles: ["authenticated"], using: `${ctx.scope.check(r("tenant"), read)} or (select auth.uid()) = any (${r("signers")})` }), { target: requests })}
@@ -393,13 +443,24 @@ create table if not exists ${signatures} (
   check (${s("method")} <> 'drawn' or ${s("image")} is not null),
   unique (${s("request")}, ${s("signer")})
 );
+-- How signed_hash was computed (sha-256-jcs: over the RFC 8785 evidence),
+-- the session's assurance level and methods when the signer signed, and the
+-- seal and RFC 3161 timestamp token an app's SignatureSealer adds.
+alter table ${signatures} add column if not exists ${s("hashAlg")} text;
+alter table ${signatures} alter column ${s("hashAlg")} set not null;
+${ensureCheck(signatures, "bsb_signatures_hash_alg", `${s("hashAlg")} in (${sqlString(JCS_HASH_ALG)}, ${sqlString(LEGACY_HASH_ALG)})`)}
+alter table ${signatures} add column if not exists ${s("aal")} text check (${s("aal")} in ('aal1', 'aal2', 'aal3'));
+alter table ${signatures} add column if not exists ${s("amr")} text[];
+alter table ${signatures} add column if not exists ${s("seal")} text check (length(${s("seal")}) <= 65536);
+alter table ${signatures} add column if not exists ${s("timestampToken")} text check (length(${s("timestampToken")}) <= 65536);
+alter table ${signatures} add column if not exists ${s("sealedAt")} timestamptz;
 ${lockTable(signatures, { read: true })}
 ${renderPolicy(makePolicy({ table: signatures, name: ctx.naming.rename("signatures_read"), command: "select", roles: ["authenticated"], using: `${ctx.scope.check(s("tenant"), read)} or ${s("signer")} = (select auth.uid())` }), { target: signatures })}
 `
     : "";
 
-  const hash = (row: string): string =>
-    signedHash({
+  const hash = (row: string): string => {
+    const parts = {
       request: `${row}.${s("request")}`,
       contentHash: "v_req_hash",
       signer: `${row}.${s("signer")}`,
@@ -407,7 +468,12 @@ ${renderPolicy(makePolicy({ table: signatures, name: ctx.naming.rename("signatur
       typedName: `${row}.${s("typedName")}`,
       image: `${row}.${s("image")}`,
       signedAt: `${row}.${s("signedAt")}`,
-    });
+      aal: `${row}.${s("aal")}`,
+      amr: `${row}.${s("amr")}`,
+    };
+
+    return `case when ${row}.${s("hashAlg")} = ${sqlString(JCS_HASH_ALG)} then ${evidenceHashSql(parts)} else ${legacyHash(parts)} end`;
+  };
 
   return `${schemaPreamble(ctx)}
 ${tables}
@@ -515,7 +581,7 @@ begin
     return null;
   end if;
   v_req_hash := v_req.${r("contentHash")};
-  select ${versionHash(`x.${v("content")}`, `x.${v("storagePath")}`, `x.${v("fileHash")}`)} into v_current
+  select ${versionHash("x", v, versionsModule.fn("canonical_json"))} into v_current
     from ${vt} x where x.${v("id")} = v_req.${r("version")};
   select x.${v("id")}, x.${v("contentHash")} into v_latest, v_latest_hash
     from ${vt} x
@@ -553,10 +619,21 @@ declare
   v_current text;
   v_headers jsonb := nullif(current_setting('request.headers', true), '')::jsonb;
   v_count integer;
+  v_aal text := nullif(auth.jwt() ->> 'aal', '');
+  v_amr text[] := case when jsonb_typeof(auth.jwt() -> 'amr') = 'array' then array(
+    select coalesce(m.value ->> 'method', m.value #>> '{}') from jsonb_array_elements(auth.jwt() -> 'amr') as m (value)
+  ) end;
 begin
   if v_me is null then
     ${forbidden("sign in to sign")}
-  end if;
+  end if;${
+    requireAal === undefined
+      ? ""
+      : `
+  if coalesce(v_aal, 'aal1') < ${sqlString(requireAal)} then
+    ${fail("SIGNATURE_AAL_REQUIRED", `signing needs a session at ${requireAal} or higher; verify a second factor first`, "42501")}
+  end if;`
+  }
   if sign_signature.method not in ('drawn', 'typed', 'click') then
     ${fail("SIGNATURE_METHOD_INVALID", "method must be drawn, typed or click", "22023")}
   end if;
@@ -587,7 +664,7 @@ begin
     ${fail("SIGNATURE_OUT_OF_ORDER", "an earlier signer hasn't signed yet", "55000")}
   end if;
   ${imageCheck}
-  select ${versionHash(`x.${v("content")}`, `x.${v("storagePath")}`, `x.${v("fileHash")}`)} into v_current
+  select ${versionHash("x", v, versionsModule.fn("canonical_json"))} into v_current
     from ${vt} x where x.${v("id")} = v_req.${r("version")};
   if v_current is distinct from v_req.${r("contentHash")} then
     ${fail("SIGNATURE_CONTENT_CHANGED", "the version to sign changed after the request was made", "55000")}
@@ -597,9 +674,9 @@ begin
     ["uuid", "v_me"],
     ["text", "sign_signature.method"],
   ])}
-  insert into ${signatures} (${s("request")}, ${s("tenant")}, ${s("signer")}, ${s("method")}, ${s("typedName")}, ${s("image")}, ${s("signedHash")}, ${s("ip")}, ${s("userAgent")}, ${s("signedAt")})
+  insert into ${signatures} (${s("request")}, ${s("tenant")}, ${s("signer")}, ${s("method")}, ${s("typedName")}, ${s("image")}, ${s("signedHash")}, ${s("hashAlg")}, ${s("aal")}, ${s("amr")}, ${s("ip")}, ${s("userAgent")}, ${s("signedAt")})
   values (v_req.${r("id")}, v_req.${r("tenant")}, v_me, sign_signature.method, v_typed, sign_signature.image_attachment_id,
-    ${signedHash({
+    ${evidenceHashSql({
       request: `v_req.${r("id")}`,
       contentHash: `v_req.${r("contentHash")}`,
       signer: "v_me",
@@ -607,7 +684,10 @@ begin
       typedName: "v_typed",
       image: "sign_signature.image_attachment_id",
       signedAt: "v_at",
+      aal: "v_aal",
+      amr: "v_amr",
     })},
+    ${sqlString(JCS_HASH_ALG)}, v_aal, v_amr,
     left(nullif(trim(reverse(split_part(reverse(v_headers ->> 'x-forwarded-for'), ',', 1))), ''), 64),
     left(v_headers ->> 'user-agent', 512),
     v_at)
@@ -627,6 +707,38 @@ begin
 end;
 $$;
 ${userGrant(`${fn("sign_signature")}(uuid, text, text, uuid)`)}
+
+-- Stores the seal and RFC 3161 timestamp token an app's SignatureSealer made
+-- over the signature's hash, once: the signer or the service role, and only
+-- while the signature has none.
+create or replace function ${fn("seal_signature")}(signature_id uuid, seal text default null, timestamp_token text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_row ${signatures}%rowtype;
+begin
+  if seal_signature.seal is null and seal_signature.timestamp_token is null then
+    ${fail("SIGNATURE_SEAL_EMPTY", "pass a seal, a timestamp token or both", "22023")}
+  end if;
+  update ${signatures} g set
+    ${s("seal")} = seal_signature.seal,
+    ${s("timestampToken")} = seal_signature.timestamp_token,
+    ${s("sealedAt")} = clock_timestamp()
+  where g.${s("id")} = seal_signature.signature_id
+    and (${SERVICE_CALLER} or g.${s("signer")} = auth.uid())
+    and g.${s("seal")} is null and g.${s("timestampToken")} is null
+  returning * into v_row;
+  if not found then
+    ${fail("SIGNATURE_SEAL_REFUSED", "no unsealed signature of yours has this id", "P0002")}
+  end if;
+  return ${signatureJson("v_row")};
+end;
+$$;
+${userGrant(`${fn("seal_signature")}(uuid, text, text)`)}
 
 -- A signer refuses; the request closes for everyone.
 create or replace function ${fn("decline_signature_request")}(request_id uuid, reason text default null)
@@ -718,8 +830,11 @@ end;
 $$;
 ${userGrant(`${fn("get_signature_request")}(uuid)`)}
 
--- A record's requests, or with mine the requests the caller is asked to sign.
-create or replace function ${fn("list_signature_requests")}(tenant ${ctx.idType}, subject_type text default null, subject_id text default null, status text default null, mine boolean default false, page_size integer default 50, before timestamptz default null)
+-- A record's requests, or with mine the requests the caller is asked to sign,
+-- newest first. before and before_id (the last request's createdAt and id)
+-- page back.
+drop function if exists ${fn("list_signature_requests")}(${ctx.idType}, text, text, text, boolean, integer, timestamptz);
+create or replace function ${fn("list_signature_requests")}(tenant ${ctx.idType}, subject_type text default null, subject_id text default null, status text default null, mine boolean default false, page_size integer default 50, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -732,27 +847,27 @@ begin
   if not (${SERVICE_CALLER} or list_signature_requests.mine or ${ctx.can("tenant", "list_signature_requests.tenant", read)}) then
     ${forbidden("not allowed to list signature requests")}
   end if;
-  select coalesce(jsonb_agg(${requestJson("q")} order by q.${r("createdAt")} desc), '[]'::jsonb) into v_rows
+  select coalesce(jsonb_agg(${requestJson("q")} order by q.${r("createdAt")} desc, q.${r("id")} desc), '[]'::jsonb) into v_rows
   from (
     select * from ${requests} x
     where x.${r("tenant")} = list_signature_requests.tenant
       and (list_signature_requests.subject_type is null or x.${r("subjectType")} = list_signature_requests.subject_type)
       and (list_signature_requests.subject_id is null or x.${r("subjectId")} = list_signature_requests.subject_id)
       and (list_signature_requests.status is null or x.${r("status")} = list_signature_requests.status)
-      and (list_signature_requests.before is null or x.${r("createdAt")} < list_signature_requests.before)
+      and ${keysetBefore(`x.${r("createdAt")}`, `x.${r("id")}`, "list_signature_requests.before", "list_signature_requests.before_id")}
       and (not list_signature_requests.mine or auth.uid() = any (x.${r("signers")}))
       and (${SERVICE_CALLER} or auth.uid() = any (x.${r("signers")}) or ${readableRequest("x")})
-    order by x.${r("createdAt")} desc
+    order by x.${r("createdAt")} desc, x.${r("id")} desc
     limit ${pageSize("list_signature_requests.page_size", 50, 200)}
   ) q;
   return v_rows;
 end;
 $$;
-${userGrant(`${fn("list_signature_requests")}(${ctx.idType}, text, text, text, boolean, integer, timestamptz)`)}
+${userGrant(`${fn("list_signature_requests")}(${ctx.idType}, text, text, text, boolean, integer, timestamptz, uuid)`)}
 
 -- A keyset page of signature requests, newest first (ADR 1077). filters is
 -- { status, subjectType, subjectId (each a value or a list), mine, search,
--- sort (createdAt, completedAt), direction, facet, count, limit, after, offset,
+-- sort (createdAt, completedAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }. A caller sees the requests they are asked to sign
 -- and the ones they can read.
 create or replace function ${fn("page_signature_requests")}(tenant ${ctx.idType}, filters jsonb default '{}')
@@ -801,6 +916,11 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       args: ["uuid", "text", "text", "uuid"],
       returns: "jsonb",
     },
+    {
+      name: "seal_signature",
+      args: ["uuid", "text", "text"],
+      returns: "jsonb",
+    },
     { name: "get_signature_request", args: ["uuid"], returns: "jsonb" },
     {
       name: "page_signature_requests",
@@ -820,7 +940,25 @@ export const SIGNATURES: BlockSqlDefinition = {
   integrates: ["approvals", "attachments", "outbox", "audit"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 1,
+  version: 2,
+  upgrades: [
+    {
+      from: 1,
+      description:
+        "Signatures hash the RFC 8785 canonical JSON of their evidence (hash_alg sha-256-jcs) and record the session's aal and amr. Earlier signatures keep their hash and get hash_alg sha-256-concat, which verification still recomputes. seal, timestamp_token and sealed_at hold what an app's SignatureSealer adds, through seal_signature.",
+      sql: (ctx) => {
+        if (ctx.mode === "custom") {
+          return "";
+        }
+
+        const table = ctx.table("signatures");
+        const alg = ctx.col("signatures", "hashAlg");
+
+        return `alter table ${table} add column if not exists ${alg} text;
+update ${table} set ${alg} = ${sqlString(LEGACY_HASH_ALG)} where ${alg} is null;`;
+      },
+    },
+  ],
   names: NAMES,
   contract,
   build,

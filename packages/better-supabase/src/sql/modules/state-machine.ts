@@ -10,6 +10,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 import type { Machine } from "./state-machine-options.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { lowerCheck } from "../codes.ts";
 import { asColumnType } from "../column-type.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
@@ -23,6 +24,10 @@ import {
   userGrant,
   transitionActorSql,
 } from "../shared.ts";
+import {
+  ACTOR_EMAIL_CHECK,
+  actorEmailUpgrade,
+} from "./state-machine-actor-email.ts";
 import {
   guardCheck,
   guardGate,
@@ -152,8 +157,18 @@ const REASON =
 const ACTOR_ID = `coalesce(auth.uid(), nullif(nullif(current_setting('${ACTOR_SETTING}', true), '')::jsonb ->> 'id', '')::uuid)`;
 
 /** One field of the actor `transition()` passed, as text SQL. */
+/**
+ * The changes before list_status_history's cursor: by time, then by id as text
+ * in byte order. Without before_id, the changes strictly before `before`.
+ */
+function historyBefore(at: string, id: string): string {
+  return `(list_status_history.before is null or (${at}, ${id} collate "C") < (list_status_history.before, coalesce(list_status_history.before_id, '')))`;
+}
+
 function actorText(field: string): string {
-  return `nullif(nullif(current_setting('${ACTOR_SETTING}', true), '')::jsonb ->> ${sqlString(field)}, '')`;
+  const text = `nullif(nullif(current_setting('${ACTOR_SETTING}', true), '')::jsonb ->> ${sqlString(field)}, '')`;
+
+  return field === "email" ? `lower(${text})` : text;
 }
 
 /** One field of the actor `transition()` passed, as SQL of its column type. */
@@ -653,7 +668,10 @@ const ACTOR_TYPES: Readonly<Record<(typeof ACTOR_FIELDS)[number][0], string>> =
 /** The history table's actor detail columns the app keeps. */
 function actorColumns(ctx: BlockSqlContext): string {
   return ACTOR_FIELDS.filter(([key]) => ctx.has("history", key))
-    .map(([key]) => `\n  ${ctx.col("history", key)} ${ACTOR_TYPES[key]},`)
+    .map(
+      ([key]) =>
+        `\n  ${ctx.col("history", key)} ${ACTOR_TYPES[key]}${key === "actorEmail" ? ` constraint ${sqlIdent(ACTOR_EMAIL_CHECK)} check (${lowerCheck(ctx.col("history", key))})` : ""},`,
+    )
     .join("");
 }
 
@@ -718,7 +736,7 @@ ${readPolicy(ctx.table("lifecycles"), "subject_lifecycles_read", l("subjectType"
   ${h("reason")} text,
   ${h("createdAt")} timestamptz not null default now()
 );
-${recordVisibleFunction(list)}create index if not exists status_history_subject_idx on ${history} (${h("subjectType")}, ${h("subjectId")}, ${h("createdAt")} desc);
+${recordVisibleFunction(list)}create index if not exists status_history_subject_idx on ${history} (${h("subjectType")}, ${h("subjectId")}, ${h("createdAt")} desc, ${h("id")} desc);
 ${lockTable(history, { read: true })}
 ${readPolicy(history, "status_history_read", h("subjectType"), h("subjectId"), list)}
 ${stages}${lifecycles}`;
@@ -879,15 +897,15 @@ ${life}${graph?.load ?? ""}${next}
           h.${sqlIdent(hist.actor)}::text as actor, ${details}, h.${sqlIdent(hist.reason)}::text as reason, h.${sqlIdent(hist.createdAt)} as created_at
         from ${quotedTable(hist.table)} h
         where h.${sqlIdent(hist.subject)} = better_supabase.try_column_type(list_status_history.subject_id, (null::${quotedTable(hist.table)}).${sqlIdent(hist.subject)})
-          and (list_status_history.before is null or h.${sqlIdent(hist.createdAt)} < list_status_history.before)
-        order by h.${sqlIdent(hist.createdAt)} desc
+          and ${historyBefore(`h.${sqlIdent(hist.createdAt)}`, `h.${sqlIdent(hist.id)}::text`)}
+        order by h.${sqlIdent(hist.createdAt)} desc, h.${sqlIdent(hist.id)}::text collate "C" desc
         limit ${limit}`
       : `select h.${ctx.col("history", "id")}::text as id, h.${ctx.col("history", "fromStatus")} as from_status, h.${ctx.col("history", "toStatus")} as to_status,
           h.${ctx.col("history", "actor")}::text as actor, ${details}, h.${ctx.col("history", "reason")} as reason, h.${ctx.col("history", "createdAt")} as created_at
         from ${ctx.table("history")} h
         where h.${ctx.col("history", "subjectType")} = ${sqlString(item.name)}
           and h.${ctx.col("history", "subjectId")} = list_status_history.subject_id
-          and (list_status_history.before is null or h.${ctx.col("history", "createdAt")} < list_status_history.before)
+          and ${historyBefore(`h.${ctx.col("history", "createdAt")}`, `h.${ctx.col("history", "id")}::text`)}
         order by h.${ctx.col("history", "createdAt")} desc, h.${ctx.col("history", "id")} desc
         limit ${limit}`;
 
@@ -895,7 +913,7 @@ ${life}${graph?.load ?? ""}${next}
       return coalesce((
         select jsonb_agg(jsonb_build_object('id', r.id, 'from', r.from_status, 'to', r.to_status,
           'actorId', r.actor, 'actorName', r."actorName", 'actorEmail', r."actorEmail", 'ip', r.ip, 'userAgent', r."userAgent",
-          'reason', r.reason, 'createdAt', r.created_at) order by r.created_at desc, r.id desc)
+          'reason', r.reason, 'createdAt', r.created_at) order by r.created_at desc, r.id collate "C" desc)
         from (${rows}) r
       ), '[]'::jsonb);`;
   };
@@ -945,8 +963,11 @@ end;
 $$;
 ${userGrant(`${ctx.fn("status_state")}(text, text)`)}
 
--- The record's status changes, newest first, as the caller.
-create or replace function ${ctx.fn("list_status_history")}(subject_type text, subject_id text, before timestamptz default null, max_rows integer default 50)
+-- The record's status changes, newest first, as the caller. before and
+-- before_id (the last change's createdAt and id) page back; changes that
+-- share a time order by id as text in byte order, which is uuid order.
+drop function if exists ${ctx.fn("list_status_history")}(text, text, timestamptz, integer);
+create or replace function ${ctx.fn("list_status_history")}(subject_type text, subject_id text, before timestamptz default null, before_id text default null, max_rows integer default 50)
 returns jsonb
 language plpgsql
 ${ctx.readVolatility()}
@@ -957,7 +978,7 @@ begin
   ${byMachine(list, "list_status_history.subject_type", history)}
 end;
 $$;
-${userGrant(`${ctx.fn("list_status_history")}(text, text, timestamptz, integer)`)}
+${userGrant(`${ctx.fn("list_status_history")}(text, text, timestamptz, text, integer)`)}
 
 -- The record's stages timeline in display order, as the caller; empty for a
 -- machine without stages: true.
@@ -1106,7 +1127,7 @@ function contract(): readonly BlockSqlContractFunction[] {
     { name: "status_state", args: ["text", "text"], returns: "jsonb" },
     {
       name: "list_status_history",
-      args: ["text", "text", "timestamp with time zone", "integer"],
+      args: ["text", "text", "timestamp with time zone", "text", "integer"],
       returns: "jsonb",
     },
     { name: "list_status_stages", args: ["text", "text"], returns: "jsonb" },
@@ -1134,7 +1155,8 @@ export const STATE_MACHINE: BlockSqlDefinition = {
   internal: [LIFECYCLE_INTERNAL],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 3,
+  version: 4,
+  upgrades: [actorEmailUpgrade],
   names: NAMES,
   contract,
   build,

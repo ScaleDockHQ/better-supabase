@@ -18,6 +18,12 @@ import { optionalPlainDateOf, plainDateOf } from "../../core/block-helpers.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
 import { requireTenant } from "../../core/block-tenant.ts";
 import { entityList } from "../../core/entity-list.ts";
+import { dbError } from "../../core/errors.ts";
+import {
+  checkGeoArea,
+  checkGeoPoint,
+  orientGeoArea,
+} from "../../core/geojson.ts";
 import { AsyncResult } from "../../core/result.ts";
 import { amountsError, amountText, optionalMoneyOf } from "../money-codec.ts";
 import {
@@ -56,7 +62,10 @@ export interface GeoPoint {
   readonly longitude: number;
 }
 
-/** A GeoJSON Polygon or MultiPolygon, for a location's area. */
+/**
+ * A GeoJSON Polygon or MultiPolygon (RFC 7946), for a location's area. Writes
+ * check it and turn exterior rings counterclockwise and holes clockwise.
+ */
 export type GeoArea = Readonly<Record<string, unknown>>;
 
 /** A place in the hierarchy: a site, building, floor, unit or room. */
@@ -291,6 +300,11 @@ export interface AssetListOptions {
   readonly query?: string;
   /** Pages back from an asset's `createdAt`. */
   readonly before?: Temporal.Instant;
+  /**
+   * The previous page's last id, with `before`, so rows that share its time are
+   * neither skipped nor repeated.
+   */
+  readonly beforeId?: string;
   readonly pageSize?: number;
 }
 
@@ -746,6 +760,29 @@ function assetDetailOf(value: unknown, fn: string): AssetDetail {
   };
 }
 
+/**
+ * Why a point or an area can't be written as GeoJSON: a latitude or longitude
+ * out of range, or an area that is not a Polygon or MultiPolygon of closed
+ * rings. Fails with `ASSETS_GEOMETRY_INVALID`.
+ */
+function geoError(input: {
+  readonly point?: GeoPoint | null;
+  readonly area?: GeoArea | null;
+}): AsyncResult<never> | undefined {
+  const problems = [
+    ...(input.point ? checkGeoPoint(input.point) : []),
+    ...(input.area ? checkGeoArea(input.area) : []),
+  ];
+
+  return problems.length === 0
+    ? undefined
+    : AsyncResult.err(
+        dbError("invalid_input", problems.join("; "), {
+          hint: "ASSETS_GEOMETRY_INVALID",
+        }),
+      );
+}
+
 /** Why a patch's amounts can't be written, as a failed result. */
 function bookError(patch: AssetPatch): AsyncResult<never> | undefined {
   const amounts = [patch.acquisitionCost, patch.residualValue].map(
@@ -770,6 +807,11 @@ function patchArg(
 
   for (const [key, value] of entries) {
     if (value === undefined) {
+      continue;
+    }
+
+    if (key === "area" && isRecord(value)) {
+      out["area"] = orientGeoArea(value);
       continue;
     }
 
@@ -825,6 +867,7 @@ export function createAssets(options: AssetsOptions): Assets {
         assignee_id: filter.assignee?.id ?? null,
         query: filter.query ?? null,
         before: instantArg(filter.before) ?? null,
+        before_id: filter.beforeId ?? null,
         page_size: filter.pageSize ?? null,
       },
       (value) =>
@@ -844,6 +887,7 @@ export function createAssets(options: AssetsOptions): Assets {
 
   const client: Assets = {
     createLocation: (input) =>
+      geoError(input) ??
       tenant().andThen((organizationId) =>
         call(
           "create_asset_location",
@@ -856,13 +900,14 @@ export function createAssets(options: AssetsOptions): Assets {
             address: input.address ?? null,
             latitude: input.point?.latitude ?? null,
             longitude: input.point?.longitude ?? null,
-            area: input.area ?? null,
+            area: input.area === undefined ? null : orientGeoArea(input.area),
             metadata: input.metadata ?? null,
           },
           (value) => locationOf(value, "create_asset_location"),
         ),
       ),
     updateLocation: ({ locationId, patch }) =>
+      geoError(patch) ??
       call(
         "update_asset_location",
         { location_id: locationId, patch: patchArg(patch) },
@@ -904,6 +949,7 @@ export function createAssets(options: AssetsOptions): Assets {
         ),
       ),
     createAsset: (input) =>
+      geoError(input) ??
       tenant().andThen((organizationId) =>
         call(
           "create_asset",
@@ -922,6 +968,7 @@ export function createAssets(options: AssetsOptions): Assets {
         ),
       ),
     updateAsset: ({ assetId, patch }) =>
+      geoError(patch) ??
       bookError(patch) ??
       call(
         "update_asset",

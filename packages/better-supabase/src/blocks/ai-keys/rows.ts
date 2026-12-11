@@ -58,6 +58,7 @@ export function keyOf(value: unknown): AiProviderKey {
     settings: recordOrEmpty(row["settings"]),
     enabled: row["enabled"] !== false,
     createdBy: optionalText(row["created_by"]),
+    lastUsedAt: optionalInstant(row["last_used_at"]),
     createdAt: instantOf(row["created_at"]),
     updatedAt: instantOf(row["updated_at"]),
   };

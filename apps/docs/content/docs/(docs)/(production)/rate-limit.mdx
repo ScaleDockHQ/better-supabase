@@ -24,7 +24,10 @@ instead, with `{ schema: "api" }` when `blocks.rate-limit.api` is set.
 `check(scope, key, rule?)` counts one hit of `key`, such as an API key, a
 public token or an organization, against `scope`. The limit is the scope's
 rule from `set_rate_limit`, or the `rule` you pass. `rateLimited()` answers a
-refused hit with a `problem+json` 429 and `Retry-After`:
+refused hit with a `problem+json` 429 of the IANA `quota-exceeded` type and
+`Retry-After`. Pass `policy` (and `rule`) to add `violated-policies`, the
+`RateLimit` field and `RateLimit-Policy`, as
+[Problem Details](/docs/auth/problems#throttled-requests) shows:
 
 ```ts
 import { rateLimited } from "better-supabase/rate-limit";

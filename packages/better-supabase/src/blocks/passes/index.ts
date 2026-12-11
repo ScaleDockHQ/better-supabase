@@ -1,5 +1,7 @@
 export {
   createPasses,
+  PASS_TOKEN_AUDIENCE,
+  PASS_TOKEN_ISSUER,
   PASS_TOKEN_TYPE,
   type IssuedPass,
   type Pass,

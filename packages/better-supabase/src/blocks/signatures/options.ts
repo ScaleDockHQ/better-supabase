@@ -10,7 +10,16 @@ export type SignaturesSqlOptions = {
    * `acknowledged` and `agreed`.
    */
   readonly meanings?: readonly string[];
+  /**
+   * The lowest authenticator assurance level (the session's `aal` claim) that
+   * may sign, such as `aal2` to require a second factor. Unset, any signed-in
+   * session may sign; the signature records its `aal` and `amr` either way.
+   */
+  readonly requireAal?: "aal1" | "aal2" | "aal3";
 };
 
 export const signaturesSqlOptions: BlockOptionsSchema<SignaturesSqlOptions> =
-  blockOptions<SignaturesSqlOptions>({ meanings: option.strings() });
+  blockOptions<SignaturesSqlOptions>({
+    meanings: option.strings(),
+    requireAal: option.string<"aal1" | "aal2" | "aal3">(),
+  });

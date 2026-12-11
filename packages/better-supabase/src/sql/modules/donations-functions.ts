@@ -594,7 +594,7 @@ $$;
 ${userGrant(`${fn("get_gift")}(uuid)`)}
 
 -- Gifts, latest first. filters is { donorType, donorId, fundId, pledgeId, status
--- (each a value or a list), search (the donor id, payment reference or note), sort, direction, facet, count, limit, after, offset,
+-- (each a value or a list), search (the donor id, payment reference or note), sort, direction, facet, count, limit, after,
 -- paged, total, totalCap } (ADR 0749).
 create or replace function ${fn("list_gifts")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
@@ -690,7 +690,7 @@ $$;
 ${userGrant(`${fn("update_pledge")}(uuid, text, date, bigint)`)}
 
 -- Pledges, newest first. filters is { donorType, donorId, status (each a value
--- or a list), search (the donor id or note), sort, direction, facet, count, limit, after, offset, paged, total,
+-- or a list), search (the donor id or note), sort, direction, facet, count, limit, after, paged, total,
 -- totalCap } (ADR 0749).
 create or replace function ${fn("list_pledges")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb

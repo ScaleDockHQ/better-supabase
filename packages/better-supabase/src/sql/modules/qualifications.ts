@@ -14,15 +14,19 @@ import { lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import { qualificationFunctions } from "./qualifications-functions.ts";
 import { qualificationGapFunctions } from "./qualifications-gaps.ts";
+import { qualificationRecordFunctions } from "./qualifications-records.ts";
 import {
+  employeeHolders,
   evidenceAttachments,
-  HOLDER_TYPES,
   holderTypes,
   QUALIFICATION_RESERVED,
+  qualificationLevels,
+  recordRequirements,
   renewalWindow,
   SOURCES,
   sqlList,
-  TARGET_TYPES,
+  storedHolderTypes,
+  targetTypes,
 } from "./qualifications-shared.ts";
 
 const HOLDING = [
@@ -98,7 +102,7 @@ const NAMES: BlockSqlNames = {
     "before_qualification_revoke",
     "after_qualification_revoke",
   ],
-  options: ["holderTypes", "renewalWindowDays"],
+  options: ["holderTypes", "renewalWindowDays", "levels", "records"],
   tables: {
     types: {
       name: "qualification_types",
@@ -122,7 +126,7 @@ const NAMES: BlockSqlNames = {
     },
     requirements: {
       name: "qualification_requirements",
-      app: {},
+      app: { unused: (ctx) => (qualificationLevels(ctx) ? [] : ["minLevel"]) },
       lifecycle: { tenant: "tenant", export: true },
       columns: {
         id: "id",
@@ -130,13 +134,14 @@ const NAMES: BlockSqlNames = {
         type: "type_id",
         targetType: "target_type",
         targetValue: "target_value",
+        minLevel: "min_level",
         createdAt: "created_at",
       },
       optional: ["createdAt"],
     },
     qualifications: {
       name: "qualifications",
-      app: {},
+      app: { unused: (ctx) => (qualificationLevels(ctx) ? [] : ["level"]) },
       lifecycle: { tenant: "tenant", export: true },
       columns: {
         id: "id",
@@ -144,6 +149,7 @@ const NAMES: BlockSqlNames = {
         type: "type_id",
         holderType: "holder_type",
         holderId: "holder_id",
+        level: "level",
         grantedOn: "granted_on",
         expiresOn: "expires_on",
         revokedAt: "revoked_at",
@@ -177,6 +183,7 @@ function tables(ctx: BlockSqlContext): string {
   const q = (column: string): string => ctx.col("qualifications", column);
   const read = ctx.permission("read", moduleOperations("qualifications").read);
   const attachments = evidenceAttachments(ctx);
+  const levels = qualificationLevels(ctx);
 
   const courses =
     ctx.installed("courses") && ctx.of("courses").owns("courses")
@@ -232,6 +239,16 @@ function tables(ctx: BlockSqlContext): string {
 
   // Members read the types and requirements of their organizations, so they
   // see what they need; holdings are theirs or need qualifications.read.
+  // An employee reads the holdings of their own employee row.
+  const ownEmployee = employeeHolders(ctx)
+    ? (() => {
+        const people = ctx.of("employees");
+        const e = (column: string): string => people.col("employees", column);
+
+        return ` or (${q("holderType")} = 'employee' and ${q("holderId")} in (select oe.${e("id")}::text from ${people.table("employees")} oe where oe.${e("user")} = (select auth.uid())))`;
+      })()
+    : "";
+
   const memberOf = (column: string): string =>
     `${ctx.scope.check(column, read)} or ${column} in (select ${ctx.scope.members()})`;
 
@@ -263,12 +280,22 @@ create table if not exists ${requirements} (
   ${r("type")} uuid not null,
   -- Who must hold the type: a role, a team, a job title, an asset kind, a
   -- segment of companies, or one holder.
-  ${r("targetType")} text not null check (${r("targetType")} in ${sqlList(Object.keys(TARGET_TYPES))}),
-  ${r("targetValue")} text not null check (length(${r("targetValue")}) between 1 and 200),${stamps("requirements", ["createdAt"])}
+  ${r("targetType")} text not null check (${r("targetType")} in ${sqlList(targetTypes(ctx))}),
+  ${r("targetValue")} text not null check (length(${r("targetValue")}) between 1 and 200),${
+    levels
+      ? `
+  -- The lowest holding level (1 to 5) that meets the requirement.
+  ${r("minLevel")} smallint check (${r("minLevel")} is null or ${r("minLevel")} between 1 and 5),`
+      : ""
+  }${stamps("requirements", ["createdAt"])}
   unique (${r("type")}, ${r("targetType")}, ${r("targetValue")}),
   foreign key (${r("tenant")}, ${r("type")}) references ${types} (${t("tenant")}, ${t("id")}) on delete cascade
 );${appKey("requirements", "target_key", `${r("type")}, ${r("targetType")}, ${r("targetValue")}`)}
-create index if not exists ${name("requirements", "tenant_idx")} on ${requirements} (${r("tenant")}, ${r("type")});
+${levels && ctx.owns("requirements") ? `alter table ${requirements} add column if not exists ${r("minLevel")} smallint check (${r("minLevel")} is null or ${r("minLevel")} between 1 and 5);\n` : ""}create index if not exists ${name("requirements", "tenant_idx")} on ${requirements} (${r("tenant")}, ${r("type")});${
+    recordRequirements(ctx)
+      ? `\ncreate index if not exists ${name("requirements", "target_idx")} on ${requirements} (${r("tenant")}, ${r("targetType")}, ${r("targetValue")});`
+      : ""
+  }
 ${lockModuleTable(ctx, "requirements", { read: true })}
 ${readPolicy("requirements", memberOf(r("tenant")))}
 
@@ -276,8 +303,14 @@ create table if not exists ${holdings} (
   ${q("id")} uuid primary key default gen_random_uuid(),
   ${q("tenant")} ${ctx.idType} not null,
   ${q("type")} uuid not null,
-  ${q("holderType")} text not null check (${q("holderType")} in ${sqlList(HOLDER_TYPES)}),
-  ${q("holderId")} text not null check (length(${q("holderId")}) between 1 and 200),
+  ${q("holderType")} text not null check (${q("holderType")} in ${sqlList(storedHolderTypes(ctx))}),
+  ${q("holderId")} text not null check (length(${q("holderId")}) between 1 and 200),${
+    levels
+      ? `
+  -- How well the holder masters it, from 1 to 5.
+  ${q("level")} smallint check (${q("level")} is null or ${q("level")} between 1 and 5),`
+      : ""
+  }
   ${q("grantedOn")} date not null,
   ${q("expiresOn")} date,
   ${q("revokedAt")} timestamptz,${opt("qualifications", "revokeReason", () => `${q("revokeReason")} text check (${q("revokeReason")} is null or length(${q("revokeReason")}) <= 2000)`)}
@@ -291,7 +324,7 @@ create table if not exists ${holdings} (
   check (${q("expiresOn")} is null or ${q("expiresOn")} >= ${q("grantedOn")}),
   foreign key (${q("tenant")}, ${q("type")}) references ${types} (${t("tenant")}, ${t("id")}) on delete cascade
 );
-create index if not exists ${name("qualifications", "holder_idx")} on ${holdings} (${q("tenant")}, ${q("holderType")}, ${q("holderId")});
+${levels && ctx.owns("qualifications") ? `alter table ${holdings} add column if not exists ${q("level")} smallint check (${q("level")} is null or ${q("level")} between 1 and 5);\n` : ""}create index if not exists ${name("qualifications", "holder_idx")} on ${holdings} (${q("tenant")}, ${q("holderType")}, ${q("holderId")});
 create index if not exists ${name("qualifications", "type_idx")} on ${holdings} (${q("tenant")}, ${q("type")});
 create index if not exists ${name("qualifications", "expiry_idx")} on ${holdings} (${q("type")}, ${q("expiresOn")});
 create index if not exists ${name("qualifications", "source_idx")} on ${holdings} (${q("source")}, ${q("sourceId")}) where ${q("sourceId")} is not null;${
@@ -300,7 +333,7 @@ create index if not exists ${name("qualifications", "source_idx")} on ${holdings
       : `\ncreate index if not exists ${name("qualifications", "evidence_idx")} on ${holdings} (${q("evidenceAttachment")}) where ${q("evidenceAttachment")} is not null;`
   }
 ${lockModuleTable(ctx, "qualifications", { read: true })}
-${readPolicy("qualifications", `(${q("holderType")} = 'member' and ${q("holderId")} = (select auth.uid())::text) or ${ctx.scope.check(q("tenant"), read)}`)}
+${readPolicy("qualifications", `(${q("holderType")} = 'member' and ${q("holderId")} = (select auth.uid())::text)${ownEmployee} or ${ctx.scope.check(q("tenant"), read)}`)}
 `;
 }
 
@@ -316,13 +349,25 @@ function build(ctx: BlockSqlContext): string {
 -- Qualifications: types of certification, licence or skill, who must hold
 -- them (requirements), and the holdings of members, companies and assets
 -- with their expiry.
-${tables(ctx)}${qualificationFunctions(ctx)}${qualificationGapFunctions(ctx)}`;
+${tables(ctx)}${qualificationFunctions(ctx)}${qualificationGapFunctions(ctx)}${qualificationRecordFunctions(ctx)}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
   const extra = extraFieldsArg(
     ctx.extraColumns("qualifications", QUALIFICATION_RESERVED),
   ).contract;
+
+  const levels = qualificationLevels(ctx) ? ["integer"] : [];
+
+  const records: readonly BlockSqlContractFunction[] = recordRequirements(ctx)
+    ? [
+        {
+          name: "check_qualification_requirements",
+          args: ["{id}", "text", "text", "text", "text[]", "date"],
+          returns: "jsonb",
+        },
+      ]
+    : [];
 
   return [
     {
@@ -354,7 +399,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     { name: "get_qualification_type", args: ["uuid"], returns: "jsonb" },
     {
       name: "create_qualification_requirement",
-      args: ["uuid", "text", "text"],
+      args: ["uuid", "text", "text", ...levels],
       returns: "jsonb",
     },
     {
@@ -369,7 +414,17 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     },
     {
       name: "grant_qualification",
-      args: ["{id}", "text", "text", "text", "date", "uuid", "text", ...extra],
+      args: [
+        "{id}",
+        "text",
+        "text",
+        "text",
+        "date",
+        "uuid",
+        "text",
+        ...levels,
+        ...extra,
+      ],
       returns: "jsonb",
     },
     { name: "revoke_qualification", args: ["uuid", "text"], returns: "jsonb" },
@@ -385,6 +440,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       returns: "jsonb",
     },
     { name: "notify_expiring_qualifications", args: [], returns: "integer" },
+    ...records,
   ];
 }
 

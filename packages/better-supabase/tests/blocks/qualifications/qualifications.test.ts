@@ -234,6 +234,112 @@ describe("createQualifications", () => {
     ]);
   });
 
+  it("requires a qualification for a record and checks holders against it", async () => {
+    const t = fieldsTransport({
+      create_qualification_requirement: () => ({
+        ...REQUIREMENT,
+        targetType: "record",
+        targetValue: "task:k1",
+        minLevel: 3,
+      }),
+      check_qualification_requirements: () => [
+        { holderId: "e1", qualified: true, missing: [] },
+        {
+          holderId: "e2",
+          qualified: false,
+          missing: [
+            {
+              qualificationTypeId: "t1",
+              typeKey: "forklift",
+              typeName: "Forklift licence",
+              status: "below_level",
+              requiredLevel: 3,
+              level: 1,
+              expiresOn: "2027-01-10",
+            },
+          ],
+        },
+      ],
+      grant_qualification: () => ({
+        ...HOLDING,
+        holderType: "employee",
+        holderId: "e2",
+        level: 1,
+      }),
+    });
+
+    const qualifications = createQualifications({ transport: t });
+
+    const required = await qualifications
+      .requireForRecord({
+        typeId: "t1",
+        subjectType: "task",
+        subjectId: "k1",
+        minLevel: 3,
+      })
+      .orThrow();
+
+    const checked = await qualifications
+      .checkRecord({
+        organizationId: "org-1",
+        subjectType: "task",
+        subjectId: "k1",
+        holderType: "employee",
+        holderIds: ["e1", "e2"],
+        on: Temporal.PlainDate.from("2026-11-01"),
+      })
+      .orThrow();
+
+    const held = await qualifications
+      .grant({
+        organizationId: "org-1",
+        input: {
+          typeKey: "forklift",
+          holderType: "employee",
+          holderId: "e2",
+          level: 1,
+        },
+      })
+      .orThrow();
+
+    expect(required).toMatchObject({ targetType: "record", minLevel: 3 });
+    expect(checked[0]).toEqual({
+      holderId: "e1",
+      qualified: true,
+      missing: [],
+    });
+    expect(checked[1]?.missing[0]).toMatchObject({
+      status: "below_level",
+      requiredLevel: 3,
+      level: 1,
+    });
+    expect(checked[1]?.missing[0]?.expiresOn?.toString()).toBe("2027-01-10");
+    expect(held).toMatchObject({ holderType: "employee", level: 1 });
+    expect(t.calls.slice(0, 2)).toEqual([
+      [
+        "create_qualification_requirement",
+        {
+          type_id: "t1",
+          target_type: "record",
+          target_value: "task:k1",
+          min_level: 3,
+        },
+      ],
+      [
+        "check_qualification_requirements",
+        {
+          tenant: "org-1",
+          subject_type: "task",
+          subject_id: "k1",
+          holder_type: "employee",
+          holder_ids: ["e1", "e2"],
+          on_date: "2026-11-01",
+        },
+      ],
+    ]);
+    expect(t.calls[2]?.[1]).toMatchObject({ level: 1 });
+  });
+
   it("grants with extra fields, checks them, and revokes", async () => {
     const t = fieldsTransport({
       grant_qualification: () => HOLDING,

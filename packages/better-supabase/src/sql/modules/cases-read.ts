@@ -218,7 +218,7 @@ ${userGrant(`${fn("list_cases")}(${idType}, jsonb)`)}
 -- The organization's cases as a keyset page (ADR 0749, 0949), newest first.
 -- filters is { kind (keys), status, severity, source, owner, stage (each a
 -- value or a list of them), overdue (open cases past dueOn), search, sort,
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_cases")}(tenant ${idType}, filters jsonb default '{}'::jsonb)
 returns jsonb
 language plpgsql

@@ -210,7 +210,8 @@ The [risk register](/docs/registry/ui-recipes/risk-register) and
 | `notifyDueReviews()`              | how many due reviews it reported                          |
 
 `list` filters by `category`, `band`, `ownerId`, `status`, `reviewDue` and
-`search`, with `limit` and `offset`.
+`search`, with `limit`. Use `page` and its `after` cursor for later pages;
+there is no offset.
 
 ## Errors
 

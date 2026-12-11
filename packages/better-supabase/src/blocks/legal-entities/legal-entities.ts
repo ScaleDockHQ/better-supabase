@@ -71,10 +71,20 @@ export interface LegalEntity {
   /** Unique per organization, such as `NL01`. */
   readonly code: string;
   readonly name: string;
-  readonly address: Readonly<Record<string, unknown>>;
+  /** `country` is an ISO 3166-1 alpha-2 code, such as `NL`. */
+  readonly address: LegalEntityAddress;
+  /** With its two-letter country prefix, such as `NL123456789B01`. */
   readonly vatNumber: string | null;
   readonly cocNumber: string | null;
+  /**
+   * The ISO/IEC 6523 ICD of the register `cocNumber` comes from, such as `0106`
+   * for the Dutch chamber of commerce. Null when the module's table has no
+   * `registration_scheme` column.
+   */
+  readonly registrationScheme: string | null;
+  /** Without spaces, upper case, with valid ISO 13616 check digits. */
   readonly iban: string | null;
+  /** 8 or 11 characters (ISO 9362), upper case. */
   readonly bic: string | null;
   readonly logoAttachmentId: string | null;
   /** An ISO 4217 code, such as `EUR`. */
@@ -87,12 +97,22 @@ export interface LegalEntity {
   readonly updatedAt: Temporal.Instant;
 }
 
+/**
+ * A legal entity's address. `country` is an ISO 3166-1 alpha-2 code; the other
+ * keys are yours.
+ */
+export interface LegalEntityAddress {
+  readonly country?: string;
+  readonly [key: string]: unknown;
+}
+
 export interface LegalEntityInput {
   readonly code?: string;
   readonly name?: string;
-  readonly address?: Readonly<Record<string, unknown>>;
+  readonly address?: LegalEntityAddress;
   readonly vatNumber?: string | null;
   readonly cocNumber?: string | null;
+  readonly registrationScheme?: string | null;
   readonly iban?: string | null;
   readonly bic?: string | null;
   readonly logoAttachmentId?: string | null;
@@ -188,6 +208,16 @@ function fiscalOf(value: unknown): LegalEntityFiscal {
   };
 }
 
+function addressOf(value: unknown): LegalEntityAddress {
+  if (!isRecord(value)) {
+    return {};
+  }
+
+  const { country, ...rest } = value;
+
+  return typeof country === "string" ? { ...rest, country } : rest;
+}
+
 function legalEntityOf(value: unknown, fn: string): LegalEntity {
   const row = recordOf(value, fn);
 
@@ -196,9 +226,10 @@ function legalEntityOf(value: unknown, fn: string): LegalEntity {
     organizationId: textOf(row["organizationId"]),
     code: textOf(row["code"]),
     name: textOf(row["name"]),
-    address: isRecord(row["address"]) ? row["address"] : {},
+    address: addressOf(row["address"]),
     vatNumber: nullableText(row["vatNumber"]),
     cocNumber: nullableText(row["cocNumber"]),
+    registrationScheme: nullableText(row["registrationScheme"]),
     iban: nullableText(row["iban"]),
     bic: nullableText(row["bic"]),
     logoAttachmentId: nullableText(row["logoAttachmentId"]),
@@ -217,6 +248,7 @@ const PATCH_KEYS: Readonly<Record<keyof LegalEntityInput, string>> = {
   address: "address",
   vatNumber: "vat_number",
   cocNumber: "coc_number",
+  registrationScheme: "registration_scheme",
   iban: "iban",
   bic: "bic",
   logoAttachmentId: "logo_attachment_id",
@@ -274,6 +306,7 @@ export function createLegalEntities(
             default_currency: input.defaultCurrency ?? null,
             fiscal: input.fiscal ?? null,
             is_default: input.isDefault ?? false,
+            registration_scheme: input.registrationScheme ?? null,
           },
           one("create_legal_entity"),
         ),

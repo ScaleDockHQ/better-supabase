@@ -205,7 +205,6 @@ export interface MaintenancePlanListOptions {
   readonly archived?: boolean;
   /** 1 to 200. Default 50. */
   readonly limit?: number;
-  readonly offset?: number;
 }
 
 export interface MaintenanceCalibrationListOptions {
@@ -214,7 +213,6 @@ export interface MaintenanceCalibrationListOptions {
   readonly dueBefore?: Temporal.Instant;
   /** 1 to 200. Default 50. */
   readonly limit?: number;
-  readonly offset?: number;
 }
 
 export interface Maintenance {
@@ -545,7 +543,6 @@ export function createMaintenance(options: MaintenanceOptions): Maintenance {
               meterMargin: list.meterMargin,
               archived: list.archived,
               limit: list.limit,
-              offset: list.offset,
             }),
           },
           (value) =>
@@ -630,7 +627,6 @@ export function createMaintenance(options: MaintenanceOptions): Maintenance {
               assetId: list.assetId,
               dueBefore: list.dueBefore?.toString(),
               limit: list.limit,
-              offset: list.offset,
             }),
           },
           (value) =>

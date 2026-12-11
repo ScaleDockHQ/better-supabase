@@ -148,6 +148,18 @@ describe("blocks over an app's own declarative schema, on the local stack", () =
       ...(result.output ?? "").matchAll(/^(?:error|warning|info) +(BS\d+) /gm),
     ].map((match) => match[1] ?? "");
 
+  /**
+   * The codes of the findings on the app's notes table. The contacts module's
+   * lowercase email checks are added not valid on purpose, so BS236 also notes
+   * them.
+   */
+  const notesCodes = (result: CommandResult): string[] =>
+    [
+      ...(result.output ?? "").matchAll(
+        /^(?:error|warning|info) +(BS\d+) .*\/notes\.sql:\d+$/gm,
+      ),
+    ].map((match) => match[1] ?? "");
+
   beforeAll(async () => {
     root = await mkdtemp(join(tmpdir(), "bsb-mixed-stack-"));
     await cp(join(FIXTURE, "supabase"), join(root, "supabase"), {
@@ -245,7 +257,9 @@ describe("blocks over an app's own declarative schema, on the local stack", () =
   });
 
   it("backfills the owner, then doctor --yes validates the check", async () => {
-    expect(codes(await doctor(["--only", "BS236,BS238"]))).toEqual(["BS238"]);
+    expect(notesCodes(await doctor(["--only", "BS236,BS238"]))).toEqual([
+      "BS238",
+    ]);
 
     await expect(
       db.query(
@@ -267,7 +281,9 @@ describe("blocks over an app's own declarative schema, on the local stack", () =
 
     expect(filled.data).toMatchObject({ filled: 1, remaining: 0 });
 
-    expect(codes(await doctor(["--only", "BS236,BS238"]))).toEqual(["BS236"]);
+    expect(notesCodes(await doctor(["--only", "BS236,BS238"]))).toEqual([
+      "BS236",
+    ]);
     expect((await doctor(["--only", "BS236", "--yes"])).code).toBe(0);
 
     const { rows } = await db.query<{ convalidated: boolean }>(

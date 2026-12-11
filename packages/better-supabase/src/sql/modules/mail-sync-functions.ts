@@ -19,6 +19,7 @@ import {
 } from "../shared.ts";
 import { subjectInTenant } from "../subject-check-sql.ts";
 import { tenantRefGuard } from "./credentials.ts";
+import { keysetBefore } from "./keyset.ts";
 import { asText } from "./over-app.ts";
 
 /** At most this many messages go into one `ingest_mail` call. */
@@ -807,7 +808,7 @@ function getSql(ctx: BlockSqlContext, n: MailNames): string {
 -- message first (ADR 1077). It runs as the caller. filters is { accountId
 -- (a value or a list), subjectType and subjectId (the records a thread is
 -- linked to), search (subject, snippet), sort (lastMessageAt, subject,
--- messageCount), direction, facet, count, limit, after, offset, paged, total,
+-- messageCount), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function ${fn("page_mail_threads")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb
@@ -831,7 +832,7 @@ ${userGrant(`${fn("page_mail_threads")}(${ctx.idType}, jsonb)`)}
 -- mail.manage, every member's (ADR 1077). It runs as the caller. filters is
 -- { status, provider, share, userId (each a value or a list), search
 -- (address), sort (address, createdAt), direction, facet, count, limit,
--- after, offset, paged, total, totalCap }.
+-- after, paged, total, totalCap }.
 create or replace function ${fn("page_mail_accounts")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -851,8 +852,10 @@ $$;
 ${userGrant(`${fn("page_mail_accounts")}(${ctx.idType}, jsonb)`)}
 
 -- A record's threads the caller can see, the latest message first. before
--- continues after the last thread of the previous page.
-create or replace function ${fn("mail_threads_of")}(subject_type text, subject_id text, before timestamptz, page_size integer)
+-- and before_id (the last thread's lastMessageAt and id) continue after the
+-- last thread of the previous page.
+drop function if exists ${fn("mail_threads_of")}(text, text, timestamptz, integer);
+create or replace function ${fn("mail_threads_of")}(subject_type text, subject_id text, before timestamptz, page_size integer, before_id uuid default null)
 returns jsonb
 language sql
 stable
@@ -865,16 +868,17 @@ as $$
     from ${t("threads")} x
     join ${t("links")} s on s.${l("thread")} = x.${h("id")}
     where s.${l("subjectType")} = mail_threads_of.subject_type and s.${l("subjectId")} = mail_threads_of.subject_id
-      and (mail_threads_of.before is null or x.${h("lastMessageAt")} < mail_threads_of.before)
+      and ${keysetBefore(`x.${h("lastMessageAt")}`, `x.${h("id")}`, "mail_threads_of.before", "mail_threads_of.before_id")}
     order by x.${h("lastMessageAt")} desc, x.${h("id")} desc
     limit ${pageSize("mail_threads_of.page_size", 25, 100)}
   ) p
 $$;
-${userGrant(`${fn("mail_threads_of")}(text, text, timestamptz, integer)`)}
+${userGrant(`${fn("mail_threads_of")}(text, text, timestamptz, integer, uuid)`)}
 
 -- The threads the caller can see in a tenant, or in one mailbox, the
--- latest message first.
-create or replace function ${fn("list_mail_threads")}(tenant ${ctx.idType}, account uuid, before timestamptz, page_size integer)
+-- latest message first; before and before_id page back as in mail_threads_of.
+drop function if exists ${fn("list_mail_threads")}(${ctx.idType}, uuid, timestamptz, integer);
+create or replace function ${fn("list_mail_threads")}(tenant ${ctx.idType}, account uuid, before timestamptz, page_size integer, before_id uuid default null)
 returns jsonb
 language sql
 stable
@@ -887,12 +891,12 @@ as $$
     from ${t("threads")} x
     where x.${h("tenant")} = list_mail_threads.tenant
       and (list_mail_threads.account is null or x.${h("account")} = list_mail_threads.account)
-      and (list_mail_threads.before is null or x.${h("lastMessageAt")} < list_mail_threads.before)
+      and ${keysetBefore(`x.${h("lastMessageAt")}`, `x.${h("id")}`, "list_mail_threads.before", "list_mail_threads.before_id")}
     order by x.${h("lastMessageAt")} desc, x.${h("id")} desc
     limit ${pageSize("list_mail_threads.page_size", 25, 100)}
   ) p
 $$;
-${userGrant(`${fn("list_mail_threads")}(${ctx.idType}, uuid, timestamptz, integer)`)}
+${userGrant(`${fn("list_mail_threads")}(${ctx.idType}, uuid, timestamptz, integer, uuid)`)}
 
 -- A thread with its messages, oldest first; null when the caller can't see it.
 create or replace function ${fn("get_mail_thread")}(thread uuid)

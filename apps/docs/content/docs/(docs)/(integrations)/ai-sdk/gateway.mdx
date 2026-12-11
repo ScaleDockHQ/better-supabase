@@ -116,11 +116,19 @@ what `usageOf` leaves out:
 | `cacheReadTokens`, `cacheWriteTokens`                | `usage.inputTokenDetails`                                    |
 | `reasoningTokens`                                    | `usage.outputTokenDetails`                                   |
 | `byok`, `provider`                                   | the successful attempt in `providerMetadata.gateway.routing` |
+| `responseModel`, `finishReason`                      | the last step's `response.modelId` and `finishReason`        |
+
+The token fields are the `TokenUsage` keys, named after the OpenTelemetry
+`gen_ai.usage.*` attributes (`TOKEN_USAGE_ATTRIBUTES` maps each one).
+`tokenUsageOf(usage)` reads them from an AI SDK `LanguageModelUsage`, and
+`usageOf`, `gatewayCostOf`, the run's `usage` object and its columns, and the
+meters all use the same keys.
 
 `gatewayRunRelease` gives the argument for `runs.release` of the
 [chat block](/docs/blocks/ai-chat), with the extra token kinds in the run's
 `usage`. `gatewayCostEntries` gives the entries for `usage.recordMany`:
-`ai.cost`, `ai.market_cost` and one meter per token kind.
+`ai.cost`, `ai.market_cost` and one meter per token kind (`TOKEN_USAGE_METERS`).
+`meterTelemetry` writes the same meters for every call.
 
 The gateway doesn't always have a cost in the response. `gatewayCostBackfill`
 is a queue handler that looks the generation up with `getGenerationInfo` and

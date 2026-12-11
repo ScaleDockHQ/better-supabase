@@ -8,6 +8,7 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent } from "../../core/template.ts";
+import { columnCheck, localeCheck, localeStep } from "../codes.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { lockTable, schemaPreamble, triggerGrant } from "../shared.ts";
 import { documentTypeNames } from "./document-templates-app-types.ts";
@@ -351,6 +352,8 @@ create constraint trigger bsb_document_freeze
 `;
 }
 
+const LANGUAGE_CHECK = "bsb_rendered_documents_language";
+
 function build(ctx: BlockSqlContext): string {
   if (ctx.mode === "custom") {
     return "";
@@ -361,7 +364,7 @@ function build(ctx: BlockSqlContext): string {
 -- blocks, one variable contract per document type, render_document and the
 -- snapshots that keep an issued document stable.
 ${documentVariableFunctions(ctx)}
-${tables(ctx)}
+${tables(ctx)}${columnCheck(ctx, "snapshots", "language", LANGUAGE_CHECK, localeCheck)}
 ${documentTemplateFunctions(ctx)}
 ${documentTemplateImportFunctions(ctx)}
 ${freezeTrigger(ctx)}`;
@@ -452,6 +455,16 @@ export const DOCUMENT_TEMPLATES: BlockSqlDefinition = {
   ],
   target: "schema",
   modes: ["managed", "custom"],
+  version: 2,
+  upgrades: [
+    {
+      from: 1,
+      description:
+        "Checks that a rendered document's language is a BCP 47 tag; frozen rows keep theirs, so the check is not valid for them",
+      sql: (ctx) =>
+        localeStep(ctx, "snapshots", "language", LANGUAGE_CHECK, false),
+    },
+  ],
   names: NAMES,
   contributes: { imports: documentTemplateImportTargets },
   contract,

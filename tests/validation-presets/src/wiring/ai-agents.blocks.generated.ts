@@ -12,6 +12,7 @@ import type { AuditEvents } from "better-supabase/blocks/audit";
 import type { BillingEvents } from "better-supabase/blocks/billing";
 import type { ConnectorsEvents } from "better-supabase/blocks/connectors";
 import type { EnrollmentsEvents } from "better-supabase/blocks/enrollments";
+import type { PromptsEvents } from "better-supabase/blocks/prompts";
 import type { NotificationsEvents } from "better-supabase/blocks/notifications";
 import type { OrganizationsEvents } from "better-supabase/blocks/organizations";
 import type { SettingsEvents } from "better-supabase/blocks/settings";
@@ -84,7 +85,7 @@ export const blocks = {
 export type RoleName = "admin" | "member" | "owner" | "viewer";
 
 /** Every installed block's events: type to data. @public */
-export type BlockEvents = AgentsEvents & AiGuardrailsEvents & ApiKeysEvents & ApprovalsEvents & AuditEvents & BillingEvents & ConnectorsEvents & EnrollmentsEvents & NotificationsEvents & OrganizationsEvents & SettingsEvents & TeamsEvents & WorkflowsEvents;
+export type BlockEvents = AgentsEvents & AiGuardrailsEvents & ApiKeysEvents & ApprovalsEvents & AuditEvents & BillingEvents & ConnectorsEvents & EnrollmentsEvents & PromptsEvents & NotificationsEvents & OrganizationsEvents & SettingsEvents & TeamsEvents & WorkflowsEvents;
 
 /**
  * The installed blocks' event types under the configured names, for
@@ -172,6 +173,7 @@ export const blockEvents: Events<BlockEvents> = {
     "organization_setting.updated",
     "platform_setting.reset",
     "platform_setting.updated",
+    "prompt_label.changed",
     "team.archived",
     "team.created",
     "team.purged",
@@ -269,6 +271,7 @@ export const blockEventSchemas = {
   "organization_setting.updated": true,
   "platform_setting.reset": true,
   "platform_setting.updated": true,
+  "prompt_label.changed": true,
   "team.archived": true,
   "team.created": true,
   "team.purged": true,

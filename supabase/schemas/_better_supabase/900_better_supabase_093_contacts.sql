@@ -1,6 +1,6 @@
 -- better-supabase module: contacts
--- @bsb-block contacts@3 managed
--- @bsb-hash sha256:eb8a5d021366c97e7123fbf454f4c63a259c658c4d440235ce2c7cea5c8f8000
+-- @bsb-block contacts@4 managed
+-- @bsb-hash sha256:a127ffc24195081f35a8bf8ad16d18eb5ed464b3dc4cebbdd4047a9da02bff23
 -- Companies and people an organization works with: lifecycle stages, owners, party roles (customer, supplier and so on), payment terms with early-payment discounts and credit restrictions, credit limits with a soft or hard block, a language, delivery preferences per document type and a supplier status, who works where with a role and a primary contact, each person's addresses on channels (the inbox's contacts), domain and email dedupe, merges and keyset-paged search.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -51,7 +51,7 @@ create table "better_supabase"."companies" (
   "credit_block" text constraint bsb_companies_credit_block_check check ("credit_block" in ('none', 'soft', 'hard')),
   "supplier_status" text constraint bsb_companies_supplier_status_check check ("supplier_status" in ('approved', 'conditional', 'blocked')),
   "language" text constraint bsb_companies_language_check check ("language" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$'),
-  "merged_into" uuid references "better_supabase"."companies" ("id"),
+  "merged_into" uuid references "better_supabase"."companies" ("id") on delete no action,
   "archived_at" timestamptz,
   "created_by" uuid,
   "created_at" timestamptz not null default now(),
@@ -100,7 +100,7 @@ create table "better_supabase"."people" (
   "credit_block" text constraint bsb_people_credit_block_check check ("credit_block" in ('none', 'soft', 'hard')),
   "supplier_status" text constraint bsb_people_supplier_status_check check ("supplier_status" in ('approved', 'conditional', 'blocked')),
   "language" text constraint bsb_people_language_check check ("language" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$'),
-  "merged_into" uuid references "better_supabase"."people" ("id"),
+  "merged_into" uuid references "better_supabase"."people" ("id") on delete no action,
   "archived_at" timestamptz,
   "created_by" uuid,
   "created_at" timestamptz not null default now(),
@@ -324,7 +324,7 @@ begin
         raise exception 'a name is required' using errcode = '23502', hint = 'PARTY_NAME_REQUIRED';
       end if;
       insert into "better_supabase"."companies" ("tenant_id", "name", "domain", "website", "vat_id", "legal_name", "registration_id", "phone", "lifecycle", "owner_id", "customer_terms_id", "supplier_terms_id", "credit_limit", "credit_currency", "credit_block", "language", "address", "created_by")
-      values (upsert_company.tenant, nullif(trim(upsert_company.attrs ->> 'name'), ''), lower(nullif(trim(upsert_company.attrs ->> 'domain'), '')), nullif(trim(upsert_company.attrs ->> 'website'), ''), nullif(trim(upsert_company.attrs ->> 'vatId'), ''), nullif(trim(upsert_company.attrs ->> 'legalName'), ''), nullif(trim(upsert_company.attrs ->> 'registrationId'), ''), nullif(trim(upsert_company.attrs ->> 'phone'), ''), coalesce(nullif(trim(upsert_company.attrs ->> 'lifecycle'), ''), ('{lead,prospect,customer,churned}'::text[])[1]), nullif(upsert_company.attrs ->> 'ownerId', '')::uuid, nullif(upsert_company.attrs ->> 'customerTermsId', '')::uuid, nullif(upsert_company.attrs ->> 'supplierTermsId', '')::uuid, nullif(trim(upsert_company.attrs ->> 'creditLimit'), '')::bigint, upper(nullif(trim(upsert_company.attrs ->> 'creditCurrency'), '')), lower(nullif(trim(upsert_company.attrs ->> 'creditBlock'), '')), nullif(trim(upsert_company.attrs ->> 'language'), ''), upsert_company.attrs -> 'address', auth.uid())
+      values (upsert_company.tenant, nullif(trim(upsert_company.attrs ->> 'name'), ''), lower(nullif(trim(upsert_company.attrs ->> 'domain'), '')), nullif(trim(upsert_company.attrs ->> 'website'), ''), nullif(trim(upsert_company.attrs ->> 'vatId'), ''), nullif(trim(upsert_company.attrs ->> 'legalName'), ''), nullif(trim(upsert_company.attrs ->> 'registrationId'), ''), nullif(better_supabase.normalize_phone(nullif(trim(upsert_company.attrs ->> 'phone'), '')), ''), coalesce(nullif(trim(upsert_company.attrs ->> 'lifecycle'), ''), ('{lead,prospect,customer,churned}'::text[])[1]), nullif(upsert_company.attrs ->> 'ownerId', '')::uuid, nullif(upsert_company.attrs ->> 'customerTermsId', '')::uuid, nullif(upsert_company.attrs ->> 'supplierTermsId', '')::uuid, nullif(trim(upsert_company.attrs ->> 'creditLimit'), '')::bigint, upper(nullif(trim(upsert_company.attrs ->> 'creditCurrency'), '')), lower(nullif(trim(upsert_company.attrs ->> 'creditBlock'), '')), nullif(trim(upsert_company.attrs ->> 'language'), ''), upsert_company.attrs -> 'address', auth.uid())
       returning "id", "owner_id" into v_id, v_owner;
     else
       select x."owner_id" into v_previous_owner from "better_supabase"."companies" x
@@ -335,7 +335,7 @@ begin
         "vat_id" = case when upsert_company.attrs ? 'vatId' then nullif(trim(upsert_company.attrs ->> 'vatId'), '') else x."vat_id" end,
         "legal_name" = case when upsert_company.attrs ? 'legalName' then nullif(trim(upsert_company.attrs ->> 'legalName'), '') else x."legal_name" end,
         "registration_id" = case when upsert_company.attrs ? 'registrationId' then nullif(trim(upsert_company.attrs ->> 'registrationId'), '') else x."registration_id" end,
-        "phone" = case when upsert_company.attrs ? 'phone' then nullif(trim(upsert_company.attrs ->> 'phone'), '') else x."phone" end,
+        "phone" = case when upsert_company.attrs ? 'phone' then nullif(better_supabase.normalize_phone(nullif(trim(upsert_company.attrs ->> 'phone'), '')), '') else x."phone" end,
         "lifecycle" = case when upsert_company.attrs ? 'lifecycle' then coalesce(nullif(trim(upsert_company.attrs ->> 'lifecycle'), ''), x."lifecycle") else x."lifecycle" end,
         "owner_id" = case when upsert_company.attrs ? 'ownerId' then nullif(upsert_company.attrs ->> 'ownerId', '')::uuid else x."owner_id" end,
         "customer_terms_id" = case when upsert_company.attrs ? 'customerTermsId' then nullif(upsert_company.attrs ->> 'customerTermsId', '')::uuid else x."customer_terms_id" end,
@@ -451,14 +451,14 @@ begin
         raise exception 'a name is required' using errcode = '23502', hint = 'PARTY_NAME_REQUIRED';
       end if;
       insert into "better_supabase"."people" ("tenant_id", "name", "email", "phone", "title", "mode", "lifecycle", "owner_id", "user_id", "customer_terms_id", "supplier_terms_id", "credit_limit", "credit_currency", "credit_block", "language", "created_by")
-      values (upsert_person.tenant, nullif(trim(upsert_person.attrs ->> 'name'), ''), lower(nullif(trim(upsert_person.attrs ->> 'email'), '')), nullif(trim(upsert_person.attrs ->> 'phone'), ''), nullif(trim(upsert_person.attrs ->> 'title'), ''), coalesce(lower(nullif(trim(upsert_person.attrs ->> 'mode'), '')), 'external'), coalesce(nullif(trim(upsert_person.attrs ->> 'lifecycle'), ''), ('{lead,mql,sql,opportunity,customer}'::text[])[1]), nullif(upsert_person.attrs ->> 'ownerId', '')::uuid, nullif(upsert_person.attrs ->> 'userId', '')::uuid, nullif(upsert_person.attrs ->> 'customerTermsId', '')::uuid, nullif(upsert_person.attrs ->> 'supplierTermsId', '')::uuid, nullif(trim(upsert_person.attrs ->> 'creditLimit'), '')::bigint, upper(nullif(trim(upsert_person.attrs ->> 'creditCurrency'), '')), lower(nullif(trim(upsert_person.attrs ->> 'creditBlock'), '')), nullif(trim(upsert_person.attrs ->> 'language'), ''), auth.uid())
+      values (upsert_person.tenant, nullif(trim(upsert_person.attrs ->> 'name'), ''), lower(nullif(trim(upsert_person.attrs ->> 'email'), '')), nullif(better_supabase.normalize_phone(nullif(trim(upsert_person.attrs ->> 'phone'), '')), ''), nullif(trim(upsert_person.attrs ->> 'title'), ''), coalesce(lower(nullif(trim(upsert_person.attrs ->> 'mode'), '')), 'external'), coalesce(nullif(trim(upsert_person.attrs ->> 'lifecycle'), ''), ('{lead,mql,sql,opportunity,customer}'::text[])[1]), nullif(upsert_person.attrs ->> 'ownerId', '')::uuid, nullif(upsert_person.attrs ->> 'userId', '')::uuid, nullif(upsert_person.attrs ->> 'customerTermsId', '')::uuid, nullif(upsert_person.attrs ->> 'supplierTermsId', '')::uuid, nullif(trim(upsert_person.attrs ->> 'creditLimit'), '')::bigint, upper(nullif(trim(upsert_person.attrs ->> 'creditCurrency'), '')), lower(nullif(trim(upsert_person.attrs ->> 'creditBlock'), '')), nullif(trim(upsert_person.attrs ->> 'language'), ''), auth.uid())
       returning "id", "owner_id" into v_id, v_owner;
     else
       select x."owner_id" into v_previous_owner from "better_supabase"."people" x
       where x."id" = upsert_person.person and x."tenant_id" = upsert_person.tenant;
       update "better_supabase"."people" x set "name" = case when upsert_person.attrs ? 'name' then coalesce(nullif(trim(upsert_person.attrs ->> 'name'), ''), x."name") else x."name" end,
         "email" = case when upsert_person.attrs ? 'email' then lower(nullif(trim(upsert_person.attrs ->> 'email'), '')) else x."email" end,
-        "phone" = case when upsert_person.attrs ? 'phone' then nullif(trim(upsert_person.attrs ->> 'phone'), '') else x."phone" end,
+        "phone" = case when upsert_person.attrs ? 'phone' then nullif(better_supabase.normalize_phone(nullif(trim(upsert_person.attrs ->> 'phone'), '')), '') else x."phone" end,
         "title" = case when upsert_person.attrs ? 'title' then nullif(trim(upsert_person.attrs ->> 'title'), '') else x."title" end,
         "mode" = case when upsert_person.attrs ? 'mode' then coalesce(lower(nullif(trim(upsert_person.attrs ->> 'mode'), '')), x."mode") else x."mode" end,
         "lifecycle" = case when upsert_person.attrs ? 'lifecycle' then coalesce(nullif(trim(upsert_person.attrs ->> 'lifecycle'), ''), x."lifecycle") else x."lifecycle" end,
@@ -867,7 +867,7 @@ grant execute on function "better_supabase"."list_people"(uuid, text, text, uuid
 -- The organization's active companies as a keyset page, by name (ADR
 -- 1077). It runs as the caller. filters is { lifecycle, ownerId, role,
 -- supplierStatus (each a value or a list), search (name, domain), sort
--- (name, createdAt, updatedAt), direction, facet, count, limit, after, offset,
+-- (name, createdAt, updatedAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }.
 create or replace function "better_supabase"."page_companies"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -882,7 +882,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -896,8 +895,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'PARTY_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'PARTY_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('lifecycle', 'ownerId', 'supplierStatus') then
@@ -964,7 +963,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -988,7 +987,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1012,7 +1011,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1036,7 +1035,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1060,7 +1059,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1084,7 +1083,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1108,7 +1107,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1132,7 +1131,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."domain" ilike v_search)
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1163,7 +1162,7 @@ grant execute on function "better_supabase"."page_companies"(uuid, jsonb) to aut
 -- The organization's active people as a keyset page, by name (ADR
 -- 1077). It runs as the caller. filters is { lifecycle, ownerId, role,
 -- supplierStatus (each a value or a list), search (name, email), sort
--- (name, createdAt, updatedAt), direction, facet, count, limit, after, offset,
+-- (name, createdAt, updatedAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }.
 create or replace function "better_supabase"."page_people"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -1178,7 +1177,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1192,8 +1190,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'PARTY_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'PARTY_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('lifecycle', 'ownerId', 'supplierStatus') then
@@ -1260,7 +1258,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -1284,7 +1282,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1308,7 +1306,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1332,7 +1330,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1356,7 +1354,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1380,7 +1378,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1404,7 +1402,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1428,7 +1426,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search)
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2009,6 +2007,9 @@ declare
   v_email text := lower(nullif(trim(input ->> 'email'), ''));
   v_name text;
 begin
+  if v_channel = 'email' then
+    v_address := lower(v_address);
+  end if;
   if v_email !~ '^[^@[:space:]]+@[^@[:space:]]+$' then
     v_email := null;
   end if;
@@ -2100,6 +2101,9 @@ declare
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if v_channel = 'email' then
+    v_address := lower(v_address);
   end if;
   select p."tenant_id" into v_tenant from "better_supabase"."people" p
   where p."id" = create_person_identity.person and p."merged_into" is null;
@@ -2289,36 +2293,36 @@ begin
   end if;
   if v_kind = 'company' then
     if import_party.subject_id is not null then
-      select x."id", x."updated_at", x."name" is not distinct from v_name and x."legal_name" is not distinct from coalesce(v_legal, v_name) and x."vat_id" is not distinct from nullif(btrim(v_data ->> 'vatId'), '') and x."registration_id" is not distinct from nullif(btrim(v_data ->> 'registrationId'), '') and x."phone" is not distinct from better_supabase.normalize_phone(v_data ->> 'phone', v_data ->> 'region') and x."billing_email" is not distinct from nullif(lower(btrim(v_data ->> 'billingEmail')), '') and x."bill_to_id" is not distinct from nullif(coalesce(import_party.item -> 'resolved' ->> 'billTo', v_data ->> 'billToId'), '')::uuid and x."lifecycle" is not distinct from coalesce(nullif(v_data ->> 'lifecycle', ''), ('{lead,prospect,customer,churned}'::text[])[1]) and x."language" is not distinct from nullif(btrim(v_data ->> 'language'), '') and x."roles" is not distinct from case when jsonb_typeof(v_data -> 'roles') = 'array' then (select coalesce(array_agg(r), '{}'::text[]) from jsonb_array_elements_text(v_data -> 'roles') r) else null end and x."customer_terms_id" is not distinct from (select p."id" from "better_supabase"."payment_terms" p where p."tenant_id" = v_tenant and p."code" = nullif(btrim(v_data ->> 'termsCode'), '')) and x."archived_at" is not distinct from nullif(v_data ->> 'archivedAt', '')::timestamptz into v_id, v_updated, v_same
+      select x."id", x."updated_at", x."name" is not distinct from v_name and x."legal_name" is not distinct from coalesce(v_legal, v_name) and x."vat_id" is not distinct from nullif(btrim(v_data ->> 'vatId'), '') and x."registration_id" is not distinct from nullif(btrim(v_data ->> 'registrationId'), '') and x."phone" is not distinct from nullif(better_supabase.normalize_phone(v_data ->> 'phone', v_data ->> 'region'), '') and x."billing_email" is not distinct from nullif(lower(btrim(v_data ->> 'billingEmail')), '') and x."bill_to_id" is not distinct from nullif(coalesce(import_party.item -> 'resolved' ->> 'billTo', v_data ->> 'billToId'), '')::uuid and x."lifecycle" is not distinct from coalesce(nullif(v_data ->> 'lifecycle', ''), ('{lead,prospect,customer,churned}'::text[])[1]) and x."language" is not distinct from nullif(btrim(v_data ->> 'language'), '') and x."roles" is not distinct from case when jsonb_typeof(v_data -> 'roles') = 'array' then (select coalesce(array_agg(r), '{}'::text[]) from jsonb_array_elements_text(v_data -> 'roles') r) else null end and x."customer_terms_id" is not distinct from (select p."id" from "better_supabase"."payment_terms" p where p."tenant_id" = v_tenant and p."code" = nullif(btrim(v_data ->> 'termsCode'), '')) and x."archived_at" is not distinct from nullif(v_data ->> 'archivedAt', '')::timestamptz into v_id, v_updated, v_same
       from "better_supabase"."companies" x
       where x."id" = import_party.subject_id::uuid and x."tenant_id" = v_tenant;
       if v_id is not null and v_same then
         return jsonb_build_object('subjectId', v_id, 'updatedAt', v_updated, 'warnings', v_warnings);
       end if;
-      update "better_supabase"."companies" x set "name" = v_name, "legal_name" = coalesce(v_legal, v_name), "vat_id" = nullif(btrim(v_data ->> 'vatId'), ''), "registration_id" = nullif(btrim(v_data ->> 'registrationId'), ''), "phone" = better_supabase.normalize_phone(v_data ->> 'phone', v_data ->> 'region'), "billing_email" = nullif(lower(btrim(v_data ->> 'billingEmail')), ''), "bill_to_id" = nullif(coalesce(import_party.item -> 'resolved' ->> 'billTo', v_data ->> 'billToId'), '')::uuid, "lifecycle" = coalesce(nullif(v_data ->> 'lifecycle', ''), ('{lead,prospect,customer,churned}'::text[])[1]), "language" = nullif(btrim(v_data ->> 'language'), ''), "roles" = case when jsonb_typeof(v_data -> 'roles') = 'array' then (select coalesce(array_agg(r), '{}'::text[]) from jsonb_array_elements_text(v_data -> 'roles') r) else null end, "customer_terms_id" = (select p."id" from "better_supabase"."payment_terms" p where p."tenant_id" = v_tenant and p."code" = nullif(btrim(v_data ->> 'termsCode'), '')), "archived_at" = nullif(v_data ->> 'archivedAt', '')::timestamptz, "updated_at" = now()
+      update "better_supabase"."companies" x set "name" = v_name, "legal_name" = coalesce(v_legal, v_name), "vat_id" = nullif(btrim(v_data ->> 'vatId'), ''), "registration_id" = nullif(btrim(v_data ->> 'registrationId'), ''), "phone" = nullif(better_supabase.normalize_phone(v_data ->> 'phone', v_data ->> 'region'), ''), "billing_email" = nullif(lower(btrim(v_data ->> 'billingEmail')), ''), "bill_to_id" = nullif(coalesce(import_party.item -> 'resolved' ->> 'billTo', v_data ->> 'billToId'), '')::uuid, "lifecycle" = coalesce(nullif(v_data ->> 'lifecycle', ''), ('{lead,prospect,customer,churned}'::text[])[1]), "language" = nullif(btrim(v_data ->> 'language'), ''), "roles" = case when jsonb_typeof(v_data -> 'roles') = 'array' then (select coalesce(array_agg(r), '{}'::text[]) from jsonb_array_elements_text(v_data -> 'roles') r) else null end, "customer_terms_id" = (select p."id" from "better_supabase"."payment_terms" p where p."tenant_id" = v_tenant and p."code" = nullif(btrim(v_data ->> 'termsCode'), '')), "archived_at" = nullif(v_data ->> 'archivedAt', '')::timestamptz, "updated_at" = now()
       where x."id" = import_party.subject_id::uuid and x."tenant_id" = v_tenant
       returning x."id", x."updated_at" into v_id, v_updated;
     end if;
     if v_id is null then
       insert into "better_supabase"."companies" ("tenant_id", "name", "legal_name", "vat_id", "registration_id", "phone", "billing_email", "bill_to_id", "lifecycle", "language", "roles", "customer_terms_id", "archived_at")
-      values (v_tenant, v_name, coalesce(v_legal, v_name), nullif(btrim(v_data ->> 'vatId'), ''), nullif(btrim(v_data ->> 'registrationId'), ''), better_supabase.normalize_phone(v_data ->> 'phone', v_data ->> 'region'), nullif(lower(btrim(v_data ->> 'billingEmail')), ''), nullif(coalesce(import_party.item -> 'resolved' ->> 'billTo', v_data ->> 'billToId'), '')::uuid, coalesce(nullif(v_data ->> 'lifecycle', ''), ('{lead,prospect,customer,churned}'::text[])[1]), nullif(btrim(v_data ->> 'language'), ''), case when jsonb_typeof(v_data -> 'roles') = 'array' then (select coalesce(array_agg(r), '{}'::text[]) from jsonb_array_elements_text(v_data -> 'roles') r) else null end, (select p."id" from "better_supabase"."payment_terms" p where p."tenant_id" = v_tenant and p."code" = nullif(btrim(v_data ->> 'termsCode'), '')), nullif(v_data ->> 'archivedAt', '')::timestamptz)
+      values (v_tenant, v_name, coalesce(v_legal, v_name), nullif(btrim(v_data ->> 'vatId'), ''), nullif(btrim(v_data ->> 'registrationId'), ''), nullif(better_supabase.normalize_phone(v_data ->> 'phone', v_data ->> 'region'), ''), nullif(lower(btrim(v_data ->> 'billingEmail')), ''), nullif(coalesce(import_party.item -> 'resolved' ->> 'billTo', v_data ->> 'billToId'), '')::uuid, coalesce(nullif(v_data ->> 'lifecycle', ''), ('{lead,prospect,customer,churned}'::text[])[1]), nullif(btrim(v_data ->> 'language'), ''), case when jsonb_typeof(v_data -> 'roles') = 'array' then (select coalesce(array_agg(r), '{}'::text[]) from jsonb_array_elements_text(v_data -> 'roles') r) else null end, (select p."id" from "better_supabase"."payment_terms" p where p."tenant_id" = v_tenant and p."code" = nullif(btrim(v_data ->> 'termsCode'), '')), nullif(v_data ->> 'archivedAt', '')::timestamptz)
       returning "id", "updated_at" into v_id, v_updated;
     end if;
   elsif v_kind = 'person' then
     if import_party.subject_id is not null then
-      select x."id", x."updated_at", x."name" is not distinct from v_name and x."given_name" is not distinct from nullif(btrim(v_data ->> 'givenName'), '') and x."last_name" is not distinct from nullif(btrim(v_data ->> 'lastName'), '') and x."initials" is not distinct from nullif(btrim(v_data ->> 'initials'), '') and x."infix" is not distinct from nullif(btrim(v_data ->> 'infix'), '') and x."email" is not distinct from nullif(lower(btrim(v_data ->> 'email')), '') and x."phone" is not distinct from better_supabase.normalize_phone(v_data ->> 'phone', v_data ->> 'region') and x."lifecycle" is not distinct from coalesce(nullif(v_data ->> 'lifecycle', ''), ('{lead,mql,sql,opportunity,customer}'::text[])[1]) and x."language" is not distinct from nullif(btrim(v_data ->> 'language'), '') and x."roles" is not distinct from case when jsonb_typeof(v_data -> 'roles') = 'array' then (select coalesce(array_agg(r), '{}'::text[]) from jsonb_array_elements_text(v_data -> 'roles') r) else null end and x."archived_at" is not distinct from nullif(v_data ->> 'archivedAt', '')::timestamptz into v_id, v_updated, v_same
+      select x."id", x."updated_at", x."name" is not distinct from v_name and x."given_name" is not distinct from nullif(btrim(v_data ->> 'givenName'), '') and x."last_name" is not distinct from nullif(btrim(v_data ->> 'lastName'), '') and x."initials" is not distinct from nullif(btrim(v_data ->> 'initials'), '') and x."infix" is not distinct from nullif(btrim(v_data ->> 'infix'), '') and x."email" is not distinct from nullif(lower(btrim(v_data ->> 'email')), '') and x."phone" is not distinct from nullif(better_supabase.normalize_phone(v_data ->> 'phone', v_data ->> 'region'), '') and x."lifecycle" is not distinct from coalesce(nullif(v_data ->> 'lifecycle', ''), ('{lead,mql,sql,opportunity,customer}'::text[])[1]) and x."language" is not distinct from nullif(btrim(v_data ->> 'language'), '') and x."roles" is not distinct from case when jsonb_typeof(v_data -> 'roles') = 'array' then (select coalesce(array_agg(r), '{}'::text[]) from jsonb_array_elements_text(v_data -> 'roles') r) else null end and x."archived_at" is not distinct from nullif(v_data ->> 'archivedAt', '')::timestamptz into v_id, v_updated, v_same
       from "better_supabase"."people" x
       where x."id" = import_party.subject_id::uuid and x."tenant_id" = v_tenant;
       if v_id is not null and v_same then
         return jsonb_build_object('subjectId', v_id, 'updatedAt', v_updated, 'warnings', v_warnings);
       end if;
-      update "better_supabase"."people" x set "name" = v_name, "given_name" = nullif(btrim(v_data ->> 'givenName'), ''), "last_name" = nullif(btrim(v_data ->> 'lastName'), ''), "initials" = nullif(btrim(v_data ->> 'initials'), ''), "infix" = nullif(btrim(v_data ->> 'infix'), ''), "email" = nullif(lower(btrim(v_data ->> 'email')), ''), "phone" = better_supabase.normalize_phone(v_data ->> 'phone', v_data ->> 'region'), "lifecycle" = coalesce(nullif(v_data ->> 'lifecycle', ''), ('{lead,mql,sql,opportunity,customer}'::text[])[1]), "language" = nullif(btrim(v_data ->> 'language'), ''), "roles" = case when jsonb_typeof(v_data -> 'roles') = 'array' then (select coalesce(array_agg(r), '{}'::text[]) from jsonb_array_elements_text(v_data -> 'roles') r) else null end, "archived_at" = nullif(v_data ->> 'archivedAt', '')::timestamptz, "updated_at" = now()
+      update "better_supabase"."people" x set "name" = v_name, "given_name" = nullif(btrim(v_data ->> 'givenName'), ''), "last_name" = nullif(btrim(v_data ->> 'lastName'), ''), "initials" = nullif(btrim(v_data ->> 'initials'), ''), "infix" = nullif(btrim(v_data ->> 'infix'), ''), "email" = nullif(lower(btrim(v_data ->> 'email')), ''), "phone" = nullif(better_supabase.normalize_phone(v_data ->> 'phone', v_data ->> 'region'), ''), "lifecycle" = coalesce(nullif(v_data ->> 'lifecycle', ''), ('{lead,mql,sql,opportunity,customer}'::text[])[1]), "language" = nullif(btrim(v_data ->> 'language'), ''), "roles" = case when jsonb_typeof(v_data -> 'roles') = 'array' then (select coalesce(array_agg(r), '{}'::text[]) from jsonb_array_elements_text(v_data -> 'roles') r) else null end, "archived_at" = nullif(v_data ->> 'archivedAt', '')::timestamptz, "updated_at" = now()
       where x."id" = import_party.subject_id::uuid and x."tenant_id" = v_tenant
       returning x."id", x."updated_at" into v_id, v_updated;
     end if;
     if v_id is null then
       insert into "better_supabase"."people" ("tenant_id", "name", "given_name", "last_name", "initials", "infix", "email", "phone", "lifecycle", "language", "roles", "archived_at")
-      values (v_tenant, v_name, nullif(btrim(v_data ->> 'givenName'), ''), nullif(btrim(v_data ->> 'lastName'), ''), nullif(btrim(v_data ->> 'initials'), ''), nullif(btrim(v_data ->> 'infix'), ''), nullif(lower(btrim(v_data ->> 'email')), ''), better_supabase.normalize_phone(v_data ->> 'phone', v_data ->> 'region'), coalesce(nullif(v_data ->> 'lifecycle', ''), ('{lead,mql,sql,opportunity,customer}'::text[])[1]), nullif(btrim(v_data ->> 'language'), ''), case when jsonb_typeof(v_data -> 'roles') = 'array' then (select coalesce(array_agg(r), '{}'::text[]) from jsonb_array_elements_text(v_data -> 'roles') r) else null end, nullif(v_data ->> 'archivedAt', '')::timestamptz)
+      values (v_tenant, v_name, nullif(btrim(v_data ->> 'givenName'), ''), nullif(btrim(v_data ->> 'lastName'), ''), nullif(btrim(v_data ->> 'initials'), ''), nullif(btrim(v_data ->> 'infix'), ''), nullif(lower(btrim(v_data ->> 'email')), ''), nullif(better_supabase.normalize_phone(v_data ->> 'phone', v_data ->> 'region'), ''), coalesce(nullif(v_data ->> 'lifecycle', ''), ('{lead,mql,sql,opportunity,customer}'::text[])[1]), nullif(btrim(v_data ->> 'language'), ''), case when jsonb_typeof(v_data -> 'roles') = 'array' then (select coalesce(array_agg(r), '{}'::text[]) from jsonb_array_elements_text(v_data -> 'roles') r) else null end, nullif(v_data ->> 'archivedAt', '')::timestamptz)
       returning "id", "updated_at" into v_id, v_updated;
     end if;
   else
@@ -2374,13 +2378,13 @@ begin
         and nullif(kinds.item -> 'resolved' ->> 'billTo', '') is null
     ), companies as (
       insert into "better_supabase"."companies" as x ("id", "tenant_id", "name", "legal_name", "vat_id", "registration_id", "phone", "billing_email", "bill_to_id", "lifecycle", "language", "roles", "customer_terms_id", "archived_at")
-      select import_party.id, import_party.v_tenant, v_name, coalesce(v_legal, v_name), nullif(btrim(v_data ->> 'vatId'), ''), nullif(btrim(v_data ->> 'registrationId'), ''), better_supabase.normalize_phone(v_data ->> 'phone', v_data ->> 'region'), nullif(lower(btrim(v_data ->> 'billingEmail')), ''), nullif(coalesce(import_party.item -> 'resolved' ->> 'billTo', v_data ->> 'billToId'), '')::uuid, coalesce(nullif(v_data ->> 'lifecycle', ''), ('{lead,prospect,customer,churned}'::text[])[1]), nullif(btrim(v_data ->> 'language'), ''), case when jsonb_typeof(v_data -> 'roles') = 'array' then (select coalesce(array_agg(r), '{}'::text[]) from jsonb_array_elements_text(v_data -> 'roles') r) else null end, (select p."id" from "better_supabase"."payment_terms" p where p."tenant_id" = v_tenant and p."code" = nullif(btrim(v_data ->> 'termsCode'), '')), nullif(v_data ->> 'archivedAt', '')::timestamptz
+      select import_party.id, import_party.v_tenant, v_name, coalesce(v_legal, v_name), nullif(btrim(v_data ->> 'vatId'), ''), nullif(btrim(v_data ->> 'registrationId'), ''), nullif(better_supabase.normalize_phone(v_data ->> 'phone', v_data ->> 'region'), ''), nullif(lower(btrim(v_data ->> 'billingEmail')), ''), nullif(coalesce(import_party.item -> 'resolved' ->> 'billTo', v_data ->> 'billToId'), '')::uuid, coalesce(nullif(v_data ->> 'lifecycle', ''), ('{lead,prospect,customer,churned}'::text[])[1]), nullif(btrim(v_data ->> 'language'), ''), case when jsonb_typeof(v_data -> 'roles') = 'array' then (select coalesce(array_agg(r), '{}'::text[]) from jsonb_array_elements_text(v_data -> 'roles') r) else null end, (select p."id" from "better_supabase"."payment_terms" p where p."tenant_id" = v_tenant and p."code" = nullif(btrim(v_data ->> 'termsCode'), '')), nullif(v_data ->> 'archivedAt', '')::timestamptz
       from f import_party
       where import_party.kind = 'company' and length(coalesce(import_party.v_legal, import_party.v_name)) <= 300 and jsonb_typeof(import_party.v_data -> 'roles') = 'array'
       returning x."id" as id, x."updated_at" as updated_at
     ), people as (
       insert into "better_supabase"."people" as x ("id", "tenant_id", "name", "given_name", "last_name", "initials", "infix", "email", "phone", "lifecycle", "language", "roles", "archived_at")
-      select import_party.id, import_party.v_tenant, v_name, nullif(btrim(v_data ->> 'givenName'), ''), nullif(btrim(v_data ->> 'lastName'), ''), nullif(btrim(v_data ->> 'initials'), ''), nullif(btrim(v_data ->> 'infix'), ''), nullif(lower(btrim(v_data ->> 'email')), ''), better_supabase.normalize_phone(v_data ->> 'phone', v_data ->> 'region'), coalesce(nullif(v_data ->> 'lifecycle', ''), ('{lead,mql,sql,opportunity,customer}'::text[])[1]), nullif(btrim(v_data ->> 'language'), ''), case when jsonb_typeof(v_data -> 'roles') = 'array' then (select coalesce(array_agg(r), '{}'::text[]) from jsonb_array_elements_text(v_data -> 'roles') r) else null end, nullif(v_data ->> 'archivedAt', '')::timestamptz
+      select import_party.id, import_party.v_tenant, v_name, nullif(btrim(v_data ->> 'givenName'), ''), nullif(btrim(v_data ->> 'lastName'), ''), nullif(btrim(v_data ->> 'initials'), ''), nullif(btrim(v_data ->> 'infix'), ''), nullif(lower(btrim(v_data ->> 'email')), ''), nullif(better_supabase.normalize_phone(v_data ->> 'phone', v_data ->> 'region'), ''), coalesce(nullif(v_data ->> 'lifecycle', ''), ('{lead,mql,sql,opportunity,customer}'::text[])[1]), nullif(btrim(v_data ->> 'language'), ''), case when jsonb_typeof(v_data -> 'roles') = 'array' then (select coalesce(array_agg(r), '{}'::text[]) from jsonb_array_elements_text(v_data -> 'roles') r) else null end, nullif(v_data ->> 'archivedAt', '')::timestamptz
       from f import_party
       where import_party.kind = 'person' and jsonb_typeof(import_party.v_data -> 'roles') = 'array'
         and (import_party.email is null or (import_party.emails = 1 and import_party.email ~ '^[^@[:space:]]+@[^@[:space:]]+$'
@@ -2557,19 +2561,19 @@ begin
     raise exception 'the party isn''t one of this organization' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
   end if;
   if import_party_location.subject_id is not null then
-    select x."id", x."updated_at", x."party_id" is not distinct from v_party and x."kind" is not distinct from coalesce(nullif(v_data ->> 'kind', ''), 'other') and x."line1" is not distinct from nullif(btrim(v_data ->> 'line1'), '') and x."line2" is not distinct from nullif(btrim(v_data ->> 'line2'), '') and x."postal_code" is not distinct from nullif(btrim(v_data ->> 'postalCode'), '') and x."city" is not distinct from nullif(btrim(v_data ->> 'city'), '') and x."country" is not distinct from nullif(btrim(v_data ->> 'country'), '') and x."latitude" is not distinct from nullif(v_data ->> 'latitude', '')::double precision and x."longitude" is not distinct from nullif(v_data ->> 'longitude', '')::double precision and x."is_primary" is not distinct from coalesce((v_data ->> 'isPrimary')::boolean, false) into v_id, v_updated, v_same
+    select x."id", x."updated_at", x."party_id" is not distinct from v_party and x."kind" is not distinct from coalesce(nullif(v_data ->> 'kind', ''), 'other') and x."line1" is not distinct from nullif(btrim(v_data ->> 'line1'), '') and x."line2" is not distinct from nullif(btrim(v_data ->> 'line2'), '') and x."postal_code" is not distinct from nullif(btrim(v_data ->> 'postalCode'), '') and x."city" is not distinct from nullif(btrim(v_data ->> 'city'), '') and x."country" is not distinct from nullif(upper(btrim(v_data ->> 'country')), '') and x."latitude" is not distinct from nullif(v_data ->> 'latitude', '')::double precision and x."longitude" is not distinct from nullif(v_data ->> 'longitude', '')::double precision and x."is_primary" is not distinct from coalesce((v_data ->> 'isPrimary')::boolean, false) into v_id, v_updated, v_same
     from "better_supabase"."party_locations" x
     where x."id" = import_party_location.subject_id::uuid and x."tenant_id" = (import_party_location.item ->> 'tenant')::uuid;
     if v_id is not null and v_same then
       return jsonb_build_object('subjectId', v_id, 'updatedAt', v_updated);
     end if;
-    update "better_supabase"."party_locations" x set "party_id" = v_party, "kind" = coalesce(nullif(v_data ->> 'kind', ''), 'other'), "line1" = nullif(btrim(v_data ->> 'line1'), ''), "line2" = nullif(btrim(v_data ->> 'line2'), ''), "postal_code" = nullif(btrim(v_data ->> 'postalCode'), ''), "city" = nullif(btrim(v_data ->> 'city'), ''), "country" = nullif(btrim(v_data ->> 'country'), ''), "latitude" = nullif(v_data ->> 'latitude', '')::double precision, "longitude" = nullif(v_data ->> 'longitude', '')::double precision, "is_primary" = coalesce((v_data ->> 'isPrimary')::boolean, false), "updated_at" = now()
+    update "better_supabase"."party_locations" x set "party_id" = v_party, "kind" = coalesce(nullif(v_data ->> 'kind', ''), 'other'), "line1" = nullif(btrim(v_data ->> 'line1'), ''), "line2" = nullif(btrim(v_data ->> 'line2'), ''), "postal_code" = nullif(btrim(v_data ->> 'postalCode'), ''), "city" = nullif(btrim(v_data ->> 'city'), ''), "country" = nullif(upper(btrim(v_data ->> 'country')), ''), "latitude" = nullif(v_data ->> 'latitude', '')::double precision, "longitude" = nullif(v_data ->> 'longitude', '')::double precision, "is_primary" = coalesce((v_data ->> 'isPrimary')::boolean, false), "updated_at" = now()
     where x."id" = import_party_location.subject_id::uuid
     returning x."id", x."updated_at" into v_id, v_updated;
   end if;
   if v_id is null then
     insert into "better_supabase"."party_locations" ("tenant_id", "party_id", "kind", "line1", "line2", "postal_code", "city", "country", "latitude", "longitude", "is_primary")
-    values ((import_party_location.item ->> 'tenant')::uuid, v_party, coalesce(nullif(v_data ->> 'kind', ''), 'other'), nullif(btrim(v_data ->> 'line1'), ''), nullif(btrim(v_data ->> 'line2'), ''), nullif(btrim(v_data ->> 'postalCode'), ''), nullif(btrim(v_data ->> 'city'), ''), nullif(btrim(v_data ->> 'country'), ''), nullif(v_data ->> 'latitude', '')::double precision, nullif(v_data ->> 'longitude', '')::double precision, coalesce((v_data ->> 'isPrimary')::boolean, false))
+    values ((import_party_location.item ->> 'tenant')::uuid, v_party, coalesce(nullif(v_data ->> 'kind', ''), 'other'), nullif(btrim(v_data ->> 'line1'), ''), nullif(btrim(v_data ->> 'line2'), ''), nullif(btrim(v_data ->> 'postalCode'), ''), nullif(btrim(v_data ->> 'city'), ''), nullif(upper(btrim(v_data ->> 'country')), ''), nullif(v_data ->> 'latitude', '')::double precision, nullif(v_data ->> 'longitude', '')::double precision, coalesce((v_data ->> 'isPrimary')::boolean, false))
     returning "id", "updated_at" into v_id, v_updated;
   end if;
   return jsonb_build_object('subjectId', v_id, 'updatedAt', v_updated);
@@ -2657,6 +2661,20 @@ as $$
 $$;
 revoke execute on function "better_supabase"."party_bank_account_id"(uuid, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."party_bank_account_id"(uuid, jsonb) to service_role;
+
+
+alter table "better_supabase"."people" add constraint "bsb_contacts_people_phone_e164"
+  check ("phone" ~ '^\+[1-9][0-9]{1,14}$');
+alter table "better_supabase"."companies" add constraint "bsb_contacts_companies_phone_e164"
+  check ("phone" ~ '^\+[1-9][0-9]{1,14}$');
+alter table "better_supabase"."companies" add constraint "bsb_contacts_companies_billing_email_lower"
+  check ("billing_email" = lower("billing_email"));
+alter table "better_supabase"."party_locations" add constraint "bsb_party_locations_country"
+  check ("country" ~ '^[A-Z]{2}$');
+alter table "better_supabase"."party_channels" add constraint "bsb_party_channels_email_lower"
+  check ("channel" = 'email' is not true or "address" = lower("address")) not valid;
+alter table "better_supabase"."person_identities" add constraint "bsb_contacts_person_identities_email_lower"
+  check ("channel" = 'email' is not true or "address" = lower("address")) not valid;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -2809,6 +2827,28 @@ create policy bsb_tenant_scope_delete on "better_supabase"."party_channels" as r
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "company_people_tenant_idx" on "better_supabase"."company_people" ("tenant_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."companies"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."people"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."payment_terms"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."document_delivery_preferences"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."party_locations"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."party_bank_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."party_channels"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger "bsb_search_company_index"
   after insert or delete on "better_supabase"."companies"
   for each row execute function "better_supabase"."search_index_row"('company', 'id');

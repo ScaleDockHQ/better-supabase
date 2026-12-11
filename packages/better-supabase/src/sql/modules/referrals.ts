@@ -7,6 +7,7 @@ import type {
 } from "../context.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 
+import { columnCheck, lowerCheck, lowercaseStep } from "../codes.ts";
 import { schemaPreamble } from "../shared.ts";
 import { referralFunctions } from "./referrals-functions.ts";
 import {
@@ -96,6 +97,8 @@ const NAMES: BlockSqlNames = {
   },
 };
 
+const REFERRED_EMAIL_CHECK = "bsb_referrals_referred_email_lower";
+
 function build(ctx: BlockSqlContext): string {
   if (ctx.mode === "custom") {
     return "";
@@ -103,7 +106,8 @@ function build(ctx: BlockSqlContext): string {
 
   const q = referralSql(ctx);
 
-  return `${schemaPreamble(ctx)}${referralTables(q)}${referralFunctions(q)}${attributesInvitations(ctx) ? invitationReferralSql(ctx, q) : ""}`;
+  return `${schemaPreamble(ctx)}${referralTables(q)}${columnCheck(ctx, "referrals", "referredEmail", REFERRED_EMAIL_CHECK, lowerCheck)}
+${referralFunctions(q)}${attributesInvitations(ctx) ? invitationReferralSql(ctx, q) : ""}`;
 }
 
 function contract(): readonly BlockSqlContractFunction[] {
@@ -148,6 +152,14 @@ export const REFERRALS: BlockSqlDefinition = {
   integrates: ["outbox", "audit", "invitations"],
   target: "schema",
   modes: ["managed", "custom"],
+  version: 2,
+  upgrades: [
+    {
+      from: 1,
+      description: "Lowercases stored referred emails, then checks them",
+      sql: (ctx) => lowercaseStep(ctx, "referrals", "referredEmail"),
+    },
+  ],
   names: NAMES,
   contract,
   build,

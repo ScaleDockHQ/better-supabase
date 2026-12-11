@@ -100,10 +100,15 @@ describe.skipIf(!live)("sequences module in Postgres", () => {
       providers: [provider],
     });
 
+  // Email steps need the unsubscribe route for their RFC 8058 headers.
   const sequencesFor = (organizationId: string, mailer = true) =>
     createSequences({
       transport: sqlTransport(session.sql),
       tenant: organizationId,
+      unsubscribe: {
+        url: "https://app.example/unsubscribe",
+        secret: "sequences-integration-unsubscribe-secret",
+      },
       ...(mailer ? { mailer: mail() } : {}),
     });
 
@@ -277,6 +282,13 @@ describe.skipIf(!live)("sequences module in Postgres", () => {
       expect.objectContaining({
         from: { address: "sales@acme.test" },
         draft: {
+          headers: {
+            "Auto-Submitted": "auto-generated",
+            "List-Unsubscribe": expect.stringMatching(
+              /^<https:\/\/app\.example\/unsubscribe\?token=/,
+            ),
+            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+          },
           to: [{ address: "ann@lead.test", name: "Ann Lead" }],
           subject: "Hi Ann",
           text: "Hello Ann",

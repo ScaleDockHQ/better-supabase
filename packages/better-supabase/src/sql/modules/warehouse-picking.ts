@@ -607,8 +607,8 @@ ${userGrant(`${fn("get_pick_list")}(uuid)`)}
 -- Pick lists of an organization, newest first. filters is { waveId, status,
 -- documentType, documentId (each a value or a list of them), mine: true, search
 -- (the document id or type), sort,
--- direction, facet, count, limit, after, offset, paged, total, totalCap } (ADR
--- 0749). Readers see all of them; everyone else sees the lists assigned to them.
+-- direction, facet, count, limit, after, paged, total, totalCap } (ADR 0749,
+-- 1340). Readers see all of them; everyone else sees the lists assigned to them.
 create or replace function ${fn("list_pick_lists")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

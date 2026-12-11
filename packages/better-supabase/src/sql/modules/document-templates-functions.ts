@@ -579,7 +579,7 @@ ${userGrant(`${fn("list_document_templates")}(${idType}, text, uuid, boolean)`)}
 -- The organization's templates as a keyset page, by name (ADR 1077). filters is
 -- { documentType, legalEntityId, language, active (each a value or a list),
 -- search, sort (name, updatedAt), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function ${fn("page_document_templates")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

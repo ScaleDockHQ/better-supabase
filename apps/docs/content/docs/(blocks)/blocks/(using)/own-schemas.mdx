@@ -91,26 +91,28 @@ may be your own enum or domain.
 - `activities`
   - `better_supabase.activities`: `id`, `tenant_id`, `type`, `title`, `body`, `outcome`, `owner_id`, `due_at`, `done_at`, `created_at`; typed: `type`
   - `better_supabase.activity_subjects`: `tenant_id`, `activity_id`, `subject_type`, `subject_id`
-  - `better_supabase.activity_recordings`: `id`, `tenant_id`, `activity_id`, `file_id`, `filename`, `media_type`, `status`, `created_at`; typed: `status`
+  - `better_supabase.activity_recordings`: `id`, `tenant_id`, `activity_id`, `file_id`, `filename`, `media_type`, `status`, `consent_basis`, `notified_at`, `created_at`; typed: `status`
   - `better_supabase.activity_transcript_segments`: `recording_id`, `tenant_id`, `position`, `starts_ms`, `ends_ms`, `text`
   - `better_supabase.activity_notes`: `activity_id`, `tenant_id`, `summary`, `source`; typed: `source`
   - `better_supabase.activity_note_actions`: `id`, `tenant_id`, `activity_id`, `task_id`
 - `advisories`
-  - `better_supabase.advisory_products`: `id`, `tenant_id`, `key`, `name`, `vendor`, `description`, `archived_at`, `created_by`, `created_at`, `updated_at`
+  - `better_supabase.advisory_products`: `id`, `tenant_id`, `key`, `name`, `vendor`, `description`, `vex_version`, `archived_at`, `created_by`, `created_at`, `updated_at`
   - `better_supabase.advisory_product_versions`: `id`, `tenant_id`, `product_id`, `version`, `released_at`, `end_of_support_at`, `sbom_serial`, `sbom_spec`, `sbom_component_count`, `sbom_imported_at`, `created_at`
   - `better_supabase.sbom_components`: `id`, `tenant_id`, `version_id`, `bom_ref`, `component_type`, `name`, `component_version`, `purl`, `package_purl`, `cpe`, `supplier`, `licenses`, `hashes`
   - `better_supabase.vulnerabilities`: `id`, `tenant_id`, `vuln_id`, `aliases`, `summary`, `details`, `cvss_vector`, `cvss_version`, `cvss_score`, `severity`, `epss_score`, `epss_percentile`, `epss_date`, `kev`, `kev_added_on`, `kev_due_on`, `kev_ransomware`, `affected_purls`, `reference_links`, `published_at`, `modified_at`, `enriched_at`, `created_at`, `updated_at`
   - `better_supabase.vex_statements`: `id`, `tenant_id`, `product_id`, `version_id`, `vulnerability_id`, `status`, `justification`, `impact_statement`, `action_statement`, `created_by`, `created_at`, `updated_at`
   - `better_supabase.advisories`: `id`, `tenant_id`, `tracking_id`, `title`, `summary`, `product_id`, `severity`, `status`, `revision`, `initial_release_at`, `current_release_at`, `revision_history`, `created_by`, `created_at`, `updated_at`
   - `better_supabase.advisory_vulnerabilities`: `tenant_id`, `advisory_id`, `vulnerability_id`, `created_at`
+  - `better_supabase.advisory_revisions`: `id`, `tenant_id`, `advisory_id`, `revision`, `document`, `published_by`, `published_at`
 - `agent-checkout`
   - `better_supabase.checkout_sessions`: `id`, `tenant_id`, `cart_id`, `protocol`, `status`, `idempotency_key`, `request_hash`, `buyer`, `order_id`, `expires_at`, `created_by`, `created_at`, `updated_at`
   - `better_supabase.agent_mandates`: `id`, `tenant_id`, `session_id`, `vct`, `status`, `credential`, `credential_hash`, `issuer_kid`, `subject`, `expires_at`, `consumed_at`, `created_by`, `created_at`
 - `agents`
-  - `better_supabase.agents`: `id`, `tenant_id`, `owner_id`, `slug`, `name`, `instructions`, `visibility`, `published_at`, `updated_at`; typed: `visibility`
-  - `better_supabase.agent_installs`: `agent_id`, `user_id`, `tenant_id`
+  - `better_supabase.agents`: `id`, `tenant_id`, `owner_id`, `slug`, `name`, `instructions`, `visibility`, `published_at`, `published_version`, `updated_at`; typed: `visibility`
+  - `better_supabase.agent_installs`: `agent_id`, `user_id`, `tenant_id`, `version`
   - `better_supabase.agent_ratings`: `agent_id`, `user_id`, `rating`
   - `better_supabase.agent_skills`: `id`, `agent_id`, `provider`, `reference`, `name`, `files`, `content_hash`, `latest_version`, `provider_refs`
+  - `better_supabase.agent_versions`: `id`, `agent_id`, `tenant_id`, `version`, `snapshot`, `published_by`, `created_at`
 - `ai-cache`
   - `better_supabase.ai_cache_entries`: `key`, `tenant_id`, `kind`, `value`, `expires_at`; typed: `kind`
 - `ai-chat`
@@ -134,7 +136,7 @@ may be your own enum or domain.
 - `ai-evals`
   - `better_supabase.eval_datasets`: `id`, `tenant_id`, `name`, `description`, `created_at`
   - `better_supabase.eval_items`: `id`, `dataset_id`, `input`, `expected`, `metadata`, `source_chat_id`, `source_message_id`, `created_at`
-  - `better_supabase.eval_runs`: `id`, `dataset_id`, `tenant_id`, `prompt_name`, `prompt_version`, `model`, `scorers`, `status`, `summary`, `created_at`, `finished_at`
+  - `better_supabase.eval_runs`: `id`, `dataset_id`, `tenant_id`, `prompt_name`, `prompt_version`, `model`, `config`, `scorers`, `scorer_hash`, `status`, `summary`, `created_at`, `finished_at`
   - `better_supabase.eval_results`: `run_id`, `item_id`, `output`, `scores`, `passed`, `error`, `latency_ms`, `created_at`
 - `ai-files`
   - `better_supabase.ai_files`: `id`, `tenant_id`, `owner_id`, `chat_id`, `bucket`, `path`, `media_type`, `filename`, `byte_size`, `status`, `created_at`; typed: `status`, `source`
@@ -143,7 +145,7 @@ may be your own enum or domain.
   - `better_supabase.ai_suggestions`: `id`, `document_id`, `version`, `original_text`, `suggested_text`, `resolved_at`, `accepted`
 - `ai-guardrails`
   - `better_supabase.guardrail_policies`: `id`, `tenant_id`, `agent`, `stage`, `config`, `enabled`, `updated_at`
-  - `better_supabase.guardrail_decisions`: `id`, `tenant_id`, `agent`, `stage`, `decision`, `reasons`, `chat_id`, `content_hash`, `created_at`
+  - `better_supabase.guardrail_decisions`: `id`, `tenant_id`, `agent`, `stage`, `decision`, `policy_id`, `reasons`, `chat_id`, `content_hash`, `created_at`
 - `ai-keys`
   - `better_supabase.ai_provider_keys`: `id`, `tenant_id`, `provider`, `name`, `credential_ref`
   - `better_supabase.ai_batches`: `id`, `tenant_id`, `user_id`, `provider`, `reference`, `status`, `results_saved`, `next_poll_at`, `created_at`; typed: `status`
@@ -238,7 +240,8 @@ may be your own enum or domain.
   - `better_supabase.calendar_attendees`: `id`, `tenant_id`, `event_id`, `user_id`, `response`; typed: `role`, `response`
   - `better_supabase.calendar_event_alarms`: `id`, `tenant_id`, `event_id`, `offset_minutes`; typed: `method`
   - `better_supabase.calendar_default_alarms`, once mapped: `id`, `tenant_id`, `calendar_id`, `all_day`, `offset_minutes`; typed: `method`
-  - `better_supabase.calendar_working_hours`: `id`, `tenant_id`, `user_id`, `weekday`, `starts_at`, `ends_at`, `tz`
+  - `better_supabase.calendar_working_hours`: `id`, `tenant_id`, `weekday`, `starts_at`, `ends_at`, `tz`
+  - `better_supabase.calendar_default_hours`, once mapped: `id`, `tenant_id`, `kind`, `weekday`, `cycle_week`, `starts_at`, `ends_at`, `paid`, `label`, `tz`
   - `better_supabase.calendar_grants`, once mapped: `id`, `tenant_id`, `calendar_id`, `user_id`, `role`; typed: `role`
   - `better_supabase.calendar_event_rules`, once mapped: `event_id`; typed: `freq`, `by_day`, `by_month_day`, `by_month`, `by_set_pos`
   - `better_supabase.calendar_event_dates`, once mapped: `id`, `event_id`, `kind`, `starts_at`; typed: `kind`
@@ -355,7 +358,7 @@ may be your own enum or domain.
   - `better_supabase.organization_deletions`: `tenant_id`, `purge_at`, `cancelled_at`, `purged_at`, `previously_disabled`
   - `better_supabase.retention_policies`: `id`, `tenant_id`, `kind`, `keep`; typed: `kind`
   - `better_supabase.legal_holds`: `id`, `tenant_id`, `kind`, `reason`, `placed_at`, `released_at`; typed: `kind`
-  - `better_supabase.data_subject_requests`: `id`, `tenant_id`, `kind`, `requester`, `subject_type`, `subject_id`, `details`, `status`, `received_at`, `received_by`, `due_at`, `extended_at`, `extension_reason`, `verified_at`, `verified_by`, `verification_method`, `export_id`, `resolution`, `closed_at`, `closed_by`
+  - `better_supabase.data_subject_requests`: `id`, `tenant_id`, `kind`, `requester`, `subject_type`, `subject_id`, `details`, `status`, `received_at`, `received_by`, `due_at`, `extended_at`, `extension_reason`, `verified_at`, `verified_by`, `verification_method`, `export_id`, `resolution`, `closed_at`, `closed_by`, `restricted_at`, `lifted_at`, `lifted_by`, `subject_notified_at`, `lift_reason`
   - `better_supabase.fiscal_retention_settings`: `tenant_id`, `extended`, `updated_at`
   - `better_supabase.fiscal_retained`: `tenant_id`, `table_name`, `row_key`, `retain_until`, `stamped_at`
   - `better_supabase.fiscal_archive`: `id`, `tenant_id`, `table_name`, `row_key`, `row_data`, `retain_until`, `archived_at`
@@ -547,7 +550,7 @@ may be your own enum or domain.
   - `better_supabase.purchase_orders`, once mapped: `id`, `tenant_id`
   - `better_supabase.purchase_order_lines`, once mapped: `purchase_order_id`, `variant_id`, `quantity_ordered`, `quantity_received`, `unit_cost`
 - `knowledge`
-  - `better_supabase.knowledge_documents`: `id`, `tenant_id`, `owner_id`, `scope`, `scope_id`, `title`, `status`, `updated_at`; typed: `scope`, `status`
+  - `better_supabase.knowledge_documents`: `id`, `tenant_id`, `owner_id`, `scope`, `scope_id`, `title`, `status`, `embedding_model`, `updated_at`; typed: `scope`, `status`
   - `better_supabase.knowledge_collections`: `id`, `tenant_id`, `name`, `description`, `visibility`, `priority`, `created_by`, `created_at`, `updated_at`; typed: `visibility`
   - `better_supabase.knowledge_collection_grants`: `collection_id`, `tenant_id`, `user_id`, `team_id`, `created_at`
   - `better_supabase.knowledge_chunks`: `document_id`, `idx`, `content`, `embedding`
@@ -608,8 +611,8 @@ may be your own enum or domain.
 - `memberships`
   - `better_supabase.memberships`: `organization_id`, `user_id`, `role`, `created_at`
 - `memory`
-  - `better_supabase.memories`: `id`, `tenant_id`, `owner_id`, `scope`, `agent_id`, `chat_id`, `project_id`, `kind`, `path`, `content`, `version`, `embedding`, `superseded_by`, `updated_at`; typed: `scope`, `kind`
-  - `better_supabase.memory_message_embeddings`: `chat_id`, `message_id`, `user_id`, `tenant_id`, `embedding`
+  - `better_supabase.memories`: `id`, `tenant_id`, `owner_id`, `scope`, `agent_id`, `chat_id`, `project_id`, `kind`, `path`, `content`, `version`, `embedding`, `embedding_model`, `superseded_by`, `updated_at`; typed: `scope`, `kind`
+  - `better_supabase.memory_message_embeddings`: `chat_id`, `message_id`, `user_id`, `tenant_id`, `embedding`, `embedding_model`
   - `better_supabase.memory_documents`: `scope_key`, `path`, `content`, `version`
 - `messaging`
   - `better_supabase.conversations`: `id`, `tenant_id`, `kind`, `access`, `subject_type`, `subject_id`, `title`, `member_key`, `created_by`, `last_message_at`, `archived_at`, `created_at`, `updated_at`; typed: `kind`, `access`
@@ -626,8 +629,8 @@ may be your own enum or domain.
   - `better_supabase.moderation_reports`: `id`, `tenant_id`, `item_id`, `reporter_id`, `reason`, `status`, `created_at`; typed: `status`
   - `better_supabase.moderation_actions`: `id`, `tenant_id`, `item_id`, `action`, `from_status`, `to_status`, `reason`, `actor_id`, `created_at`; typed: `action`, `from_status`, `to_status`
   - `better_supabase.moderation_bans`: `id`, `tenant_id`, `user_id`, `expires_at`, `lifted_at`, `created_at`
-  - `better_supabase.moderation_statements`: `id`, `tenant_id`, `item_id`, `restriction`, `facts`, `legal_ground`, `terms_ground`, `automated_detection`, `automated_decision`, `redress`, `issued_by`, `created_at`
-  - `better_supabase.moderation_notices`: `id`, `tenant_id`, `item_id`, `subject_type`, `subject_id`, `explanation`, `url`, `notifier_name`, `notifier_email`, `notifier_id`, `trusted`, `status`, `outcome`, `decided_by`, `decided_at`, `created_at`
+  - `better_supabase.moderation_statements`: `id`, `tenant_id`, `item_id`, `restriction`, `facts`, `legal_ground`, `terms_ground`, `automated_detection`, `automated_decision`, `redress`, `category`, `source`, `notice_id`, `territorial_scope`, `ends_at`, `issued_by`, `created_at`
+  - `better_supabase.moderation_notices`: `id`, `tenant_id`, `item_id`, `subject_type`, `subject_id`, `explanation`, `url`, `notifier_name`, `notifier_email`, `notifier_id`, `good_faith`, `trusted`, `status`, `outcome`, `decided_by`, `decided_at`, `created_at`
   - `better_supabase.moderation_flaggers`: `id`, `tenant_id`, `user_id`, `name`, `awarded_by`, `revoked_at`, `created_at`
   - `better_supabase.moderation_appeals`: `id`, `tenant_id`, `statement_id`, `notice_id`, `reasons`, `appellant_id`, `status`, `outcome`, `decided_by`, `decided_at`, `created_at`
 - `notifications`
@@ -671,7 +674,7 @@ may be your own enum or domain.
   - `better_supabase.order_line_preparations`: `order_line_id`, `tenant_id`, `order_id`, `station_id`, `state`, `queued_at`, `started_at`, `ready_at`, `served_at`, `updated_at`; typed: `state`
 - `organizations`
   - `better_supabase.organizations`: `id`, `name`
-  - `better_supabase.organization_profiles`: `tenant_id`, `vat_id`, `registration_id`, `default_rate`, `currency`, `updated_at`
+  - `better_supabase.organization_profiles`: `tenant_id`, `vat_id`, `registration_id`, `default_rate_minor`, `currency`, `updated_at`
   - `better_supabase.organization_payment_accounts`: `id`, `tenant_id`, `iban`, `bic`, `holder`, `label`, `is_primary`, `updated_at`
 - `outbox`
   - `better_supabase.outbox_events`: `id`, `position`, `type`, `payload`, `created_at`
@@ -710,7 +713,7 @@ may be your own enum or domain.
   - `better_supabase.initiatives`: `id`, `tenant_id`, `name`, `description`, `status`, `priority`, `owner_id`, `target_on`, `parent_id`, `rank`, `archived_at`, `created_at`, `updated_at`
   - `better_supabase.initiative_projects`: `initiative_id`, `project_id`, `tenant_id`
 - `promotions`
-  - `better_supabase.promotions`: `id`, `tenant_id`, `name`, `kind`, `percent`, `currency`, `amount`, `min_subtotal`, `scope`, `target_ids`, `starts_at`, `ends_at`, `usage_limit`, `per_customer_limit`, `redemptions`, `stackable`, `priority`, `automatic`, `active`, `created_at`, `updated_at`; typed: `kind`, `scope`
+  - `better_supabase.promotions`: `id`, `tenant_id`, `name`, `kind`, `discount_bps`, `currency`, `amount`, `min_subtotal`, `scope`, `target_ids`, `starts_at`, `ends_at`, `usage_limit`, `per_customer_limit`, `redemptions`, `stackable`, `priority`, `automatic`, `active`, `created_at`, `updated_at`; typed: `kind`, `scope`
   - `better_supabase.promotion_codes`: `id`, `tenant_id`, `promotion_id`, `code`, `usage_limit`, `redemptions`, `created_at`
   - `better_supabase.cart_promotion_codes`: `tenant_id`, `cart_id`, `code_id`, `created_at`
   - `better_supabase.promotion_redemptions`: `id`, `tenant_id`, `promotion_id`, `code_id`, `order_id`, `customer_id`, `currency`, `amount`, `status`, `created_at`; typed: `status`
@@ -722,8 +725,8 @@ may be your own enum or domain.
   - `better_supabase.push_tickets`: `id`, `delivery_id`, `token`, `ticket_id`, `status`, `created_at`, `checked_at`; typed: `status`
 - `qualifications`
   - `better_supabase.qualification_types`: `id`, `tenant_id`, `key`, `name`, `holder_types`, `valid_for_months`, `evidence_required`, `archived_at`
-  - `better_supabase.qualification_requirements`: `id`, `tenant_id`, `type_id`, `target_type`, `target_value`
-  - `better_supabase.qualifications`: `id`, `tenant_id`, `type_id`, `holder_type`, `holder_id`, `granted_on`, `expires_on`, `revoked_at`, `evidence_attachment_id`, `source`, `source_id`, `notified_status`
+  - `better_supabase.qualification_requirements`: `id`, `tenant_id`, `type_id`, `target_type`, `target_value`, `min_level`
+  - `better_supabase.qualifications`: `id`, `tenant_id`, `type_id`, `holder_type`, `holder_id`, `level`, `granted_on`, `expires_on`, `revoked_at`, `evidence_attachment_id`, `source`, `source_id`, `notified_status`
 - `queue`
   - `better_supabase.job_messages`: `id`, `queue`, `message`, `attempts`, `enqueued_at`, `visible_at`, `archived_at`, `dead`, `dedupe_key`, `max_attempts`
   - `better_supabase.job_leases`: `scope`, `key`, `holder`, `state`, `expires_at`
@@ -798,13 +801,13 @@ may be your own enum or domain.
 - `share-links`
   - `better_supabase.share_links`: `id`, `tenant_id`, `subject_type`, `subject_id`, `token_hash`, `role`, `version`, `expires_at`, `revoked_at`, `max_uses`, `created_by`
   - `better_supabase.subject_views`: `id`, `tenant_id`, `subject_type`, `subject_id`, `version`, `viewer_kind`, `viewer`, `first_viewed_at`, `last_viewed_at`, `view_count`
-  - `better_supabase.subject_user_state`: `subject_type`, `subject_id`, `user_id`, `starred_at`, `last_opened_at`
+  - `better_supabase.subject_user_state`: `subject_id`, `user_id`, `starred_at`, `last_opened_at`
 - `shifts`
   - `better_supabase.shift_templates`: `id`, `tenant_id`, `name`, `team_id`, `starts_time`, `ends_time`, `break_minutes`, `headcount`, `required_qualifications`, `weekdays`, `archived_at`
   - `better_supabase.shifts`: `id`, `tenant_id`, `template_id`, `team_id`, `starts_at`, `ends_at`, `break_minutes`, `headcount`, `required_qualifications`, `status`, `published_at`, `canceled_at`
-  - `better_supabase.shift_assignments`: `id`, `tenant_id`, `shift_id`, `user_id`, `status`, `starts_at`, `ends_at`
+  - `better_supabase.shift_assignments`: `id`, `tenant_id`, `shift_id`, `status`, `starts_at`, `ends_at`
   - `better_supabase.shift_swaps`: `id`, `tenant_id`, `assignment_id`, `from_id`, `to_id`, `status`, `decided_at`
-  - `better_supabase.shift_availability`: `id`, `tenant_id`, `user_id`, `on_date`, `from_time`, `until_time`, `kind`
+  - `better_supabase.shift_availability`: `id`, `tenant_id`, `on_date`, `from_time`, `until_time`, `kind`
 - `shipments`
   - `better_supabase.shipments`: `id`, `tenant_id`, `reference`, `status`, `from_address`, `to_address`, `carrier`, `service`, `tracking_number`, `label_id`, `label_format`, `label_cost`, `currency`, `labeled_at`, `delivered_at`, `cancelled_at`, `created_at`, `updated_at`; typed: `status`
   - `better_supabase.shipment_packages`: `id`, `tenant_id`, `shipment_id`, `position`, `weight_grams`
@@ -813,12 +816,12 @@ may be your own enum or domain.
   - `better_supabase.intrastat_lines`: `id`, `tenant_id`, `period`, `flow`, `source`, `shipment_line_id`, `variant_id`, `trade_code`, `country`, `net_mass_kg`, `quantity`, `value`, `currency`, `created_at`, `updated_at`; typed: `flow`, `source`
 - `signatures`
   - `better_supabase.signature_requests`: `id`, `tenant_id`, `subject_type`, `subject_id`, `version_id`, `content_hash`, `signers`, `sign_order`, `status`, `approval_request_id`, `message`, `requested_by`, `created_at`, `completed_at`
-  - `better_supabase.signatures`: `id`, `request_id`, `tenant_id`, `signer`, `method`, `typed_name`, `image_attachment_id`, `signed_hash`, `ip`, `user_agent`, `signed_at`
+  - `better_supabase.signatures`: `id`, `request_id`, `tenant_id`, `signer`, `method`, `typed_name`, `image_attachment_id`, `signed_hash`, `ip`, `user_agent`, `signed_at`, `hash_alg`, `aal`, `amr`, `seal`, `timestamp_token`, `sealed_at`
 - `signing-keys`
   - `better_supabase.signing_keys`: `id`, `owner_type`, `owner_id`, `kid`, `alg`, `public_jwk`, `vault_secret_id`, `state`, `publish_expires_at`; typed: `alg`, `state`
 - `sla`
   - `better_supabase.sla_policies`: `id`, `tenant_id`, `subject_type`, `name`, `priority`, `first_response_minutes`, `next_response_minutes`, `resolution_minutes`
-  - `better_supabase.sla_calendars`: `id`, `tenant_id`, `name`, `holidays`, `created_at`, `updated_at`
+  - `better_supabase.sla_calendars`: `id`, `tenant_id`, `name`, `holidays`, `time_zone`, `created_at`, `updated_at`
   - `better_supabase.sla_escalations`: `id`, `tenant_id`, `clock_id`, `at_percent`, `action`, `target`, `result`, `fired_at`
   - `better_supabase.sla_clocks`: `id`, `tenant_id`, `subject_type`, `subject_id`, `policy_id`, `metric`, `started_at`, `due_at`, `paused_at`, `paused_seconds`, `warned_at`, `breached_at`, `met_at`; typed: `metric`
 - `sso`
@@ -895,7 +898,7 @@ may be your own enum or domain.
   - `better_supabase.marketplace_installations`: `id`, `configuration_id`, `tenant`, `access_token_secret_id`, `status`; typed: `status`
   - `better_supabase.marketplace_resources`: `id`, `installation_id`, `external_id`, `name`, `status`, `tenant`; typed: `status`
   - `better_supabase.marketplace_plans`: `id`, `name`, `kind`; typed: `kind`
-  - `better_supabase.marketplace_invoices`: `id`, `installation_id`, `external_id`, `state`, `total`, `currency`, `event_at`; typed: `state`
+  - `better_supabase.marketplace_invoices`: `id`, `installation_id`, `external_id`, `state`, `total_minor`, `currency`, `event_at`; typed: `state`
   - `better_supabase.marketplace_meter_reports`: `id`, `installation_id`, `resource_external_id`, `meter_id`, `period_starts_at`, `period_ends_at`, `quantity`, `reported_quantity`, `reported_at`
 - `versions`
   - `better_supabase.versions`: `id`, `tenant_id`, `subject_type`, `subject_id`, `number`, `label`, `content`, `storage_path`, `content_hash`, `file_hash`, `hash_version`, `source`, `frozen`, `created_by`, `created_at`
@@ -907,7 +910,7 @@ may be your own enum or domain.
   - `better_supabase.pick_waves`: `id`, `tenant_id`, `name`, `location_id`, `status`, `released_at`, `completed_at`, `created_by`, `created_at`
   - `better_supabase.pick_lists`: `id`, `tenant_id`, `wave_id`, `location_id`, `document_type`, `document_id`, `status`, `assignee_id`, `task_id`, `picked_at`, `created_by`, `created_at`
   - `better_supabase.pick_lines`: `id`, `tenant_id`, `pick_list_id`, `allocation_id`, `variant_id`, `bin_id`, `lot_id`, `serials`, `quantity`, `picked`, `route_position`, `status`, `picked_at`, `picked_by`
-  - `better_supabase.count_plans`: `id`, `tenant_id`, `name`, `location_id`, `every_days`, `variant_ids`, `variance_limit_pct`, `next_run_on`, `last_run_at`, `last_count_id`, `active`, `created_at`
+  - `better_supabase.count_plans`: `id`, `tenant_id`, `name`, `location_id`, `every_days`, `variant_ids`, `variance_limit_bps`, `next_run_on`, `last_run_at`, `last_count_id`, `active`, `created_at`
   - `better_supabase.putaway_rules`: `id`, `tenant_id`, `location_id`, `bin_id`, `variant_id`, `priority`, `max_quantity`, `active`, `created_at`
   - `better_supabase.bin_slots`: `id`, `tenant_id`, `bin_id`, `walk_rank`, `capacity`, `updated_at`
   - `better_supabase.variant_sizes`: `id`, `tenant_id`, `variant_id`, `size`, `updated_at`

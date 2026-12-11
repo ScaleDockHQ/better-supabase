@@ -1,3 +1,4 @@
+import type { AuthorizationActor } from "../../core/decision.ts";
 import type { AiRun } from "../ai-chat/durable.ts";
 import type { AiChat } from "../ai-chat/index.ts";
 import type { Agent } from "./agents.ts";
@@ -154,6 +155,7 @@ export async function agentCardResponse(
 export type A2ATaskState =
   | "TASK_STATE_SUBMITTED"
   | "TASK_STATE_WORKING"
+  | "TASK_STATE_INPUT_REQUIRED"
   | "TASK_STATE_COMPLETED"
   | "TASK_STATE_FAILED"
   | "TASK_STATE_CANCELED";
@@ -195,8 +197,31 @@ const TERMINAL: ReadonlySet<A2ATaskState> = new Set([
 export const isTerminalTask = (state: A2ATaskState): boolean =>
   TERMINAL.has(state);
 
-/** The A2A state of a run: a queued run is submitted, an active one working. */
-export function taskStateOf(status: AiRun["status"]): A2ATaskState {
+/**
+ * Whether a task waits for the client: `TASK_STATE_INPUT_REQUIRED` is an
+ * interrupted state, so a blocking `SendMessage` and a stream return on it.
+ */
+const isInterrupted = (state: A2ATaskState): boolean =>
+  state === "TASK_STATE_INPUT_REQUIRED";
+
+/**
+ * The A2A state of a run: a queued run is submitted, an active one working.
+ * `waiting` (an undecided tool approval of the run) makes a run that has not
+ * failed or been cancelled `TASK_STATE_INPUT_REQUIRED`.
+ */
+export function taskStateOf(
+  status: AiRun["status"],
+  waiting = false,
+): A2ATaskState {
+  if (
+    waiting &&
+    status !== "failed" &&
+    status !== "cancelled" &&
+    status !== "cancel_requested"
+  ) {
+    return "TASK_STATE_INPUT_REQUIRED";
+  }
+
   switch (status) {
     case "queued": {
       return "TASK_STATE_SUBMITTED";
@@ -232,14 +257,20 @@ export type A2AAnswer = string | undefined;
 
 /**
  * The A2A task of a run: the run id is the task id and the chat id the context
- * id. The answer, once the run completed, is the one artifact.
+ * id. The answer, once the run completed, is the one artifact. `waiting` marks
+ * a run with an undecided tool approval (`TASK_STATE_INPUT_REQUIRED`).
  */
-export function taskOf(run: AiRun, answer?: A2AAnswer): A2ATask {
-  const state = taskStateOf(run.status);
+export function taskOf(
+  run: AiRun,
+  answer?: A2AAnswer,
+  waiting = false,
+): A2ATask {
+  const state = taskStateOf(run.status, waiting);
 
   return {
     id: run.id,
-    contextId: run.chatId,
+    // A run whose chat was deleted keeps its evidence; its own id stands in.
+    contextId: run.chatId ?? run.id,
     status: {
       state,
       timestamp: (run.endedAt ?? run.startedAt).toString(),
@@ -290,7 +321,10 @@ type A2AErrorKind = keyof typeof A2A_ERRORS;
 export interface A2AChatClient {
   readonly chats: Pick<AiChat["chats"], "create" | "get">;
   readonly messages: Pick<AiChat["messages"], "appendUser" | "path">;
-  readonly runs: Pick<AiChat["runs"], "get" | "stop">;
+  readonly runs: Pick<
+    AiChat["runs"],
+    "get" | "list" | "pendingApprovals" | "stop"
+  >;
 }
 
 /** What `resolve` returns for an authenticated request. */
@@ -300,14 +334,30 @@ export interface A2ASession {
   /** The organization new chats belong to; `null` for a chat outside one. */
   readonly organizationId: string | null;
   /**
+   * Who sends the request on the user's behalf: the remote agent or OAuth
+   * client of the token (`authorizationActorOf(claims)`). The handler passes it
+   * to `start`, so the run keeps the principal and the actor apart.
+   */
+  readonly actor?: AuthorizationActor;
+  /**
    * Starts the run that answers the chat's last message with the agent whose
    * slug is `agent` (when given), and resolves to the run's id. The app owns
-   * the model call: this is where it claims the stream and runs the model.
+   * the model call: this is where it claims the stream and runs the model, with
+   * `actor` as the run's actor (`createAgentRuntime`'s `actor`).
    */
   start(input: {
     readonly chatId: string;
     readonly agent: string | undefined;
+    readonly actor: AuthorizationActor | undefined;
   }): Promise<{ readonly runId: string }>;
+}
+
+/** What `authorizeSkill` decides on: the caller and the skill it asks for. */
+export interface A2ASkillRequest {
+  readonly session: A2ASession;
+  /** The skill (agent slug) from `metadata.agent`; unset for the default. */
+  readonly agent: string | undefined;
+  readonly request: Request;
 }
 
 export interface A2AHandlerOptions {
@@ -316,8 +366,24 @@ export interface A2AHandlerOptions {
    * credentials (answered with 401 and `WWW-Authenticate`).
    */
   resolve(request: Request): Promise<A2ASession | undefined>;
-  /** The `WWW-Authenticate` challenge of a 401. Default `Bearer`. */
+  /**
+   * The `WWW-Authenticate` challenge of a 401. Default `Bearer`, with
+   * `resource_metadata` when `resourceMetadata` is set.
+   */
   readonly challenge?: string;
+  /**
+   * The URL of the endpoint's RFC 9728 protected resource metadata. A 401 names
+   * it in `Bearer resource_metadata="..."`, so a client can discover the
+   * authorization server.
+   */
+  readonly resourceMetadata?: string;
+  /**
+   * Decides whether the caller may use a skill before a message starts a run.
+   * `false` answers 403. Without it every skill the card lists is open to any
+   * authenticated caller; check the agent's visibility and the actor's
+   * delegation here.
+   */
+  authorizeSkill?(input: A2ASkillRequest): boolean | Promise<boolean>;
   /** Milliseconds between run lookups on a stream. Default 1000. */
   readonly pollMs?: number;
   /** A stream ends after this many milliseconds. Default 300000. */
@@ -405,13 +471,123 @@ async function taskFor(
     return undefined;
   }
 
+  const waiting = await waitsOnApproval(session, run.data);
+
   if (run.data.status !== "completed") {
-    return taskOf(run.data);
+    return taskOf(run.data, undefined, waiting);
+  }
+
+  if (run.data.chatId === undefined) {
+    return taskOf(run.data, undefined, waiting);
   }
 
   const path = await session.chat.messages.path({ chatId: run.data.chatId });
 
-  return taskOf(run.data, path.ok ? lastAnswer(path.data) : undefined);
+  return taskOf(run.data, path.ok ? lastAnswer(path.data) : undefined, waiting);
+}
+
+/** Whether the caller's inbox holds an undecided approval of this run. */
+async function waitsOnApproval(
+  session: A2ASession,
+  run: AiRun,
+): Promise<boolean> {
+  if (run.status === "failed" || run.status === "cancelled") {
+    return false;
+  }
+
+  const pending = await session.chat.runs.pendingApprovals(PENDING_SCAN);
+
+  return (
+    pending.ok && pending.data.some((approval) => approval.runId === run.id)
+  );
+}
+
+/** How many undecided approvals a task lookup scans. */
+const PENDING_SCAN = 100;
+
+/** The most tasks one `ListTasks` page returns. */
+const MAX_PAGE = 100;
+
+/** The deepest a `ListTasks` page token reaches (`runs.list` reads 200). */
+const MAX_RUNS = 200;
+
+const pageToken = (offset: number): string =>
+  btoa(`o:${String(offset)}`).replaceAll("=", "");
+
+function offsetOf(token: unknown): number | undefined {
+  if (token === undefined || token === "") {
+    return 0;
+  }
+
+  if (typeof token !== "string") {
+    return undefined;
+  }
+
+  try {
+    const match = /^o:(\d{1,4})$/u.exec(atob(token));
+    const offset = match?.[1] === undefined ? Number.NaN : Number(match[1]);
+
+    return Number.isInteger(offset) && offset <= MAX_RUNS ? offset : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * One page of the caller's own tasks, newest first: `runs.list` reads only the
+ * caller's runs, so another user's tasks never appear. `nextPageToken` is empty
+ * on the last page.
+ */
+async function listTasks(
+  session: A2ASession,
+  params: Readonly<Record<string, unknown>>,
+): Promise<
+  | {
+      readonly tasks: readonly A2ATask[];
+      readonly nextPageToken: string;
+      readonly pageSize: number;
+    }
+  | undefined
+> {
+  const offset = offsetOf(params["pageToken"]);
+
+  const size =
+    typeof params["pageSize"] === "number" &&
+    Number.isInteger(params["pageSize"]) &&
+    params["pageSize"] > 0
+      ? Math.min(params["pageSize"], MAX_PAGE)
+      : 50;
+
+  if (offset === undefined) {
+    return undefined;
+  }
+
+  const contextId =
+    typeof params["contextId"] === "string" ? params["contextId"] : undefined;
+
+  const listed = await session.chat.runs.list({
+    ...(contextId === undefined ? {} : { chatId: contextId }),
+    limit: Math.min(offset + size + 1, MAX_RUNS),
+  });
+
+  if (!listed.ok) {
+    return { tasks: [], nextPageToken: "", pageSize: size };
+  }
+
+  const pending = await session.chat.runs.pendingApprovals(PENDING_SCAN);
+
+  const waiting = new Set(
+    pending.ok ? pending.data.map((approval) => approval.runId) : [],
+  );
+
+  const page = listed.data.slice(offset, offset + size);
+  const more = listed.data.length > offset + size;
+
+  return {
+    tasks: page.map((run) => taskOf(run, undefined, waiting.has(run.id))),
+    nextPageToken: more ? pageToken(offset + size) : "",
+    pageSize: size,
+  };
 }
 
 const sse = (id: unknown, result: unknown): string =>
@@ -475,7 +651,10 @@ function stream(
 
           last = task.status.state;
 
-          if (isTerminalTask(task.status.state)) {
+          if (
+            isTerminalTask(task.status.state) ||
+            isInterrupted(task.status.state)
+          ) {
             break;
           }
 
@@ -499,9 +678,10 @@ function stream(
 
 /**
  * A JSON-RPC 2.0 endpoint for A2A 1.0: `SendMessage`, `SendStreamingMessage`,
- * `GetTask` and `CancelTask` over the app's ai-chat. A task is a chat run, its
- * context the chat. Each call needs `A2A-Version: 1.0`; a request without it
- * reads as 0.3 and fails with `VersionNotSupportedError`.
+ * `GetTask`, `ListTasks` (the caller's own) and `CancelTask` over the app's
+ * ai-chat. A task is a chat run, its context the chat. Each call needs
+ * `A2A-Version: 1.0`; a request without it reads as 0.3 and fails with
+ * `VersionNotSupportedError`.
  */
 export function createA2AHandler(
   options: A2AHandlerOptions,
@@ -516,7 +696,13 @@ export function createA2AHandler(
     if (session === undefined) {
       return new Response(null, {
         status: 401,
-        headers: { "www-authenticate": options.challenge ?? "Bearer" },
+        headers: {
+          "www-authenticate":
+            options.challenge ??
+            (options.resourceMetadata === undefined
+              ? "Bearer"
+              : `Bearer resource_metadata="${options.resourceMetadata}"`),
+        },
       });
     }
 
@@ -582,6 +768,15 @@ export function createA2AHandler(
             ? metadata["agent"]
             : undefined;
 
+        if (
+          options.authorizeSkill !== undefined &&
+          !(await Promise.resolve(
+            options.authorizeSkill({ session, agent, request }),
+          ).catch(() => false))
+        ) {
+          return new Response(null, { status: 403 });
+        }
+
         let chatId: string;
 
         if (typeof message["taskId"] === "string") {
@@ -600,6 +795,14 @@ export function createA2AHandler(
               id,
               "unsupportedOperation",
               "The task ended; start a new one in the same context",
+            );
+          }
+
+          if (known.data.chatId === undefined) {
+            return rpcError(
+              id,
+              "unsupportedOperation",
+              "The task's conversation was deleted; start a new one",
             );
           }
 
@@ -642,7 +845,7 @@ export function createA2AHandler(
         }
 
         const started = await session
-          .start({ chatId, agent })
+          .start({ chatId, agent, actor: session.actor })
           .catch(() => undefined);
 
         if (started === undefined) {
@@ -672,6 +875,7 @@ export function createA2AHandler(
         while (
           task !== undefined &&
           !isTerminalTask(task.status.state) &&
+          !isInterrupted(task.status.state) &&
           Date.now() < deadline
         ) {
           await new Promise((resolve) => {
@@ -694,6 +898,14 @@ export function createA2AHandler(
           : rpcResult(id, task);
       }
 
+      case "ListTasks": {
+        const page = await listTasks(session, params);
+
+        return page === undefined
+          ? rpcError(id, "invalidParams", "pageToken is not valid")
+          : rpcResult(id, page);
+      }
+
       case "CancelTask": {
         const taskId = typeof params["id"] === "string" ? params["id"] : "";
 
@@ -709,6 +921,10 @@ export function createA2AHandler(
         }
 
         if (isTerminalTask(taskStateOf(run.data.status))) {
+          return rpcError(id, "taskNotCancelable", "The task already ended");
+        }
+
+        if (run.data.chatId === undefined) {
           return rpcError(id, "taskNotCancelable", "The task already ended");
         }
 

@@ -26,9 +26,15 @@ export interface EveRunAs {
 export interface EveContextOptions {
   /** The agent the `act` claim names, such as the eve app's name. */
   readonly agent: string;
-  /** The tools the agent may call. Leave it out for every tool. */
+  /**
+   * The tools the agent may call (`act.tools`). Leaving it out, like `[]`,
+   * allows none.
+   */
   readonly tools?: readonly string[];
-  /** Writes `read_only: true`, so `actor_may_write()` refuses the writes. */
+  /**
+   * Whether `actor_may_write()` refuses the agent's writes, `true` by default.
+   * Pass `false` for a tool that writes as the user.
+   */
   readonly readOnly?: boolean;
   /**
    * The `scope` claim: the permission keys (or OAuth scopes mapped in

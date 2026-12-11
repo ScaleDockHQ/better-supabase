@@ -96,6 +96,47 @@ describe("qualifications module", () => {
     ).toThrow("renewalWindowDays");
   });
 
+  it("adds employee holders, levels and record requirements only when asked", () => {
+    const bare = sqlOf();
+    expect(bare).toContain("in ('member', 'company', 'asset')),");
+    expect(bare).not.toContain('"level" smallint');
+    expect(bare).not.toContain("check_qualification_requirements");
+
+    const sql = sqlOf(["employees", ...BASE], {
+      modules: {
+        qualifications: {
+          options: {
+            holderTypes: ["member", "employee"],
+            levels: true,
+            records: true,
+          },
+        },
+      },
+    });
+
+    expect(sql).toContain("in ('member', 'company', 'asset', 'employee')),");
+    expect(sql).toContain(
+      `check ("level" is null or "level" >= 1 and "level" <= 5)`,
+    );
+    expect(sql).toContain(`"min_level" smallint`);
+    expect(sql).toContain("'holder', 'record')),");
+    expect(sql).toContain(
+      "evidence_note text default null, level integer default null)",
+    );
+    expect(sql).toContain(
+      `create or replace function "better_supabase"."check_qualification_requirements"(tenant uuid, subject_type text, subject_id text, holder_type text default 'member', holder_ids text[] default null, on_date date default current_date)`,
+    );
+    expect(sql).toContain("'below_level'");
+    expect(sql).toContain("holder_type = 'employee' and exists");
+    expect(sql).toContain(`"qualification_requirements_target_idx"`);
+
+    expect(() =>
+      sqlOf(BASE, {
+        modules: { qualifications: { options: { holderTypes: ["employee"] } } },
+      }),
+    ).toThrow('holderTypes "employee" needs the employees block');
+  });
+
   it("writes extra columns on the holdings through grant_qualification", () => {
     const sql = sqlOf(BASE, {
       modules: {

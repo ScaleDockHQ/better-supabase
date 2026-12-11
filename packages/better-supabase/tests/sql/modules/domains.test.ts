@@ -95,4 +95,25 @@ describe("domains module", () => {
       body({ domains: { options: { txtPrefix: "_acme-verify" } } }),
     ).toContain("'_acme-verify.' || v_row.\"hostname\"");
   });
+
+  it("accepts xn-- labels and TLDs, refuses other reserved labels and makes 32-byte tokens", () => {
+    const sql = body();
+
+    expect(sql).toContain("([a-z]{2,63}|xn--[a-z0-9-]{0,58}[a-z0-9])$");
+    expect(sql).toContain(`"hostname" !~ '(^|[.])(?!xn)[a-z0-9]{2}--'`);
+    expect(sql).toContain("v_hostname ~ '(^|[.])(?!xn)[a-z0-9]{2}--'");
+    expect(sql).toContain(
+      `"verification_token" text not null default encode(extensions.gen_random_bytes(32), 'hex')`,
+    );
+    expect(sql).not.toContain("gen_random_uuid()::text, '-'");
+  });
+
+  it("refuses a reserved label in the platform domain", () => {
+    expect(() =>
+      body({ domains: { options: { platformDomain: "ab--cd.example" } } }),
+    ).toThrow(/is not a hostname/);
+    expect(
+      body({ domains: { options: { platformDomain: "apps.xn--p1ai" } } }),
+    ).toContain("'.apps.xn--p1ai'");
+  });
 });

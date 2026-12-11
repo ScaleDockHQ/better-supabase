@@ -31,7 +31,7 @@ import type {
   EnqueueOnceResult,
   JobHandler,
 } from "../queue/types.ts";
-import type { DeliveryPayload } from "./schedule.ts";
+import type { DeliveryPayload, InvalidReminderRule } from "./schedule.ts";
 
 import {
   blockFields,
@@ -141,9 +141,15 @@ export interface ReminderScheduleResult {
   readonly duplicates: number;
   /**
    * Schedule rows that couldn't be expanded: a rule kept in columns
-   * (`ruleFormat: "columns"`), or an unknown time zone.
+   * (`ruleFormat: "columns"`), an unknown time zone or a rule `validateRrule`
+   * refuses.
    */
   readonly skipped: number;
+  /**
+   * The skipped rows with an unknown time zone or an invalid rule, and why. A
+   * bad row never stops the others from being planned.
+   */
+  readonly invalid: readonly InvalidReminderRule[];
 }
 
 export interface RemindersOptions<
@@ -342,8 +348,10 @@ function planRows(
     readonly dedupeKey: string;
   }[];
   readonly skipped: number;
+  readonly invalid: readonly InvalidReminderRule[];
 } {
   const planned = [];
+  const invalid: InvalidReminderRule[] = [];
   let skipped = 0;
 
   for (const row of rows) {
@@ -358,8 +366,14 @@ function planRows(
       dtstart = row.dtstart.toZonedDateTimeISO(row.tzid);
     } catch {
       skipped += 1;
+      invalid.push({
+        reminderId: row.reminder,
+        problem: `tzid ${row.tzid} is not an IANA time zone`,
+      });
       continue;
     }
+
+    const bad: InvalidReminderRule[] = [];
 
     const deliveries = planReminderDeliveries(
       [
@@ -374,14 +388,22 @@ function planRows(
         from: window.from.toZonedDateTimeISO("UTC"),
         until: window.until.toZonedDateTimeISO("UTC"),
       },
+      {
+        onInvalid: (item) => {
+          bad.push(item);
+        },
+      },
     );
+
+    skipped += bad.length;
+    invalid.push(...bad);
 
     for (const delivery of deliveries) {
       planned.push({ row, ...delivery });
     }
   }
 
-  return { planned, skipped };
+  return { planned, skipped, invalid };
 }
 
 function deliveryOf(value: unknown): DeliveryPayload {
@@ -559,7 +581,7 @@ export function createReminders<
         return rows;
       }
 
-      const { planned, skipped } = planRows(rows.data, window);
+      const { planned, skipped, invalid } = planRows(rows.data, window);
       let enqueued = 0;
 
       for (const { row, occurrenceAt, runAt, dedupeKey } of planned) {
@@ -591,6 +613,7 @@ export function createReminders<
         enqueued,
         duplicates: planned.length - enqueued,
         skipped,
+        invalid,
       });
     });
 

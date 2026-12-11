@@ -1,7 +1,10 @@
 "use server";
 
 import { ok } from "better-supabase";
-import { PII_KINDS } from "better-supabase/blocks/ai-guardrails";
+import {
+  GUARDRAIL_STAGES,
+  PII_KINDS,
+} from "better-supabase/blocks/ai-guardrails";
 import { refresh } from "next/cache";
 import * as v from "valibot";
 
@@ -18,7 +21,7 @@ export const savePolicy = bsbCore.action(
   {
     input: v.object({
       agent: Agent,
-      stage: v.picklist(["input", "output"]),
+      stage: v.picklist(GUARDRAIL_STAGES),
       enabled: v.boolean(),
       injection: v.optional(v.picklist(["block", "flag"])),
       pii: v.optional(
@@ -88,7 +91,7 @@ export const testPolicy = bsbCore.action(
   {
     input: v.object({
       agent: Agent,
-      stage: v.picklist(["input", "output"]),
+      stage: v.picklist(GUARDRAIL_STAGES),
       text: v.pipe(v.string(), v.minLength(1), v.maxLength(2000)),
     }),
     requireTenant: true,

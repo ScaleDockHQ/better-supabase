@@ -1,6 +1,7 @@
 import type { BlockSqlAudit } from "../audit-actions.ts";
 import type { BlockSqlContext } from "../context.ts";
 import type { DriveRoleHook } from "./drive-roles.ts";
+import type { UserState } from "./share-links-state.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { rankAfter } from "../rank-sql.ts";
@@ -13,6 +14,7 @@ import {
 import { PATH_SEGMENT } from "./drive-names.ts";
 import { driveRoleFunctions } from "./drive-roles.ts";
 import { OPERATIONS } from "./permissions-model.ts";
+import { fixedUserState } from "./share-links-state.ts";
 import { trashTypes } from "./trash.ts";
 
 const SUBJECT_TYPE = /^[a-z][a-z0-9_]{0,62}$/;
@@ -289,6 +291,11 @@ export interface DriveKit {
   readonly shareLinks: BlockSqlContext | undefined;
   readonly state: BlockSqlContext | undefined;
   readonly st: (value: string) => string;
+  /**
+   * The share-links per-user state, when its table holds one subject type
+   * (`options.stateSubjectType`); undefined for the keyed table.
+   */
+  readonly fixedState: UserState | undefined;
   readonly teams: BlockSqlContext | undefined;
   readonly tenant: BlockSqlContext;
   readonly m: (value: string) => string;
@@ -621,6 +628,8 @@ export function driveKit(ctx: BlockSqlContext, own: BlockSqlContext): DriveKit {
 
   const st = (column: string): string =>
     state === undefined ? column : state.col("state", column);
+
+  const fixedState = state === undefined ? undefined : fixedUserState(state);
 
   const teams = usable(ctx, "teams");
   const tenant = ctx.of("memberships");
@@ -967,6 +976,7 @@ export function driveKit(ctx: BlockSqlContext, own: BlockSqlContext): DriveKit {
     shareLinks,
     state,
     st,
+    fixedState,
     teams,
     tenant,
     m,

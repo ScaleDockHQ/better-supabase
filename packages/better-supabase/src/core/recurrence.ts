@@ -3,8 +3,10 @@ import { temporal } from "./temporal-required.ts";
 /**
  * Expands an RFC 5545 recurrence rule on `Temporal.ZonedDateTime`, so a local
  * time stays on the same clock time across a daylight-saving change. Covered
- * parts: FREQ, INTERVAL, COUNT, UNTIL, BYDAY (with ordinals), BYMONTHDAY,
- * BYMONTH, BYSETPOS and WKST.
+ * parts: FREQ (DAILY, WEEKLY, MONTHLY, YEARLY), INTERVAL, COUNT, UNTIL (a date
+ * or a UTC date-time), BYDAY (with ordinals), BYMONTHDAY, BYMONTH, BYSETPOS and
+ * WKST. `validateRrule` lists what a rule breaks, and the SQL function
+ * `better_supabase.rrule_problem` finds the same first problem.
  */
 
 const DAYS: Readonly<Record<string, number>> = {
@@ -21,16 +23,45 @@ const FREQS = ["DAILY", "WEEKLY", "MONTHLY", "YEARLY"] as const;
 
 type Frequency = (typeof FREQS)[number];
 
+/** The parts the expander reads, in the order `formatRrule` writes them. */
+const PARTS = [
+  "FREQ",
+  "INTERVAL",
+  "COUNT",
+  "UNTIL",
+  "BYDAY",
+  "BYMONTHDAY",
+  "BYMONTH",
+  "BYSETPOS",
+  "WKST",
+] as const;
+
+/** RFC 5545 parts the expander can't expand, refused instead of ignored. */
+const UNSUPPORTED_PARTS = [
+  "BYSECOND",
+  "BYMINUTE",
+  "BYHOUR",
+  "BYWEEKNO",
+  "BYYEARDAY",
+] as const;
+
+const UNSUPPORTED_FREQS = ["SECONDLY", "MINUTELY", "HOURLY"] as const;
+
 interface DayRule {
   readonly ordinal: number | undefined;
   readonly day: number;
 }
 
+/** UNTIL: an instant, or a date that ends on the series' local calendar. */
+type Until =
+  | { readonly kind: "instant"; readonly value: Temporal.Instant }
+  | { readonly kind: "date"; readonly value: Temporal.PlainDate };
+
 interface Rule {
   readonly frequency: Frequency;
   readonly interval: number;
   readonly count: number | undefined;
-  readonly until: Temporal.Instant | undefined;
+  readonly until: Until | undefined;
   readonly byDay: readonly DayRule[];
   readonly byMonthDay: readonly number[];
   readonly byMonth: readonly number[];
@@ -69,104 +100,6 @@ export interface ExpandInput {
 
 const DAY_NAME = ["", "MO", "TU", "WE", "TH", "FR", "SA", "SU"] as const;
 
-function part(text: string): Rule {
-  const body = text.replace(/^RRULE:/i, "").trim();
-
-  const fields = new Map(
-    body.split(";").map((item) => {
-      const eq = item.indexOf("=");
-
-      if (eq < 1) {
-        throw new TypeError(`Invalid RRULE part "${item}"`);
-      }
-
-      return [item.slice(0, eq).toUpperCase(), item.slice(eq + 1)] as const;
-    }),
-  );
-
-  const frequency = frequencyOf(fields.get("FREQ"));
-  const interval = Number(fields.get("INTERVAL") ?? "1");
-
-  if (!Number.isInteger(interval) || interval < 1) {
-    throw new TypeError("INTERVAL must be a positive integer");
-  }
-
-  const countText = fields.get("COUNT");
-  const count = countText === undefined ? undefined : Number(countText);
-
-  if (count !== undefined && (!Number.isInteger(count) || count < 1)) {
-    throw new TypeError("COUNT must be a positive integer");
-  }
-
-  const untilText = fields.get("UNTIL");
-
-  const byDay = (fields.get("BYDAY") ?? "")
-    .split(",")
-    .filter(Boolean)
-    .map(dayRule);
-
-  return {
-    frequency,
-    interval,
-    count,
-    until: untilText === undefined ? undefined : until(untilText),
-    byDay,
-    byMonthDay: numbers(fields.get("BYMONTHDAY")),
-    byMonth: numbers(fields.get("BYMONTH")),
-    bySetPos: numbers(fields.get("BYSETPOS")),
-    weekStart: DAYS[fields.get("WKST") ?? "MO"] ?? 1,
-  };
-}
-
-function dayRule(text: string): DayRule {
-  const match = /^([+-]?\d+)?(MO|TU|WE|TH|FR|SA|SU)$/.exec(text.toUpperCase());
-
-  if (!match) {
-    throw new TypeError(`BYDAY value ${text} is not a weekday`);
-  }
-
-  const day = DAYS[match[2] ?? ""];
-
-  if (day === undefined) {
-    throw new TypeError(`BYDAY value ${text} is not a weekday`);
-  }
-
-  return {
-    ordinal: match[1] === undefined ? undefined : Number(match[1]),
-    day,
-  };
-}
-
-function numbers(text: string | undefined): readonly number[] {
-  if (text === undefined || text === "") {
-    return [];
-  }
-
-  return text.split(",").map((item) => {
-    const value = Number(item);
-
-    if (!Number.isInteger(value) || value === 0) {
-      throw new TypeError(`recurrence part ${item} is not a non-zero integer`);
-    }
-
-    return value;
-  });
-}
-
-function until(text: string): Temporal.Instant {
-  const match = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(text);
-
-  if (!match) {
-    throw new TypeError("UNTIL must be a UTC date-time");
-  }
-
-  const [, year, month, day, hour, minute, second] = match;
-
-  return temporal().Instant.from(
-    `${year}-${month}-${day}T${hour}:${minute}:${second}Z`,
-  );
-}
-
 const COLUMN_FREQUENCY = {
   daily: "DAILY",
   weekly: "WEEKLY",
@@ -174,19 +107,327 @@ const COLUMN_FREQUENCY = {
   yearly: "YEARLY",
 } as const;
 
-function frequencyOf(value: string | undefined): Frequency {
-  if (
-    value === "DAILY" ||
-    value === "WEEKLY" ||
-    value === "MONTHLY" ||
-    value === "YEARLY"
-  ) {
-    return value;
+const DAY_PATTERN = /^([+-]?\d{1,2})?(MO|TU|WE|TH|FR|SA|SU)$/;
+const UNTIL_PATTERN = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})Z)?$/;
+
+const isPart = (name: string): name is (typeof PARTS)[number] =>
+  PARTS.some((part) => part === name);
+
+const isFrequency = (value: string): value is Frequency =>
+  FREQS.some((freq) => freq === value);
+
+/** A whole number from `low` to `high`, or from `-high` to `-low` when signed. */
+function bounded(
+  text: string,
+  pattern: RegExp,
+  high: number,
+  signed: boolean,
+): number | undefined {
+  if (!pattern.test(text)) {
+    return undefined;
   }
 
-  throw new TypeError(
-    "an RRULE needs FREQ of DAILY, WEEKLY, MONTHLY or YEARLY",
+  const value = Number(text);
+  const size = Math.abs(value);
+
+  if (size < 1 || size > high || (!signed && value < 0)) {
+    return undefined;
+  }
+
+  return value;
+}
+
+/** The value of UNTIL, or undefined when it is not a real date or UTC time. */
+function untilOf(text: string): Until | undefined {
+  const match = UNTIL_PATTERN.exec(text);
+
+  if (!match) {
+    return undefined;
+  }
+
+  const [, year, month, day, hour, minute, second] = match.map(Number);
+
+  if (year === undefined || month === undefined || day === undefined) {
+    return undefined;
+  }
+
+  const time = temporal();
+  let date: Temporal.PlainDate;
+
+  try {
+    if (year < 1) {
+      return undefined;
+    }
+
+    date = time.PlainDate.from({ year, month, day }, { overflow: "reject" });
+  } catch {
+    return undefined;
+  }
+
+  if (match[4] === undefined) {
+    return { kind: "date", value: date };
+  }
+
+  if (
+    hour === undefined ||
+    minute === undefined ||
+    second === undefined ||
+    hour > 23 ||
+    minute > 59 ||
+    second > 59
+  ) {
+    return undefined;
+  }
+
+  return {
+    kind: "instant",
+    value: date
+      .toZonedDateTime({
+        timeZone: "UTC",
+        plainTime: time.PlainTime.from({ hour, minute, second }),
+      })
+      .toInstant(),
+  };
+}
+
+const range = (name: string, text: string, scope: string): string =>
+  `${name} value ${text} must be ${scope}`;
+
+/**
+ * Reads a rule and lists every RFC 5545 rule it breaks or the expander can't
+ * follow, in the order the SQL function `rrule_problem` checks them, so its one
+ * problem is the first of these.
+ */
+function read(text: string): {
+  readonly rule: Rule | undefined;
+  readonly problems: readonly string[];
+} {
+  const body = text.replace(/^RRULE:/i, "").trim();
+  const problems: string[] = [];
+  const fields = new Map<string, string>();
+
+  for (const item of body === "" ? [] : body.split(";")) {
+    const eq = item.indexOf("=");
+    const name = eq === -1 ? "" : item.slice(0, eq).trim().toUpperCase();
+
+    if (name === "") {
+      problems.push(`part "${item}" is not NAME=VALUE`);
+      continue;
+    }
+
+    if (fields.has(name)) {
+      problems.push(`${name} appears more than once`);
+      continue;
+    }
+
+    if (UNSUPPORTED_PARTS.some((part) => part === name)) {
+      problems.push(`${name} is not supported`);
+      continue;
+    }
+
+    if (!isPart(name)) {
+      problems.push(`${name} is not an RRULE part`);
+      continue;
+    }
+
+    const value = item
+      .slice(eq + 1)
+      .trim()
+      .toUpperCase();
+
+    if (value === "") {
+      problems.push(`${name} needs a value`);
+      continue;
+    }
+
+    fields.set(name, value);
+  }
+
+  const freq = fields.get("FREQ");
+
+  if (freq === undefined) {
+    problems.push("FREQ is required");
+  } else if (UNSUPPORTED_FREQS.some((unsupported) => unsupported === freq)) {
+    problems.push(`FREQ=${freq} is not supported`);
+  } else if (!isFrequency(freq)) {
+    problems.push("FREQ must be DAILY, WEEKLY, MONTHLY or YEARLY");
+  }
+
+  const count = (name: "INTERVAL" | "COUNT"): number | undefined => {
+    const value = fields.get(name);
+
+    if (value === undefined) {
+      return undefined;
+    }
+
+    const parsed = bounded(value, /^\d{1,6}$/, 999_999, false);
+
+    if (parsed === undefined) {
+      problems.push(`${name} must be a whole number from 1 to 999999`);
+    }
+
+    return parsed;
+  };
+
+  const interval = count("INTERVAL");
+  const total = count("COUNT");
+  const untilText = fields.get("UNTIL");
+  const until = untilText === undefined ? undefined : untilOf(untilText);
+
+  if (untilText !== undefined && until === undefined) {
+    problems.push(
+      "UNTIL must be a date (YYYYMMDD) or a UTC date-time (YYYYMMDDTHHMMSSZ)",
+    );
+  }
+
+  if (fields.has("COUNT") && fields.has("UNTIL")) {
+    problems.push("COUNT and UNTIL can't be used together");
+  }
+
+  const byDay: DayRule[] = [];
+  let ordinals = false;
+  let plain = false;
+
+  for (const item of fields.get("BYDAY")?.split(",") ?? []) {
+    const match = DAY_PATTERN.exec(item);
+    const day = DAYS[match?.[2] ?? ""];
+
+    if (!match || day === undefined) {
+      problems.push(`BYDAY value ${item} is not a weekday`);
+      continue;
+    }
+
+    if (match[1] === undefined) {
+      plain = true;
+      byDay.push({ ordinal: undefined, day });
+      continue;
+    }
+
+    const ordinal = Number(match[1]);
+
+    if (ordinal === 0 || Math.abs(ordinal) > 5) {
+      problems.push(`BYDAY ordinal in ${item} must be from 1 to 5 or -5 to -1`);
+      continue;
+    }
+
+    ordinals = true;
+    byDay.push({ ordinal, day });
+  }
+
+  if (ordinals && freq !== "MONTHLY" && freq !== "YEARLY") {
+    problems.push("BYDAY ordinals need FREQ=MONTHLY or YEARLY");
+  }
+
+  if (ordinals && plain) {
+    problems.push("BYDAY can't mix days with and without an ordinal");
+  }
+
+  const list = (
+    name: "BYMONTHDAY" | "BYMONTH" | "BYSETPOS",
+    pattern: RegExp,
+    high: number,
+    signed: boolean,
+    scope: string,
+  ): number[] => {
+    const values: number[] = [];
+
+    for (const item of fields.get(name)?.split(",") ?? []) {
+      const value = bounded(item, pattern, high, signed);
+
+      if (value === undefined) {
+        problems.push(range(name, item, scope));
+      } else {
+        values.push(value);
+      }
+    }
+
+    return values;
+  };
+
+  const byMonthDay = list(
+    "BYMONTHDAY",
+    /^[+-]?\d{1,2}$/,
+    31,
+    true,
+    "from 1 to 31 or -31 to -1",
   );
+
+  if (fields.has("BYMONTHDAY") && freq === "WEEKLY") {
+    problems.push("BYMONTHDAY can't be used with FREQ=WEEKLY");
+  }
+
+  const byMonth = list("BYMONTH", /^\d{1,2}$/, 12, false, "from 1 to 12");
+
+  const bySetPos = list(
+    "BYSETPOS",
+    /^[+-]?\d{1,3}$/,
+    366,
+    true,
+    "from 1 to 366 or -366 to -1",
+  );
+
+  if (
+    fields.has("BYSETPOS") &&
+    !fields.has("BYDAY") &&
+    !fields.has("BYMONTHDAY") &&
+    !fields.has("BYMONTH")
+  ) {
+    problems.push("BYSETPOS needs BYDAY, BYMONTHDAY or BYMONTH");
+  }
+
+  const wkst = fields.get("WKST");
+  const weekStart = wkst === undefined ? 1 : DAYS[wkst];
+
+  if (weekStart === undefined) {
+    problems.push("WKST must be a weekday (MO to SU)");
+  }
+
+  if (
+    (freq === "MONTHLY" || freq === "YEARLY") &&
+    fields.has("BYDAY") &&
+    fields.has("BYMONTHDAY")
+  ) {
+    problems.push("BYDAY and BYMONTHDAY together are not supported");
+  }
+
+  if (
+    freq === "YEARLY" &&
+    (fields.has("BYDAY") || fields.has("BYMONTHDAY")) &&
+    !fields.has("BYMONTH")
+  ) {
+    problems.push("FREQ=YEARLY needs BYMONTH with BYDAY or BYMONTHDAY");
+  }
+
+  if (problems.length > 0 || freq === undefined || !isFrequency(freq)) {
+    return { rule: undefined, problems };
+  }
+
+  return {
+    rule: {
+      frequency: freq,
+      interval: interval ?? 1,
+      count: total,
+      until,
+      byDay,
+      byMonthDay,
+      byMonth,
+      bySetPos,
+      weekStart: weekStart ?? 1,
+    },
+    problems,
+  };
+}
+
+function part(text: string): Rule {
+  const { rule, problems } = read(text);
+
+  if (rule === undefined) {
+    throw new TypeError(
+      `Invalid RRULE: ${problems[0] ?? "the rule can't be read"}`,
+    );
+  }
+
+  return rule;
 }
 
 function fromColumns(columns: NonNullable<ExpandInput["columns"]>): Rule {
@@ -201,7 +442,10 @@ function fromColumns(columns: NonNullable<ExpandInput["columns"]>): Rule {
     frequency,
     interval: columns.interval ?? 1,
     count: columns.count,
-    until: columns.until,
+    until:
+      columns.until === undefined
+        ? undefined
+        : { kind: "instant", value: columns.until },
     byDay,
     byMonthDay: columns.monthDay === undefined ? [] : [columns.monthDay],
     byMonth: [],
@@ -277,6 +521,16 @@ function weekOf(
   return date.subtract({ days: delta });
 }
 
+/** `dates` limited to the months of BYMONTH, for DAILY and WEEKLY rules. */
+function inMonths(
+  rule: Rule,
+  dates: readonly Temporal.PlainDate[],
+): Temporal.PlainDate[] {
+  return rule.byMonth.length === 0
+    ? [...dates]
+    : dates.filter((date) => rule.byMonth.includes(date.month));
+}
+
 function periodDates(
   start: Temporal.ZonedDateTime,
   rule: Rule,
@@ -294,7 +548,17 @@ function periodDates(
       return [];
     }
 
-    return [date];
+    if (
+      rule.byMonthDay.length > 0 &&
+      !rule.byMonthDay.some(
+        (which) =>
+          monthDay(date.year, date.month, which)?.equals(date) === true,
+      )
+    ) {
+      return [];
+    }
+
+    return inMonths(rule, [date]);
   }
 
   if (rule.frequency === "WEEKLY") {
@@ -307,8 +571,11 @@ function periodDates(
         ? [{ ordinal: undefined, day: anchor.dayOfWeek }]
         : rule.byDay;
 
-    return days.map((item) =>
-      week.add({ days: (item.day - rule.weekStart + 7) % 7 }),
+    return inMonths(
+      rule,
+      days.map((item) =>
+        week.add({ days: (item.day - rule.weekStart + 7) % 7 }),
+      ),
     );
   }
 
@@ -317,12 +584,18 @@ function periodDates(
       ? anchor.add({ months: index * rule.interval })
       : anchor.add({ years: index * rule.interval });
 
-  const months = rule.byMonth.length === 0 ? [moved.month] : rule.byMonth;
+  // BYMONTH expands a YEARLY rule and limits a MONTHLY one.
+  const months =
+    rule.byMonth.length === 0
+      ? [moved.month]
+      : rule.frequency === "YEARLY"
+        ? rule.byMonth
+        : rule.byMonth.filter((month) => month === moved.month);
+
   const dates: Temporal.PlainDate[] = [];
+  const year = moved.year;
 
   for (const month of months) {
-    const year = rule.frequency === "YEARLY" ? moved.year : moved.year;
-
     if (rule.byDay.some((item) => item.ordinal !== undefined)) {
       for (const item of rule.byDay) {
         if (item.ordinal === undefined) {
@@ -359,7 +632,8 @@ function periodDates(
         }
       }
     } else {
-      const date = monthDay(year, month, moved.day);
+      // The day of dtstart, skipped in a month that lacks it (RFC 5545 3.3.10).
+      const date = monthDay(year, month, anchor.day);
 
       if (date) {
         dates.push(date);
@@ -439,10 +713,7 @@ export function expandRule(input: ExpandInput): Temporal.ZonedDateTime[] {
 
       const instant = when.toInstant();
 
-      if (
-        rule.until !== undefined &&
-        time.Instant.compare(instant, rule.until) > 0
-      ) {
+      if (rule.until !== undefined && past(rule.until, when)) {
         return found;
       }
 
@@ -471,6 +742,15 @@ export function expandRule(input: ExpandInput): Temporal.ZonedDateTime[] {
   }
 
   return found;
+}
+
+/** Whether `when` comes after UNTIL; a date UNTIL ends on its local day. */
+function past(until: Until, when: Temporal.ZonedDateTime): boolean {
+  const time = temporal();
+
+  return until.kind === "instant"
+    ? time.Instant.compare(when.toInstant(), until.value) > 0
+    : time.PlainDate.compare(when.toPlainDate(), until.value) > 0;
 }
 
 /** The first period index that can reach `from`, for a rule without COUNT. */
@@ -527,7 +807,16 @@ export interface RecurrenceRule {
   /** Default 1. */
   readonly interval: number;
   readonly count?: number;
+  /**
+   * `UNTIL` as a UTC date-time. A rule has at most one of `until` and
+   * `untilDate`.
+   */
   readonly until?: Temporal.Instant;
+  /**
+   * `UNTIL` as a date (`UNTIL=20261231`), the form an all-day series uses: the
+   * series ends on that day in its own time zone.
+   */
+  readonly untilDate?: Temporal.PlainDate;
   /** `BYDAY`; `ordinal` is the `1` of `1MO` and `-1` of `-1FR`. */
   readonly byDay: readonly {
     readonly day: number;
@@ -549,7 +838,8 @@ const FREQUENCY_NAME = {
 
 /**
  * Reads an `RRULE` value, with or without the `RRULE:` prefix, into its parts.
- * Throws a `TypeError` for a part it can't read, as `expandRule` does.
+ * Throws a `TypeError` for a rule `validateRrule` finds a problem in, as
+ * `expandRule` does.
  */
 export function parseRrule(text: string): RecurrenceRule {
   const rule = part(text);
@@ -558,7 +848,11 @@ export function parseRrule(text: string): RecurrenceRule {
     frequency: FREQUENCY_NAME[rule.frequency],
     interval: rule.interval,
     ...(rule.count === undefined ? {} : { count: rule.count }),
-    ...(rule.until === undefined ? {} : { until: rule.until }),
+    ...(rule.until === undefined
+      ? {}
+      : rule.until.kind === "instant"
+        ? { until: rule.until.value }
+        : { untilDate: rule.until.value }),
     byDay: rule.byDay.map((item) => ({
       day: item.day,
       ...(item.ordinal === undefined ? {} : { ordinal: item.ordinal }),
@@ -577,9 +871,12 @@ export function parseRrule(text: string): RecurrenceRule {
 export function formatRrule(
   rule: Partial<RecurrenceRule> & Pick<RecurrenceRule, "frequency">,
 ): string {
-  const until = rule.until
-    ?.toString({ smallestUnit: "second" })
-    .replaceAll(/[-:]/gu, "");
+  const until =
+    rule.until === undefined
+      ? rule.untilDate?.toString().replaceAll("-", "")
+      : rule.until
+          .toString({ smallestUnit: "second" })
+          .replaceAll(/[-:]/gu, "");
 
   const list = (name: string, values: readonly number[] | undefined) =>
     values === undefined || values.length === 0
@@ -605,6 +902,73 @@ export function formatRrule(
     ...(rule.count === undefined ? [] : [`COUNT=${rule.count}`]),
     ...(until === undefined ? [] : [`UNTIL=${until}`]),
   ].join(";");
+}
+
+/** What `normalizeRrule` knows about the series a rule belongs to. */
+export interface NormalizeRruleOptions {
+  /**
+   * The series starts on a date (an all-day series). RFC 5545 then wants a date
+   * UNTIL, so a UTC one becomes the day it falls on in `tz`; for a timed series
+   * a date UNTIL becomes the last second of that day in `tz`. Leave it out to
+   * keep UNTIL as written.
+   */
+  readonly allDay?: boolean;
+  /**
+   * The series' IANA time zone, for turning UNTIL into the other form. Default
+   * UTC.
+   */
+  readonly tz?: string;
+}
+
+/**
+ * The problems of an `RRULE` value, empty when `expandRule` and the SQL
+ * function `better_supabase.rrule_occurrences` can expand it. It refuses an
+ * unknown or repeated part, a part the expander can't follow (BYHOUR, BYWEEKNO
+ * and the other time and week parts, FREQ below DAILY), COUNT together with
+ * UNTIL and a BY value out of its RFC 5545 range. The SQL function
+ * `better_supabase.rrule_problem` returns the first of these.
+ */
+export function validateRrule(text: string): readonly string[] {
+  return read(text).problems;
+}
+
+/**
+ * The rule in one written form: upper case, FREQ first and the other parts in a
+ * fixed order, defaults (`INTERVAL=1`, `WKST=MO`) and the `RRULE:` prefix left
+ * out. The SQL function `better_supabase.rrule_normalize` writes the same text
+ * when no options are passed. Throws a `TypeError` naming the first problem
+ * `validateRrule` finds.
+ */
+export function normalizeRrule(
+  text: string,
+  options: NormalizeRruleOptions = {},
+): string {
+  const rule = parseRrule(text);
+  const tz = options.tz ?? "UTC";
+
+  if (options.allDay === true && rule.until !== undefined) {
+    const { until, ...rest } = rule;
+
+    return formatRrule({
+      ...rest,
+      untilDate: until.toZonedDateTimeISO(tz).toPlainDate(),
+    });
+  }
+
+  if (options.allDay === false && rule.untilDate !== undefined) {
+    const { untilDate, ...rest } = rule;
+
+    return formatRrule({
+      ...rest,
+      until: untilDate
+        .add({ days: 1 })
+        .toZonedDateTime({ timeZone: tz })
+        .toInstant()
+        .subtract({ seconds: 1 }),
+    });
+  }
+
+  return formatRrule(rule);
 }
 
 /** A weekday name for a column-format rule, 1 (Monday) through 7 (Sunday). */

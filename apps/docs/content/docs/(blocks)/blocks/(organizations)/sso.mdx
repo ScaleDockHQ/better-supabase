@@ -91,10 +91,16 @@ Change the record's prefix with `blocks.sso.options.txtPrefix`.
 
 ## Auto-join
 
-With `autoJoinRole` set, a user whose confirmed email is at the domain
-becomes a member with that role when they sign up, or when they confirm or
-change their email. Existing members keep their role. The owner role can't
-be an auto-join role.
+With `autoJoinRole` set, a user who signs in through one of the
+organization's SAML providers, with an email at one of its verified domains,
+becomes a member with that role. Only that SAML sign-in counts: a password or
+magic link sign-up with an address at the domain joins nothing, because the
+domain doesn't prove who controls the mailbox. Existing members keep their
+role. The owner role can't be an auto-join role.
+
+Domain names are stored in lowercase, so lookups ignore case. Internationalized
+names are given in their ASCII form (`xn--bcher-kva.example`), and a label with
+hyphens in its third and fourth place is refused unless it starts with `xn--`.
 
 ## SAML
 
@@ -137,7 +143,9 @@ if (match) await supabase.auth.signInWithSSO({ providerId: match.providerId });
 
 ## Enforcing SSO
 
-With `enforceSso` on, users at the domain must sign in through SAML.
+With `enforceSso` on, users at the domain must sign in through one of the
+organization's own SAML providers; a SAML sign-in through another
+organization's provider doesn't count.
 `sso_access_token_check` returns the event unchanged, or an error Supabase
 Auth shows instead of issuing a token when the user's domain enforces SSO
 and they signed in some other way. Call it first in your custom access token
@@ -173,8 +181,10 @@ with a password before the switch loses access at their next refresh.
 `/Groups` with filters, paging, `attributes`, PATCH, ETags and `/.search`,
 and the discovery endpoints `/ServiceProviderConfig`, `/ResourceTypes` and
 `/Schemas`. The identity provider authenticates with an
-[API key](/docs/blocks/api-keys) of the organization that has the `scim`
-scope:
+[API key](/docs/blocks/api-keys) of the organization that lists the `scim`
+scope by name; a key with the `*` scope is refused with 403. A missing or
+invalid key gets a 401 whose `WWW-Authenticate` header carries
+`error="invalid_token"` for an invalid one:
 
 ```ts title="app/scim/v2/[...path]/route.ts"
 import { createApiKeys } from "better-supabase/blocks/api-keys";
@@ -199,11 +209,34 @@ export {
 Give the identity provider `https://app.example.com/scim/v2` as the tenant
 URL and the key as the Bearer token. `/Me` and `/Bulk` answer 501.
 
-A SCIM user is linked to the auth user with the same email once that email
-is confirmed, and only when its domain is verified for the organization, so
-another organization's identity provider can't pull in outside accounts. A
-linked, active user is a member; a deactivated or deleted one is removed.
-The owner's membership is never changed.
+A SCIM user is linked to an auth user only through a SAML identity from one
+of the organization's own providers: first the identity whose NameID equals
+the SCIM `externalId`, else the one whose email is at a domain verified for
+the organization. Another organization's identity provider can't pull in
+outside accounts, and a password account with the same email is never
+linked. A linked, active user is a member. Owners keep their role.
+
+A deactivated or deleted user is deprovisioned in the same transaction by
+`deprovision_member`: the membership is removed, the user's pending approval
+requests in the organization are cancelled when approvals is installed,
+their authorization version is bumped, and their sessions end when sessions
+is installed. Deactivating the organization's only owner answers 409 with
+`scimType` `mutability`; another owner is removed like any member. Group
+names are unique in the organization (`uniqueness: "server"`).
+
+`onDeprovision` runs after a deprovisioning, for work outside the database
+such as revoking tokens your app issued. A throw is logged and the SCIM
+answer stays the same:
+
+```ts
+scimHandler({
+  transport,
+  keys,
+  onDeprovision: async ({ tenant, account, reason }) => {
+    await revokeAppTokens(tenant, account);
+  },
+});
+```
 
 The member's role comes from their groups. A group named like an assignable
 role (`admin`) grants that role; map other names with `groupRoles`. When a
@@ -326,6 +359,7 @@ A cursor belongs to the sort it came from, so start again from the first page wh
 | `list_sso_providers(tenant)`                                 | `authenticated`, `service_role`       | The organization's providers                          |
 | `sso_domain_for(email)`                                      | `anon`, `authenticated`               | The provider for an address at a verified domain      |
 | `sso_access_token_check(event)`                              | `service_role`, `supabase_auth_admin` | The event, or an error when the domain enforces SSO   |
+| `deprovision_member(tenant, member, end_sessions)`           | `service_role`                        | Removes a member and ends their access                |
 | `scim_save_user`, `scim_save_group` and the rest             | `service_role`                        | The storage behind `sqlScimStore`                     |
 | `scim_log_sync`, `list_scim_sync_log`, `purge_scim_sync_log` | `service_role`                        | The sync log, with `syncLog`                          |
 

@@ -13,6 +13,7 @@ import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { schemaPreamble } from "../shared.ts";
 import { aiChatDurable } from "./ai-chat-durable.ts";
+import { aiChatEvidenceUpgrade } from "./ai-chat-evidence.ts";
 import { aiChatFunctions } from "./ai-chat-functions.ts";
 import { sandboxFunctions, sandboxTable } from "./ai-chat-sandboxes.ts";
 import { AI_CHAT_CONTRIBUTES } from "./ai-chat-shares.ts";
@@ -79,6 +80,7 @@ const MESSAGES = {
 
 const RUNS = {
   id: "id",
+  tenant: "tenant_id",
   chat: "chat_id",
   owner: "owner_id",
   message: "assistant_message_id",
@@ -89,6 +91,14 @@ const RUNS = {
   status: "status",
   generation: "provider_generation_id",
   usage: "usage",
+  provider: "provider",
+  responseModel: "response_model",
+  finishReason: "finish_reason",
+  inputTokens: "input_tokens",
+  outputTokens: "output_tokens",
+  cacheReadTokens: "cache_read_tokens",
+  cacheWriteTokens: "cache_write_tokens",
+  reasoningTokens: "reasoning_tokens",
   cost: "cost_micro_usd",
   error: "error",
   startedAt: "started_at",
@@ -97,6 +107,7 @@ const RUNS = {
 
 const APPROVALS = {
   id: "approval_id",
+  tenant: "tenant_id",
   chat: "chat_id",
   owner: "owner_id",
   run: "run_id",
@@ -298,6 +309,7 @@ const NAMES: BlockSqlNames = {
     "temporaryTtl",
     "staleAfter",
     "sandboxIdleAfter",
+    "moderationRetention",
     "meterUsage",
     "inputMeter",
     "outputMeter",
@@ -354,19 +366,39 @@ const NAMES: BlockSqlNames = {
     },
     runs: {
       app: {},
-      optional: ["generation", "cost", "error"],
+      optional: [
+        "tenant",
+        "generation",
+        "provider",
+        "responseModel",
+        "finishReason",
+        "inputTokens",
+        "outputTokens",
+        "cacheReadTokens",
+        "cacheWriteTokens",
+        "reasoningTokens",
+        "cost",
+        "error",
+      ],
       typed: ["status"],
       name: "ai_runs",
       columns: RUNS,
-      lifecycle: { user: "owner" },
+      lifecycle: { user: "owner", tenant: "tenant" },
     },
     approvals: {
       app: {},
-      optional: ["message", "input", "reason", "signature", "decidedBy"],
+      optional: [
+        "tenant",
+        "message",
+        "input",
+        "reason",
+        "signature",
+        "decidedBy",
+      ],
       typed: ["decision"],
       name: "ai_tool_approvals",
       columns: APPROVALS,
-      lifecycle: { user: "owner" },
+      lifecycle: { user: "owner", tenant: "tenant" },
     },
     policies: {
       app: {},
@@ -504,6 +536,8 @@ export interface AiChatNames {
   readonly listTopic: string;
   readonly temporaryTtl: string;
   readonly staleAfter: string;
+  /** How long moderation events stay before `purge_ai_moderation_events`. */
+  readonly moderationRetention: string;
   /** Seconds a sandbox may sit unused before the idle-stop claim takes it. */
   readonly sandboxIdleAfter: number;
   /** The columns your schema files add, which the chats table gets. */
@@ -783,6 +817,7 @@ function namesOf(ctx: BlockSqlContext): AiChatNames {
     listTopic,
     temporaryTtl: intervalOption(ctx, "temporaryTtl", "1 day"),
     staleAfter: intervalOption(ctx, "staleAfter", "10 minutes"),
+    moderationRetention: intervalOption(ctx, "moderationRetention", "180 days"),
     sandboxIdleAfter: sandboxIdleAfter(ctx),
     chatExtras: extras.chats,
     extras,
@@ -933,6 +968,7 @@ function contract(): readonly BlockSqlContractFunction[] {
     fn("record_ai_moderation_event", ["jsonb"]),
     fn("list_ai_moderation_events", ["{id}", "integer"]),
     fn("purge_ai_chats", ["integer"], "integer"),
+    fn("purge_ai_moderation_events", ["integer"], "integer"),
     fn("get_ai_run", ["uuid"]),
     fn("list_ai_runs", ["uuid", "boolean", "integer"]),
     fn("ai_usage_by_user", ["{id}", "timestamptz", "timestamptz", "integer"]),
@@ -977,9 +1013,17 @@ export const AI_CHAT: BlockSqlDefinition = {
   ],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 6,
+  version: 7,
   names: NAMES,
   contract,
+  upgrades: [
+    {
+      from: 6,
+      description:
+        "ai_runs, ai_tool_approvals and ai_run_steps outlive their chat: chat_id takes nulls and its foreign key is on delete set null, so deleting a chat keeps the cost and approval evidence. ai_runs and ai_tool_approvals gain tenant_id (filled from the chat; the upgrade backfills it) and the data-lifecycle tenant purge deletes them. ai_runs gains provider, response_model, finish_reason and the bigint token columns input_tokens, output_tokens, cache_read_tokens, cache_write_tokens and reasoning_tokens (named after the OpenTelemetry gen_ai.usage attributes), which release_ai_chat_stream and set_ai_run_cost fill from the usage object; the upgrade backfills them from usage, reading the old cachedInputTokens key as cache_read_tokens. ai_usage_by_user returns cache_read_tokens instead of cached_input_tokens. ai_message_sources keeps only http and https URLs: the upgrade deletes the other rows and a check refuses them. purge_ai_moderation_events deletes moderation events older than options.moderationRetention (180 days by default).",
+      sql: (ctx) => aiChatEvidenceUpgrade(ctx),
+    },
+  ],
   build,
   topics: (ctx) => [
     `${topicOption(ctx, "topic", "ai-chat")}:{chatId}`,

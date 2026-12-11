@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@7 managed
--- @bsb-hash sha256:c948b10e40bc77ecfed559cf4a376c944450c133f6357e70f471f7f3bb2224e9
+-- @bsb-hash sha256:be21ae75da00ad66cf0cd1e043c246fd972e20444bd1799e9223d11ade826793
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -16,6 +16,8 @@ create table "better_supabase"."outbox_events" (
   "key" text,
   "payload" jsonb not null default '{}',
   "actor_id" uuid,
+  "traceparent" text,
+  "tracestate" text,
   "created_at" timestamptz not null default now(),
   "xid" xid8 not null default pg_current_xact_id()
 );
@@ -84,18 +86,23 @@ revoke all on "better_supabase"."outbox_dead_letters" from public, anon, authent
 grant all on "better_supabase"."outbox_dead_letters" to service_role;
 
 
--- create or replace can't change the return type of an earlier install.
+-- create or replace can't change the return type or the arguments of an
+-- earlier install.
 
 -- Appends an event in the caller's transaction, so it exists only if the
 -- transaction commits, and returns its id. A repeated key (per tenant)
--- returns the first event's id.
+-- returns the first event's id. The payload is at most 65536 bytes as JSON.
+-- traceparent and tracestate (W3C Trace Context) default to the request
+-- headers PostgREST exposes; a malformed traceparent is dropped, not refused.
 create or replace function "better_supabase"."emit_event"(
   event_type text,
   payload jsonb default '{}',
   subject text default null,
   tenant text default null,
   key text default null,
-  source text default null
+  source text default null,
+  traceparent text default null,
+  tracestate text default null
 )
 returns text
 language plpgsql
@@ -107,9 +114,29 @@ declare
   found_id text;
   v_run uuid := better_supabase.import_run();
   v_mode text;
+  v_headers jsonb := case
+    when traceparent is null then nullif(current_setting('request.headers', true), '')::jsonb
+  end;
+  v_traceparent text := left(coalesce(traceparent, v_headers ->> 'traceparent'), 55);
+  v_tracestate text := coalesce(tracestate, v_headers ->> 'tracestate');
 begin
   if event_type is null or btrim(event_type) = '' then
     raise exception 'An event needs a type' using errcode = '22023', hint = 'OUTBOX_TYPE_REQUIRED';
+  end if;
+  if octet_length(coalesce(payload, '{}')::text) > 65536 then
+    raise exception 'An event payload is at most 65536 bytes; store the data and send its id' using errcode = '22023', hint = 'OUTBOX_PAYLOAD_TOO_LARGE';
+  end if;
+  -- Version 00 has four fields; a later version's extra fields are cut off.
+  if v_traceparent is null
+    or v_traceparent !~ '^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$'
+    or left(v_traceparent, 2) = 'ff'
+    or substr(v_traceparent, 4, 32) = repeat('0', 32)
+    or substr(v_traceparent, 37, 16) = repeat('0', 16) then
+    v_traceparent := null;
+    v_tracestate := null;
+  end if;
+  if octet_length(v_tracestate) > 512 then
+    v_tracestate := null;
   end if;
   -- In import mode (ADR 0141) the run's imports.events policy decides: the
   -- event type's own entry, then the default, then skip.
@@ -132,8 +159,8 @@ begin
       return found_id;
     end if;
   end if;
-  insert into "better_supabase"."outbox_events" ("type", "payload", "source", "subject", "tenant_id", "key", "actor_id")
-  values (event_type, coalesce(payload, '{}'), source, coalesce(subject, payload ->> 'subject'), tenant::uuid, key, auth.uid())
+  insert into "better_supabase"."outbox_events" ("type", "payload", "source", "subject", "tenant_id", "key", "actor_id", "traceparent", "tracestate")
+  values (event_type, coalesce(payload, '{}'), source, coalesce(subject, payload ->> 'subject'), tenant::uuid, key, auth.uid(), v_traceparent, v_tracestate)
   on conflict do nothing
   returning "id"::text into found_id;
   if found_id is null then
@@ -144,8 +171,8 @@ begin
   return found_id;
 end;
 $$;
-revoke execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text) to service_role;
+revoke execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text, text, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text, text, text) to service_role;
 
 -- Registers a consumer. A new one starts after the latest event, or at the
 -- first with from_start. Registering again changes only its types. The start
@@ -255,7 +282,9 @@ begin
     'subject', e."subject",
     'tenant', e."tenant_id",
     'key', e."key",
-    'actor_id', e."actor_id"
+    'actor_id', e."actor_id",
+    'traceparent', e."traceparent",
+    'tracestate', e."tracestate"
   ) as event, row_number() over (order by e."xid", e."position") as n
     from "better_supabase"."outbox_events" e
     where (e."xid", e."position") > (c."cursor_xid", c."cursor_position")
@@ -355,7 +384,9 @@ begin
     'subject', e."subject",
     'tenant', e."tenant_id",
     'key', e."key",
-    'actor_id', e."actor_id"
+    'actor_id', e."actor_id",
+    'traceparent', e."traceparent",
+    'tracestate', e."tracestate"
   ), c."attempts", c."last_error"
     from "better_supabase"."outbox_events" e
     where e."position" = failed and (e."xid", e."position") > (c."cursor_xid", c."cursor_position")
@@ -425,7 +456,9 @@ as $$
     'subject', e."subject",
     'tenant', e."tenant_id",
     'key', e."key",
-    'actor_id', e."actor_id"
+    'actor_id', e."actor_id",
+    'traceparent', e."traceparent",
+    'tracestate', e."tracestate"
   ) as event, e."position" as position
     from "better_supabase"."outbox_events" e
     where e."position" > "outbox_history".after
@@ -581,7 +614,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@7 managed
--- @bsb-hash sha256:40119b212278f6d8dd7ee53816599ac0442791cbc098506faaf08d83022cda8b
+-- @bsb-hash sha256:5446b75a193dc231dcd34883e387bb158b46c23817274d5a40520991eafbc907
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -596,6 +629,8 @@ create table "better_supabase"."outbox_events" (
   "key" text,
   "payload" jsonb not null default '{}',
   "actor_id" uuid,
+  "traceparent" text,
+  "tracestate" text,
   "created_at" timestamptz not null default now(),
   "xid" xid8 not null default pg_current_xact_id()
 );
@@ -664,18 +699,23 @@ revoke all on "better_supabase"."outbox_dead_letters" from public, anon, authent
 grant all on "better_supabase"."outbox_dead_letters" to service_role;
 
 
--- create or replace can't change the return type of an earlier install.
+-- create or replace can't change the return type or the arguments of an
+-- earlier install.
 
 -- Appends an event in the caller's transaction, so it exists only if the
 -- transaction commits, and returns its id. A repeated key (per tenant)
--- returns the first event's id.
+-- returns the first event's id. The payload is at most 65536 bytes as JSON.
+-- traceparent and tracestate (W3C Trace Context) default to the request
+-- headers PostgREST exposes; a malformed traceparent is dropped, not refused.
 create or replace function "better_supabase"."emit_event"(
   event_type text,
   payload jsonb default '{}',
   subject text default null,
   tenant text default null,
   key text default null,
-  source text default null
+  source text default null,
+  traceparent text default null,
+  tracestate text default null
 )
 returns text
 language plpgsql
@@ -687,9 +727,29 @@ declare
   found_id text;
   v_run uuid := better_supabase.import_run();
   v_mode text;
+  v_headers jsonb := case
+    when traceparent is null then nullif(current_setting('request.headers', true), '')::jsonb
+  end;
+  v_traceparent text := left(coalesce(traceparent, v_headers ->> 'traceparent'), 55);
+  v_tracestate text := coalesce(tracestate, v_headers ->> 'tracestate');
 begin
   if event_type is null or btrim(event_type) = '' then
     raise exception 'An event needs a type' using errcode = '22023', hint = 'OUTBOX_TYPE_REQUIRED';
+  end if;
+  if octet_length(coalesce(payload, '{}')::text) > 65536 then
+    raise exception 'An event payload is at most 65536 bytes; store the data and send its id' using errcode = '22023', hint = 'OUTBOX_PAYLOAD_TOO_LARGE';
+  end if;
+  -- Version 00 has four fields; a later version's extra fields are cut off.
+  if v_traceparent is null
+    or v_traceparent !~ '^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$'
+    or left(v_traceparent, 2) = 'ff'
+    or substr(v_traceparent, 4, 32) = repeat('0', 32)
+    or substr(v_traceparent, 37, 16) = repeat('0', 16) then
+    v_traceparent := null;
+    v_tracestate := null;
+  end if;
+  if octet_length(v_tracestate) > 512 then
+    v_tracestate := null;
   end if;
   -- In import mode (ADR 0141) the run's imports.events policy decides: the
   -- event type's own entry, then the default, then skip.
@@ -712,8 +772,8 @@ begin
       return found_id;
     end if;
   end if;
-  insert into "better_supabase"."outbox_events" ("type", "payload", "source", "subject", "tenant_id", "key", "actor_id")
-  values (event_type, coalesce(payload, '{}'), source, coalesce(subject, payload ->> 'subject'), tenant::uuid, key, auth.uid())
+  insert into "better_supabase"."outbox_events" ("type", "payload", "source", "subject", "tenant_id", "key", "actor_id", "traceparent", "tracestate")
+  values (event_type, coalesce(payload, '{}'), source, coalesce(subject, payload ->> 'subject'), tenant::uuid, key, auth.uid(), v_traceparent, v_tracestate)
   on conflict do nothing
   returning "id"::text into found_id;
   if found_id is null then
@@ -724,8 +784,8 @@ begin
   return found_id;
 end;
 $$;
-revoke execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text) to service_role;
+revoke execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text, text, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text, text, text) to service_role;
 
 -- Registers a consumer. A new one starts after the latest event, or at the
 -- first with from_start. Registering again changes only its types. The start
@@ -835,7 +895,9 @@ begin
     'subject', e."subject",
     'tenant', e."tenant_id",
     'key', e."key",
-    'actor_id', e."actor_id"
+    'actor_id', e."actor_id",
+    'traceparent', e."traceparent",
+    'tracestate', e."tracestate"
   ) as event, row_number() over (order by e."xid", e."position") as n
     from "better_supabase"."outbox_events" e
     where (e."xid", e."position") > (c."cursor_xid", c."cursor_position")
@@ -935,7 +997,9 @@ begin
     'subject', e."subject",
     'tenant', e."tenant_id",
     'key', e."key",
-    'actor_id', e."actor_id"
+    'actor_id', e."actor_id",
+    'traceparent', e."traceparent",
+    'tracestate', e."tracestate"
   ), c."attempts", c."last_error"
     from "better_supabase"."outbox_events" e
     where e."position" = failed and (e."xid", e."position") > (c."cursor_xid", c."cursor_position")
@@ -1005,7 +1069,9 @@ as $$
     'subject', e."subject",
     'tenant', e."tenant_id",
     'key', e."key",
-    'actor_id', e."actor_id"
+    'actor_id', e."actor_id",
+    'traceparent', e."traceparent",
+    'tracestate', e."tracestate"
   ) as event, e."position" as position
     from "better_supabase"."outbox_events" e
     where e."position" > "outbox_history".after
@@ -1148,6 +1214,10 @@ create or replace trigger bsb_notify_work
   referencing new table as new_rows
   for each statement execute function "better_supabase"."outbox_notify"();
 
+create trigger bsb_updated_at before update on "better_supabase"."outbox_consumers"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block-data outbox
@@ -1165,7 +1235,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@7 managed
--- @bsb-hash sha256:30ae798cafaf32dd19676b868437eb993bba9c7ca754371c26f2be012faaff54
+-- @bsb-hash sha256:2ec455e1efdb1fce04c31e6487ead01bcee7e77f585886d312bbdac8a63baf3e
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1185,6 +1255,8 @@ create table "app_private"."outbox_events" (
   "key" text,
   "payload" jsonb not null default '{}',
   "actor_id" uuid,
+  "traceparent" text,
+  "tracestate" text,
   "created_at" timestamptz not null default now(),
   "xid" xid8 not null default pg_current_xact_id()
 );
@@ -1253,18 +1325,23 @@ revoke all on "app_private"."outbox_dead_letters" from public, anon, authenticat
 grant all on "app_private"."outbox_dead_letters" to service_role;
 
 
--- create or replace can't change the return type of an earlier install.
+-- create or replace can't change the return type or the arguments of an
+-- earlier install.
 
 -- Appends an event in the caller's transaction, so it exists only if the
 -- transaction commits, and returns its id. A repeated key (per tenant)
--- returns the first event's id.
+-- returns the first event's id. The payload is at most 65536 bytes as JSON.
+-- traceparent and tracestate (W3C Trace Context) default to the request
+-- headers PostgREST exposes; a malformed traceparent is dropped, not refused.
 create or replace function "app_private"."emit_event"(
   event_type text,
   payload jsonb default '{}',
   subject text default null,
   tenant text default null,
   key text default null,
-  source text default null
+  source text default null,
+  traceparent text default null,
+  tracestate text default null
 )
 returns text
 language plpgsql
@@ -1276,9 +1353,29 @@ declare
   found_id text;
   v_run uuid := better_supabase.import_run();
   v_mode text;
+  v_headers jsonb := case
+    when traceparent is null then nullif(current_setting('request.headers', true), '')::jsonb
+  end;
+  v_traceparent text := left(coalesce(traceparent, v_headers ->> 'traceparent'), 55);
+  v_tracestate text := coalesce(tracestate, v_headers ->> 'tracestate');
 begin
   if event_type is null or btrim(event_type) = '' then
     raise exception 'An event needs a type' using errcode = '22023', hint = 'OUTBOX_TYPE_REQUIRED';
+  end if;
+  if octet_length(coalesce(payload, '{}')::text) > 65536 then
+    raise exception 'An event payload is at most 65536 bytes; store the data and send its id' using errcode = '22023', hint = 'OUTBOX_PAYLOAD_TOO_LARGE';
+  end if;
+  -- Version 00 has four fields; a later version's extra fields are cut off.
+  if v_traceparent is null
+    or v_traceparent !~ '^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$'
+    or left(v_traceparent, 2) = 'ff'
+    or substr(v_traceparent, 4, 32) = repeat('0', 32)
+    or substr(v_traceparent, 37, 16) = repeat('0', 16) then
+    v_traceparent := null;
+    v_tracestate := null;
+  end if;
+  if octet_length(v_tracestate) > 512 then
+    v_tracestate := null;
   end if;
   -- In import mode (ADR 0141) the run's imports.events policy decides: the
   -- event type's own entry, then the default, then skip.
@@ -1301,8 +1398,8 @@ begin
       return found_id;
     end if;
   end if;
-  insert into "app_private"."outbox_events" ("type", "payload", "source", "subject", "tenant_id", "key", "actor_id")
-  values (event_type, coalesce(payload, '{}'), source, coalesce(subject, payload ->> 'subject'), tenant::uuid, key, auth.uid())
+  insert into "app_private"."outbox_events" ("type", "payload", "source", "subject", "tenant_id", "key", "actor_id", "traceparent", "tracestate")
+  values (event_type, coalesce(payload, '{}'), source, coalesce(subject, payload ->> 'subject'), tenant::uuid, key, auth.uid(), v_traceparent, v_tracestate)
   on conflict do nothing
   returning "id"::text into found_id;
   if found_id is null then
@@ -1313,8 +1410,8 @@ begin
   return found_id;
 end;
 $$;
-revoke execute on function "app_private"."emit_event"(text, jsonb, text, text, text, text) from public, anon, authenticated;
-grant execute on function "app_private"."emit_event"(text, jsonb, text, text, text, text) to service_role;
+revoke execute on function "app_private"."emit_event"(text, jsonb, text, text, text, text, text, text) from public, anon, authenticated;
+grant execute on function "app_private"."emit_event"(text, jsonb, text, text, text, text, text, text) to service_role;
 
 -- Registers a consumer. A new one starts after the latest event, or at the
 -- first with from_start. Registering again changes only its types. The start
@@ -1424,7 +1521,9 @@ begin
     'subject', e."subject",
     'tenant', e."tenant_id",
     'key', e."key",
-    'actor_id', e."actor_id"
+    'actor_id', e."actor_id",
+    'traceparent', e."traceparent",
+    'tracestate', e."tracestate"
   ) as event, row_number() over (order by e."xid", e."position") as n
     from "app_private"."outbox_events" e
     where (e."xid", e."position") > (c."cursor_xid", c."cursor_position")
@@ -1524,7 +1623,9 @@ begin
     'subject', e."subject",
     'tenant', e."tenant_id",
     'key', e."key",
-    'actor_id', e."actor_id"
+    'actor_id', e."actor_id",
+    'traceparent', e."traceparent",
+    'tracestate', e."tracestate"
   ), c."attempts", c."last_error"
     from "app_private"."outbox_events" e
     where e."position" = failed and (e."xid", e."position") > (c."cursor_xid", c."cursor_position")
@@ -1594,7 +1695,9 @@ as $$
     'subject', e."subject",
     'tenant', e."tenant_id",
     'key', e."key",
-    'actor_id', e."actor_id"
+    'actor_id', e."actor_id",
+    'traceparent', e."traceparent",
+    'tracestate', e."tracestate"
   ) as event, e."position" as position
     from "app_private"."outbox_events" e
     where e."position" > "outbox_history".after
@@ -1750,7 +1853,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@7 managed
--- @bsb-hash sha256:c031e6d42d5f11afb3099092af7e1728a9f91208835df48497d1fc4621a7a821
+-- @bsb-hash sha256:bff16b605893ec57926369116dfd692ade3e51193d30e5cd712adf04e6400267
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1765,6 +1868,8 @@ create table "better_supabase"."outbox_events" (
   "key" text,
   "payload" jsonb not null default '{}',
   "actor_id" uuid,
+  "traceparent" text,
+  "tracestate" text,
   "created_at" timestamptz not null default now(),
   "xid" xid8 not null default pg_current_xact_id()
 );
@@ -1833,18 +1938,23 @@ revoke all on "better_supabase"."outbox_dead_letters" from public, anon, authent
 grant all on "better_supabase"."outbox_dead_letters" to service_role;
 
 
--- create or replace can't change the return type of an earlier install.
+-- create or replace can't change the return type or the arguments of an
+-- earlier install.
 
 -- Appends an event in the caller's transaction, so it exists only if the
 -- transaction commits, and returns its id. A repeated key (per tenant)
--- returns the first event's id.
+-- returns the first event's id. The payload is at most 65536 bytes as JSON.
+-- traceparent and tracestate (W3C Trace Context) default to the request
+-- headers PostgREST exposes; a malformed traceparent is dropped, not refused.
 create or replace function "better_supabase"."emit_event"(
   event_type text,
   payload jsonb default '{}',
   subject text default null,
   tenant text default null,
   key text default null,
-  source text default null
+  source text default null,
+  traceparent text default null,
+  tracestate text default null
 )
 returns text
 language plpgsql
@@ -1856,9 +1966,29 @@ declare
   found_id text;
   v_run uuid := better_supabase.import_run();
   v_mode text;
+  v_headers jsonb := case
+    when traceparent is null then nullif(current_setting('request.headers', true), '')::jsonb
+  end;
+  v_traceparent text := left(coalesce(traceparent, v_headers ->> 'traceparent'), 55);
+  v_tracestate text := coalesce(tracestate, v_headers ->> 'tracestate');
 begin
   if event_type is null or btrim(event_type) = '' then
     raise exception 'An event needs a type' using errcode = '22023', hint = 'OUTBOX_TYPE_REQUIRED';
+  end if;
+  if octet_length(coalesce(payload, '{}')::text) > 65536 then
+    raise exception 'An event payload is at most 65536 bytes; store the data and send its id' using errcode = '22023', hint = 'OUTBOX_PAYLOAD_TOO_LARGE';
+  end if;
+  -- Version 00 has four fields; a later version's extra fields are cut off.
+  if v_traceparent is null
+    or v_traceparent !~ '^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$'
+    or left(v_traceparent, 2) = 'ff'
+    or substr(v_traceparent, 4, 32) = repeat('0', 32)
+    or substr(v_traceparent, 37, 16) = repeat('0', 16) then
+    v_traceparent := null;
+    v_tracestate := null;
+  end if;
+  if octet_length(v_tracestate) > 512 then
+    v_tracestate := null;
   end if;
   -- In import mode (ADR 0141) the run's imports.events policy decides: the
   -- event type's own entry, then the default, then skip.
@@ -1881,8 +2011,8 @@ begin
       return found_id;
     end if;
   end if;
-  insert into "better_supabase"."outbox_events" ("type", "payload", "source", "subject", "tenant_id", "key", "actor_id")
-  values (event_type, coalesce(payload, '{}'), source, coalesce(subject, payload ->> 'subject'), tenant::uuid, key, auth.uid())
+  insert into "better_supabase"."outbox_events" ("type", "payload", "source", "subject", "tenant_id", "key", "actor_id", "traceparent", "tracestate")
+  values (event_type, coalesce(payload, '{}'), source, coalesce(subject, payload ->> 'subject'), tenant::uuid, key, auth.uid(), v_traceparent, v_tracestate)
   on conflict do nothing
   returning "id"::text into found_id;
   if found_id is null then
@@ -1893,8 +2023,8 @@ begin
   return found_id;
 end;
 $$;
-revoke execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text) to service_role;
+revoke execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text, text, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text, text, text) to service_role;
 
 -- Registers a consumer. A new one starts after the latest event, or at the
 -- first with from_start. Registering again changes only its types. The start
@@ -2004,7 +2134,9 @@ begin
     'subject', e."subject",
     'tenant', e."tenant_id",
     'key', e."key",
-    'actor_id', e."actor_id"
+    'actor_id', e."actor_id",
+    'traceparent', e."traceparent",
+    'tracestate', e."tracestate"
   ) as event, row_number() over (order by e."xid", e."position") as n
     from "better_supabase"."outbox_events" e
     where (e."xid", e."position") > (c."cursor_xid", c."cursor_position")
@@ -2104,7 +2236,9 @@ begin
     'subject', e."subject",
     'tenant', e."tenant_id",
     'key', e."key",
-    'actor_id', e."actor_id"
+    'actor_id', e."actor_id",
+    'traceparent', e."traceparent",
+    'tracestate', e."tracestate"
   ), c."attempts", c."last_error"
     from "better_supabase"."outbox_events" e
     where e."position" = failed and (e."xid", e."position") > (c."cursor_xid", c."cursor_position")
@@ -2174,7 +2308,9 @@ as $$
     'subject', e."subject",
     'tenant', e."tenant_id",
     'key', e."key",
-    'actor_id', e."actor_id"
+    'actor_id', e."actor_id",
+    'traceparent', e."traceparent",
+    'tracestate', e."tracestate"
   ) as event, e."position" as position
     from "better_supabase"."outbox_events" e
     where e."position" > "outbox_history".after
@@ -2317,14 +2453,14 @@ create or replace trigger bsb_notify_work
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."emit_event"(event_type text, payload jsonb default '{}', subject text default null, tenant text default null, key text default null, source text default null)
+create or replace function "api"."emit_event"(event_type text, payload jsonb default '{}', subject text default null, tenant text default null, key text default null, source text default null, traceparent text default null, tracestate text default null)
 returns text
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."emit_event"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."emit_event"(text, jsonb, text, text, text, text) from public, anon, authenticated;
-grant execute on function "api"."emit_event"(text, jsonb, text, text, text, text) to service_role;
+as $$ select "better_supabase"."emit_event"($1, $2, $3, $4, $5, $6, $7, $8) $$;
+revoke execute on function "api"."emit_event"(text, jsonb, text, text, text, text, text, text) from public, anon, authenticated;
+grant execute on function "api"."emit_event"(text, jsonb, text, text, text, text, text, text) to service_role;
 
 create or replace function "api"."outbox_register"(consumer text, types text[] default null, from_start boolean default false)
 returns bigint
@@ -2427,7 +2563,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@7 managed
--- @bsb-hash sha256:e9f1e7b38dc8d31ef7dfb8a2a6017638e3a1fd924994c45d76e2f0699cfd4f20
+-- @bsb-hash sha256:40392b5acca20a1eb9668390575cd9043e679656d3aa9fe91942d2a0ac24dd64
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2485,18 +2621,23 @@ alter table "better_supabase"."outbox_dead_letters" enable row level security;
 grant all on "better_supabase"."outbox_dead_letters" to service_role;
 
 
--- create or replace can't change the return type of an earlier install.
+-- create or replace can't change the return type or the arguments of an
+-- earlier install.
 
 -- Appends an event in the caller's transaction, so it exists only if the
 -- transaction commits, and returns its id. A repeated key (per tenant)
--- returns the first event's id.
+-- returns the first event's id. The payload is at most 65536 bytes as JSON.
+-- traceparent and tracestate (W3C Trace Context) default to the request
+-- headers PostgREST exposes; a malformed traceparent is dropped, not refused.
 create or replace function "better_supabase"."emit_event"(
   event_type text,
   payload jsonb default '{}',
   subject text default null,
   tenant text default null,
   key text default null,
-  source text default null
+  source text default null,
+  traceparent text default null,
+  tracestate text default null
 )
 returns text
 language plpgsql
@@ -2508,9 +2649,29 @@ declare
   found_id text;
   v_run uuid := better_supabase.import_run();
   v_mode text;
+  v_headers jsonb := case
+    when traceparent is null then nullif(current_setting('request.headers', true), '')::jsonb
+  end;
+  v_traceparent text := left(coalesce(traceparent, v_headers ->> 'traceparent'), 55);
+  v_tracestate text := coalesce(tracestate, v_headers ->> 'tracestate');
 begin
   if event_type is null or btrim(event_type) = '' then
     raise exception 'An event needs a type' using errcode = '22023', hint = 'OUTBOX_TYPE_REQUIRED';
+  end if;
+  if octet_length(coalesce(payload, '{}')::text) > 65536 then
+    raise exception 'An event payload is at most 65536 bytes; store the data and send its id' using errcode = '22023', hint = 'OUTBOX_PAYLOAD_TOO_LARGE';
+  end if;
+  -- Version 00 has four fields; a later version's extra fields are cut off.
+  if v_traceparent is null
+    or v_traceparent !~ '^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$'
+    or left(v_traceparent, 2) = 'ff'
+    or substr(v_traceparent, 4, 32) = repeat('0', 32)
+    or substr(v_traceparent, 37, 16) = repeat('0', 16) then
+    v_traceparent := null;
+    v_tracestate := null;
+  end if;
+  if octet_length(v_tracestate) > 512 then
+    v_tracestate := null;
   end if;
   -- In import mode (ADR 0141) the run's imports.events policy decides: the
   -- event type's own entry, then the default, then skip.
@@ -2533,8 +2694,8 @@ begin
       return found_id;
     end if;
   end if;
-  insert into "better_supabase"."outbox_events" ("type", "payload", "source", "subject", "tenant_id", "key", "actor_id")
-  values (event_type, coalesce(payload, '{}'), source, coalesce(subject, payload ->> 'subject'), tenant::uuid, key, auth.uid())
+  insert into "better_supabase"."outbox_events" ("type", "payload", "source", "subject", "tenant_id", "key", "actor_id", "traceparent", "tracestate")
+  values (event_type, coalesce(payload, '{}'), source, coalesce(subject, payload ->> 'subject'), tenant::uuid, key, auth.uid(), v_traceparent, v_tracestate)
   on conflict do nothing
   returning "id"::text into found_id;
   if found_id is null then
@@ -2545,8 +2706,8 @@ begin
   return found_id;
 end;
 $$;
-revoke execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text) to service_role;
+revoke execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text, text, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text, text, text) to service_role;
 
 -- Registers a consumer. A new one starts after the latest event, or at the
 -- first with from_start. Registering again changes only its types. The start
@@ -2656,7 +2817,9 @@ begin
     'subject', e."subject",
     'tenant', e."tenant_id",
     'key', e."key",
-    'actor_id', e."actor_id"
+    'actor_id', e."actor_id",
+    'traceparent', e."traceparent",
+    'tracestate', e."tracestate"
   ) as event, row_number() over (order by e."xid", e."position") as n
     from "better_supabase"."outbox_events" e
     where (e."xid", e."position") > (c."cursor_xid", c."cursor_position")
@@ -2756,7 +2919,9 @@ begin
     'subject', e."subject",
     'tenant', e."tenant_id",
     'key', e."key",
-    'actor_id', e."actor_id"
+    'actor_id', e."actor_id",
+    'traceparent', e."traceparent",
+    'tracestate', e."tracestate"
   ), c."attempts", c."last_error"
     from "better_supabase"."outbox_events" e
     where e."position" = failed and (e."xid", e."position") > (c."cursor_xid", c."cursor_position")
@@ -2826,7 +2991,9 @@ as $$
     'subject', e."subject",
     'tenant', e."tenant_id",
     'key', e."key",
-    'actor_id', e."actor_id"
+    'actor_id', e."actor_id",
+    'traceparent', e."traceparent",
+    'tracestate', e."tracestate"
   ) as event, e."position" as position
     from "better_supabase"."outbox_events" e
     where e."position" > "outbox_history".after
@@ -2982,7 +3149,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_023_outbox.sql
 -- better-supabase module: outbox
 -- @bsb-block outbox@7 managed
--- @bsb-hash sha256:03deb0cba885e098f16e474c61fe9e0c3d9551eb0f92abd9ba935819c46e27ea
+-- @bsb-hash sha256:8cdedba5668444d2c59d5be116860cda10e00e2a0d9dd20c6869dde08761a63e
 -- Events written in the same transaction as the change, read by named consumers with their own cursor and lease, kept for history and relayed as CloudEvents.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2997,6 +3164,8 @@ create table "better_supabase"."outbox_events" (
   "key" text,
   "payload" jsonb not null default '{}',
   "actor_id" uuid,
+  "traceparent" text,
+  "tracestate" text,
   "created_at" timestamptz not null default now(),
   "xid" xid8 not null default pg_current_xact_id()
 );
@@ -3065,18 +3234,23 @@ revoke all on "better_supabase"."outbox_dead_letters" from public, anon, authent
 grant all on "better_supabase"."outbox_dead_letters" to service_role;
 
 
--- create or replace can't change the return type of an earlier install.
+-- create or replace can't change the return type or the arguments of an
+-- earlier install.
 
 -- Appends an event in the caller's transaction, so it exists only if the
 -- transaction commits, and returns its id. A repeated key (per tenant)
--- returns the first event's id.
+-- returns the first event's id. The payload is at most 65536 bytes as JSON.
+-- traceparent and tracestate (W3C Trace Context) default to the request
+-- headers PostgREST exposes; a malformed traceparent is dropped, not refused.
 create or replace function "better_supabase"."emit_event"(
   event_type text,
   payload jsonb default '{}',
   subject text default null,
   tenant text default null,
   key text default null,
-  source text default null
+  source text default null,
+  traceparent text default null,
+  tracestate text default null
 )
 returns text
 language plpgsql
@@ -3088,9 +3262,29 @@ declare
   found_id text;
   v_run uuid := better_supabase.import_run();
   v_mode text;
+  v_headers jsonb := case
+    when traceparent is null then nullif(current_setting('request.headers', true), '')::jsonb
+  end;
+  v_traceparent text := left(coalesce(traceparent, v_headers ->> 'traceparent'), 55);
+  v_tracestate text := coalesce(tracestate, v_headers ->> 'tracestate');
 begin
   if event_type is null or btrim(event_type) = '' then
     raise exception 'An event needs a type' using errcode = '22023', hint = 'OUTBOX_TYPE_REQUIRED';
+  end if;
+  if octet_length(coalesce(payload, '{}')::text) > 65536 then
+    raise exception 'An event payload is at most 65536 bytes; store the data and send its id' using errcode = '22023', hint = 'OUTBOX_PAYLOAD_TOO_LARGE';
+  end if;
+  -- Version 00 has four fields; a later version's extra fields are cut off.
+  if v_traceparent is null
+    or v_traceparent !~ '^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$'
+    or left(v_traceparent, 2) = 'ff'
+    or substr(v_traceparent, 4, 32) = repeat('0', 32)
+    or substr(v_traceparent, 37, 16) = repeat('0', 16) then
+    v_traceparent := null;
+    v_tracestate := null;
+  end if;
+  if octet_length(v_tracestate) > 512 then
+    v_tracestate := null;
   end if;
   -- In import mode (ADR 0141) the run's imports.events policy decides: the
   -- event type's own entry, then the default, then skip.
@@ -3113,8 +3307,8 @@ begin
       return found_id;
     end if;
   end if;
-  insert into "better_supabase"."outbox_events" ("type", "payload", "source", "subject", "org_id", "key", "actor_id")
-  values (event_type, coalesce(payload, '{}'), source, coalesce(subject, payload ->> 'subject'), tenant::uuid, key, auth.uid())
+  insert into "better_supabase"."outbox_events" ("type", "payload", "source", "subject", "org_id", "key", "actor_id", "traceparent", "tracestate")
+  values (event_type, coalesce(payload, '{}'), source, coalesce(subject, payload ->> 'subject'), tenant::uuid, key, auth.uid(), v_traceparent, v_tracestate)
   on conflict do nothing
   returning "id"::text into found_id;
   if found_id is null then
@@ -3125,8 +3319,8 @@ begin
   return found_id;
 end;
 $$;
-revoke execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text) to service_role;
+revoke execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text, text, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text, text, text) to service_role;
 
 -- Registers a consumer. A new one starts after the latest event, or at the
 -- first with from_start. Registering again changes only its types. The start
@@ -3236,7 +3430,9 @@ begin
     'subject', e."subject",
     'tenant', e."org_id",
     'key', e."key",
-    'actor_id', e."actor_id"
+    'actor_id', e."actor_id",
+    'traceparent', e."traceparent",
+    'tracestate', e."tracestate"
   ) as event, row_number() over (order by e."xid", e."position") as n
     from "better_supabase"."outbox_events" e
     where (e."xid", e."position") > (c."cursor_xid", c."cursor_position")
@@ -3336,7 +3532,9 @@ begin
     'subject', e."subject",
     'tenant', e."org_id",
     'key', e."key",
-    'actor_id', e."actor_id"
+    'actor_id', e."actor_id",
+    'traceparent', e."traceparent",
+    'tracestate', e."tracestate"
   ), c."attempts", c."last_error"
     from "better_supabase"."outbox_events" e
     where e."position" = failed and (e."xid", e."position") > (c."cursor_xid", c."cursor_position")
@@ -3406,7 +3604,9 @@ as $$
     'subject', e."subject",
     'tenant', e."org_id",
     'key', e."key",
-    'actor_id', e."actor_id"
+    'actor_id', e."actor_id",
+    'traceparent', e."traceparent",
+    'tracestate', e."tracestate"
   ) as event, e."position" as position
     from "better_supabase"."outbox_events" e
     where e."position" > "outbox_history".after

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { FilterQuery } from "../../src/list/filter-query.ts";
 
+import { encodePageCursor } from "../../src/core/cursor.ts";
 import { dbError } from "../../src/core/errors.ts";
 import { AsyncResult, err, ok } from "../../src/core/result.ts";
 import {
@@ -16,6 +17,8 @@ const surface = {
   filters: ["status", "category", "ownerId"],
   search: true,
 };
+
+const CURSOR = encodePageCursor(["3", "abc"]);
 
 const list = defineEntityListQuery(surface, {
   entity: "risks.risk",
@@ -45,7 +48,7 @@ describe("parse", () => {
   it("reads q, sort, filters, after and limit", () => {
     const parsed = list.parse(
       new URLSearchParams(
-        "q=fire&sort=residualScore:desc&status=open,closed&ownerId=u1&after=3&after=abc&limit=10",
+        `q=fire&sort=residualScore:desc&status=open,closed&ownerId=u1&after=${CURSOR}&limit=10`,
       ),
     );
 
@@ -55,7 +58,7 @@ describe("parse", () => {
         q: "fire",
         sort: { by: "residualScore", direction: "desc" },
         filters: { status: ["open", "closed"], ownerId: ["u1"] },
-        after: ["3", "abc"],
+        after: CURSOR,
         limit: 10,
       },
     });
@@ -112,7 +115,7 @@ describe("parse", () => {
       q: "fire",
       sort: { by: "number", direction: "asc" as const },
       filters: { status: ["open", "closed"] },
-      after: ["1", "2"],
+      after: CURSOR,
       limit: 5,
     };
 
@@ -184,7 +187,7 @@ describe("multi-column sort (ADR 0896)", () => {
         { by: "number", direction: "asc" as const },
         { by: "residualScore" },
       ],
-      after: ["1", "2"],
+      after: CURSOR,
     };
 
     const params = list.toSearchParams(value);
@@ -327,7 +330,7 @@ describe("schema", () => {
     expect(issues("text")).toStrictEqual([undefined]);
 
     expect(
-      issues({ q: 1, sort: {}, filters: { a: "x" }, after: "1", limit: "9" }),
+      issues({ q: 1, sort: {}, filters: { a: "x" }, after: ["1"], limit: "9" }),
     ).toStrictEqual([["q"], ["sort"], ["filters"], ["after"], ["limit"]]);
 
     expect(

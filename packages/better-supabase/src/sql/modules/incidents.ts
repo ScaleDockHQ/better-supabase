@@ -385,7 +385,7 @@ create table if not exists ${incidents} (
   check ((${i("status")} = 'resolved') = (${i("resolvedAt")} is not null)),
   unique (${i("tenant")}, ${i("id")})
 );${appKey("incidents", "tenant_id", `${i("tenant")}, ${i("id")}`)}
-create index if not exists ${name("incidents", "tenant_idx")} on ${incidents} (${i("tenant")}, ${i("startedAt")} desc);
+create index if not exists ${name("incidents", "tenant_idx")} on ${incidents} (${i("tenant")}, ${i("startedAt")} desc, ${i("id")} desc);
 create index if not exists ${name("incidents", "open_idx")} on ${incidents} (${i("tenant")}) where ${i("status")} <> 'resolved';${
     ctx.has("incidents", "commander")
       ? `
@@ -541,7 +541,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     { name: "page_incidents", args: ["{id}", "jsonb"], returns: "jsonb" },
     {
       name: "list_incidents",
-      args: ["{id}", "text", "text", "uuid", "timestamptz", "integer"],
+      args: ["{id}", "text", "text", "uuid", "timestamptz", "uuid", "integer"],
       returns: "jsonb",
     },
     {

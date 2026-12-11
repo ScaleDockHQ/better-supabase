@@ -1,6 +1,6 @@
 -- better-supabase module: agents
--- @bsb-block agents@2 managed
--- @bsb-hash sha256:a9c510c9a4bdfd76d0245a7f371adcc60c1b858e9fc6f3a25d9f7defae40792e
+-- @bsb-block agents@3 managed
+-- @bsb-hash sha256:f94a85268affbc95707bd620369e2e7a5c0cd36d6a5ee365aa228599d33365ed
 -- Custom assistants with instructions, a model, tools, connectors, knowledge scopes and starters; private until published to the organization or the public store, with installs, ratings and provider skills.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -23,6 +23,7 @@ create table "better_supabase"."agents" (
   "starters" jsonb not null default '[]' constraint bsb_agents_starters_check check (jsonb_typeof("starters") = 'array'),
   "visibility" text not null default 'private' constraint bsb_agents_visibility_check check ("visibility" in ('private', 'organization', 'public')),
   "published_at" timestamptz,
+  "published_version" integer constraint bsb_agents_published_version_check check ("published_version" >= 1),
   "install_count" integer not null default 0,
   "rating_count" integer not null default 0,
   "rating_sum" integer not null default 0,
@@ -45,6 +46,7 @@ create table "better_supabase"."agent_installs" (
   "agent_id" uuid not null references "better_supabase"."agents" ("id") on delete cascade,
   "user_id" uuid not null references auth.users (id) on delete cascade,
   "tenant_id" uuid not null,
+  "version" integer constraint bsb_agent_installs_version_check check ("version" >= 1),
   "installed_at" timestamptz not null default now(),
   primary key ("agent_id", "user_id", "tenant_id")
 );
@@ -71,6 +73,29 @@ revoke all on "better_supabase"."agent_ratings" from public, anon, authenticated
 grant select on "better_supabase"."agent_ratings" to authenticated;
 grant all on "better_supabase"."agent_ratings" to service_role;
 create policy bsb_agent_ratings_read on "better_supabase"."agent_ratings"
+  for select to authenticated
+  using (exists (select 1 from "better_supabase"."agents" x where x."id" = "agent_id"));
+
+-- What an agent looked like each time it was published. Readers who don't own
+-- the agent read the version their install pins, or else the latest published
+-- one, so an edit stays a draft until the owner publishes again.
+create table "better_supabase"."agent_versions" (
+  "id" uuid primary key default gen_random_uuid(),
+  "agent_id" uuid not null references "better_supabase"."agents" ("id") on delete cascade,
+  "tenant_id" uuid not null,
+  "version" integer not null constraint bsb_agent_versions_version_check check ("version" >= 1),
+  "snapshot" jsonb not null constraint bsb_agent_versions_snapshot_check check (jsonb_typeof("snapshot") = 'object'),
+  "published_by" uuid references auth.users (id) on delete set null,
+  "created_at" timestamptz not null default now(),
+  unique ("agent_id", "version")
+);
+create index agent_versions_tenant_idx on "better_supabase"."agent_versions" ("tenant_id");
+create index agent_versions_published_by_idx on "better_supabase"."agent_versions" ("published_by") where "published_by" is not null;
+alter table "better_supabase"."agent_versions" enable row level security;
+revoke all on "better_supabase"."agent_versions" from public, anon, authenticated;
+grant select on "better_supabase"."agent_versions" to authenticated;
+grant all on "better_supabase"."agent_versions" to service_role;
+create policy bsb_agent_versions_read on "better_supabase"."agent_versions"
   for select to authenticated
   using (exists (select 1 from "better_supabase"."agents" x where x."id" = "agent_id"));
 
@@ -174,7 +199,7 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'agentId', v_row."id", 'slug', v_row."slug")
   );
   end if;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'slug', v_row."slug", 'name', v_row."name", 'description', v_row."description", 'instructions', v_row."instructions", 'model', v_row."model", 'tools', v_row."tools", 'connector_ids', v_row."connector_ids", 'knowledge_scope', v_row."knowledge_scope", 'starters', v_row."starters", 'visibility', v_row."visibility", 'published_at', v_row."published_at", 'install_count', v_row."install_count", 'rating_count', v_row."rating_count", 'rating_sum', v_row."rating_sum", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at", 'archived_at', v_row."archived_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'slug', v_row."slug", 'name', v_row."name", 'description', v_row."description", 'instructions', v_row."instructions", 'model', v_row."model", 'tools', v_row."tools", 'connector_ids', v_row."connector_ids", 'knowledge_scope', v_row."knowledge_scope", 'starters', v_row."starters", 'visibility', v_row."visibility", 'published_at', v_row."published_at", 'published_version', v_row."published_version", 'install_count', v_row."install_count", 'rating_count', v_row."rating_count", 'rating_sum', v_row."rating_sum", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at", 'archived_at', v_row."archived_at");
 exception
   when unique_violation then
     raise exception 'an agent with slug % exists', upsert_agent.fields ->> 'slug' using errcode = '23505', hint = 'AGENT_SLUG_TAKEN';
@@ -185,6 +210,9 @@ grant execute on function "better_supabase"."upsert_agent"(uuid, uuid, jsonb) to
 
 -- Publishes an agent to the organization or the public store, or makes it
 -- private again. The owner needs 'agents.publish'; a moderator may always unpublish.
+-- Publishing freezes the agent's instructions, model, tools, connectors,
+-- knowledge scopes and starters as a new version when they changed since the
+-- last one; readers run that version until the next publish.
 create or replace function "better_supabase"."publish_agent"(id uuid, visibility text)
 returns jsonb
 language plpgsql
@@ -193,6 +221,7 @@ set search_path = ''
 as $$
 declare
   v_row "better_supabase"."agents"%rowtype;
+  v_version integer;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -211,13 +240,22 @@ begin
     or (coalesce(v_row."owner_id" = auth.uid(), false) and coalesce(better_supabase.can('tenant', v_row."tenant_id", 'agents.publish'), false))) then
     raise exception 'you may not publish agents here' using errcode = '42501', hint = 'AGENT_FORBIDDEN';
   end if;
+  v_version := v_row."published_version";
+  if publish_agent.visibility <> 'private' and (v_version is null or jsonb_build_object('name', v_row."name", 'description', v_row."description", 'instructions', v_row."instructions", 'model', v_row."model", 'tools', v_row."tools", 'connector_ids', v_row."connector_ids", 'knowledge_scope', v_row."knowledge_scope", 'starters', v_row."starters") is distinct from (
+    select pv."snapshot" from "better_supabase"."agent_versions" pv where pv."agent_id" = v_row."id" and pv."version" = v_version
+  )) then
+    select coalesce(max(pv."version"), 0) + 1 into v_version from "better_supabase"."agent_versions" pv where pv."agent_id" = v_row."id";
+    insert into "better_supabase"."agent_versions" ("agent_id", "tenant_id", "version", "snapshot", "published_by")
+    values (v_row."id", v_row."tenant_id", v_version, jsonb_build_object('name', v_row."name", 'description', v_row."description", 'instructions', v_row."instructions", 'model', v_row."model", 'tools', v_row."tools", 'connector_ids', v_row."connector_ids", 'knowledge_scope', v_row."knowledge_scope", 'starters', v_row."starters"), auth.uid());
+  end if;
   update "better_supabase"."agents" x set
     "visibility" = publish_agent.visibility,
     "published_at" = case when publish_agent.visibility = 'private' then null else coalesce(x."published_at", now()) end,
+    "published_version" = v_version,
     "updated_at" = now()
   where x."id" = v_row."id"
   returning * into v_row;
-  perform "better_supabase".emit_event('agent.published', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'agentId', v_row."id", 'slug', v_row."slug", 'visibility', publish_agent.visibility), 'organizations/' || v_row."tenant_id"::text || '/agents/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/agents');
+  perform "better_supabase".emit_event('agent.published', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'agentId', v_row."id", 'slug', v_row."slug", 'visibility', publish_agent.visibility, 'version', v_version), 'organizations/' || v_row."tenant_id"::text || '/agents/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/agents');
   perform better_supabase.audit_event(
     event_type => 'agent.published',
     category => 'ai',
@@ -225,9 +263,9 @@ begin
     record_id => v_row."id"::text,
     target_label => v_row."name",
     tenant => (v_row."tenant_id")::uuid,
-    metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'agentId', v_row."id", 'slug', v_row."slug", 'visibility', publish_agent.visibility)
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'agentId', v_row."id", 'slug', v_row."slug", 'visibility', publish_agent.visibility, 'version', v_version)
   );
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'slug', v_row."slug", 'name', v_row."name", 'description', v_row."description", 'instructions', v_row."instructions", 'model', v_row."model", 'tools', v_row."tools", 'connector_ids', v_row."connector_ids", 'knowledge_scope', v_row."knowledge_scope", 'starters', v_row."starters", 'visibility', v_row."visibility", 'published_at', v_row."published_at", 'install_count', v_row."install_count", 'rating_count', v_row."rating_count", 'rating_sum', v_row."rating_sum", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at", 'archived_at', v_row."archived_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'slug', v_row."slug", 'name', v_row."name", 'description', v_row."description", 'instructions', v_row."instructions", 'model', v_row."model", 'tools', v_row."tools", 'connector_ids', v_row."connector_ids", 'knowledge_scope', v_row."knowledge_scope", 'starters', v_row."starters", 'visibility', v_row."visibility", 'published_at', v_row."published_at", 'published_version', v_row."published_version", 'install_count', v_row."install_count", 'rating_count', v_row."rating_count", 'rating_sum', v_row."rating_sum", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at", 'archived_at', v_row."archived_at");
 end;
 $$;
 revoke execute on function "better_supabase"."publish_agent"(uuid, text) from public, anon;
@@ -251,7 +289,7 @@ begin
     raise exception 'agent % not found', archive_agent.id using errcode = 'P0002', hint = 'AGENT_NOT_FOUND';
   end if;
   if (v_row."archived_at" is not null) = true then
-    return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'slug', v_row."slug", 'name', v_row."name", 'description', v_row."description", 'instructions', v_row."instructions", 'model', v_row."model", 'tools', v_row."tools", 'connector_ids', v_row."connector_ids", 'knowledge_scope', v_row."knowledge_scope", 'starters', v_row."starters", 'visibility', v_row."visibility", 'published_at', v_row."published_at", 'install_count', v_row."install_count", 'rating_count', v_row."rating_count", 'rating_sum', v_row."rating_sum", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at", 'archived_at', v_row."archived_at");
+    return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'slug', v_row."slug", 'name', v_row."name", 'description', v_row."description", 'instructions', v_row."instructions", 'model', v_row."model", 'tools', v_row."tools", 'connector_ids', v_row."connector_ids", 'knowledge_scope', v_row."knowledge_scope", 'starters', v_row."starters", 'visibility', v_row."visibility", 'published_at', v_row."published_at", 'published_version', v_row."published_version", 'install_count', v_row."install_count", 'rating_count', v_row."rating_count", 'rating_sum', v_row."rating_sum", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at", 'archived_at', v_row."archived_at");
   end if;
   update "better_supabase"."agents" x set "archived_at" = now(), "updated_at" = now()
   where x."id" = v_row."id"
@@ -266,7 +304,7 @@ begin
     tenant => (v_row."tenant_id")::uuid,
     metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'agentId', v_row."id", 'slug', v_row."slug")
   );
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'slug', v_row."slug", 'name', v_row."name", 'description', v_row."description", 'instructions', v_row."instructions", 'model', v_row."model", 'tools', v_row."tools", 'connector_ids', v_row."connector_ids", 'knowledge_scope', v_row."knowledge_scope", 'starters', v_row."starters", 'visibility', v_row."visibility", 'published_at', v_row."published_at", 'install_count', v_row."install_count", 'rating_count', v_row."rating_count", 'rating_sum', v_row."rating_sum", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at", 'archived_at', v_row."archived_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'slug', v_row."slug", 'name', v_row."name", 'description', v_row."description", 'instructions', v_row."instructions", 'model', v_row."model", 'tools', v_row."tools", 'connector_ids', v_row."connector_ids", 'knowledge_scope', v_row."knowledge_scope", 'starters', v_row."starters", 'visibility', v_row."visibility", 'published_at', v_row."published_at", 'published_version', v_row."published_version", 'install_count', v_row."install_count", 'rating_count', v_row."rating_count", 'rating_sum', v_row."rating_sum", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at", 'archived_at', v_row."archived_at");
 end;
 $$;
 revoke execute on function "better_supabase"."archive_agent"(uuid) from public, anon;
@@ -290,7 +328,7 @@ begin
     raise exception 'agent % not found', restore_agent.id using errcode = 'P0002', hint = 'AGENT_NOT_FOUND';
   end if;
   if (v_row."archived_at" is not null) = false then
-    return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'slug', v_row."slug", 'name', v_row."name", 'description', v_row."description", 'instructions', v_row."instructions", 'model', v_row."model", 'tools', v_row."tools", 'connector_ids', v_row."connector_ids", 'knowledge_scope', v_row."knowledge_scope", 'starters', v_row."starters", 'visibility', v_row."visibility", 'published_at', v_row."published_at", 'install_count', v_row."install_count", 'rating_count', v_row."rating_count", 'rating_sum', v_row."rating_sum", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at", 'archived_at', v_row."archived_at");
+    return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'slug', v_row."slug", 'name', v_row."name", 'description', v_row."description", 'instructions', v_row."instructions", 'model', v_row."model", 'tools', v_row."tools", 'connector_ids', v_row."connector_ids", 'knowledge_scope', v_row."knowledge_scope", 'starters', v_row."starters", 'visibility', v_row."visibility", 'published_at', v_row."published_at", 'published_version', v_row."published_version", 'install_count', v_row."install_count", 'rating_count', v_row."rating_count", 'rating_sum', v_row."rating_sum", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at", 'archived_at', v_row."archived_at");
   end if;
   update "better_supabase"."agents" x set "archived_at" = null, "updated_at" = now()
   where x."id" = v_row."id"
@@ -305,7 +343,7 @@ begin
     tenant => (v_row."tenant_id")::uuid,
     metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'agentId', v_row."id", 'slug', v_row."slug")
   );
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'slug', v_row."slug", 'name', v_row."name", 'description', v_row."description", 'instructions', v_row."instructions", 'model', v_row."model", 'tools', v_row."tools", 'connector_ids', v_row."connector_ids", 'knowledge_scope', v_row."knowledge_scope", 'starters', v_row."starters", 'visibility', v_row."visibility", 'published_at', v_row."published_at", 'install_count', v_row."install_count", 'rating_count', v_row."rating_count", 'rating_sum', v_row."rating_sum", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at", 'archived_at', v_row."archived_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'slug', v_row."slug", 'name', v_row."name", 'description', v_row."description", 'instructions', v_row."instructions", 'model', v_row."model", 'tools', v_row."tools", 'connector_ids', v_row."connector_ids", 'knowledge_scope', v_row."knowledge_scope", 'starters', v_row."starters", 'visibility', v_row."visibility", 'published_at', v_row."published_at", 'published_version', v_row."published_version", 'install_count', v_row."install_count", 'rating_count', v_row."rating_count", 'rating_sum', v_row."rating_sum", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at", 'archived_at', v_row."archived_at");
 end;
 $$;
 revoke execute on function "better_supabase"."restore_agent"(uuid) from public, anon;
@@ -351,7 +389,9 @@ $$;
 revoke execute on function "better_supabase"."purge_agent"(uuid) from public, anon;
 grant execute on function "better_supabase"."purge_agent"(uuid) to authenticated, service_role;
 
--- An agent by id or by slug in a tenant, with its skills, when the caller may read it.
+-- An agent by id or by slug in a tenant, with its skills, when the caller may
+-- read it: the draft for its owner, the pinned or published version for anyone
+-- else.
 create or replace function "better_supabase"."get_agent"(id uuid default null, tenant uuid default null, slug text default null)
 returns jsonb
 language plpgsql
@@ -368,7 +408,15 @@ begin
   if not found then
     return null;
   end if;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'slug', v_row."slug", 'name', v_row."name", 'description', v_row."description", 'instructions', v_row."instructions", 'model', v_row."model", 'tools', v_row."tools", 'connector_ids', v_row."connector_ids", 'knowledge_scope', v_row."knowledge_scope", 'starters', v_row."starters", 'visibility', v_row."visibility", 'published_at', v_row."published_at", 'install_count', v_row."install_count", 'rating_count', v_row."rating_count", 'rating_sum', v_row."rating_sum", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at", 'archived_at', v_row."archived_at") || jsonb_build_object(
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'slug', v_row."slug", 'name', v_row."name", 'description', v_row."description", 'instructions', v_row."instructions", 'model', v_row."model", 'tools', v_row."tools", 'connector_ids', v_row."connector_ids", 'knowledge_scope', v_row."knowledge_scope", 'starters', v_row."starters", 'visibility', v_row."visibility", 'published_at', v_row."published_at", 'published_version', v_row."published_version", 'install_count', v_row."install_count", 'rating_count', v_row."rating_count", 'rating_sum', v_row."rating_sum", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at", 'archived_at', v_row."archived_at") || jsonb_build_object('has_unpublished_changes', v_row."published_version" is null or jsonb_build_object('name', v_row."name", 'description', v_row."description", 'instructions', v_row."instructions", 'model', v_row."model", 'tools', v_row."tools", 'connector_ids', v_row."connector_ids", 'knowledge_scope', v_row."knowledge_scope", 'starters', v_row."starters") is distinct from (select pv."snapshot" from "better_supabase"."agent_versions" pv where pv."agent_id" = v_row."id" and pv."version" = v_row."published_version"), 'version', null) || coalesce(case when coalesce(v_row."owner_id" = auth.uid(), false) then null else (
+      select pv."snapshot" || jsonb_build_object('version', pv."version") from "better_supabase"."agent_versions" pv
+      where pv."agent_id" = v_row."id" and pv."version" = coalesce((
+        select n."version" from "better_supabase"."agent_installs" n
+        where n."agent_id" = v_row."id" and n."user_id" = auth.uid() and n."version" is not null
+        order by (n."tenant_id" = get_agent.tenant) desc nulls last
+        limit 1
+      ), v_row."published_version")
+    ) end, '{}'::jsonb) || jsonb_build_object(
     'skills', coalesce((select jsonb_agg(jsonb_build_object('id', k."id", 'provider', k."provider", 'reference', k."reference", 'name', k."name", 'files', k."files", 'content_hash', k."content_hash", 'latest_version', k."latest_version", 'provider_refs', k."provider_refs") order by k."created_at") from "better_supabase"."agent_skills" k where k."agent_id" = v_row."id"), '[]'),
     'installed', exists (select 1 from "better_supabase"."agent_installs" n where n."agent_id" = v_row."id" and n."user_id" = auth.uid()),
     'my_rating', (select g."rating" from "better_supabase"."agent_ratings" g where g."agent_id" = v_row."id" and g."user_id" = auth.uid())
@@ -391,7 +439,15 @@ set search_path = ''
 as $$
   select coalesce(jsonb_agg(y.row order by y.at desc), '[]')
   from (
-    select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'slug', x."slug", 'name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters", 'visibility', x."visibility", 'published_at', x."published_at", 'install_count', x."install_count", 'rating_count', x."rating_count", 'rating_sum', x."rating_sum", 'created_at', x."created_at", 'updated_at', x."updated_at", 'archived_at', x."archived_at") || jsonb_build_object('installed', exists (select 1 from "better_supabase"."agent_installs" n where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."tenant_id" = list_agents.tenant)) as row,
+    select jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'slug', x."slug", 'name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters", 'visibility', x."visibility", 'published_at', x."published_at", 'published_version', x."published_version", 'install_count', x."install_count", 'rating_count', x."rating_count", 'rating_sum', x."rating_sum", 'created_at', x."created_at", 'updated_at', x."updated_at", 'archived_at', x."archived_at") || jsonb_build_object('has_unpublished_changes', x."published_version" is null or jsonb_build_object('name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters") is distinct from (select pv."snapshot" from "better_supabase"."agent_versions" pv where pv."agent_id" = x."id" and pv."version" = x."published_version"), 'version', null) || coalesce(case when coalesce(x."owner_id" = auth.uid(), false) then null else (
+      select pv."snapshot" || jsonb_build_object('version', pv."version") from "better_supabase"."agent_versions" pv
+      where pv."agent_id" = x."id" and pv."version" = coalesce((
+        select n."version" from "better_supabase"."agent_installs" n
+        where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."version" is not null
+        order by (n."tenant_id" = list_agents.tenant) desc nulls last
+        limit 1
+      ), x."published_version")
+    ) end, '{}'::jsonb) || jsonb_build_object('installed', exists (select 1 from "better_supabase"."agent_installs" n where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."tenant_id" = list_agents.tenant)) as row,
       coalesce(x."published_at", x."updated_at") as at
     from "better_supabase"."agents" x
     where case list_agents.filter
@@ -413,7 +469,7 @@ grant execute on function "better_supabase"."list_agents"(uuid, text, text, inte
 -- filters is { mode ('store' by default, 'mine' or 'installed'), visibility (a
 -- value or a list), includeArchived, search (name, description), sort (name,
 -- updatedAt, createdAt, installCount), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }. The default order is the newest published
+-- paged, total, totalCap }. The default order is the newest published
 -- or updated agent first.
 create or replace function "better_supabase"."page_agents"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -429,7 +485,6 @@ declare
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_mode text := coalesce(nullif(case when jsonb_typeof(v_filters -> 'mode') = 'array' then v_filters #>> '{mode,0}' else v_filters ->> 'mode' end, ''), 'store');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -449,8 +504,8 @@ begin
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'visibility') = 'array' then v_filters -> 'visibility' when jsonb_typeof(v_filters -> 'visibility') in ('string', 'number') then jsonb_build_array(v_filters -> 'visibility') else '[]'::jsonb end) s where s not in ('private', 'organization', 'public')) then
     raise exception 'visibility is private, organization or public' using errcode = '22023', hint = 'AGENT_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'AGENT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'AGENT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('visibility') then
@@ -507,7 +562,15 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'slug', x."slug", 'name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters", 'visibility', x."visibility", 'published_at', x."published_at", 'install_count', x."install_count", 'rating_count', x."rating_count", 'rating_sum', x."rating_sum", 'created_at', x."created_at", 'updated_at', x."updated_at", 'archived_at', x."archived_at") || jsonb_build_object('installed', exists (select 1 from "better_supabase"."agent_installs" n where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."tenant_id" = page_agents.tenant)) as j, jsonb_build_array((coalesce(x."published_at", x."updated_at"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'slug', x."slug", 'name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters", 'visibility', x."visibility", 'published_at', x."published_at", 'published_version', x."published_version", 'install_count', x."install_count", 'rating_count', x."rating_count", 'rating_sum', x."rating_sum", 'created_at', x."created_at", 'updated_at', x."updated_at", 'archived_at', x."archived_at") || jsonb_build_object('has_unpublished_changes', x."published_version" is null or jsonb_build_object('name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters") is distinct from (select pv."snapshot" from "better_supabase"."agent_versions" pv where pv."agent_id" = x."id" and pv."version" = x."published_version"), 'version', null) || coalesce(case when coalesce(x."owner_id" = auth.uid(), false) then null else (
+      select pv."snapshot" || jsonb_build_object('version', pv."version") from "better_supabase"."agent_versions" pv
+      where pv."agent_id" = x."id" and pv."version" = coalesce((
+        select n."version" from "better_supabase"."agent_installs" n
+        where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."version" is not null
+        order by (n."tenant_id" = page_agents.tenant) desc nulls last
+        limit 1
+      ), x."published_version")
+    ) end, '{}'::jsonb) || jsonb_build_object('installed', exists (select 1 from "better_supabase"."agent_installs" n where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."tenant_id" = page_agents.tenant)) as j, jsonb_build_array((coalesce(x."published_at", x."updated_at"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."agents" x
       where case v_mode
@@ -520,7 +583,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."updated_at"), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", x."updated_at") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -532,7 +595,15 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'slug', x."slug", 'name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters", 'visibility', x."visibility", 'published_at', x."published_at", 'install_count', x."install_count", 'rating_count', x."rating_count", 'rating_sum', x."rating_sum", 'created_at', x."created_at", 'updated_at', x."updated_at", 'archived_at', x."archived_at") || jsonb_build_object('installed', exists (select 1 from "better_supabase"."agent_installs" n where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."tenant_id" = page_agents.tenant)) as j, jsonb_build_array((coalesce(x."published_at", x."updated_at"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'slug', x."slug", 'name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters", 'visibility', x."visibility", 'published_at', x."published_at", 'published_version', x."published_version", 'install_count', x."install_count", 'rating_count', x."rating_count", 'rating_sum', x."rating_sum", 'created_at', x."created_at", 'updated_at', x."updated_at", 'archived_at', x."archived_at") || jsonb_build_object('has_unpublished_changes', x."published_version" is null or jsonb_build_object('name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters") is distinct from (select pv."snapshot" from "better_supabase"."agent_versions" pv where pv."agent_id" = x."id" and pv."version" = x."published_version"), 'version', null) || coalesce(case when coalesce(x."owner_id" = auth.uid(), false) then null else (
+      select pv."snapshot" || jsonb_build_object('version', pv."version") from "better_supabase"."agent_versions" pv
+      where pv."agent_id" = x."id" and pv."version" = coalesce((
+        select n."version" from "better_supabase"."agent_installs" n
+        where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."version" is not null
+        order by (n."tenant_id" = page_agents.tenant) desc nulls last
+        limit 1
+      ), x."published_version")
+    ) end, '{}'::jsonb) || jsonb_build_object('installed', exists (select 1 from "better_supabase"."agent_installs" n where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."tenant_id" = page_agents.tenant)) as j, jsonb_build_array((coalesce(x."published_at", x."updated_at"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."agents" x
       where case v_mode
@@ -545,7 +616,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."updated_at") <= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", x."updated_at") < (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", x."updated_at") = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", x."updated_at") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -557,7 +628,15 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'slug', x."slug", 'name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters", 'visibility', x."visibility", 'published_at', x."published_at", 'install_count', x."install_count", 'rating_count', x."rating_count", 'rating_sum', x."rating_sum", 'created_at', x."created_at", 'updated_at', x."updated_at", 'archived_at', x."archived_at") || jsonb_build_object('installed', exists (select 1 from "better_supabase"."agent_installs" n where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."tenant_id" = page_agents.tenant)) as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'slug', x."slug", 'name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters", 'visibility', x."visibility", 'published_at', x."published_at", 'published_version', x."published_version", 'install_count', x."install_count", 'rating_count', x."rating_count", 'rating_sum', x."rating_sum", 'created_at', x."created_at", 'updated_at', x."updated_at", 'archived_at', x."archived_at") || jsonb_build_object('has_unpublished_changes', x."published_version" is null or jsonb_build_object('name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters") is distinct from (select pv."snapshot" from "better_supabase"."agent_versions" pv where pv."agent_id" = x."id" and pv."version" = x."published_version"), 'version', null) || coalesce(case when coalesce(x."owner_id" = auth.uid(), false) then null else (
+      select pv."snapshot" || jsonb_build_object('version', pv."version") from "better_supabase"."agent_versions" pv
+      where pv."agent_id" = x."id" and pv."version" = coalesce((
+        select n."version" from "better_supabase"."agent_installs" n
+        where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."version" is not null
+        order by (n."tenant_id" = page_agents.tenant) desc nulls last
+        limit 1
+      ), x."published_version")
+    ) end, '{}'::jsonb) || jsonb_build_object('installed', exists (select 1 from "better_supabase"."agent_installs" n where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."tenant_id" = page_agents.tenant)) as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."agents" x
       where case v_mode
@@ -570,7 +649,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -582,7 +661,15 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'slug', x."slug", 'name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters", 'visibility', x."visibility", 'published_at', x."published_at", 'install_count', x."install_count", 'rating_count', x."rating_count", 'rating_sum', x."rating_sum", 'created_at', x."created_at", 'updated_at', x."updated_at", 'archived_at', x."archived_at") || jsonb_build_object('installed', exists (select 1 from "better_supabase"."agent_installs" n where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."tenant_id" = page_agents.tenant)) as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'slug', x."slug", 'name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters", 'visibility', x."visibility", 'published_at', x."published_at", 'published_version', x."published_version", 'install_count', x."install_count", 'rating_count', x."rating_count", 'rating_sum', x."rating_sum", 'created_at', x."created_at", 'updated_at', x."updated_at", 'archived_at', x."archived_at") || jsonb_build_object('has_unpublished_changes', x."published_version" is null or jsonb_build_object('name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters") is distinct from (select pv."snapshot" from "better_supabase"."agent_versions" pv where pv."agent_id" = x."id" and pv."version" = x."published_version"), 'version', null) || coalesce(case when coalesce(x."owner_id" = auth.uid(), false) then null else (
+      select pv."snapshot" || jsonb_build_object('version', pv."version") from "better_supabase"."agent_versions" pv
+      where pv."agent_id" = x."id" and pv."version" = coalesce((
+        select n."version" from "better_supabase"."agent_installs" n
+        where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."version" is not null
+        order by (n."tenant_id" = page_agents.tenant) desc nulls last
+        limit 1
+      ), x."published_version")
+    ) end, '{}'::jsonb) || jsonb_build_object('installed', exists (select 1 from "better_supabase"."agent_installs" n where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."tenant_id" = page_agents.tenant)) as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."agents" x
       where case v_mode
@@ -595,7 +682,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -607,7 +694,15 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'slug', x."slug", 'name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters", 'visibility', x."visibility", 'published_at', x."published_at", 'install_count', x."install_count", 'rating_count', x."rating_count", 'rating_sum', x."rating_sum", 'created_at', x."created_at", 'updated_at', x."updated_at", 'archived_at', x."archived_at") || jsonb_build_object('installed', exists (select 1 from "better_supabase"."agent_installs" n where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."tenant_id" = page_agents.tenant)) as j, jsonb_build_array((x."updated_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'slug', x."slug", 'name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters", 'visibility', x."visibility", 'published_at', x."published_at", 'published_version', x."published_version", 'install_count', x."install_count", 'rating_count', x."rating_count", 'rating_sum', x."rating_sum", 'created_at', x."created_at", 'updated_at', x."updated_at", 'archived_at', x."archived_at") || jsonb_build_object('has_unpublished_changes', x."published_version" is null or jsonb_build_object('name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters") is distinct from (select pv."snapshot" from "better_supabase"."agent_versions" pv where pv."agent_id" = x."id" and pv."version" = x."published_version"), 'version', null) || coalesce(case when coalesce(x."owner_id" = auth.uid(), false) then null else (
+      select pv."snapshot" || jsonb_build_object('version', pv."version") from "better_supabase"."agent_versions" pv
+      where pv."agent_id" = x."id" and pv."version" = coalesce((
+        select n."version" from "better_supabase"."agent_installs" n
+        where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."version" is not null
+        order by (n."tenant_id" = page_agents.tenant) desc nulls last
+        limit 1
+      ), x."published_version")
+    ) end, '{}'::jsonb) || jsonb_build_object('installed', exists (select 1 from "better_supabase"."agent_installs" n where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."tenant_id" = page_agents.tenant)) as j, jsonb_build_array((x."updated_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."agents" x
       where case v_mode
@@ -620,7 +715,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -632,7 +727,15 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'slug', x."slug", 'name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters", 'visibility', x."visibility", 'published_at', x."published_at", 'install_count', x."install_count", 'rating_count', x."rating_count", 'rating_sum', x."rating_sum", 'created_at', x."created_at", 'updated_at', x."updated_at", 'archived_at', x."archived_at") || jsonb_build_object('installed', exists (select 1 from "better_supabase"."agent_installs" n where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."tenant_id" = page_agents.tenant)) as j, jsonb_build_array((x."updated_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'slug', x."slug", 'name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters", 'visibility', x."visibility", 'published_at', x."published_at", 'published_version', x."published_version", 'install_count', x."install_count", 'rating_count', x."rating_count", 'rating_sum', x."rating_sum", 'created_at', x."created_at", 'updated_at', x."updated_at", 'archived_at', x."archived_at") || jsonb_build_object('has_unpublished_changes', x."published_version" is null or jsonb_build_object('name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters") is distinct from (select pv."snapshot" from "better_supabase"."agent_versions" pv where pv."agent_id" = x."id" and pv."version" = x."published_version"), 'version', null) || coalesce(case when coalesce(x."owner_id" = auth.uid(), false) then null else (
+      select pv."snapshot" || jsonb_build_object('version', pv."version") from "better_supabase"."agent_versions" pv
+      where pv."agent_id" = x."id" and pv."version" = coalesce((
+        select n."version" from "better_supabase"."agent_installs" n
+        where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."version" is not null
+        order by (n."tenant_id" = page_agents.tenant) desc nulls last
+        limit 1
+      ), x."published_version")
+    ) end, '{}'::jsonb) || jsonb_build_object('installed', exists (select 1 from "better_supabase"."agent_installs" n where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."tenant_id" = page_agents.tenant)) as j, jsonb_build_array((x."updated_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."agents" x
       where case v_mode
@@ -645,7 +748,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -657,7 +760,15 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'slug', x."slug", 'name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters", 'visibility', x."visibility", 'published_at', x."published_at", 'install_count', x."install_count", 'rating_count', x."rating_count", 'rating_sum', x."rating_sum", 'created_at', x."created_at", 'updated_at', x."updated_at", 'archived_at', x."archived_at") || jsonb_build_object('installed', exists (select 1 from "better_supabase"."agent_installs" n where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."tenant_id" = page_agents.tenant)) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'slug', x."slug", 'name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters", 'visibility', x."visibility", 'published_at', x."published_at", 'published_version', x."published_version", 'install_count', x."install_count", 'rating_count', x."rating_count", 'rating_sum', x."rating_sum", 'created_at', x."created_at", 'updated_at', x."updated_at", 'archived_at', x."archived_at") || jsonb_build_object('has_unpublished_changes', x."published_version" is null or jsonb_build_object('name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters") is distinct from (select pv."snapshot" from "better_supabase"."agent_versions" pv where pv."agent_id" = x."id" and pv."version" = x."published_version"), 'version', null) || coalesce(case when coalesce(x."owner_id" = auth.uid(), false) then null else (
+      select pv."snapshot" || jsonb_build_object('version', pv."version") from "better_supabase"."agent_versions" pv
+      where pv."agent_id" = x."id" and pv."version" = coalesce((
+        select n."version" from "better_supabase"."agent_installs" n
+        where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."version" is not null
+        order by (n."tenant_id" = page_agents.tenant) desc nulls last
+        limit 1
+      ), x."published_version")
+    ) end, '{}'::jsonb) || jsonb_build_object('installed', exists (select 1 from "better_supabase"."agent_installs" n where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."tenant_id" = page_agents.tenant)) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."agents" x
       where case v_mode
@@ -670,7 +781,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -682,7 +793,15 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'slug', x."slug", 'name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters", 'visibility', x."visibility", 'published_at', x."published_at", 'install_count', x."install_count", 'rating_count', x."rating_count", 'rating_sum', x."rating_sum", 'created_at', x."created_at", 'updated_at', x."updated_at", 'archived_at', x."archived_at") || jsonb_build_object('installed', exists (select 1 from "better_supabase"."agent_installs" n where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."tenant_id" = page_agents.tenant)) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'slug', x."slug", 'name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters", 'visibility', x."visibility", 'published_at', x."published_at", 'published_version', x."published_version", 'install_count', x."install_count", 'rating_count', x."rating_count", 'rating_sum', x."rating_sum", 'created_at', x."created_at", 'updated_at', x."updated_at", 'archived_at', x."archived_at") || jsonb_build_object('has_unpublished_changes', x."published_version" is null or jsonb_build_object('name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters") is distinct from (select pv."snapshot" from "better_supabase"."agent_versions" pv where pv."agent_id" = x."id" and pv."version" = x."published_version"), 'version', null) || coalesce(case when coalesce(x."owner_id" = auth.uid(), false) then null else (
+      select pv."snapshot" || jsonb_build_object('version', pv."version") from "better_supabase"."agent_versions" pv
+      where pv."agent_id" = x."id" and pv."version" = coalesce((
+        select n."version" from "better_supabase"."agent_installs" n
+        where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."version" is not null
+        order by (n."tenant_id" = page_agents.tenant) desc nulls last
+        limit 1
+      ), x."published_version")
+    ) end, '{}'::jsonb) || jsonb_build_object('installed', exists (select 1 from "better_supabase"."agent_installs" n where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."tenant_id" = page_agents.tenant)) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."agents" x
       where case v_mode
@@ -695,7 +814,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'installCount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -707,7 +826,15 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'slug', x."slug", 'name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters", 'visibility', x."visibility", 'published_at', x."published_at", 'install_count', x."install_count", 'rating_count', x."rating_count", 'rating_sum', x."rating_sum", 'created_at', x."created_at", 'updated_at', x."updated_at", 'archived_at', x."archived_at") || jsonb_build_object('installed', exists (select 1 from "better_supabase"."agent_installs" n where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."tenant_id" = page_agents.tenant)) as j, jsonb_build_array((coalesce(x."install_count", 0))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'slug', x."slug", 'name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters", 'visibility', x."visibility", 'published_at', x."published_at", 'published_version', x."published_version", 'install_count', x."install_count", 'rating_count', x."rating_count", 'rating_sum', x."rating_sum", 'created_at', x."created_at", 'updated_at', x."updated_at", 'archived_at', x."archived_at") || jsonb_build_object('has_unpublished_changes', x."published_version" is null or jsonb_build_object('name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters") is distinct from (select pv."snapshot" from "better_supabase"."agent_versions" pv where pv."agent_id" = x."id" and pv."version" = x."published_version"), 'version', null) || coalesce(case when coalesce(x."owner_id" = auth.uid(), false) then null else (
+      select pv."snapshot" || jsonb_build_object('version', pv."version") from "better_supabase"."agent_versions" pv
+      where pv."agent_id" = x."id" and pv."version" = coalesce((
+        select n."version" from "better_supabase"."agent_installs" n
+        where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."version" is not null
+        order by (n."tenant_id" = page_agents.tenant) desc nulls last
+        limit 1
+      ), x."published_version")
+    ) end, '{}'::jsonb) || jsonb_build_object('installed', exists (select 1 from "better_supabase"."agent_installs" n where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."tenant_id" = page_agents.tenant)) as j, jsonb_build_array((coalesce(x."install_count", 0))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."agents" x
       where case v_mode
@@ -720,7 +847,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."install_count", 0), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by coalesce(x."install_count", 0) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'installCount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -732,7 +859,15 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'slug', x."slug", 'name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters", 'visibility', x."visibility", 'published_at', x."published_at", 'install_count', x."install_count", 'rating_count', x."rating_count", 'rating_sum', x."rating_sum", 'created_at', x."created_at", 'updated_at', x."updated_at", 'archived_at', x."archived_at") || jsonb_build_object('installed', exists (select 1 from "better_supabase"."agent_installs" n where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."tenant_id" = page_agents.tenant)) as j, jsonb_build_array((coalesce(x."install_count", 0))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'owner_id', x."owner_id", 'slug', x."slug", 'name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters", 'visibility', x."visibility", 'published_at', x."published_at", 'published_version', x."published_version", 'install_count', x."install_count", 'rating_count', x."rating_count", 'rating_sum', x."rating_sum", 'created_at', x."created_at", 'updated_at', x."updated_at", 'archived_at', x."archived_at") || jsonb_build_object('has_unpublished_changes', x."published_version" is null or jsonb_build_object('name', x."name", 'description', x."description", 'instructions', x."instructions", 'model', x."model", 'tools', x."tools", 'connector_ids', x."connector_ids", 'knowledge_scope', x."knowledge_scope", 'starters', x."starters") is distinct from (select pv."snapshot" from "better_supabase"."agent_versions" pv where pv."agent_id" = x."id" and pv."version" = x."published_version"), 'version', null) || coalesce(case when coalesce(x."owner_id" = auth.uid(), false) then null else (
+      select pv."snapshot" || jsonb_build_object('version', pv."version") from "better_supabase"."agent_versions" pv
+      where pv."agent_id" = x."id" and pv."version" = coalesce((
+        select n."version" from "better_supabase"."agent_installs" n
+        where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."version" is not null
+        order by (n."tenant_id" = page_agents.tenant) desc nulls last
+        limit 1
+      ), x."published_version")
+    ) end, '{}'::jsonb) || jsonb_build_object('installed', exists (select 1 from "better_supabase"."agent_installs" n where n."agent_id" = x."id" and n."user_id" = auth.uid() and n."tenant_id" = page_agents.tenant)) as j, jsonb_build_array((coalesce(x."install_count", 0))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."agents" x
       where case v_mode
@@ -745,7 +880,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."install_count", 0) <= (v_after ->> 0)::integer and ((coalesce(x."install_count", 0) < (v_after ->> 0)::integer) or (coalesce(x."install_count", 0) = (v_after ->> 0)::integer and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."install_count", 0) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -774,15 +909,20 @@ $$;
 revoke execute on function "better_supabase"."page_agents"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."page_agents"(uuid, jsonb) to authenticated, service_role;
 
--- Adds a readable agent to the caller's list in a tenant they belong to, or removes it.
+-- Adds a readable agent to the caller's list in a tenant they belong to, or
+-- removes it. An install pins the agent's published version; installing again
+-- moves the pin to the latest published version.
 create or replace function "better_supabase"."install_agent"(tenant uuid, agent_id uuid, installed boolean default true)
 returns boolean
 language plpgsql
 security definer
 set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   v_count integer;
+  v_new boolean := false;
+  v_version integer;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -813,11 +953,15 @@ begin
   if exists (select 1 from "better_supabase"."agents" x where x."id" = install_agent.agent_id and x."archived_at" is not null) then
     raise exception 'agent is archived; restore it first' using errcode = '55000', hint = 'AGENT_ARCHIVED';
   end if;
-  insert into "better_supabase"."agent_installs" ("agent_id", "user_id", "tenant_id") values (install_agent.agent_id, auth.uid(), install_agent.tenant)
-  on conflict do nothing;
+  select x."published_version" into v_version from "better_supabase"."agents" x where x."id" = install_agent.agent_id;
+  insert into "better_supabase"."agent_installs" as n ("agent_id", "user_id", "tenant_id", "version") values (install_agent.agent_id, auth.uid(), install_agent.tenant, v_version)
+  on conflict ("agent_id", "user_id", "tenant_id") do update set "version" = excluded."version"
+    where n."version" is distinct from excluded."version"
+  returning (xmax = 0) into v_new;
   get diagnostics v_count = row_count;
-  update "better_supabase"."agents" x set "install_count" = x."install_count" + v_count where x."id" = install_agent.agent_id;
-  if v_count > 0 then
+  v_new := coalesce(v_new, false);
+  update "better_supabase"."agents" x set "install_count" = x."install_count" + (case when v_new then 1 else 0 end) where x."id" = install_agent.agent_id;
+  if v_new then
     perform "better_supabase".emit_event('agent.installed', jsonb_build_object('organizationId', install_agent.tenant::text, 'agentId', install_agent.agent_id, 'userId', auth.uid()), 'organizations/' || install_agent.tenant::text || '/agents/' || install_agent.agent_id::text, (install_agent.tenant)::text, null, 'better-supabase/agents');
   perform better_supabase.audit_event(
     event_type => 'agent.installed',
@@ -872,7 +1016,15 @@ begin
     "rating_sum" = x."rating_sum" - coalesce(v_old, 0) + coalesce(rate_agent.rating, 0)
   where x."id" = v_row."id"
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'slug', v_row."slug", 'name', v_row."name", 'description', v_row."description", 'instructions', v_row."instructions", 'model', v_row."model", 'tools', v_row."tools", 'connector_ids', v_row."connector_ids", 'knowledge_scope', v_row."knowledge_scope", 'starters', v_row."starters", 'visibility', v_row."visibility", 'published_at', v_row."published_at", 'install_count', v_row."install_count", 'rating_count', v_row."rating_count", 'rating_sum', v_row."rating_sum", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at", 'archived_at', v_row."archived_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'slug', v_row."slug", 'name', v_row."name", 'description', v_row."description", 'instructions', v_row."instructions", 'model', v_row."model", 'tools', v_row."tools", 'connector_ids', v_row."connector_ids", 'knowledge_scope', v_row."knowledge_scope", 'starters', v_row."starters", 'visibility', v_row."visibility", 'published_at', v_row."published_at", 'published_version', v_row."published_version", 'install_count', v_row."install_count", 'rating_count', v_row."rating_count", 'rating_sum', v_row."rating_sum", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at", 'archived_at', v_row."archived_at") || jsonb_build_object('has_unpublished_changes', v_row."published_version" is null or jsonb_build_object('name', v_row."name", 'description', v_row."description", 'instructions', v_row."instructions", 'model', v_row."model", 'tools', v_row."tools", 'connector_ids', v_row."connector_ids", 'knowledge_scope', v_row."knowledge_scope", 'starters', v_row."starters") is distinct from (select pv."snapshot" from "better_supabase"."agent_versions" pv where pv."agent_id" = v_row."id" and pv."version" = v_row."published_version"), 'version', null) || coalesce(case when coalesce(v_row."owner_id" = auth.uid(), false) then null else (
+      select pv."snapshot" || jsonb_build_object('version', pv."version") from "better_supabase"."agent_versions" pv
+      where pv."agent_id" = v_row."id" and pv."version" = coalesce((
+        select n."version" from "better_supabase"."agent_installs" n
+        where n."agent_id" = v_row."id" and n."user_id" = auth.uid() and n."version" is not null
+        order by (n."tenant_id" = null) desc nulls last
+        limit 1
+      ), v_row."published_version")
+    ) end, '{}'::jsonb);
 end;
 $$;
 revoke execute on function "better_supabase"."rate_agent"(uuid, integer, text) from public, anon;
@@ -974,10 +1126,30 @@ create policy bsb_tenant_scope_update on "better_supabase"."agent_installs" as r
 create policy bsb_tenant_scope_delete on "better_supabase"."agent_installs" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."agent_versions" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or (exists (select 1 from "better_supabase"."agents" x where x."id" = "agent_id"))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."agent_versions" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."agent_versions" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."agent_versions" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "agent_installs_tenant_idx" on "better_supabase"."agent_installs" ("tenant_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."agents"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.agents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"agent","event_prefix":"agent","archive_column":"archived_at"}');

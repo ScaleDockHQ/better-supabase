@@ -18,21 +18,10 @@ import {
 } from "../shared.ts";
 import { subjectInTenant } from "../subject-check-sql.ts";
 import { moduleOperations } from "./permissions-model.ts";
+import { rentalTimeZone, unitsFor } from "./rentals-units.ts";
 
 /** The keys the rental reads return next to the extra columns. */
 export const RENTAL_RESERVED = ["fields"] as const;
-
-/** The length of one unit, in hours. */
-const unitHours = (unit: string): string =>
-  `(case ${unit} when 'hour' then 1 when 'week' then 168 when 'month' then 720 else 24 end)`;
-
-/**
- * How many units a period takes: started units, or for nights the nights slept
- * (a 15:00 check-in and an 11:00 check-out the next day is one night).
- */
-const unitsFor = (unit: string, from: string, to: string): string =>
-  `(case when ${unit} = 'night' then greatest(1, round(extract(epoch from (${to} - ${from})) / 86400.0))
-    else greatest(1, ceil(extract(epoch from (${to} - ${from})) / 3600.0 / ${unitHours(unit)})) end)::integer`;
 
 /** The memo key of each ledger transaction kind a rental posts. */
 const MEMO = {
@@ -62,6 +51,7 @@ export function rentalsFunctions(ctx: BlockSqlContext): string {
   const mr = (column: string): string => assets.col("meterReadings", column);
 
   const idType = ctx.idType;
+  const zone = sqlString(rentalTimeZone(ctx));
   const extras = ctx.extraColumns("rentals", RENTAL_RESERVED);
   const extra = extraFieldsArg(extras);
   const ops = moduleOperations("rentals");
@@ -418,7 +408,7 @@ ${userGrant(`${fn("list_rental_rates")}(${idType}, uuid, boolean)`)}
 
 -- Prices renting an asset from starts_at to ends_at without checking the
 -- caller: the given rate, or else the active rate whose season holds the
--- start day: the asset's own before its kind's, a seasonal rate before one
+-- start day in the block's time zone: the asset's own before its kind's, a seasonal rate before one
 -- for the whole year, then the cheapest. Modules call it; it isn't granted
 -- to anyone.
 create or replace function ${fn("rental_price")}(tenant ${idType}, asset_id uuid, starts_at timestamptz, ends_at timestamptz, rate_id uuid default null)
@@ -441,16 +431,16 @@ begin
     and (q.${t("asset")} = rental_price.asset_id or (q.${t("asset")} is null and q.${t("assetKind")} = v_kind))
     and (rental_price.rate_id is null or q.${t("id")} = rental_price.rate_id)
     and (rental_price.rate_id is not null or (
-      (q.${t("seasonFrom")} is null or q.${t("seasonFrom")} <= rental_price.starts_at::date)
-      and (q.${t("seasonTo")} is null or q.${t("seasonTo")} >= rental_price.starts_at::date)))
+      (q.${t("seasonFrom")} is null or q.${t("seasonFrom")} <= (rental_price.starts_at at time zone ${zone})::date)
+      and (q.${t("seasonTo")} is null or q.${t("seasonTo")} >= (rental_price.starts_at at time zone ${zone})::date)))
   order by (q.${t("asset")} is null), (q.${t("seasonFrom")} is null and q.${t("seasonTo")} is null),
-    greatest(${unitsFor(`q.${t("unit")}`, "rental_price.starts_at", "rental_price.ends_at")}, q.${t("minUnits")}) * q.${t("price")},
+    greatest(${unitsFor(`q.${t("unit")}`, "rental_price.starts_at", "rental_price.ends_at", zone)}, q.${t("minUnits")}) * q.${t("price")},
     q.${t("id")}
   limit 1;
   if not found then
     return null;
   end if;
-  v_units := greatest(${unitsFor(`v_rate.${t("unit")}`, "rental_price.starts_at", "rental_price.ends_at")}, v_rate.${t("minUnits")});
+  v_units := greatest(${unitsFor(`v_rate.${t("unit")}`, "rental_price.starts_at", "rental_price.ends_at", zone)}, v_rate.${t("minUnits")});
   return jsonb_build_object('rateId', v_rate.${t("id")}, 'rateName', v_rate.${t("name")}, 'unit', v_rate.${t("unit")}, 'units', v_units,
     'unitPrice', v_rate.${t("price")}::text, 'amount', (v_units * v_rate.${t("price")})::text, 'currency', v_rate.${t("currency")},
     'includedUsage', (v_rate.${t("includedUsage")} * v_units)::text, 'usageUnit', v_rate.${t("usageUnit")},
@@ -695,7 +685,7 @@ begin${getRental("extend_rental.rental_id", manage, true)}
   end if;
   if v_row.${r("kind")} = 'rental' then
     v_per := v_row.${r("includedUsage")} / v_row.${r("units")};
-    v_units := greatest(${unitsFor(`v_row.${r("unit")}`, `v_row.${r("startsAt")}`, "extend_rental.ends_at")},
+    v_units := greatest(${unitsFor(`v_row.${r("unit")}`, `v_row.${r("startsAt")}`, "extend_rental.ends_at", zone)},
       coalesce((select q.${t("minUnits")} from ${rates} q where q.${t("id")} = v_row.${r("rate")}), 1));
     update ${lines} y set ${n("quantity")} = v_units, ${n("amount")} = v_units * y.${n("unitPrice")}
       where y.${n("rental")} = v_row.${r("id")} and y.${n("kind")} = 'base' and y.${n("transaction")} is null;
@@ -1011,7 +1001,7 @@ ${userGrant(`${fn("get_rental")}(uuid)`)}
 -- Rentals and blocks, latest start first. filters is { status, kind, assetId,
 -- partyType, partyId (each a value or a list), from and to (the ones that
 -- hold the asset in that window, for a calendar), search, sort, direction,
--- facet, count, limit, after, offset, paged, total, totalCap } (ADR 0749).
+-- facet, count, limit, after, paged, total, totalCap } (ADR 0749).
 create or replace function ${fn("list_rentals")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

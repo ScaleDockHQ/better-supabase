@@ -35,6 +35,7 @@ import {
   setHolder,
 } from "./assets-shape.ts";
 import { assetTransferSql } from "./assets-transfer.ts";
+import { keysetBefore } from "./keyset.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 /** The keys of an asset's links for order, invoice and quote lines. */
@@ -233,11 +234,22 @@ export function assetsFunctions(ctx: BlockSqlContext): string {
     "55000",
   );
 
+  // RFC 7946 section 3.1.6: exterior rings counterclockwise, holes clockwise.
   const area = (geojson: string): string =>
-    `extensions.st_multi(extensions.st_setsrid(extensions.st_geomfromgeojson(${geojson}::text), 4326))::extensions.geography`;
+    `extensions.st_forcepolygonccw(extensions.st_multi(extensions.st_setsrid(extensions.st_geomfromgeojson(${geojson}::text), 4326)))::extensions.geography`;
+
+  // An area must be a valid Polygon or MultiPolygon: closed rings that don't
+  // cross themselves (ST_IsValid).
+  const checkArea = (geojson: string): string => `
+  if ${geojson} is not null and jsonb_typeof(${geojson}) <> 'null' and (
+    coalesce(${geojson} ->> 'type', '') not in ('Polygon', 'MultiPolygon')
+    or not extensions.st_isvalid(extensions.st_geomfromgeojson((${geojson})::text))
+  ) then
+    ${invalid("ASSETS_GEOMETRY_INVALID", "area must be a valid GeoJSON Polygon or MultiPolygon")}
+  end if;`;
 
   const locationJson = (row: string): string =>
-    `jsonb_build_object('id', ${row}.${l("id")}, 'organizationId', ${row}.${l("tenant")}, 'parentId', ${or("locations", row, "parent")}, 'kind', ${row}.${l("kind")}, 'name', ${row}.${l("name")}, 'code', ${or("locations", row, "code")}, 'address', ${or("locations", row, "address")}, 'latitude', ${or("locations", row, "latitude")}, 'longitude', ${or("locations", row, "longitude")}, 'area', ${postgis ? `extensions.st_asgeojson(${row}.area::extensions.geometry)::jsonb` : "null::jsonb"}, 'metadata', ${or("locations", row, "metadata")}, 'archivedAt', ${or("locations", row, "archivedAt")}, 'createdAt', ${row}.${l("createdAt")}, 'updatedAt', ${row}.${l("updatedAt")})`;
+    `jsonb_build_object('id', ${row}.${l("id")}, 'organizationId', ${row}.${l("tenant")}, 'parentId', ${or("locations", row, "parent")}, 'kind', ${row}.${l("kind")}, 'name', ${row}.${l("name")}, 'code', ${or("locations", row, "code")}, 'address', ${or("locations", row, "address")}, 'latitude', ${or("locations", row, "latitude")}, 'longitude', ${or("locations", row, "longitude")}, 'area', ${postgis ? `extensions.st_asgeojson(extensions.st_forcepolygonccw(${row}.area::extensions.geometry))::jsonb` : "null::jsonb"}, 'metadata', ${or("locations", row, "metadata")}, 'archivedAt', ${or("locations", row, "archivedAt")}, 'createdAt', ${row}.${l("createdAt")}, 'updatedAt', ${row}.${l("updatedAt")})`;
 
   const assetJson = (row: string): string =>
     `jsonb_build_object('id', ${row}.${s("id")}, 'organizationId', ${row}.${s("tenant")}, 'locationId', ${or("assets", row, "location")}, 'parentId', ${or("assets", row, "parent")}, 'kind', ${or("assets", row, "kind")}, 'name', ${row}.${s("name")}, 'tag', ${or("assets", row, "tag")}, 'serialNumber', ${or("assets", row, "serial")}, 'ownership', ${or("assets", row, "ownership")}, 'status', ${statusOf(row)}, 'assigneeType', ${holder(ctx, row, "assigneeType")}, 'assigneeId', ${holder(ctx, row, "assigneeId")},${owner === undefined ? "" : ` 'ownerId', ${row}.${s("owner")},`} 'latitude', ${or("assets", row, "latitude")}, 'longitude', ${or("assets", row, "longitude")}, 'metadata', ${or("assets", row, "metadata")}, 'retiredAt', ${or("assets", row, "retiredAt")}, 'createdBy', ${or("assets", row, "createdBy")}, 'createdAt', ${row}.${s("createdAt")}, 'updatedAt', ${row}.${s("updatedAt")})${depreciationJson(ctx, row)}`;
@@ -460,7 +472,7 @@ export function assetsFunctions(ctx: BlockSqlContext): string {
   const locationArgs = `${idType}, text, text, uuid, text, jsonb, double precision, double precision, jsonb, jsonb`;
   const assetArgs = `${idType}, text, text, uuid, text, text, double precision, double precision, jsonb`;
   const bookValue = depreciationPatch(ctx, "update_asset.patch");
-  const listArgs = `${idType}, uuid, boolean, text, text, text, text, text, timestamptz, integer`;
+  const listArgs = `${idType}, uuid, boolean, text, text, text, text, text, timestamptz, uuid, integer`;
 
   const acknowledges = present("assignments", "acknowledgedAt");
 
@@ -539,7 +551,7 @@ begin
   if not ${allowed("create_asset_location.tenant", manage)} then
     ${forbidden("not allowed to manage locations")}
   end if;
-  ${postgis ? "" : `if create_asset_location.area is not null then\n    ${needsPostgis}\n  end if;`}${refuse("locations", "parent", "create_asset_location.parent_id", "parent")}${refuse("locations", "code", "create_asset_location.code", "code")}${refuse("locations", "address", "create_asset_location.address", "address")}${refuse("locations", "latitude", "coalesce(create_asset_location.latitude, create_asset_location.longitude)", "coordinates")}${refuse("locations", "metadata", "create_asset_location.metadata", "metadata")}${
+  ${postgis ? checkArea("create_asset_location.area") : `if create_asset_location.area is not null then\n    ${needsPostgis}\n  end if;`}${refuse("locations", "parent", "create_asset_location.parent_id", "parent")}${refuse("locations", "code", "create_asset_location.code", "code")}${refuse("locations", "address", "create_asset_location.address", "address")}${refuse("locations", "latitude", "coalesce(create_asset_location.latitude, create_asset_location.longitude)", "coordinates")}${refuse("locations", "metadata", "create_asset_location.metadata", "metadata")}${
     ctx.has("locations", "code")
       ? `
   if create_asset_location.code is not null and exists (
@@ -607,7 +619,7 @@ begin
   if jsonb_typeof(update_asset_location.patch) is distinct from 'object' then
     ${invalid("ASSETS_PATCH_INVALID", "patch must be an object")}
   end if;
-  ${postgis ? "" : `if update_asset_location.patch ? 'area' and jsonb_typeof(update_asset_location.patch -> 'area') <> 'null' then\n    ${needsPostgis}\n  end if;`}${refusePatch("locations", "parent", "update_asset_location.patch", "parentId", "parent")}${refusePatch("locations", "code", "update_asset_location.patch", "code", "code")}${refusePatch("locations", "address", "update_asset_location.patch", "address", "address")}${refuse("locations", "latitude", "coalesce(nullif(update_asset_location.patch -> 'latitude', 'null'::jsonb), nullif(update_asset_location.patch -> 'longitude', 'null'::jsonb))", "coordinates")}${refusePatch("locations", "metadata", "update_asset_location.patch", "metadata", "metadata")}${
+  ${postgis ? checkArea("(update_asset_location.patch -> 'area')") : `if update_asset_location.patch ? 'area' and jsonb_typeof(update_asset_location.patch -> 'area') <> 'null' then\n    ${needsPostgis}\n  end if;`}${refusePatch("locations", "parent", "update_asset_location.patch", "parentId", "parent")}${refusePatch("locations", "code", "update_asset_location.patch", "code", "code")}${refusePatch("locations", "address", "update_asset_location.patch", "address", "address")}${refuse("locations", "latitude", "coalesce(nullif(update_asset_location.patch -> 'latitude', 'null'::jsonb), nullif(update_asset_location.patch -> 'longitude', 'null'::jsonb))", "coordinates")}${refusePatch("locations", "metadata", "update_asset_location.patch", "metadata", "metadata")}${
     ctx.has("locations", "code")
       ? `
   if update_asset_location.patch ? 'code' and update_asset_location.patch ->> 'code' is not null and exists (
@@ -1044,7 +1056,9 @@ ${userGrant(`${fn("get_asset")}(uuid)`)}
 
 -- Assets newest first. With location_id, include_sublocations also returns
 -- the assets below it. With tenant null an assignee decides the organization.
-create or replace function ${fn("list_assets")}(tenant ${idType}, location_id uuid default null, include_sublocations boolean default false, kind text default null, status text default null, assignee_type text default null, assignee_id text default null, query text default null, before timestamptz default null, page_size integer default 50)
+-- before and before_id (the last row's createdAt and id) page back.
+drop function if exists ${fn("list_assets")}(${idType}, uuid, boolean, text, text, text, text, text, timestamptz, integer);
+create or replace function ${fn("list_assets")}(tenant ${idType}, location_id uuid default null, include_sublocations boolean default false, kind text default null, status text default null, assignee_type text default null, assignee_id text default null, query text default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language sql
 stable
@@ -1061,7 +1075,7 @@ as $$
   )
   `
       : ""
-  }select coalesce(jsonb_agg(z.item order by z.created_at desc, z.id), '[]'::jsonb)
+  }select coalesce(jsonb_agg(z.item order by z.created_at desc, z.id desc), '[]'::jsonb)
   from (
     select ${assetJson("x")} as item, x.${s("createdAt")} as created_at, x.${s("id")} as id
     from ${assets} x
@@ -1072,9 +1086,9 @@ as $$
       and (list_assets.assignee_type is null or ${holder(ctx, "x", "assigneeType")} = list_assets.assignee_type)
       and (list_assets.assignee_id is null or ${holder(ctx, "x", "assigneeId")} = list_assets.assignee_id)
       and (list_assets.query is null or x.${s("name")} ilike '%' || list_assets.query || '%'${ctx.has("assets", "tag") ? ` or x.${s("tag")} = list_assets.query` : ""}${ctx.has("assets", "serial") ? ` or x.${s("serial")} = list_assets.query` : ""})
-      and (list_assets.before is null or x.${s("createdAt")} < list_assets.before)
+      and ${keysetBefore(`x.${s("createdAt")}`, `x.${s("id")}`, "list_assets.before", "list_assets.before_id")}
       and ${readsAsset("x")}
-    order by x.${s("createdAt")} desc, x.${s("id")}
+    order by x.${s("createdAt")} desc, x.${s("id")} desc
     limit ${pageSize("list_assets.page_size", 50, 500)}
   ) z
 $$;
@@ -1084,7 +1098,7 @@ ${userGrant(`${fn("list_assets")}(${listArgs})`)}
 -- filters is { kind, status, assigneeType, assigneeId, locationId (each a value
 -- or a list of them), includeSublocations (with locationId, also the assets
 -- below it), search (name, tag and serial number), sort, direction, facet,
--- count, limit, after, offset, paged, total, totalCap }. The caller sees the
+-- count, limit, after, paged, total, totalCap }. The caller sees the
 -- assets list_assets shows.
 create or replace function ${fn("page_assets")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb

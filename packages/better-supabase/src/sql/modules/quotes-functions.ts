@@ -429,7 +429,7 @@ ${userGrant(`${fn("list_quotes_for_subject")}(${ctx.idType}, text, text, integer
 -- The organization's quotes as a keyset page, newest first (ADR 1077). Needs
 -- quotes.read. filters is { status, ownerId, currency, companyId, contactId
 -- (each a value or a list), search (title, identifier), sort (createdAt,
--- validUntil, title), direction, facet, count, limit, after, offset, paged,
+-- validUntil, title), direction, facet, count, limit, after, paged,
 -- total, totalCap }.
 create or replace function ${fn("page_quotes")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb

@@ -215,8 +215,6 @@ export interface RiskListOptions {
   readonly search?: string;
   /** 1 to 200. Default 50. */
   readonly limit?: number;
-  /** Pages by number. Use `after` to page by keyset; the two do not combine. */
-  readonly offset?: number;
 }
 
 /** One cell of a heatmap: the open risks rated at a likelihood and impact. */

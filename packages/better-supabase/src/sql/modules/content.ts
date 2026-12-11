@@ -9,6 +9,7 @@ import type { BlockContributes } from "../contributions.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { columnCheck, localeCheck, localeStep } from "../codes.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { lockTable, schemaPreamble } from "../shared.ts";
 import { contentFunctions } from "./content-functions.ts";
@@ -121,7 +122,7 @@ ${has("cover") ? `  ${e("cover")} uuid${cover},\n` : ""}${has("approval") ? `  -
   check (${e("status")} <> 'scheduled' or ${e("publishAt")} is not null),
   check (${e("status")} <> 'published' or ${e("publishedAt")} is not null)
 );
-create index if not exists ${name("published_idx")} on ${entries} (${e("tenant")}, ${e("type")}, ${e("locale")}, ${e("publishedAt")} desc) where ${e("status")} = 'published';
+create index if not exists ${name("published_idx")} on ${entries} (${e("tenant")}, ${e("type")}, ${e("locale")}, ${e("publishedAt")} desc, ${e("id")} desc) where ${e("status")} = 'published';
 create index if not exists ${name("due_idx")} on ${entries} (${e("publishAt")}) where ${e("status")} = 'scheduled';
 create index if not exists ${name("updated_idx")} on ${entries} (${e("tenant")}, ${e("updatedAt")} desc);
 create index if not exists ${name("author_idx")} on ${entries} (${e("author")});
@@ -131,6 +132,8 @@ ${renderPolicy(makePolicy({ table: entries, name: name("read"), command: "select
 `;
 }
 
+const LOCALE_CHECK = "bsb_content_entries_locale";
+
 function build(ctx: BlockSqlContext): string {
   if (ctx.mode === "custom") {
     return "";
@@ -139,7 +142,7 @@ function build(ctx: BlockSqlContext): string {
   return `${schemaPreamble(ctx)}
 -- Content entries per organization: typed, localized pages and posts with a
 -- slug, drafted, scheduled and published, readable by anyone once published.
-${tables(ctx)}
+${tables(ctx)}${columnCheck(ctx, "entries", "locale", LOCALE_CHECK, localeCheck)}
 ${contentFunctions(ctx)}
 ${contentPublishFunctions(ctx)}`;
 }
@@ -166,7 +169,7 @@ function contract(): readonly BlockSqlContractFunction[] {
     },
     {
       name: "public_content_entries",
-      args: ["{id}", "text", "text", "integer", "timestamptz"],
+      args: ["{id}", "text", "text", "integer", "timestamptz", "uuid"],
       returns: "jsonb",
     },
   ];
@@ -198,6 +201,15 @@ export const CONTENT: BlockSqlDefinition = {
   integrates: ["approvals", "versions", "attachments", "outbox", "audit"],
   target: "schema",
   modes: ["managed", "custom"],
+  version: 2,
+  upgrades: [
+    {
+      from: 1,
+      description:
+        "Checks that a content entry's locale is a BCP 47 tag, not valid for stored rows",
+      sql: (ctx) => localeStep(ctx, "entries", "locale", LOCALE_CHECK, false),
+    },
+  ],
   names: NAMES,
   contract,
   build,

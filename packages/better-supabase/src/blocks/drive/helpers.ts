@@ -86,7 +86,8 @@ export interface DriveHelpers<F extends object = Record<never, never>> {
     options?:
       | (DrivePage & {
           readonly driveId?: string | null;
-          readonly skip?: number;
+          /** The id of the last child of the previous page. */
+          readonly after?: string;
         })
       | undefined;
   }): AsyncResult<DriveFolderView<F>>;

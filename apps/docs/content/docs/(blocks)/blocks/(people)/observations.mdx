@@ -151,6 +151,12 @@ const result = await observations
 // { inserted: 1, skipped: 0, ids: ["…"] }
 ```
 
+An item's `status` is the source's own: `final` by default, or `registered`,
+`preliminary`, `corrected` or `cancelled`. Only `final` and `corrected`
+observations are current values, so a preliminary reading stays out of
+`latest`, `series`, `buckets` and the default page until a final one
+replaces it.
+
 ## Corrections
 
 ```ts
@@ -160,7 +166,8 @@ const corrected = await db.observations
 // corrected.replacesId is reading.id, reading's status is now "amended"
 ```
 
-`amend` records the corrected observation and marks the original `amended`;
+`amend` records the corrected observation and marks the original `amended`.
+It changes a registered, preliminary, final or corrected observation;
 what the changes leave out stays. `markError(observationId, reason)` marks one
 `entered_in_error`, and marking twice keeps the first reason. Neither deletes
 anything.
@@ -185,9 +192,9 @@ const daily = await db.observations
 ```
 
 `list` returns a record's observations, the latest first, filtered by
-`definitionKey`; it leaves out amended and entered-in-error ones unless you
+`definitionKey`; it keeps the final and corrected ones unless you
 pass `includeAll: true`. `limit` defaults to 100, at most 1,000. `series`,
-`buckets` and `latest` only read final values. `buckets` groups by UTC `hour`,
+`buckets` and `latest` only read current values: `final` and `corrected`. `buckets` groups by UTC `hour`,
 `day`, `week` or `month`, with `until` excluded from the range.
 
 The [observation chart](/docs/registry/ui-recipes/observation-chart) recipe
@@ -215,9 +222,14 @@ before the mapping, and a submission is recorded only once.
 
 The columns follow the FHIR R4 Observation resource, so an export maps one to
 one: the definition's `codeSystem` and `code` are `Observation.code`, the unit
-is a UCUM code, `components` are `Observation.component`, the flag is the
-interpretation (`N`, `L`, `H`, `LL`, `HH`), and `final`, `amended` and
-`entered_in_error` are FHIR statuses.
+is a UCUM code when `isUcumUnit` from `better-supabase/fhir` accepts it (any
+other unit is written as the quantity's text `unit` only, without `system` and
+`code`), `components` are `Observation.component`, the flag is the
+interpretation (`N`, `L`, `H`, `LL`, `HH`), and the statuses are FHIR's:
+`registered`, `preliminary`, `final`, `amended`, `corrected`, `cancelled` and
+`entered_in_error` for `entered-in-error`. The block's `amended` marks a
+reading another one replaced, so an imported FHIR `amended` observation is
+stored as `corrected`.
 
 ## Options
 
@@ -302,7 +314,7 @@ const latest = await observations.latest("patient", patientId).orThrow();
 
 ## Paging observations and definitions
 
-`page` pages observations; without a `status` filter it returns the final ones. Sorts are `observedAt` (the default) and `createdAt`. Filters are `subjectType`, `subjectId`, `definitionKey` and `status`, and the facets are `status` and `definitionKey`. `pageDefinitions({ organizationId })` pages the definitions, sorted by `title` or `key`, filtered by `valueType`, `scope` and `archived`, with `q` over the title and key. `getObservation` and `getDefinition` return one row or a `not_found` error, and `definitionFacets` and `countDefinitions` read the definitions. `list` stays as the capped convenience.
+`page` pages observations; without a `status` filter it returns the final and corrected ones. Sorts are `observedAt` (the default) and `createdAt`. Filters are `subjectType`, `subjectId`, `definitionKey` and `status`, and the facets are `status` and `definitionKey`. `pageDefinitions({ organizationId })` pages the definitions, sorted by `title` or `key`, filtered by `valueType`, `scope` and `archived`, with `q` over the title and key. `getObservation` and `getDefinition` return one row or a `not_found` error, and `definitionFacets` and `countDefinitions` read the definitions. `list` stays as the capped convenience.
 
 ```ts
 const page = await observations

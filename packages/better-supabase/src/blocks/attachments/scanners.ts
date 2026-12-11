@@ -26,6 +26,7 @@ import {
 } from "../shared.ts";
 import { attachmentOf, lookup, notFound } from "./attachments.ts";
 import { requiredFiles } from "./files.ts";
+import { mediaTypesAgree, SNIFF_BYTES, sniffMimeType } from "./sniff.ts";
 
 /**
  * Waits for a scan from a job or an event. A scan whose target is gone (the
@@ -98,6 +99,13 @@ export interface AttachmentScannerOptions extends BlockTemporalOptions {
   ) => ScanVerdict | Promise<ScanVerdict>;
   /** The outbox `typePrefix`. Default `dev.better-supabase`. */
   readonly typePrefix?: string;
+  /**
+   * Reads the file's first bytes before `scan` (WHATWG MIME Sniffing), stores
+   * the type they show as `detectedMimeType`, and records `failed` with detail
+   * `ATTACHMENT_TYPE_MISMATCH` when it disagrees with the declared type, such
+   * as HTML uploaded as `image/png`. Default true.
+   */
+  readonly sniff?: boolean;
 }
 
 /** The payload `job` expects. */
@@ -137,15 +145,18 @@ export function createAttachmentScanner(
   const files = requiredFiles("createAttachmentScanner", options);
   const prefix = `${options.typePrefix ?? "dev.better-supabase"}.`;
 
+  const sniff = options.sniff ?? true;
+
   const record = (
     id: string,
     status: "clean" | "infected" | "failed",
     detail: string | undefined,
     sha256?: string,
+    detected?: string,
   ): AsyncResult<Attachment> =>
     call(
       "set_attachment_status",
-      { id, status, detail, sha256 },
+      { id, status, detail, sha256, detected_mime_type: detected },
       (value) => value,
     ).andThen((value) =>
       Promise.resolve(
@@ -181,6 +192,25 @@ export function createAttachmentScanner(
           let verdict: ScanVerdict;
           const sha256 = await sha256OfBlob(file);
 
+          const detected = sniff
+            ? sniffMimeType(
+                new Uint8Array(await file.slice(0, SNIFF_BYTES).arrayBuffer()),
+              )
+            : undefined;
+
+          if (
+            detected !== undefined &&
+            !mediaTypesAgree(attachment.mimeType, detected)
+          ) {
+            return record(
+              id,
+              "failed",
+              `ATTACHMENT_TYPE_MISMATCH: declared ${attachment.mimeType}, the content is ${detected}`,
+              sha256,
+              detected,
+            );
+          }
+
           try {
             verdict = await options.scan(file, attachment, signal);
           } catch (cause) {
@@ -195,7 +225,7 @@ export function createAttachmentScanner(
               : failed;
           }
 
-          return record(id, verdict.status, verdict.detail, sha256);
+          return record(id, verdict.status, verdict.detail, sha256, detected);
         });
     });
 

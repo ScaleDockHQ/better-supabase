@@ -131,6 +131,11 @@ export interface WorkflowRunsQuery extends CursorPageOptions<Temporal.Instant> {
   readonly limit?: number;
   /** Runs created before this instant, for the next page. */
   readonly cursor?: Temporal.Instant;
+  /**
+   * The id of the run at `cursor` (the previous page's last run), so runs
+   * created at the same instant are neither skipped nor repeated.
+   */
+  readonly cursorId?: string;
 }
 
 /** What an engine reports about a run (service role). */
@@ -594,6 +599,7 @@ export function createWorkflows<
             status: query.status,
             max: query.limit,
             before: instantArg(pageOf(query).cursor),
+            before_id: query.cursorId,
             subject_type: query.subject?.type,
             subject_id: query.subject?.id,
             mode: query.mode === "all" ? null : (query.mode ?? "live"),

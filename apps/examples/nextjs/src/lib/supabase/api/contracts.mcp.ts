@@ -1,5 +1,5 @@
 // Written by `better-supabase gen api` for contracts.contract. This file is yours: edit it, and `gen api` keeps your version once the hash below no longer matches.
-// @bsb-hash sha256:63616491f998e706d64e2b2d1465ced631b9a654741d3aa8c962f4a5f9c12e5a
+// @bsb-hash sha256:bdf4dd1d30d15e05376ca4c220369d421cc6c8450c6ce12d6b483db8605f4b8c
 
 import type { StandardSchemaV1 } from "better-supabase";
 import type { ClientOf } from "better-supabase/blocks";
@@ -27,7 +27,7 @@ const listInput = entitySchema<{
   readonly q?: string;
   readonly sort?: string;
   readonly limit?: number;
-  readonly after?: readonly string[];
+  readonly after?: string;
   readonly status?: readonly string[];
   readonly ownerId?: readonly string[];
   readonly counterpartyType?: readonly string[];
@@ -50,9 +50,8 @@ const listInput = entitySchema<{
     },
     after: {
       kind: "string",
-      array: true,
       optional: true,
-      description: "The previous page's `nextCursor`.",
+      description: "The previous page's `nextCursor`, passed back unchanged.",
     },
     status: {
       kind: "string",
@@ -121,6 +120,8 @@ export const contractsTools = {
       "List contracts the caller can read, one keyset page at a time.",
     input: listInput,
     annotations: { readOnlyHint: true, openWorldHint: false },
+    // The block declares no permission key: its own checks and RLS decide.
+    permission: null,
     run(args: InputOf<typeof listInput>, { db, tenant }: Context) {
       if (tenant === undefined) {
         return noTenant();
@@ -152,6 +153,8 @@ export const contractsTools = {
     description: "One contract by id.",
     input: idInput,
     annotations: { readOnlyHint: true, openWorldHint: false },
+    // The block declares no permission key: its own checks and RLS decide.
+    permission: null,
     run(args: InputOf<typeof idInput>, { db }: Context) {
       return db.contracts.get(args.id);
     },
@@ -165,6 +168,8 @@ export const contractsTools = {
       destructiveHint: false,
       openWorldHint: false,
     },
+    // The block declares no permission key: its own checks and RLS decide.
+    permission: null,
     run(args: InputOf<typeof input>, { db, tenant }: Context) {
       if (tenant === undefined) {
         return noTenant();
@@ -183,6 +188,8 @@ export const contractsTools = {
       idempotentHint: true,
       openWorldHint: false,
     },
+    // The block declares no permission key: its own checks and RLS decide.
+    permission: null,
     run(args: InputOf<typeof updateInput>, { db }: Context) {
       return db.contracts.update({
         contractId: args.id,

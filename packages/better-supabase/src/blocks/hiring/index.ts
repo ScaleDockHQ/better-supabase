@@ -33,6 +33,19 @@ export {
 
 export { hiringBlock } from "./manifest.ts";
 
+export {
+  interviewIcs,
+  jobPostingJsonLd,
+  jobPostingScript,
+  type InterviewAttendee,
+  type InterviewIcsOptions,
+  type JobEmploymentType,
+  type JobPostingAddress,
+  type JobPostingOptions,
+  type JobPostingOrganization,
+  type JobPostingSalary,
+} from "./job-posting.ts";
+
 export { hiringEvents } from "./events.ts";
 
 export type { HiringEvents } from "./events.ts";

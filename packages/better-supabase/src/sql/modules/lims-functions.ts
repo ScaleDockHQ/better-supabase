@@ -353,7 +353,7 @@ $$;
 ${userGrant(`${fn("get_sample")}(uuid)`)}
 
 -- Samples, newest first. filters is { status, kind (each a value or a list of
--- them), sort, direction, facet, count, limit, after, offset, paged, total,
+-- them), sort, direction, facet, count, limit, after, paged, total,
 -- totalCap } (ADR 0749).
 create or replace function ${fn("list_samples")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb

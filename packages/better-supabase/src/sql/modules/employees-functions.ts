@@ -81,7 +81,11 @@ function fields(ctx: BlockSqlContext): readonly Field[] {
             value: (v: string) => `trim(${v} #>> '{}')`,
           },
         ]),
-    { field: "email", column: "email", value: text },
+    {
+      field: "email",
+      column: "email",
+      value: (v: string) => `lower(${text(v)})`,
+    },
     { field: "userId", column: "user", value: cast("uuid") },
     { field: "jobTitle", column: "jobTitle", value: text },
     { field: "teamId", column: "team", value: cast("uuid") },
@@ -395,7 +399,7 @@ export function employeeFunctions(
 -- The organization's employees as a keyset page, by name (ADR 1077). Needs
 -- employees.read. filters is { status, employmentType, teamId, managerId,
 -- userId (each a value or a list), search, sort (name, startDate), direction,
--- facet, count, limit, after, offset, paged, total, totalCap }.
+-- facet, count, limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_employees")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

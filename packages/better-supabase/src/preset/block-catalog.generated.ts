@@ -827,6 +827,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "data_subject_request.fulfilled",
         "data_subject_request.received",
         "data_subject_request.refused",
+        "data_subject_request.restriction_lifted",
         "data_subject_request.verified",
         "legal_hold.placed",
         "legal_hold.released",
@@ -849,7 +850,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "integrates": [
         "organizations",
-        "data-lifecycle"
+        "data-lifecycle",
+        "sessions"
       ],
       "modes": [
         "managed",
@@ -1206,6 +1208,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "integrates": [
         "ai-chat",
         "ai-files",
+        "drive",
         "queue",
         "subjects",
         "teams"
@@ -1559,7 +1562,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "requires": [
         "memberships",
         "permissions",
-        "queue"
+        "queue",
+        "recurrence"
       ],
       "integrates": [
         "notifications",
@@ -1803,7 +1807,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "reminders",
         "outbox",
         "leave",
-        "organizations"
+        "organizations",
+        "employees"
       ],
       "modes": [
         "managed",
@@ -2431,7 +2436,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "permissions"
       ],
       "integrates": [
-        "audit"
+        "audit",
+        "organizations"
       ],
       "modes": [
         "managed",
@@ -2976,7 +2982,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "events": [
         "signing_key.created",
-        "signing_key.retired"
+        "signing_key.retired",
+        "signing_key.revoked"
       ],
       "subpath": "better-supabase/blocks/signing-keys",
       "react": null,
@@ -4032,7 +4039,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "tasks",
         "outbox",
         "audit",
-        "consents"
+        "consents",
+        "notifications"
       ],
       "modes": [
         "managed",
@@ -5306,7 +5314,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "name": "recurrence",
       "title": "Recurrence",
       "category": "Scheduling",
-      "description": "An RFC 5545 expander in SQL: rrule_occurrences lists the instants a rule starts in a range and rrule_next gives the first after an instant, matching the TypeScript expander in better-supabase/recurrence.",
+      "description": "An RFC 5545 expander in SQL: rrule_occurrences lists the instants a rule starts in a range, rrule_next gives the first after an instant, and rrule_problem and rrule_normalize check and rewrite a rule on write, matching validateRrule, normalizeRrule and the expander in better-supabase/recurrence.",
       "requires": [],
       "integrates": [],
       "modes": [
@@ -5450,13 +5458,18 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "name": "prompts",
       "title": "Prompts",
       "category": "AI",
-      "description": "Versioned prompt templates by name, per tenant or for the whole system, with labels such as production that point at one version; only the service role reads and writes them.",
+      "description": "Versioned prompt templates by name, per tenant or for the whole system, with labels such as production that point at one version; a label that moves records prompt_label.changed. Only the service role reads and writes them.",
       "requires": [],
-      "integrates": [],
+      "integrates": [
+        "outbox",
+        "audit"
+      ],
       "modes": [
         "managed"
       ],
-      "events": [],
+      "events": [
+        "prompt_label.changed"
+      ],
       "subpath": "better-supabase/blocks/prompts",
       "react": null,
       "docs": "/docs/blocks/prompts"
@@ -5845,6 +5858,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "enrollments",
         "messaging",
         "timeline",
+        "recurrence",
         "housekeeping",
         "seeds"
       ]
@@ -6308,6 +6322,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "messaging",
         "timeline",
         "shifts",
+        "recurrence",
         "housekeeping",
         "seeds"
       ]
@@ -6355,6 +6370,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "legal-entities",
         "document-templates",
         "deadlines",
+        "recurrence",
         "housekeeping",
         "seeds"
       ]
@@ -6628,6 +6644,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "guests",
         "leases",
         "messaging",
+        "recurrence",
         "housekeeping",
         "seeds"
       ]
@@ -6949,6 +6966,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "contacts",
         "enrollments",
         "contracts",
+        "recurrence",
         "housekeeping",
         "seeds"
       ]
@@ -6986,6 +7004,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "automations",
         "scores",
         "enrollments",
+        "recurrence",
         "housekeeping",
         "seeds"
       ]

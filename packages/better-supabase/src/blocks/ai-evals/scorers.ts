@@ -19,6 +19,20 @@ export interface ScoreInput {
   readonly expected: unknown;
 }
 
+/**
+ * What decides a run's output besides the prompt and the model. Two runs
+ * compare only when the sampling (`temperature`, `topP`, `maxOutputTokens`,
+ * `seed`) is the same, so pin it here rather than in a shell.
+ */
+export interface EvalRunConfig {
+  /** The provider that served the model, such as `openai` or `gateway`. */
+  readonly provider?: string;
+  readonly temperature?: number;
+  readonly topP?: number;
+  readonly maxOutputTokens?: number;
+  readonly seed?: number;
+}
+
 /** The kinds a run stores and `toPromptfooConfig` maps. */
 export type ScorerKind = "exact_match" | "json_schema" | "llm_judge";
 
@@ -30,6 +44,12 @@ export interface ScorerDescription {
   readonly criteria?: string;
   /** `llm_judge`: the lowest score that passes. */
   readonly threshold?: number;
+  /**
+   * `llm_judge`: the model that grades, such as `anthropic/claude-sonnet-4.5`.
+   * Required for `llm_judge`, and never the model under test: a run or export
+   * whose judge is the model it grades is refused.
+   */
+  readonly judgeModel?: string;
   /**
    * `json_schema`: a plain JSON Schema for the export; scoring uses the schema
    * object.
@@ -193,6 +213,11 @@ export function llmJudge(
   judge: EvalJudge,
   options: {
     readonly criteria: string;
+    /**
+     * The model your judge calls. It is stored with the run, and a run of the
+     * same model is refused, since a model never grades itself.
+     */
+    readonly judgeModel: string;
     readonly name?: string;
     readonly threshold?: number;
   },
@@ -200,11 +225,16 @@ export function llmJudge(
   const port = injectableOf("ai-evals judge", judge);
   const threshold = options.threshold ?? 0.7;
 
+  if (options.judgeModel.trim() === "") {
+    throw new TypeError("llmJudge needs a judgeModel");
+  }
+
   return {
     name: options.name ?? "llm_judge",
     kind: "llm_judge",
     criteria: options.criteria,
     threshold,
+    judgeModel: options.judgeModel,
     score: async ({ input, output, expected }) => {
       try {
         const graded = await port.judge({
@@ -249,8 +279,37 @@ export function describeScorer(scorer: EvalScorer): ScorerDescription {
     kind: scorer.kind,
     ...(scorer.criteria === undefined ? {} : { criteria: scorer.criteria }),
     ...(scorer.threshold === undefined ? {} : { threshold: scorer.threshold }),
+    ...(scorer.judgeModel === undefined
+      ? {}
+      : { judgeModel: scorer.judgeModel }),
     ...(scorer.jsonSchema === undefined
       ? {}
       : { jsonSchema: scorer.jsonSchema }),
   };
+}
+
+/**
+ * Why `scorers` can't grade `model`: an `llm_judge` scorer without a
+ * `judgeModel`, or one whose judge is the model under test. `undefined` when
+ * they can.
+ */
+export function judgeProblem(
+  model: string,
+  scorers: readonly ScorerDescription[],
+): string | undefined {
+  for (const scorer of scorers) {
+    if (scorer.kind !== "llm_judge") {
+      continue;
+    }
+
+    if (scorer.judgeModel === undefined || scorer.judgeModel.trim() === "") {
+      return `The llm_judge scorer "${scorer.name}" needs a judgeModel`;
+    }
+
+    if (scorer.judgeModel === model) {
+      return `The llm_judge scorer "${scorer.name}" judges with ${model}, the model under test`;
+    }
+  }
+
+  return;
 }

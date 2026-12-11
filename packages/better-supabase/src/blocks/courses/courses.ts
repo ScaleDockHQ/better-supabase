@@ -260,6 +260,11 @@ export interface CourseLearnersFilter {
   readonly pageSize?: number;
   /** Learners changed before this instant, for the next page. */
   readonly before?: Temporal.Instant;
+  /**
+   * The previous page's last `enrollmentId`, with `before`, so learners changed
+   * at the same time are neither skipped nor repeated.
+   */
+  readonly beforeId?: string;
 }
 
 export interface Courses<F extends object = Record<never, never>> {
@@ -785,6 +790,7 @@ export function createCourses<
           status: filter.status ?? null,
           page_size: filter.pageSize ?? null,
           before: instantArg(filter.before) ?? null,
+          before_id: filter.beforeId ?? null,
         },
         (value) =>
           recordsOf(value, "list_course_learners").map((row) =>

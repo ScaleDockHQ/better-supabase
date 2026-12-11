@@ -43,6 +43,11 @@ export interface ScimSqlNames {
   readonly serviceOnly: (what: string) => string;
   /** Whether the email's domain is verified for the tenant. */
   readonly verifiedFor: (tenant: string, email: string) => string;
+  /**
+   * The `auth.identities.provider` values of the tenant's SAML providers
+   * (`sso:<provider id>`), as a subquery.
+   */
+  readonly providerKeys: (tenant: string) => string;
   /** Records a SCIM write: `ctx.record` with the tenant and the row's id. */
   readonly record: (type: string, tenant: string, id: string) => string;
   /** A SCIM user or group row as jsonb, without the members or groups. */
@@ -54,8 +59,19 @@ export interface ScimSqlNames {
 }
 
 export function scimSql(names: ScimSqlNames): string {
-  const { id, fn, cu, cg, cm, serviceOnly, verifiedFor, record, row, has } =
-    names;
+  const {
+    id,
+    fn,
+    cu,
+    cg,
+    cm,
+    serviceOnly,
+    verifiedFor,
+    providerKeys,
+    record,
+    row,
+    has,
+  } = names;
 
   const u = names.users;
   const g = names.groups;
@@ -179,10 +195,14 @@ begin
     where x.${cu("id")} = v_row.${cu("id")}
     returning * into v_row;
   end if;
-  if v_row.${cu("user")} is null and v_email is not null and ${verifiedFor("scim_save_user.tenant", "v_email")} then
-    select au.id into v_user from auth.users au
-    where lower(au.email) = v_email and au.email_confirmed_at is not null
-      and not exists (select 1 from ${u} y where y.${cu("tenant")} = scim_save_user.tenant and y.${cu("user")} = au.id)
+  if v_row.${cu("user")} is null then
+    select i.user_id into v_user from auth.identities i
+    join auth.users au on au.id = i.user_id
+    where i.provider in ${providerKeys("scim_save_user.tenant")}
+      and not exists (select 1 from ${u} y where y.${cu("tenant")} = scim_save_user.tenant and y.${cu("user")} = i.user_id)
+      and ((v_row.${cu("externalId")} is not null and i.provider_id = v_row.${cu("externalId")})
+        or (v_email is not null and lower(au.email) = v_email and ${verifiedFor("scim_save_user.tenant", "v_email")}))
+    order by (i.provider_id is not distinct from v_row.${cu("externalId")}) desc
     limit 1;
     if v_user is not null then
       update ${u} x set ${cu("user")} = v_user where x.${cu("id")} = v_row.${cu("id")} returning * into v_row;
@@ -194,7 +214,7 @@ begin
 end;
 $$;
 
--- Deprovisions (removes the membership) and deletes a SCIM user.
+-- Deprovisions (deprovision_member) and deletes a SCIM user.
 create or replace function ${fn("scim_delete_user")}(tenant ${id}, id uuid)
 returns boolean
 language plpgsql

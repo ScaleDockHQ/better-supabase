@@ -66,8 +66,8 @@ export interface FlagInput<F extends object = Record<never, never>> {
   /** Archives the flag: it serves its default variant and leaves Flags Explorer. */
   readonly archived?: boolean;
   readonly rules?: readonly FlagRule[];
-  /** 0 to 100. */
-  readonly rolloutPercentage?: number;
+  /** Basis points, a whole number from 0 to 10000 (10000 is 100 percent). */
+  readonly rolloutBps?: number;
   /** How the rollout splits between variants; `[]` turns the rollout off. */
   readonly rolloutVariants?: readonly FlagSplit[];
   /** A rollout that grows on its own; `null` removes it. */
@@ -199,7 +199,7 @@ const rowOf = (
   set("enabled", input.enabled);
   set("archived", input.archived);
   set("rules", input.rules);
-  set("rollout_percentage", input.rolloutPercentage);
+  set("rollout_bps", input.rolloutBps);
   set("rollout_variants", input.rolloutVariants);
   set("rollout_schedule", input.rolloutSchedule);
   set("fields", fields);

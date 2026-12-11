@@ -19,6 +19,26 @@ const productOf = page.slice(
   page.indexOf(",\n      'locationId'"),
 );
 
+describe("page_inventory_levels", () => {
+  const levels = sql.slice(
+    sql.indexOf(
+      'create or replace function "better_supabase"."page_inventory_levels"',
+    ),
+    sql.indexOf(
+      'create or replace function "better_supabase"."page_inventory_movements"',
+    ),
+  );
+
+  it("breaks ties on the variant and location as a row, not a joined string", () => {
+    expect(levels).toMatch(
+      /\(x\."available", x\."variant_id", x\."location_id"\) > \(\(v_after ->> 0\)::numeric, \(v_after ->> 1\)::uuid, \(v_after ->> 2\)::uuid\)/,
+    );
+    expect(levels).toContain(
+      'order by x."available" asc, x."variant_id" asc, x."location_id" asc',
+    );
+  });
+});
+
 describe("page_inventory_movements", () => {
   it("resolves the product filter's variants once, not per row", () => {
     expect(page).toMatch(

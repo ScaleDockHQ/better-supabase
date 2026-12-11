@@ -189,6 +189,45 @@ describe("createVercelMarketplace", () => {
     ]);
   });
 
+  it("sends the invoice total in the currency's minor units", async () => {
+    const { calls, transport } = fakeTransport();
+
+    const marketplace = createVercelMarketplace({
+      transport,
+      clientId: "oac_1",
+      clientSecret: SECRET,
+    });
+
+    const invoice = async (payload: Record<string, unknown>) =>
+      marketplace.handleWebhook(
+        await webhook(
+          JSON.stringify({
+            type: "marketplace.invoice.created",
+            createdAt: Date.parse("2026-10-19T12:00:00Z"),
+            payload: {
+              installationId: "icfg_1",
+              invoiceId: "inv_1",
+              ...payload,
+            },
+          }),
+        ),
+      );
+
+    expect((await invoice({ invoiceTotal: "12.50" })).ok).toBe(true);
+    expect((await invoice({ invoiceTotal: "1500", currency: "jpy" })).ok).toBe(
+      true,
+    );
+    expect((await invoice({ invoiceTotal: "1.005" })).error?.hint).toBe(
+      "MARKETPLACE_BODY",
+    );
+    expect(
+      calls.map(([, args]) => [args["total_minor"], args["currency"]]),
+    ).toEqual([
+      ["1250", "USD"],
+      ["1500", "JPY"],
+    ]);
+  });
+
   it("ignores an event type it does not handle", async () => {
     const { calls, transport } = fakeTransport();
 

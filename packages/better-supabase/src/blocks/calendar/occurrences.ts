@@ -5,7 +5,12 @@ import type {
 } from "./availability.ts";
 import type { CalendarAttendee, CalendarEventStatus } from "./ics.ts";
 
-import { expandRule } from "../../core/recurrence.ts";
+import {
+  expandRule,
+  formatRrule,
+  parseRrule,
+  validateRrule,
+} from "../../core/recurrence.ts";
 import { temporal } from "../../core/temporal-required.ts";
 
 /** One row of `calendar_events`: a single event, a series or an override. */
@@ -84,8 +89,10 @@ function seriesStarts(
   zoned: Temporal.ZonedDateTime,
   window: OccurrenceRange,
 ): Temporal.ZonedDateTime[] {
+  // A rule validateRrule refuses counts as the first occurrence only, as in
+  // rruleOccurrences and the SQL function rrule_occurrences.
   const ruled =
-    event.rrule === undefined
+    event.rrule === undefined || validateRrule(event.rrule).length > 0
       ? [zoned]
       : expandRule({ dtstart: zoned, rrule: event.rrule, window });
 
@@ -258,68 +265,64 @@ export interface SplitRules {
   readonly after: string;
 }
 
-function ruleParts(rrule: string): Map<string, string> {
-  const parts = new Map<string, string>();
-
-  for (const part of rrule.replace(/^RRULE:/i, "").split(";")) {
-    const [key, value] = part.split("=");
-
-    if (key !== undefined && key !== "" && value !== undefined) {
-      parts.set(key.toUpperCase(), value);
-    }
-  }
-
-  return parts;
+/** What `splitRule` knows about the series. */
+export interface SplitRuleOptions {
+  /**
+   * The series is all-day, so the first rule ends with a date `UNTIL` (the day
+   * before `at` in the series' zone), as RFC 5545 wants for a date `DTSTART`.
+   */
+  readonly allDay?: boolean;
 }
 
-const joinRule = (parts: ReadonlyMap<string, string>): string =>
-  [...parts].map(([key, value]) => `${key}=${value}`).join(";");
-
 /**
- * Splits a series for "this and following": the first rule ends one second
- * before `at` (RFC 5545 forbids `COUNT` with `UNTIL`, so it drops `COUNT`), and
- * the second keeps the occurrences that are left.
+ * Splits a series for "this and following": the first rule ends just before
+ * `at` (RFC 5545 forbids `COUNT` with `UNTIL`, so it drops `COUNT`), and the
+ * second keeps the occurrences that are left. Both come back normalized, and a
+ * rule `validateRrule` refuses throws a `TypeError`.
  */
 export function splitRule(
   rrule: string,
   dtstart: Temporal.ZonedDateTime,
   at: Temporal.Instant,
+  options: SplitRuleOptions = {},
 ): SplitRules {
-  const parts = ruleParts(rrule);
+  const rule = parseRrule(rrule);
   const time = temporal();
 
   if (time.Instant.compare(at, dtstart.toInstant()) <= 0) {
     throw new RangeError("splitRule: at must come after the first occurrence");
   }
 
-  const before = new Map(parts);
-  before.delete("COUNT");
-  const until = at.subtract({ seconds: 1 }).toZonedDateTimeISO("UTC");
-  before.set(
-    "UNTIL",
-    `${String(until.year).padStart(4, "0")}${String(until.month).padStart(2, "0")}${String(until.day).padStart(2, "0")}T${String(until.hour).padStart(2, "0")}${String(until.minute).padStart(2, "0")}${String(until.second).padStart(2, "0")}Z`,
+  const { count, until: _until, untilDate: _untilDate, ...rest } = rule;
+  const last = at.subtract({ seconds: 1 });
+
+  const before = formatRrule(
+    options.allDay === true
+      ? {
+          ...rest,
+          untilDate: last.toZonedDateTimeISO(dtstart.timeZoneId).toPlainDate(),
+        }
+      : { ...rest, until: last },
   );
-  const after = new Map(parts);
-  const count = parts.get("COUNT");
 
-  if (count !== undefined) {
-    const used = expandRule({
-      dtstart,
-      rrule,
-      window: { from: dtstart.toInstant(), until: at },
-      limit: Number(count),
-    }).length;
-
-    const left = Number(count) - used;
-
-    if (left <= 0) {
-      throw new RangeError(
-        "splitRule: the series has no occurrence at or after at",
-      );
-    }
-
-    after.set("COUNT", String(left));
+  if (count === undefined) {
+    return { before, after: formatRrule(rule) };
   }
 
-  return { before: joinRule(before), after: joinRule(after) };
+  const used = expandRule({
+    dtstart,
+    rrule,
+    window: { from: dtstart.toInstant(), until: at },
+    limit: count,
+  }).length;
+
+  const left = count - used;
+
+  if (left <= 0) {
+    throw new RangeError(
+      "splitRule: the series has no occurrence at or after at",
+    );
+  }
+
+  return { before, after: formatRrule({ ...rule, count: left }) };
 }

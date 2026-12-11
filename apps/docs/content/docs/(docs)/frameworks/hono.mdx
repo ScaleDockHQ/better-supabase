@@ -136,9 +136,12 @@ app.post(
 ```
 
 `bsb.onError` handles errors thrown outside `bsb.handler`. It sends a
-`DbException` as its Problem Details, returns the response of Hono's
-`HTTPException` unchanged, and sends anything else as a 500 without internal
-details (unless `exposeErrors`).
+`DbException` as its Problem Details, a Hono `HTTPException` as a problem
+with its status and message (one built with `res` keeps that response), and
+anything else as a 500 without internal details (unless `exposeErrors`).
+`bsb.notFound` answers a path no route matches with a problem `404`.
+`bsb.app()` installs both; on your own `new Hono()`, add
+`.onError(bsb.onError).notFound(bsb.notFound)`.
 
 Event sink sends a handler started (see
 [event sinks](/docs/standards/events#sends-after-the-response)) go to

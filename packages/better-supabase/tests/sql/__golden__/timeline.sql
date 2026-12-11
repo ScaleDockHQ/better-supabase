@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_131_timeline.sql
 -- better-supabase module: timeline
 -- @bsb-block timeline@2 managed
--- @bsb-hash sha256:ba6da4104d07009aa582b2d18559ad26bd5f1e623fd404c55e827d193fcbcd77
+-- @bsb-hash sha256:39b8e4b9198ddf39695b3e2db8f62762fc05055fa8607aacee1e943dbc3713e9
 -- A timeline_entries feed that activitySink() fills from outbox events, filtered by can_subject and joined with the subject's audit entries, notification deliveries and workflow runs when subjects, audit, notifications and workflows are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -59,16 +59,20 @@ end;
 $$;
 
 -- A tenant's activity, newest first, or one subject's timeline with
--- subject_type and subject_id; before pages back, and sources (null for
--- all) picks the kinds of entry. Runs as the caller, and each entry carries
+-- subject_type and subject_id; before and before_id (the last entry's
+-- occurred_at and id) page back, and sources (null for all) picks the kinds
+-- of entry. Entries order by time, then by id as text in byte order. Runs as
+-- the caller, and each entry carries
 -- source: event for an activity entry.
+
 create or replace function "better_supabase"."list_activity"(
   tenant uuid,
   subject_type text default null,
   subject_id text default null,
   before timestamptz default null,
   max_rows integer default 50,
-  sources text[] default null
+  sources text[] default null,
+  before_id text default null
 )
 returns jsonb
 language plpgsql
@@ -80,7 +84,7 @@ declare
   v_limit integer := least(greatest(coalesce(list_activity.max_rows, 50), 1), 500);
   v_rows jsonb;
 begin
-  select coalesce(jsonb_agg(x.entry order by x.at desc, x.id desc), '[]'::jsonb)
+  select coalesce(jsonb_agg(x.entry order by x.at desc, x.id collate "C" desc), '[]'::jsonb)
   into v_rows
   from (
     select u.entry, u.at, u.id from (
@@ -91,19 +95,19 @@ begin
       and (list_activity.sources is null or 'event' = any (list_activity.sources))
       and (list_activity.subject_type is null or y."subject_type" = list_activity.subject_type)
       and (list_activity.subject_id is null or y."subject_id" = list_activity.subject_id)
-      and (list_activity.before is null or y."occurred_at" < list_activity.before)
-    order by y."occurred_at" desc, y."id" desc
+      and (list_activity.before is null or (y."occurred_at", y."id"::text collate "C") < (list_activity.before, coalesce(list_activity.before_id, '')))
+    order by y."occurred_at" desc, y."id"::text collate "C" desc
     limit v_limit)
     ) u
-    order by u.at desc, u.id desc
+    order by u.at desc, u.id collate "C" desc
     limit v_limit
   ) x;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_activity"(uuid, text, text, timestamptz, integer, text[]) from public, anon;
+revoke execute on function "better_supabase"."list_activity"(uuid, text, text, timestamptz, integer, text[], text) from public, anon;
 revoke execute on function "better_supabase"."record_activity"(jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."list_activity"(uuid, text, text, timestamptz, integer, text[]) to authenticated, service_role;
+grant execute on function "better_supabase"."list_activity"(uuid, text, text, timestamptz, integer, text[], text) to authenticated, service_role;
 grant execute on function "better_supabase"."record_activity"(jsonb) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
@@ -143,7 +147,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_131_timeline.sql
 -- better-supabase module: timeline
 -- @bsb-block timeline@2 managed
--- @bsb-hash sha256:763749b19a5a32698e62fd83778a07bbf829aaa22b975114b52508b23d6befcd
+-- @bsb-hash sha256:a15b3adbeb43e4058506d13e5b0b1492dbc82e7988b77d5ef8966134c21e7d8a
 -- A timeline_entries feed that activitySink() fills from outbox events, filtered by can_subject and joined with the subject's audit entries, notification deliveries and workflow runs when subjects, audit, notifications and workflows are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -201,16 +205,20 @@ end;
 $$;
 
 -- A tenant's activity, newest first, or one subject's timeline with
--- subject_type and subject_id; before pages back, and sources (null for
--- all) picks the kinds of entry. Runs as the caller, and each entry carries
+-- subject_type and subject_id; before and before_id (the last entry's
+-- occurred_at and id) page back, and sources (null for all) picks the kinds
+-- of entry. Entries order by time, then by id as text in byte order. Runs as
+-- the caller, and each entry carries
 -- source: event for an activity entry.
+
 create or replace function "better_supabase"."list_activity"(
   tenant uuid,
   subject_type text default null,
   subject_id text default null,
   before timestamptz default null,
   max_rows integer default 50,
-  sources text[] default null
+  sources text[] default null,
+  before_id text default null
 )
 returns jsonb
 language plpgsql
@@ -222,7 +230,7 @@ declare
   v_limit integer := least(greatest(coalesce(list_activity.max_rows, 50), 1), 500);
   v_rows jsonb;
 begin
-  select coalesce(jsonb_agg(x.entry order by x.at desc, x.id desc), '[]'::jsonb)
+  select coalesce(jsonb_agg(x.entry order by x.at desc, x.id collate "C" desc), '[]'::jsonb)
   into v_rows
   from (
     select u.entry, u.at, u.id from (
@@ -233,19 +241,19 @@ begin
       and (list_activity.sources is null or 'event' = any (list_activity.sources))
       and (list_activity.subject_type is null or y."subject_type" = list_activity.subject_type)
       and (list_activity.subject_id is null or y."subject_id" = list_activity.subject_id)
-      and (list_activity.before is null or y."occurred_at" < list_activity.before)
-    order by y."occurred_at" desc, y."id" desc
+      and (list_activity.before is null or (y."occurred_at", y."id"::text collate "C") < (list_activity.before, coalesce(list_activity.before_id, '')))
+    order by y."occurred_at" desc, y."id"::text collate "C" desc
     limit v_limit)
     ) u
-    order by u.at desc, u.id desc
+    order by u.at desc, u.id collate "C" desc
     limit v_limit
   ) x;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_activity"(uuid, text, text, timestamptz, integer, text[]) from public, anon;
+revoke execute on function "better_supabase"."list_activity"(uuid, text, text, timestamptz, integer, text[], text) from public, anon;
 revoke execute on function "better_supabase"."record_activity"(jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."list_activity"(uuid, text, text, timestamptz, integer, text[]) to authenticated, service_role;
+grant execute on function "better_supabase"."list_activity"(uuid, text, text, timestamptz, integer, text[], text) to authenticated, service_role;
 grant execute on function "better_supabase"."record_activity"(jsonb) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
@@ -288,7 +296,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_131_timeline.sql
 -- better-supabase module: timeline
 -- @bsb-block timeline@2 managed
--- @bsb-hash sha256:650efe867f9dd9de371ee93c07c7fe38dac672ac242dc923dce97859dd242fcf
+-- @bsb-hash sha256:d97a2555002097ed226c6d80ba38326119c741beede3444c3269cff3d5d3b6e1
 -- A timeline_entries feed that activitySink() fills from outbox events, filtered by can_subject and joined with the subject's audit entries, notification deliveries and workflow runs when subjects, audit, notifications and workflows are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -351,16 +359,20 @@ end;
 $$;
 
 -- A tenant's activity, newest first, or one subject's timeline with
--- subject_type and subject_id; before pages back, and sources (null for
--- all) picks the kinds of entry. Runs as the caller, and each entry carries
+-- subject_type and subject_id; before and before_id (the last entry's
+-- occurred_at and id) page back, and sources (null for all) picks the kinds
+-- of entry. Entries order by time, then by id as text in byte order. Runs as
+-- the caller, and each entry carries
 -- source: event for an activity entry.
+
 create or replace function "app_private"."list_activity"(
   tenant uuid,
   subject_type text default null,
   subject_id text default null,
   before timestamptz default null,
   max_rows integer default 50,
-  sources text[] default null
+  sources text[] default null,
+  before_id text default null
 )
 returns jsonb
 language plpgsql
@@ -372,7 +384,7 @@ declare
   v_limit integer := least(greatest(coalesce(list_activity.max_rows, 50), 1), 500);
   v_rows jsonb;
 begin
-  select coalesce(jsonb_agg(x.entry order by x.at desc, x.id desc), '[]'::jsonb)
+  select coalesce(jsonb_agg(x.entry order by x.at desc, x.id collate "C" desc), '[]'::jsonb)
   into v_rows
   from (
     select u.entry, u.at, u.id from (
@@ -383,19 +395,19 @@ begin
       and (list_activity.sources is null or 'event' = any (list_activity.sources))
       and (list_activity.subject_type is null or y."subject_type" = list_activity.subject_type)
       and (list_activity.subject_id is null or y."subject_id" = list_activity.subject_id)
-      and (list_activity.before is null or y."occurred_at" < list_activity.before)
-    order by y."occurred_at" desc, y."id" desc
+      and (list_activity.before is null or (y."occurred_at", y."id"::text collate "C") < (list_activity.before, coalesce(list_activity.before_id, '')))
+    order by y."occurred_at" desc, y."id"::text collate "C" desc
     limit v_limit)
     ) u
-    order by u.at desc, u.id desc
+    order by u.at desc, u.id collate "C" desc
     limit v_limit
   ) x;
   return v_rows;
 end;
 $$;
-revoke execute on function "app_private"."list_activity"(uuid, text, text, timestamptz, integer, text[]) from public, anon;
+revoke execute on function "app_private"."list_activity"(uuid, text, text, timestamptz, integer, text[], text) from public, anon;
 revoke execute on function "app_private"."record_activity"(jsonb) from public, anon, authenticated;
-grant execute on function "app_private"."list_activity"(uuid, text, text, timestamptz, integer, text[]) to authenticated, service_role;
+grant execute on function "app_private"."list_activity"(uuid, text, text, timestamptz, integer, text[], text) to authenticated, service_role;
 grant execute on function "app_private"."record_activity"(jsonb) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
@@ -435,7 +447,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_131_timeline.sql
 -- better-supabase module: timeline
 -- @bsb-block timeline@2 managed
--- @bsb-hash sha256:eaa333782f169458e9caf298ee4af92f741c077c23ff47bcce030e7dcee72de1
+-- @bsb-hash sha256:7cac4458f284033955727d1279c3f30369a85c70d7e17593953aca6b90d1b8f8
 -- A timeline_entries feed that activitySink() fills from outbox events, filtered by can_subject and joined with the subject's audit entries, notification deliveries and workflow runs when subjects, audit, notifications and workflows are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -493,16 +505,20 @@ end;
 $$;
 
 -- A tenant's activity, newest first, or one subject's timeline with
--- subject_type and subject_id; before pages back, and sources (null for
--- all) picks the kinds of entry. Runs as the caller, and each entry carries
+-- subject_type and subject_id; before and before_id (the last entry's
+-- occurred_at and id) page back, and sources (null for all) picks the kinds
+-- of entry. Entries order by time, then by id as text in byte order. Runs as
+-- the caller, and each entry carries
 -- source: event for an activity entry.
+
 create or replace function "better_supabase"."list_activity"(
   tenant uuid,
   subject_type text default null,
   subject_id text default null,
   before timestamptz default null,
   max_rows integer default 50,
-  sources text[] default null
+  sources text[] default null,
+  before_id text default null
 )
 returns jsonb
 language plpgsql
@@ -514,7 +530,7 @@ declare
   v_limit integer := least(greatest(coalesce(list_activity.max_rows, 50), 1), 500);
   v_rows jsonb;
 begin
-  select coalesce(jsonb_agg(x.entry order by x.at desc, x.id desc), '[]'::jsonb)
+  select coalesce(jsonb_agg(x.entry order by x.at desc, x.id collate "C" desc), '[]'::jsonb)
   into v_rows
   from (
     select u.entry, u.at, u.id from (
@@ -525,19 +541,19 @@ begin
       and (list_activity.sources is null or 'event' = any (list_activity.sources))
       and (list_activity.subject_type is null or y."subject_type" = list_activity.subject_type)
       and (list_activity.subject_id is null or y."subject_id" = list_activity.subject_id)
-      and (list_activity.before is null or y."occurred_at" < list_activity.before)
-    order by y."occurred_at" desc, y."id" desc
+      and (list_activity.before is null or (y."occurred_at", y."id"::text collate "C") < (list_activity.before, coalesce(list_activity.before_id, '')))
+    order by y."occurred_at" desc, y."id"::text collate "C" desc
     limit v_limit)
     ) u
-    order by u.at desc, u.id desc
+    order by u.at desc, u.id collate "C" desc
     limit v_limit
   ) x;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_activity"(uuid, text, text, timestamptz, integer, text[]) from public, anon;
+revoke execute on function "better_supabase"."list_activity"(uuid, text, text, timestamptz, integer, text[], text) from public, anon;
 revoke execute on function "better_supabase"."record_activity"(jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."list_activity"(uuid, text, text, timestamptz, integer, text[]) to authenticated, service_role;
+grant execute on function "better_supabase"."list_activity"(uuid, text, text, timestamptz, integer, text[], text) to authenticated, service_role;
 grant execute on function "better_supabase"."record_activity"(jsonb) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
@@ -564,15 +580,15 @@ create policy bsb_tenant_scope_delete on "better_supabase"."timeline_entries" as
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
 
-create or replace function "api"."list_activity"(tenant uuid, subject_type text default null, subject_id text default null, before timestamptz default null, max_rows integer default 50, sources text[] default null)
+create or replace function "api"."list_activity"(tenant uuid, subject_type text default null, subject_id text default null, before timestamptz default null, max_rows integer default 50, sources text[] default null, before_id text default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."list_activity"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."list_activity"(uuid, text, text, timestamptz, integer, text[]) from public, anon;
-grant execute on function "api"."list_activity"(uuid, text, text, timestamptz, integer, text[]) to authenticated, service_role;
+as $$ select "better_supabase"."list_activity"($1, $2, $3, $4, $5, $6, $7) $$;
+revoke execute on function "api"."list_activity"(uuid, text, text, timestamptz, integer, text[], text) from public, anon;
+grant execute on function "api"."list_activity"(uuid, text, text, timestamptz, integer, text[], text) to authenticated, service_role;
 
 create or replace function "api"."record_activity"(batch jsonb)
 returns integer
@@ -600,7 +616,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_131_timeline.sql
 -- better-supabase module: timeline
 -- @bsb-block timeline@2 managed
--- @bsb-hash sha256:d2bdfc7dc9adc337919173369c3c9e33ab7504586907ad6cbc79deacaa45913c
+-- @bsb-hash sha256:a07bb4698966010033dac51b1f9646e1340ad5e21e35e380a18a648820ca389a
 -- A timeline_entries feed that activitySink() fills from outbox events, filtered by can_subject and joined with the subject's audit entries, notification deliveries and workflow runs when subjects, audit, notifications and workflows are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -657,16 +673,20 @@ end;
 $$;
 
 -- A tenant's activity, newest first, or one subject's timeline with
--- subject_type and subject_id; before pages back, and sources (null for
--- all) picks the kinds of entry. Runs as the caller, and each entry carries
+-- subject_type and subject_id; before and before_id (the last entry's
+-- occurred_at and id) page back, and sources (null for all) picks the kinds
+-- of entry. Entries order by time, then by id as text in byte order. Runs as
+-- the caller, and each entry carries
 -- source: event for an activity entry.
+
 create or replace function "better_supabase"."list_activity"(
   tenant uuid,
   subject_type text default null,
   subject_id text default null,
   before timestamptz default null,
   max_rows integer default 50,
-  sources text[] default null
+  sources text[] default null,
+  before_id text default null
 )
 returns jsonb
 language plpgsql
@@ -678,7 +698,7 @@ declare
   v_limit integer := least(greatest(coalesce(list_activity.max_rows, 50), 1), 500);
   v_rows jsonb;
 begin
-  select coalesce(jsonb_agg(x.entry order by x.at desc, x.id desc), '[]'::jsonb)
+  select coalesce(jsonb_agg(x.entry order by x.at desc, x.id collate "C" desc), '[]'::jsonb)
   into v_rows
   from (
     select u.entry, u.at, u.id from (
@@ -689,19 +709,19 @@ begin
       and (list_activity.sources is null or 'event' = any (list_activity.sources))
       and (list_activity.subject_type is null or y."subject_type" = list_activity.subject_type)
       and (list_activity.subject_id is null or y."subject_id" = list_activity.subject_id)
-      and (list_activity.before is null or y."occurred_at" < list_activity.before)
-    order by y."occurred_at" desc, y."id" desc
+      and (list_activity.before is null or (y."occurred_at", y."id"::text collate "C") < (list_activity.before, coalesce(list_activity.before_id, '')))
+    order by y."occurred_at" desc, y."id"::text collate "C" desc
     limit v_limit)
     ) u
-    order by u.at desc, u.id desc
+    order by u.at desc, u.id collate "C" desc
     limit v_limit
   ) x;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_activity"(uuid, text, text, timestamptz, integer, text[]) from public, anon;
+revoke execute on function "better_supabase"."list_activity"(uuid, text, text, timestamptz, integer, text[], text) from public, anon;
 revoke execute on function "better_supabase"."record_activity"(jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."list_activity"(uuid, text, text, timestamptz, integer, text[]) to authenticated, service_role;
+grant execute on function "better_supabase"."list_activity"(uuid, text, text, timestamptz, integer, text[], text) to authenticated, service_role;
 grant execute on function "better_supabase"."record_activity"(jsonb) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
@@ -741,7 +761,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_131_timeline.sql
 -- better-supabase module: timeline
 -- @bsb-block timeline@2 managed
--- @bsb-hash sha256:9b66e063302444155faacd436eb27f74171ffd7f7f45258341eadfb34193870f
+-- @bsb-hash sha256:19fe49d7969d6c1f5574e6e038a52baa070f59bc8f81416895683b20e1aa40aa
 -- A timeline_entries feed that activitySink() fills from outbox events, filtered by can_subject and joined with the subject's audit entries, notification deliveries and workflow runs when subjects, audit, notifications and workflows are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -799,16 +819,20 @@ end;
 $$;
 
 -- A tenant's activity, newest first, or one subject's timeline with
--- subject_type and subject_id; before pages back, and sources (null for
--- all) picks the kinds of entry. Runs as the caller, and each entry carries
+-- subject_type and subject_id; before and before_id (the last entry's
+-- occurred_at and id) page back, and sources (null for all) picks the kinds
+-- of entry. Entries order by time, then by id as text in byte order. Runs as
+-- the caller, and each entry carries
 -- source: event for an activity entry.
+
 create or replace function "better_supabase"."list_activity"(
   tenant uuid,
   subject_type text default null,
   subject_id text default null,
   before timestamptz default null,
   max_rows integer default 50,
-  sources text[] default null
+  sources text[] default null,
+  before_id text default null
 )
 returns jsonb
 language plpgsql
@@ -820,7 +844,7 @@ declare
   v_limit integer := least(greatest(coalesce(list_activity.max_rows, 50), 1), 500);
   v_rows jsonb;
 begin
-  select coalesce(jsonb_agg(x.entry order by x.at desc, x.id desc), '[]'::jsonb)
+  select coalesce(jsonb_agg(x.entry order by x.at desc, x.id collate "C" desc), '[]'::jsonb)
   into v_rows
   from (
     select u.entry, u.at, u.id from (
@@ -831,19 +855,19 @@ begin
       and (list_activity.sources is null or 'event' = any (list_activity.sources))
       and (list_activity.subject_type is null or y."subject_type" = list_activity.subject_type)
       and (list_activity.subject_id is null or y."subject_id" = list_activity.subject_id)
-      and (list_activity.before is null or y."occurred_at" < list_activity.before)
-    order by y."occurred_at" desc, y."id" desc
+      and (list_activity.before is null or (y."occurred_at", y."id"::text collate "C") < (list_activity.before, coalesce(list_activity.before_id, '')))
+    order by y."occurred_at" desc, y."id"::text collate "C" desc
     limit v_limit)
     ) u
-    order by u.at desc, u.id desc
+    order by u.at desc, u.id collate "C" desc
     limit v_limit
   ) x;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_activity"(uuid, text, text, timestamptz, integer, text[]) from public, anon;
+revoke execute on function "better_supabase"."list_activity"(uuid, text, text, timestamptz, integer, text[], text) from public, anon;
 revoke execute on function "better_supabase"."record_activity"(jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."list_activity"(uuid, text, text, timestamptz, integer, text[]) to authenticated, service_role;
+grant execute on function "better_supabase"."list_activity"(uuid, text, text, timestamptz, integer, text[], text) to authenticated, service_role;
 grant execute on function "better_supabase"."record_activity"(jsonb) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one

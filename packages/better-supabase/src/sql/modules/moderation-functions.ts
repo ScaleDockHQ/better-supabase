@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { sqlString } from "../../core/template.ts";
 import { fail, pageSize, SERVICE_CALLER } from "../shared.ts";
+import { keysetBefore } from "./keyset.ts";
 import { moderatedMessageType } from "./messaging-moderation.ts";
 import { moderationHide } from "./moderation-dsa.ts";
 import { asText } from "./over-app.ts";
@@ -495,7 +496,9 @@ grant execute on function ${fn("moderate")}(uuid, text, text) to authenticated, 
 
 -- The review queue, most recently changed first. Without a status it holds
 -- what needs a moderator: pending content and content with open reports.
-create or replace function ${fn("moderation_queue")}(tenant ${idType}, status text default null, subject_type text default null, page_size integer default 50, before timestamptz default null)
+-- before and before_id (the last item's updatedAt and id) page back.
+drop function if exists ${fn("moderation_queue")}(${idType}, text, text, integer, timestamptz);
+create or replace function ${fn("moderation_queue")}(tenant ${idType}, status text default null, subject_type text default null, page_size integer default 50, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -516,15 +519,15 @@ begin
     where x.${i("tenant")} = moderation_queue.tenant
       and (case when moderation_queue.status is null then x.${i("status")} = 'pending' or x.${i("openReports")} > 0 else ${statusOf("x")} = moderation_queue.status end)
       and (moderation_queue.subject_type is null or x.${i("subjectType")} = moderation_queue.subject_type)
-      and (moderation_queue.before is null or x.${i("updatedAt")} < moderation_queue.before)
+      and ${keysetBefore(`x.${i("updatedAt")}`, `x.${i("id")}`, "moderation_queue.before", "moderation_queue.before_id")}
     order by x.${i("updatedAt")} desc, x.${i("id")} desc
     limit ${pageSize("moderation_queue.page_size", 50, 200)}
   ) q;
   return v_rows;
 end;
 $$;
-revoke execute on function ${fn("moderation_queue")}(${idType}, text, text, integer, timestamptz) from public, anon;
-grant execute on function ${fn("moderation_queue")}(${idType}, text, text, integer, timestamptz) to authenticated, service_role;
+revoke execute on function ${fn("moderation_queue")}(${idType}, text, text, integer, timestamptz, uuid) from public, anon;
+grant execute on function ${fn("moderation_queue")}(${idType}, text, text, integer, timestamptz, uuid) to authenticated, service_role;
 
 -- One subject's item with its latest 100 reports and actions, or null when
 -- nothing moderated it.

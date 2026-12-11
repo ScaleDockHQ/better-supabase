@@ -10,6 +10,7 @@ const NOTICE = {
   subjectType: "comment",
   subjectId: "c1",
   explanation: "Illegal",
+  goodFaith: true,
   trusted: true,
   status: "received",
   createdAt: AT,
@@ -44,6 +45,11 @@ const FULL_STATEMENT = {
   automatedDetection: true,
   automatedDecision: true,
   redress: ["internal", 4],
+  category: "violence",
+  source: "notice",
+  noticeId: "n1",
+  territorialScope: ["NL"],
+  endsAt: "2026-12-01T00:00:00Z",
   issuedBy: "u3",
 };
 
@@ -116,17 +122,18 @@ describe("createModeration notices and statements", () => {
           url: "https://example.com/c1",
           notifierName: "Ann",
           notifierEmail: "ann@example.com",
+          goodFaith: true,
         },
       })
       .orThrow();
 
-    expect(sent).toMatchObject({ id: "n1", trusted: true });
+    expect(sent).toMatchObject({ id: "n1", trusted: true, goodFaith: true });
     expect(sent.url).toBeUndefined();
 
     await moderation
       .submitNotice({
         subject: { type: "comment", id: "c1" },
-        notice: { explanation: "Illegal" },
+        notice: { explanation: "Illegal", goodFaith: true },
       })
       .orThrow();
 
@@ -164,6 +171,7 @@ describe("createModeration notices and statements", () => {
       url: null,
       notifier_name: null,
       notifier_email: null,
+      good_faith: true,
     });
     expect(fake.calls[3]?.[1]).toEqual({
       tenant: "org-1",
@@ -199,6 +207,11 @@ describe("createModeration notices and statements", () => {
           automatedDetection: true,
           automatedDecision: true,
           redress: ["internal"],
+          category: "violence",
+          territorialScope: ["NL"],
+          endsAt: Temporal.Instant.from("2026-12-01T00:00:00Z"),
+          noticeId: "n1",
+          source: "notice",
         },
       })
       .orThrow();
@@ -209,26 +222,45 @@ describe("createModeration notices and statements", () => {
       automatedDetection: true,
       automatedDecision: true,
       issuedBy: "u3",
+      category: "violence",
+      source: "notice",
+      noticeId: "n1",
+      territorialScope: ["NL"],
     });
+    expect(full.endsAt?.toString()).toBe("2026-12-01T00:00:00Z");
     expect(full.redress).toHaveLength(2);
 
     await moderation
       .issueStatement({
         itemId: "i1",
-        statement: { restriction: "demotion", facts: "F" },
+        statement: {
+          restriction: "demotion",
+          facts: "F",
+          category: "other_violation_tc",
+        },
       })
       .orThrow();
 
     const listed = await moderation.statements("i1").orThrow();
 
-    expect(listed[0]).toMatchObject({ automatedDetection: false, redress: [] });
+    expect(listed[0]).toMatchObject({
+      automatedDetection: false,
+      redress: [],
+      territorialScope: [],
+    });
     expect(listed[0]?.legalGround).toBeUndefined();
+    expect(listed[0]?.category).toBeUndefined();
     expect(listed[1]?.redress).toEqual([]);
 
     expect(fake.calls[0]?.[1]).toMatchObject({
       legal_ground: "Law",
       automated_detection: true,
       redress: ["internal"],
+      category: "violence",
+      territorial_scope: ["NL"],
+      ends_at: "2026-12-01T00:00:00Z",
+      notice_id: "n1",
+      source: "notice",
     });
     expect(fake.calls[1]?.[1]).toMatchObject({
       legal_ground: null,
@@ -236,6 +268,11 @@ describe("createModeration notices and statements", () => {
       automated_detection: false,
       automated_decision: false,
       redress: null,
+      category: "other_violation_tc",
+      territorial_scope: null,
+      ends_at: null,
+      notice_id: null,
+      source: null,
     });
     expect(fake.calls[2]).toEqual(["list_statements", { item_id: "i1" }]);
   });
@@ -255,7 +292,11 @@ describe("createModeration notices and statements", () => {
       (
         await moderation.issueStatement({
           itemId: "i1",
-          statement: { restriction: "removal", facts: "F" },
+          statement: {
+            restriction: "removal",
+            facts: "F",
+            category: "violence",
+          },
         })
       ).ok,
     ).toBe(false);
@@ -263,7 +304,7 @@ describe("createModeration notices and statements", () => {
       (
         await moderation.submitNotice({
           subject: { type: "comment", id: "c1" },
-          notice: { explanation: "x" },
+          notice: { explanation: "x", goodFaith: true },
         })
       ).ok,
     ).toBe(false);
@@ -444,7 +485,7 @@ describe("createModeration flaggers, appeals and reports", () => {
       (
         await moderation.submitNotice({
           subject: { type: "comment", id: "c1" },
-          notice: { explanation: "x" },
+          notice: { explanation: "x", goodFaith: true },
         })
       ).ok,
     ).toBe(false);

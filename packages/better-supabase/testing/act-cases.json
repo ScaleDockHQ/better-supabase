@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "cases": [
     {
       "name": "no actor",
@@ -160,7 +160,7 @@
       "mayWrite": false
     },
     {
-      "name": "agent, every tool",
+      "name": "agent, no tools claim",
       "claims": {
         "act": {
           "kind": "agent",
@@ -169,9 +169,9 @@
       },
       "valid": true,
       "kind": "agent",
-      "readOnly": false,
-      "tools": null,
-      "mayWrite": true
+      "readOnly": true,
+      "tools": [],
+      "mayWrite": false
     },
     {
       "name": "agent, listed tools",
@@ -184,9 +184,9 @@
       },
       "valid": true,
       "kind": "agent",
-      "readOnly": false,
+      "readOnly": true,
       "tools": ["search_knowledge"],
-      "mayWrite": true
+      "mayWrite": false
     },
     {
       "name": "agent, no tools",
@@ -199,9 +199,9 @@
       },
       "valid": true,
       "kind": "agent",
-      "readOnly": false,
+      "readOnly": true,
       "tools": [],
-      "mayWrite": true
+      "mayWrite": false
     },
     {
       "name": "agent, read_only true",
@@ -215,7 +215,7 @@
       "valid": true,
       "kind": "agent",
       "readOnly": true,
-      "tools": null,
+      "tools": [],
       "mayWrite": false
     },
     {
@@ -230,7 +230,7 @@
       "valid": true,
       "kind": "agent",
       "readOnly": false,
-      "tools": null,
+      "tools": [],
       "mayWrite": true
     },
     {
@@ -263,9 +263,9 @@
       },
       "valid": true,
       "kind": "agent",
-      "readOnly": false,
+      "readOnly": true,
       "tools": ["search_knowledge"],
-      "mayWrite": true
+      "mayWrite": false
     },
     {
       "name": "agent, tools not a list",
@@ -280,7 +280,7 @@
       "kind": null,
       "readOnly": null,
       "tools": null,
-      "mayWrite": true
+      "mayWrite": false
     },
     {
       "name": "agent, empty tool name",
@@ -295,7 +295,7 @@
       "kind": null,
       "readOnly": null,
       "tools": null,
-      "mayWrite": true
+      "mayWrite": false
     },
     {
       "name": "agent with session_id",
@@ -310,7 +310,7 @@
       "kind": null,
       "readOnly": null,
       "tools": null,
-      "mayWrite": true
+      "mayWrite": false
     },
     {
       "name": "unknown kind",
@@ -348,7 +348,7 @@
       "kind": null,
       "readOnly": null,
       "tools": null,
-      "mayWrite": true
+      "mayWrite": false
     },
     {
       "name": "nested level without sub",

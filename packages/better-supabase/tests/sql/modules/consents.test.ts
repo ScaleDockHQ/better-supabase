@@ -145,6 +145,15 @@ describe("consents module", () => {
       );
     });
 
+    it("refuses a TC string from before TCF v2.2", () => {
+      expect(sql).toContain(
+        "if substring(v_bits from 133 for 6)::bit(6)::bigint < 4 then",
+      );
+      expect(sql).toContain(
+        "the TC string is older than TCF v2.2 (policy version 4)",
+      );
+    });
+
     it("issues one receipt per consent and status, with a digest", () => {
       expect(sql).toContain("better-supabase/consent-receipt@1");
       expect(sql).toContain("sha256");

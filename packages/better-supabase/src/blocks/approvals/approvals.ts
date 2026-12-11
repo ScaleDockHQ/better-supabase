@@ -374,6 +374,11 @@ export interface ApprovalListOptions {
   readonly pageSize?: number;
   /** Requests made before this time, for the next page. */
   readonly before?: Temporal.Instant;
+  /**
+   * The previous page's last id, with `before`, so rows that share its time are
+   * neither skipped nor repeated.
+   */
+  readonly beforeId?: string;
   /** Requests without an organization instead of the block's tenant. */
   readonly tenantless?: boolean;
 }
@@ -1189,6 +1194,7 @@ export function createApprovals<
             subject_id: list.subject?.id ?? null,
             page_size: list.pageSize ?? null,
             before: list.before?.toString() ?? null,
+            before_id: list.beforeId ?? null,
           },
           (value) =>
             recordsOf(value, "list_approvals").map(

@@ -71,6 +71,11 @@ export type SameTenantOption =
 /** `blocks.memberships.options`. */
 export type MembershipsSqlOptions = {
   readonly claimFormat?: string;
+  /**
+   * The most memberships the claim holds, oldest first. Default 50; the
+   * `memberships_truncated` claim says when a user has more.
+   */
+  readonly claimLimit?: number;
   readonly roleThrough?: RoleThroughOption;
   readonly sameTenant?: SameTenantOption;
   /** `{ many: true }` lets a member hold several roles (`membership_roles`). */
@@ -80,6 +85,7 @@ export type MembershipsSqlOptions = {
 export const membershipsSqlOptions: BlockOptionsSchema<MembershipsSqlOptions> =
   blockOptions<MembershipsSqlOptions>({
     claimFormat: option.string({ default: "array" }),
+    claimLimit: option.number({ default: 50 }),
     roleThrough: option.unknown<RoleThroughOption>(),
     sameTenant: option.unknown<SameTenantOption>(),
     roles: option.unknown<{ readonly many?: boolean }>(),

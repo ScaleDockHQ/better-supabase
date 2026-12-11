@@ -65,7 +65,19 @@ const NAMES: BlockSqlNames = {
   },
 };
 
-const HOSTNAME = "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+[a-z]{2,63}$";
+/**
+ * A hostname in A-label form (RFC 5890): letters, digits and hyphens per label,
+ * a TLD of letters or an `xn--` label. The TypeScript side turns a Unicode name
+ * into this form with `normalizeDomain` (UTS 46) first.
+ */
+const HOSTNAME =
+  "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+([a-z]{2,63}|xn--[a-z0-9-]{0,58}[a-z0-9])$";
+
+/**
+ * A label with hyphens in its third and fourth place that is not an `xn--`
+ * label: RFC 5891 reserves the form for IDNA, so `ab--cd.com` is refused.
+ */
+const RESERVED_LABEL = "(^|[.])(?!xn)[a-z0-9]{2}--";
 const PREFIX = /^_[a-z0-9-]{1,62}$/;
 
 /** `blocks.domains.options.platformDomain`, lowercased, or `undefined`. */
@@ -76,7 +88,10 @@ function platformDomainOf(ctx: BlockSqlContext): string | undefined {
     return undefined;
   }
 
-  if (!new RegExp(HOSTNAME).test(value)) {
+  if (
+    !new RegExp(HOSTNAME, "u").test(value) ||
+    new RegExp(RESERVED_LABEL, "u").test(value)
+  ) {
     throw new TypeError(
       `blocks.domains.options.platformDomain: "${value}" is not a hostname`,
     );
@@ -227,9 +242,9 @@ function build(ctx: BlockSqlContext): string {
 create table if not exists ${t} (
   ${c("id")} uuid primary key default gen_random_uuid(),
   ${c("tenant")} ${id} not null,
-  ${c("hostname")} text not null check (length(${c("hostname")}) <= 253 and ${c("hostname")} ~ ${sqlString(HOSTNAME)}),
+  ${c("hostname")} text not null check (length(${c("hostname")}) <= 253 and ${c("hostname")} ~ ${sqlString(HOSTNAME)} and ${c("hostname")} !~ ${sqlString(RESERVED_LABEL)}),
   ${c("kind")} text not null default 'custom' check (${c("kind")} in ('custom', 'subdomain')),
-  ${c("token")} text not null default replace(gen_random_uuid()::text, '-', ''),
+  ${c("token")} text not null default encode(extensions.gen_random_bytes(32), 'hex'),
   ${c("verifiedAt")} timestamptz,
   ${c("primary")} boolean not null default false,
 ${createdBy ? `  ${c("createdBy")} uuid references auth.users (id) on delete set null default auth.uid(),\n` : ""}  ${c("createdAt")} timestamptz not null default now(),
@@ -259,7 +274,7 @@ begin
   if not (${SERVICE_CALLER} or ${can("create_hostname.tenant", manage)}) then
     ${fail("DOMAIN_FORBIDDEN", "You may not manage this organization's hostnames")}
   end if;
-  if v_hostname is null or length(v_hostname) > 253 or v_hostname !~ ${sqlString(HOSTNAME)} then
+  if v_hostname is null or length(v_hostname) > 253 or v_hostname !~ ${sqlString(HOSTNAME)} or v_hostname ~ ${sqlString(RESERVED_LABEL)} then
     ${raise("Not a hostname: %", "22023", "DOMAIN_INVALID", "create_hostname.hostname")}
   end if;${platformCheck}
   select * into v_row from ${t} x where x.${c("tenant")} = create_hostname.tenant and x.${c("hostname")} = v_hostname;
@@ -284,7 +299,7 @@ $$;
 
 -- An organization's hostnames, primary first (read permission or the service
 -- role). filters is { kind, verified, sort, direction, facet, count, limit,
--- after, offset, paged, total, totalCap } (ADR 0749); verified takes true or
+-- after, paged, total, totalCap } (ADR 0749); verified takes true or
 -- false.
 create or replace function ${fn("list_hostnames")}(tenant ${id}, filters jsonb default '{}')
 returns jsonb

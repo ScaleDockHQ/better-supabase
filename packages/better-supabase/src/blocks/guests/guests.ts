@@ -127,6 +127,11 @@ export interface GuestListOptions {
   readonly status?: GuestStatus;
   /** Pages back from a guest's `createdAt`. */
   readonly before?: Temporal.Instant;
+  /**
+   * The previous page's last id, with `before`, so rows that share its time are
+   * neither skipped nor repeated.
+   */
+  readonly beforeId?: string;
   readonly pageSize?: number;
 }
 
@@ -296,6 +301,7 @@ export function createGuests(options: GuestsOptions): Guests {
             tenant: organizationId,
             status: list.status ?? null,
             before: instantArg(list.before),
+            before_id: list.beforeId,
             page_size: list.pageSize ?? null,
           },
           (value) =>

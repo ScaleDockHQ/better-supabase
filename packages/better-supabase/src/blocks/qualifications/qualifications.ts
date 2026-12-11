@@ -62,8 +62,16 @@ export interface QualificationsOptions<
   readonly mappers?: readonly ErrorMapper[];
 }
 
-/** Who holds a qualification: a member, a company (contacts) or an asset. */
-export type QualificationHolderType = "member" | "company" | "asset";
+/**
+ * Who holds a qualification: a member, a company (contacts), an asset, or an
+ * employee (a row of the employees block's table, with `holderTypes` naming
+ * `employee`).
+ */
+export type QualificationHolderType =
+  | "member"
+  | "company"
+  | "asset"
+  | "employee";
 
 /**
  * Who a requirement applies to: a role, a team, a job title, an asset kind, a
@@ -75,7 +83,8 @@ export type QualificationTargetType =
   | "job_title"
   | "asset_kind"
   | "segment"
-  | "holder";
+  | "holder"
+  | "record";
 
 /**
  * `valid`: held and not expiring. `expiring`: expires inside the renewal
@@ -127,9 +136,39 @@ export interface QualificationRequirement {
   readonly organizationId: string;
   readonly qualificationTypeId: string;
   readonly targetType: QualificationTargetType;
-  /** The role name, team id, job title, asset kind, segment id or holder id. */
+  /**
+   * The role name, team id, job title, asset kind, segment id, holder id, or
+   * `<subject type>:<id>` of a record.
+   */
   readonly targetValue: string;
+  /** The lowest level that meets it, with `options.levels`. */
+  readonly minLevel?: number;
   readonly createdAt?: Temporal.Instant;
+}
+
+/** Why a holder doesn't meet a record's requirement. */
+export type QualificationShortfallStatus =
+  | "missing"
+  | "expired"
+  | "below_level";
+
+/** One requirement of a record a holder doesn't meet. */
+export interface QualificationShortfall {
+  readonly qualificationTypeId: string;
+  readonly typeKey: string;
+  readonly typeName: string;
+  readonly status: QualificationShortfallStatus;
+  readonly requiredLevel?: number;
+  /** The level of the holder's best holding, when it has one. */
+  readonly level?: number;
+  readonly expiresOn?: Temporal.PlainDate;
+}
+
+/** Whether one holder meets every requirement of a record. */
+export interface QualificationRecordCheck {
+  readonly holderId: string;
+  readonly qualified: boolean;
+  readonly missing: readonly QualificationShortfall[];
 }
 
 /** One holding of a qualification. `F` types the extra columns. */
@@ -141,6 +180,8 @@ export interface Qualification<F extends object = Record<never, never>> {
   readonly typeName: string;
   readonly holderType: QualificationHolderType;
   readonly holderId: string;
+  /** From 1 to 5, with `options.levels`. */
+  readonly level?: number;
   readonly grantedOn: Temporal.PlainDate;
   readonly expiresOn?: Temporal.PlainDate;
   readonly revokedAt?: Temporal.Instant;
@@ -169,6 +210,8 @@ export interface QualificationGrantInput<
   /** An attachment (attachments block). */
   readonly evidenceAttachmentId?: string;
   readonly evidenceNote?: string;
+  /** From 1 to 5. Needs `options.levels`. */
+  readonly level?: number;
   /** The extra columns to set. */
   readonly fields?: Partial<F>;
 }
@@ -252,12 +295,40 @@ export interface Qualifications<F extends object = Record<never, never>> {
   typeCount(options: CountOptions & RequiredTenantOption): AsyncResult<Count>;
   /** One qualification type by id, or a `not_found` error. */
   getType(typeId: string): AsyncResult<QualificationType>;
-  /** Needs `qualifications.manage`. Adding the same target twice keeps one. */
+  /**
+   * Needs `qualifications.manage`. Adding the same target twice keeps one.
+   * `minLevel` needs `options.levels`; a `record` target needs
+   * `options.records` and takes `<subject type>:<id>`.
+   */
   addRequirement(input: {
     typeId: string;
     targetType: QualificationTargetType;
     targetValue: string;
+    minLevel?: number | undefined;
   }): AsyncResult<QualificationRequirement>;
+  /**
+   * A requirement on one record, such as a task: `addRequirement` with target
+   * type `record`. Needs `options.records`.
+   */
+  requireForRecord(input: {
+    typeId: string;
+    subjectType: string;
+    subjectId: string;
+    minLevel?: number | undefined;
+  }): AsyncResult<QualificationRequirement>;
+  /**
+   * What each holder lacks for the requirements of one record on a day, in the
+   * order of `holderIds`. Needs `options.records`; members who can read the
+   * record may call it.
+   */
+  checkRecord(input: {
+    organizationId: string;
+    subjectType: string;
+    subjectId: string;
+    holderIds: readonly string[];
+    holderType?: QualificationHolderType | undefined;
+    on?: Temporal.PlainDate | undefined;
+  }): AsyncResult<readonly QualificationRecordCheck[]>;
   /** Needs `qualifications.manage`. */
   removeRequirement(
     requirementId: string,
@@ -322,6 +393,7 @@ const HOLDER_TYPES: readonly QualificationHolderType[] = [
   "member",
   "company",
   "asset",
+  "employee",
 ];
 
 const TARGET_TYPES: readonly QualificationTargetType[] = [
@@ -331,6 +403,7 @@ const TARGET_TYPES: readonly QualificationTargetType[] = [
   "asset_kind",
   "segment",
   "holder",
+  "record",
 ];
 
 const STATUSES: readonly QualificationStatus[] = [
@@ -347,6 +420,12 @@ const GAP_STATUSES: readonly QualificationGapStatus[] = [
 ];
 
 const SOURCES: readonly QualificationSource[] = ["manual", "course", "import"];
+
+const SHORTFALLS: readonly QualificationShortfallStatus[] = [
+  "missing",
+  "expired",
+  "below_level",
+];
 
 function optional<K extends string, V>(
   key: K,
@@ -403,7 +482,32 @@ function requirementOf(value: unknown, fn: string): QualificationRequirement {
     qualificationTypeId: textOf(row["qualificationTypeId"]),
     targetType: enumOrThrow(row["targetType"], TARGET_TYPES, "target type"),
     targetValue: textOf(row["targetValue"]),
+    ...optional("minLevel", optionalNumber(row["minLevel"])),
     ...optional("createdAt", optionalInstant(row["createdAt"])),
+  };
+}
+
+function shortfallOf(value: unknown, fn: string): QualificationShortfall {
+  const row = recordOf(value, fn);
+
+  return {
+    qualificationTypeId: textOf(row["qualificationTypeId"]),
+    typeKey: textOf(row["typeKey"]),
+    typeName: textOf(row["typeName"]),
+    status: enumOrThrow(row["status"], SHORTFALLS, "requirement status"),
+    ...optional("requiredLevel", optionalNumber(row["requiredLevel"])),
+    ...optional("level", optionalNumber(row["level"])),
+    ...optional("expiresOn", optionalDate(row["expiresOn"])),
+  };
+}
+
+function recordCheckOf(value: unknown, fn: string): QualificationRecordCheck {
+  const row = recordOf(value, fn);
+
+  return {
+    holderId: textOf(row["holderId"]),
+    qualified: row["qualified"] === true,
+    missing: recordsOf(row["missing"], fn).map((item) => shortfallOf(item, fn)),
   };
 }
 
@@ -418,6 +522,7 @@ function holdingOf(value: unknown, fn: string): Qualification {
     typeName: textOf(row["typeName"]),
     holderType: enumOrThrow(row["holderType"], HOLDER_TYPES, "holder type"),
     holderId: textOf(row["holderId"]),
+    ...optional("level", optionalNumber(row["level"])),
     grantedOn: dateOf(row["grantedOn"]),
     source: enumOrThrow(row["source"], SOURCES, "qualification source"),
     status: enumOrThrow(row["status"], STATUSES, "qualification status"),
@@ -492,7 +597,7 @@ export function createQualifications<
     organizationId: string,
   ): Promise<Result<readonly QualificationType[]>> => {
     const found: QualificationType[] = [];
-    let after: readonly string[] | null = null;
+    let after: string | null = null;
 
     do {
       const page = await hooked.typePage({
@@ -545,11 +650,43 @@ export function createQualifications<
       call("get_qualification_type", { type_id: typeId }, (value) =>
         typeOf(value, "get_qualification_type"),
       ),
-    addRequirement: ({ typeId, targetType, targetValue }) =>
+    addRequirement: ({ typeId, targetType, targetValue, minLevel }) =>
       call(
         "create_qualification_requirement",
-        { type_id: typeId, target_type: targetType, target_value: targetValue },
+        {
+          type_id: typeId,
+          target_type: targetType,
+          target_value: targetValue,
+          ...optional("min_level", minLevel),
+        },
         requirement("create_qualification_requirement"),
+      ),
+    requireForRecord: ({ typeId, subjectType, subjectId, minLevel }) =>
+      hooked.addRequirement({
+        typeId,
+        targetType: "record",
+        targetValue: `${subjectType}:${subjectId}`,
+        minLevel,
+      }),
+    checkRecord: ({
+      organizationId,
+      subjectType,
+      subjectId,
+      holderIds,
+      holderType,
+      on,
+    }) =>
+      call(
+        "check_qualification_requirements",
+        {
+          tenant: organizationId,
+          subject_type: subjectType,
+          subject_id: subjectId,
+          holder_type: holderType ?? "member",
+          holder_ids: holderIds,
+          ...optional("on_date", on?.toString()),
+        },
+        many("check_qualification_requirements", recordCheckOf),
       ),
     removeRequirement: (requirementId) =>
       call(
@@ -577,6 +714,7 @@ export function createQualifications<
               ...optional("granted_on", input.grantedOn?.toString()),
               evidence_attachment_id: input.evidenceAttachmentId ?? null,
               evidence_note: input.evidenceNote ?? null,
+              ...optional("level", input.level),
               ...(checked === undefined ? {} : { fields: checked }),
             },
             holding("grant_qualification"),

@@ -580,7 +580,7 @@ ${userGrant(`${fn("list_time_rates")}(${ctx.idType}, uuid, text, text, integer)`
 -- The rate card as a keyset page, newest effective date first (ADR 1077). Needs
 -- billable_time.read. filters is { userId, subjectType, subjectId, currency
 -- (each a value or a list), search (record type and id), sort (effectiveFrom,
--- rate), direction, facet, count, limit, after, offset, paged, total,
+-- rate), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function ${fn("page_time_rates")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb

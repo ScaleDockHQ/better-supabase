@@ -1,6 +1,6 @@
 -- better-supabase module: inventory
 -- @bsb-block inventory@6 managed
--- @bsb-hash sha256:be27a8d71485f1c941f31c23846c5ef2f5820e76c8953558128569ebca5ef140
+-- @bsb-hash sha256:2ff9a83ea89ef6e71162512f70eb7c88356db7e42b0144dea9af22fda5f37940
 -- Stock per catalog variant and location in a unit with decimals: movements posted to the ledger block, lots, serial numbers, expiry, bins, weighted average cost, reservations with expiry, allocations with backorders, transfers, purchase requisitions with approval, and purchase orders with partial receiving into goods receipts.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3867,6 +3867,9 @@ as $$
 declare
   v_row "better_supabase"."purchase_requisitions";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."purchase_requisitions" x where x."id" = decide_purchase_requisition.requisition for update;
   if not found then
     raise exception 'purchase requisition not found' using errcode = 'P0002', hint = 'INVENTORY_REQUISITION_NOT_FOUND';
@@ -4119,14 +4122,29 @@ $$;
 revoke execute on function "better_supabase"."inventory_status_counts"(uuid) from public, anon;
 grant execute on function "better_supabase"."inventory_status_counts"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_inventory_movements"(tenant uuid, variant uuid default null, location uuid default null, bin uuid default null, lot uuid default null, document_type text default null, document_id text default null, row_limit integer default 50, row_offset integer default 0)
+-- The stock movements, newest first. after is the id of the last movement of
+-- the previous page, and the page continues strictly after it (keyset, no
+-- offset).
+
+create or replace function "better_supabase"."list_inventory_movements"(tenant uuid, variant uuid default null, location uuid default null, bin uuid default null, lot uuid default null, document_type text default null, document_id text default null, row_limit integer default 50, after uuid default null)
 returns jsonb
-language sql
+language plpgsql
 stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object(
+declare
+  v_at timestamptz;
+begin
+  if list_inventory_movements.after is not null then
+    select y."effective_at" into v_at from "better_supabase"."ledger_transactions" y
+    where y."tenant_id" = list_inventory_movements.tenant and y."id" = list_inventory_movements.after
+      and y."kind" like 'stock.%';
+    if not found then
+      raise exception 'after is the id of the last movement of the previous page' using errcode = '22023', hint = 'INVENTORY_INVALID';
+    end if;
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object(
     'id', x."id",
     'kind', x."kind",
     'variantId', x."metadata" ->> 'variantId',
@@ -4137,7 +4155,7 @@ as $$
     'documentType', x."reference_type",
     'documentId', x."reference_id",
     'effectiveAt', x."effective_at"
-  )), '[]'::jsonb)
+  ) order by x."effective_at" desc, x."id"), '[]'::jsonb)
   from (
     select *
     from "better_supabase"."ledger_transactions" y
@@ -4149,19 +4167,21 @@ as $$
       and (list_inventory_movements.lot is null or y."metadata" ->> 'lotId' = list_inventory_movements.lot::text)
       and (list_inventory_movements.document_type is null or y."reference_type" = list_inventory_movements.document_type)
       and (list_inventory_movements.document_id is null or y."reference_id" = list_inventory_movements.document_id)
+      and (list_inventory_movements.after is null or (y."effective_at" <= v_at and (
+        y."effective_at" < v_at or y."id" > list_inventory_movements.after)))
     order by y."effective_at" desc, y."id"
     limit least(greatest(coalesce(list_inventory_movements.row_limit, 50), 0), 200)
-    offset greatest(coalesce(list_inventory_movements.row_offset, 0), 0)
-  ) x
+  ) x);
+end;
 $$;
-revoke execute on function "better_supabase"."list_inventory_movements"(uuid, uuid, uuid, uuid, uuid, text, text, integer, integer) from public, anon;
-grant execute on function "better_supabase"."list_inventory_movements"(uuid, uuid, uuid, uuid, uuid, text, text, integer, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_inventory_movements"(uuid, uuid, uuid, uuid, uuid, text, text, integer, uuid) from public, anon;
+grant execute on function "better_supabase"."list_inventory_movements"(uuid, uuid, uuid, uuid, uuid, text, text, integer, uuid) to authenticated, service_role;
 
 -- A keyset page of the organization's stock levels, emptiest first (ADR 1077).
 -- Row security decides what the caller sees. filters is { status (in_stock,
 -- low, out), variantId, locationId (each a value or a list), search (a variant
 -- or location id), sort (available, onHand, variantId), direction, facet,
--- count, limit, after, offset, paged, total, totalCap }.
+-- count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_inventory_levels"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -4175,7 +4195,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -4189,8 +4208,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'INVENTORY_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'INVENTORY_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'locationId') then
@@ -4233,7 +4252,7 @@ begin
     raise exception 'direction is asc or desc' using errcode = '22023', hint = 'INVENTORY_INVALID';
   end if;
   if v_sort is null and coalesce(v_dir, 'asc') = 'asc' then
-    if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 2) then
+    if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 3) then
     raise exception 'after is the nextCursor of the previous page' using errcode = '22023', hint = 'INVENTORY_INVALID';
   end if;
   select coalesce(jsonb_agg(p.j order by p.n) filter (where p.n <= v_limit), '[]'::jsonb),
@@ -4254,7 +4273,7 @@ begin
     'supplierType', x."reorder_supplier_type", 'supplierId', x."reorder_supplier_id",
     'suggestedQuantity', (case when x."reorder_point" is not null and x."available" <= x."reorder_point"
       then case when x."max_level" is not null then greatest(x."max_level" - x."available" - x."incoming", 0) else x."reorder_quantity" end end)::text,
-      'status', case when x."available" <= 0 then 'out' when x."reorder_point" is not null and x."available" <= x."reorder_point" then 'low' else 'in_stock' end) as j, jsonb_build_array((x."available")::text, ((x."variant_id"::text || ':' || x."location_id"::text))::text) as k
+      'status', case when x."available" <= 0 then 'out' when x."reorder_point" is not null and x."available" <= x."reorder_point" then 'low' else 'in_stock' end) as j, jsonb_build_array((x."available")::text, (x."variant_id")::text, (x."location_id")::text) as k
     from (
       select * from "better_supabase"."stock_levels" x
       where x."tenant_id" = page_inventory_levels.tenant
@@ -4262,13 +4281,13 @@ begin
         and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
         and (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or x."location_id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
         and (v_search is null or x."variant_id"::text ilike v_search or x."location_id"::text ilike v_search)
-        and (v_after is null or (x."available", (x."variant_id"::text || ':' || x."location_id"::text)) > ((v_after ->> 0)::numeric, (v_after ->> 1)::text))
-      order by x."available" asc, (x."variant_id"::text || ':' || x."location_id"::text) asc
-      limit v_limit + 1 offset v_offset
+        and (v_after is null or (x."available", x."variant_id", x."location_id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid, (v_after ->> 2)::uuid))
+      order by x."available" asc, x."variant_id" asc, x."location_id" asc
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
-    if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 2) then
+    if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 3) then
     raise exception 'after is the nextCursor of the previous page' using errcode = '22023', hint = 'INVENTORY_INVALID';
   end if;
   select coalesce(jsonb_agg(p.j order by p.n) filter (where p.n <= v_limit), '[]'::jsonb),
@@ -4289,7 +4308,7 @@ begin
     'supplierType', x."reorder_supplier_type", 'supplierId', x."reorder_supplier_id",
     'suggestedQuantity', (case when x."reorder_point" is not null and x."available" <= x."reorder_point"
       then case when x."max_level" is not null then greatest(x."max_level" - x."available" - x."incoming", 0) else x."reorder_quantity" end end)::text,
-      'status', case when x."available" <= 0 then 'out' when x."reorder_point" is not null and x."available" <= x."reorder_point" then 'low' else 'in_stock' end) as j, jsonb_build_array((x."available")::text, ((x."variant_id"::text || ':' || x."location_id"::text))::text) as k
+      'status', case when x."available" <= 0 then 'out' when x."reorder_point" is not null and x."available" <= x."reorder_point" then 'low' else 'in_stock' end) as j, jsonb_build_array((x."available")::text, (x."variant_id")::text, (x."location_id")::text) as k
     from (
       select * from "better_supabase"."stock_levels" x
       where x."tenant_id" = page_inventory_levels.tenant
@@ -4297,13 +4316,13 @@ begin
         and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
         and (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or x."location_id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
         and (v_search is null or x."variant_id"::text ilike v_search or x."location_id"::text ilike v_search)
-        and (v_after is null or (x."available" <= (v_after ->> 0)::numeric and ((x."available" < (v_after ->> 0)::numeric) or (x."available" = (v_after ->> 0)::numeric and (x."variant_id"::text || ':' || x."location_id"::text) > (v_after ->> 1)::text))))
-      order by x."available" desc, (x."variant_id"::text || ':' || x."location_id"::text) asc
-      limit v_limit + 1 offset v_offset
+        and (v_after is null or (x."available" <= (v_after ->> 0)::numeric and ((x."available" < (v_after ->> 0)::numeric) or (x."available" = (v_after ->> 0)::numeric and x."variant_id" > (v_after ->> 1)::uuid) or (x."available" = (v_after ->> 0)::numeric and x."variant_id" = (v_after ->> 1)::uuid and x."location_id" > (v_after ->> 2)::uuid))))
+      order by x."available" desc, x."variant_id" asc, x."location_id" asc
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'available' and coalesce(v_dir, 'asc') = 'asc' then
-    if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 2) then
+    if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 3) then
     raise exception 'after is the nextCursor of the previous page' using errcode = '22023', hint = 'INVENTORY_INVALID';
   end if;
   select coalesce(jsonb_agg(p.j order by p.n) filter (where p.n <= v_limit), '[]'::jsonb),
@@ -4324,7 +4343,7 @@ begin
     'supplierType', x."reorder_supplier_type", 'supplierId', x."reorder_supplier_id",
     'suggestedQuantity', (case when x."reorder_point" is not null and x."available" <= x."reorder_point"
       then case when x."max_level" is not null then greatest(x."max_level" - x."available" - x."incoming", 0) else x."reorder_quantity" end end)::text,
-      'status', case when x."available" <= 0 then 'out' when x."reorder_point" is not null and x."available" <= x."reorder_point" then 'low' else 'in_stock' end) as j, jsonb_build_array((x."available")::text, ((x."variant_id"::text || ':' || x."location_id"::text))::text) as k
+      'status', case when x."available" <= 0 then 'out' when x."reorder_point" is not null and x."available" <= x."reorder_point" then 'low' else 'in_stock' end) as j, jsonb_build_array((x."available")::text, (x."variant_id")::text, (x."location_id")::text) as k
     from (
       select * from "better_supabase"."stock_levels" x
       where x."tenant_id" = page_inventory_levels.tenant
@@ -4332,13 +4351,13 @@ begin
         and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
         and (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or x."location_id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
         and (v_search is null or x."variant_id"::text ilike v_search or x."location_id"::text ilike v_search)
-        and (v_after is null or (x."available", (x."variant_id"::text || ':' || x."location_id"::text)) > ((v_after ->> 0)::numeric, (v_after ->> 1)::text))
-      order by x."available" asc, (x."variant_id"::text || ':' || x."location_id"::text) asc
-      limit v_limit + 1 offset v_offset
+        and (v_after is null or (x."available", x."variant_id", x."location_id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid, (v_after ->> 2)::uuid))
+      order by x."available" asc, x."variant_id" asc, x."location_id" asc
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'available' and coalesce(v_dir, 'asc') = 'desc' then
-    if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 2) then
+    if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 3) then
     raise exception 'after is the nextCursor of the previous page' using errcode = '22023', hint = 'INVENTORY_INVALID';
   end if;
   select coalesce(jsonb_agg(p.j order by p.n) filter (where p.n <= v_limit), '[]'::jsonb),
@@ -4359,7 +4378,7 @@ begin
     'supplierType', x."reorder_supplier_type", 'supplierId', x."reorder_supplier_id",
     'suggestedQuantity', (case when x."reorder_point" is not null and x."available" <= x."reorder_point"
       then case when x."max_level" is not null then greatest(x."max_level" - x."available" - x."incoming", 0) else x."reorder_quantity" end end)::text,
-      'status', case when x."available" <= 0 then 'out' when x."reorder_point" is not null and x."available" <= x."reorder_point" then 'low' else 'in_stock' end) as j, jsonb_build_array((x."available")::text, ((x."variant_id"::text || ':' || x."location_id"::text))::text) as k
+      'status', case when x."available" <= 0 then 'out' when x."reorder_point" is not null and x."available" <= x."reorder_point" then 'low' else 'in_stock' end) as j, jsonb_build_array((x."available")::text, (x."variant_id")::text, (x."location_id")::text) as k
     from (
       select * from "better_supabase"."stock_levels" x
       where x."tenant_id" = page_inventory_levels.tenant
@@ -4367,13 +4386,13 @@ begin
         and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
         and (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or x."location_id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
         and (v_search is null or x."variant_id"::text ilike v_search or x."location_id"::text ilike v_search)
-        and (v_after is null or (x."available" <= (v_after ->> 0)::numeric and ((x."available" < (v_after ->> 0)::numeric) or (x."available" = (v_after ->> 0)::numeric and (x."variant_id"::text || ':' || x."location_id"::text) > (v_after ->> 1)::text))))
-      order by x."available" desc, (x."variant_id"::text || ':' || x."location_id"::text) asc
-      limit v_limit + 1 offset v_offset
+        and (v_after is null or (x."available" <= (v_after ->> 0)::numeric and ((x."available" < (v_after ->> 0)::numeric) or (x."available" = (v_after ->> 0)::numeric and x."variant_id" > (v_after ->> 1)::uuid) or (x."available" = (v_after ->> 0)::numeric and x."variant_id" = (v_after ->> 1)::uuid and x."location_id" > (v_after ->> 2)::uuid))))
+      order by x."available" desc, x."variant_id" asc, x."location_id" asc
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'onHand' and coalesce(v_dir, 'desc') = 'asc' then
-    if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 2) then
+    if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 3) then
     raise exception 'after is the nextCursor of the previous page' using errcode = '22023', hint = 'INVENTORY_INVALID';
   end if;
   select coalesce(jsonb_agg(p.j order by p.n) filter (where p.n <= v_limit), '[]'::jsonb),
@@ -4394,7 +4413,7 @@ begin
     'supplierType', x."reorder_supplier_type", 'supplierId', x."reorder_supplier_id",
     'suggestedQuantity', (case when x."reorder_point" is not null and x."available" <= x."reorder_point"
       then case when x."max_level" is not null then greatest(x."max_level" - x."available" - x."incoming", 0) else x."reorder_quantity" end end)::text,
-      'status', case when x."available" <= 0 then 'out' when x."reorder_point" is not null and x."available" <= x."reorder_point" then 'low' else 'in_stock' end) as j, jsonb_build_array((x."on_hand")::text, ((x."variant_id"::text || ':' || x."location_id"::text))::text) as k
+      'status', case when x."available" <= 0 then 'out' when x."reorder_point" is not null and x."available" <= x."reorder_point" then 'low' else 'in_stock' end) as j, jsonb_build_array((x."on_hand")::text, (x."variant_id")::text, (x."location_id")::text) as k
     from (
       select * from "better_supabase"."stock_levels" x
       where x."tenant_id" = page_inventory_levels.tenant
@@ -4402,13 +4421,13 @@ begin
         and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
         and (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or x."location_id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
         and (v_search is null or x."variant_id"::text ilike v_search or x."location_id"::text ilike v_search)
-        and (v_after is null or (x."on_hand", (x."variant_id"::text || ':' || x."location_id"::text)) > ((v_after ->> 0)::numeric, (v_after ->> 1)::text))
-      order by x."on_hand" asc, (x."variant_id"::text || ':' || x."location_id"::text) asc
-      limit v_limit + 1 offset v_offset
+        and (v_after is null or (x."on_hand", x."variant_id", x."location_id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid, (v_after ->> 2)::uuid))
+      order by x."on_hand" asc, x."variant_id" asc, x."location_id" asc
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'onHand' and coalesce(v_dir, 'desc') = 'desc' then
-    if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 2) then
+    if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 3) then
     raise exception 'after is the nextCursor of the previous page' using errcode = '22023', hint = 'INVENTORY_INVALID';
   end if;
   select coalesce(jsonb_agg(p.j order by p.n) filter (where p.n <= v_limit), '[]'::jsonb),
@@ -4429,7 +4448,7 @@ begin
     'supplierType', x."reorder_supplier_type", 'supplierId', x."reorder_supplier_id",
     'suggestedQuantity', (case when x."reorder_point" is not null and x."available" <= x."reorder_point"
       then case when x."max_level" is not null then greatest(x."max_level" - x."available" - x."incoming", 0) else x."reorder_quantity" end end)::text,
-      'status', case when x."available" <= 0 then 'out' when x."reorder_point" is not null and x."available" <= x."reorder_point" then 'low' else 'in_stock' end) as j, jsonb_build_array((x."on_hand")::text, ((x."variant_id"::text || ':' || x."location_id"::text))::text) as k
+      'status', case when x."available" <= 0 then 'out' when x."reorder_point" is not null and x."available" <= x."reorder_point" then 'low' else 'in_stock' end) as j, jsonb_build_array((x."on_hand")::text, (x."variant_id")::text, (x."location_id")::text) as k
     from (
       select * from "better_supabase"."stock_levels" x
       where x."tenant_id" = page_inventory_levels.tenant
@@ -4437,9 +4456,9 @@ begin
         and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
         and (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or x."location_id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
         and (v_search is null or x."variant_id"::text ilike v_search or x."location_id"::text ilike v_search)
-        and (v_after is null or (x."on_hand" <= (v_after ->> 0)::numeric and ((x."on_hand" < (v_after ->> 0)::numeric) or (x."on_hand" = (v_after ->> 0)::numeric and (x."variant_id"::text || ':' || x."location_id"::text) > (v_after ->> 1)::text))))
-      order by x."on_hand" desc, (x."variant_id"::text || ':' || x."location_id"::text) asc
-      limit v_limit + 1 offset v_offset
+        and (v_after is null or (x."on_hand" <= (v_after ->> 0)::numeric and ((x."on_hand" < (v_after ->> 0)::numeric) or (x."on_hand" = (v_after ->> 0)::numeric and x."variant_id" > (v_after ->> 1)::uuid) or (x."on_hand" = (v_after ->> 0)::numeric and x."variant_id" = (v_after ->> 1)::uuid and x."location_id" > (v_after ->> 2)::uuid))))
+      order by x."on_hand" desc, x."variant_id" asc, x."location_id" asc
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'variantId' and coalesce(v_dir, 'asc') = 'asc' then
@@ -4464,7 +4483,7 @@ begin
     'supplierType', x."reorder_supplier_type", 'supplierId', x."reorder_supplier_id",
     'suggestedQuantity', (case when x."reorder_point" is not null and x."available" <= x."reorder_point"
       then case when x."max_level" is not null then greatest(x."max_level" - x."available" - x."incoming", 0) else x."reorder_quantity" end end)::text,
-      'status', case when x."available" <= 0 then 'out' when x."reorder_point" is not null and x."available" <= x."reorder_point" then 'low' else 'in_stock' end) as j, jsonb_build_array((x."variant_id"::text)::text, ((x."variant_id"::text || ':' || x."location_id"::text))::text) as k
+      'status', case when x."available" <= 0 then 'out' when x."reorder_point" is not null and x."available" <= x."reorder_point" then 'low' else 'in_stock' end) as j, jsonb_build_array((x."variant_id")::text, (x."location_id")::text) as k
     from (
       select * from "better_supabase"."stock_levels" x
       where x."tenant_id" = page_inventory_levels.tenant
@@ -4472,9 +4491,9 @@ begin
         and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
         and (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or x."location_id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
         and (v_search is null or x."variant_id"::text ilike v_search or x."location_id"::text ilike v_search)
-        and (v_after is null or (x."variant_id"::text, (x."variant_id"::text || ':' || x."location_id"::text)) > ((v_after ->> 0)::text, (v_after ->> 1)::text))
-      order by x."variant_id"::text asc, (x."variant_id"::text || ':' || x."location_id"::text) asc
-      limit v_limit + 1 offset v_offset
+        and (v_after is null or (x."variant_id", x."location_id") > ((v_after ->> 0)::uuid, (v_after ->> 1)::uuid))
+      order by x."variant_id" asc, x."location_id" asc
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'variantId' and coalesce(v_dir, 'asc') = 'desc' then
@@ -4499,7 +4518,7 @@ begin
     'supplierType', x."reorder_supplier_type", 'supplierId', x."reorder_supplier_id",
     'suggestedQuantity', (case when x."reorder_point" is not null and x."available" <= x."reorder_point"
       then case when x."max_level" is not null then greatest(x."max_level" - x."available" - x."incoming", 0) else x."reorder_quantity" end end)::text,
-      'status', case when x."available" <= 0 then 'out' when x."reorder_point" is not null and x."available" <= x."reorder_point" then 'low' else 'in_stock' end) as j, jsonb_build_array((x."variant_id"::text)::text, ((x."variant_id"::text || ':' || x."location_id"::text))::text) as k
+      'status', case when x."available" <= 0 then 'out' when x."reorder_point" is not null and x."available" <= x."reorder_point" then 'low' else 'in_stock' end) as j, jsonb_build_array((x."variant_id")::text, (x."location_id")::text) as k
     from (
       select * from "better_supabase"."stock_levels" x
       where x."tenant_id" = page_inventory_levels.tenant
@@ -4507,9 +4526,9 @@ begin
         and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x."variant_id" = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
         and (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or x."location_id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
         and (v_search is null or x."variant_id"::text ilike v_search or x."location_id"::text ilike v_search)
-        and (v_after is null or (x."variant_id"::text <= (v_after ->> 0)::text and ((x."variant_id"::text < (v_after ->> 0)::text) or (x."variant_id"::text = (v_after ->> 0)::text and (x."variant_id"::text || ':' || x."location_id"::text) > (v_after ->> 1)::text))))
-      order by x."variant_id"::text desc, (x."variant_id"::text || ':' || x."location_id"::text) asc
-      limit v_limit + 1 offset v_offset
+        and (v_after is null or (x."variant_id" <= (v_after ->> 0)::uuid and ((x."variant_id" < (v_after ->> 0)::uuid) or (x."variant_id" = (v_after ->> 0)::uuid and x."location_id" > (v_after ->> 1)::uuid))))
+      order by x."variant_id" desc, x."location_id" asc
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -4576,7 +4595,7 @@ grant execute on function "better_supabase"."get_inventory_level"(text) to authe
 -- security decides what the caller sees. filters is { kind, variantId,
 -- productId, locationId, binId, lotId, documentType, documentId (each a value
 -- or a list), search (the kind or the document id), sort (effectiveAt,
--- quantity), direction, facet, count, limit, after, offset, paged, total,
+-- quantity), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function "better_supabase"."page_inventory_movements"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -4591,7 +4610,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -4605,8 +4623,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'INVENTORY_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'INVENTORY_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('kind', 'locationId') then
@@ -4700,7 +4718,7 @@ begin
         and (v_search is null or x."kind" ilike v_search or x."reference_id" ilike v_search)
         and (v_after is null or (x."effective_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."effective_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -4743,7 +4761,7 @@ begin
         and (v_search is null or x."kind" ilike v_search or x."reference_id" ilike v_search)
         and (v_after is null or (x."effective_at" <= (v_after ->> 0)::timestamptz and ((x."effective_at" < (v_after ->> 0)::timestamptz) or (x."effective_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."effective_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'effectiveAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4786,7 +4804,7 @@ begin
         and (v_search is null or x."kind" ilike v_search or x."reference_id" ilike v_search)
         and (v_after is null or (x."effective_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."effective_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'effectiveAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4829,7 +4847,7 @@ begin
         and (v_search is null or x."kind" ilike v_search or x."reference_id" ilike v_search)
         and (v_after is null or (x."effective_at" <= (v_after ->> 0)::timestamptz and ((x."effective_at" < (v_after ->> 0)::timestamptz) or (x."effective_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."effective_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'quantity' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4872,7 +4890,7 @@ begin
         and (v_search is null or x."kind" ilike v_search or x."reference_id" ilike v_search)
         and (v_after is null or (abs(coalesce((x."metadata" ->> 'quantity')::numeric, 0)), x."id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid))
       order by abs(coalesce((x."metadata" ->> 'quantity')::numeric, 0)) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'quantity' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4915,7 +4933,7 @@ begin
         and (v_search is null or x."kind" ilike v_search or x."reference_id" ilike v_search)
         and (v_after is null or (abs(coalesce((x."metadata" ->> 'quantity')::numeric, 0)) <= (v_after ->> 0)::numeric and ((abs(coalesce((x."metadata" ->> 'quantity')::numeric, 0)) < (v_after ->> 0)::numeric) or (abs(coalesce((x."metadata" ->> 'quantity')::numeric, 0)) = (v_after ->> 0)::numeric and x."id" > (v_after ->> 1)::uuid))))
       order by abs(coalesce((x."metadata" ->> 'quantity')::numeric, 0)) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -4991,7 +5009,7 @@ grant execute on function "better_supabase"."get_inventory_movement"(uuid) to au
 -- bin, soonest expiry first (ADR 1077). Needs inventory.read. filters is
 -- { expiry (expired, soon, later, none), variantId, locationId (each a value
 -- or a list), search (the lot code), sort (expiresOn, onHand, code),
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_inventory_lots"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -5005,7 +5023,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -5022,8 +5039,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_inventory_lots.tenant, 'inventory.read'), false)) then
     raise exception 'not allowed to read this inventory' using errcode = '42501', hint = 'INVENTORY_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'INVENTORY_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'INVENTORY_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('expiry', 'locationId') then
@@ -5066,7 +5083,7 @@ begin
     raise exception 'direction is asc or desc' using errcode = '22023', hint = 'INVENTORY_INVALID';
   end if;
   if v_sort is null and coalesce(v_dir, 'asc') = 'asc' then
-    if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 2) then
+    if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 4) then
     raise exception 'after is the nextCursor of the previous page' using errcode = '22023', hint = 'INVENTORY_INVALID';
   end if;
   select coalesce(jsonb_agg(p.j order by p.n) filter (where p.n <= v_limit), '[]'::jsonb),
@@ -5074,7 +5091,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, ''), 'lotId', x.lot_pk, 'code', x.lot_code, 'variantId', x.lot_variant, 'locationId', x."location_id", 'binId', x."bin_id", 'expiresOn', x.lot_expires_on, 'onHand', x."on_hand"::text, 'expiry', case when x.lot_expires_on is null then 'none' when x.lot_expires_on < current_date then 'expired' when x.lot_expires_on <= current_date + 30 then 'soon' else 'later' end) as j, jsonb_build_array((coalesce(x.lot_expires_on, date '9999-12-31'))::text, ((x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, '')))::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, ''), 'lotId', x.lot_pk, 'code', x.lot_code, 'variantId', x.lot_variant, 'locationId', x."location_id", 'binId', x."bin_id", 'expiresOn', x.lot_expires_on, 'onHand', x."on_hand"::text, 'expiry', case when x.lot_expires_on is null then 'none' when x.lot_expires_on < current_date then 'expired' when x.lot_expires_on <= current_date + 30 then 'soon' else 'later' end) as j, jsonb_build_array((coalesce(x.lot_expires_on, date '9999-12-31'))::text, (x.lot_pk)::text, (x."location_id")::text, (coalesce(x."bin_id", '00000000-0000-0000-0000-000000000000'::uuid))::text) as k
     from (
       select * from (select y.*, lo."id" as lot_pk, lo."code" as lot_code, lo."variant_id" as lot_variant, lo."expires_on" as lot_expires_on from "better_supabase"."stock_buckets" y join "better_supabase"."stock_lots" lo on lo."id" = y."lot_id" where y."on_hand" > 0) x
       where x."tenant_id" = page_inventory_lots.tenant
@@ -5082,13 +5099,13 @@ begin
         and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x.lot_variant = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
         and (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or x."location_id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
         and (v_search is null or x.lot_code ilike v_search)
-        and (v_after is null or (coalesce(x.lot_expires_on, date '9999-12-31'), (x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, ''))) > ((v_after ->> 0)::date, (v_after ->> 1)::text))
-      order by coalesce(x.lot_expires_on, date '9999-12-31') asc, (x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, '')) asc
-      limit v_limit + 1 offset v_offset
+        and (v_after is null or (coalesce(x.lot_expires_on, date '9999-12-31'), x.lot_pk, x."location_id", coalesce(x."bin_id", '00000000-0000-0000-0000-000000000000'::uuid)) > ((v_after ->> 0)::date, (v_after ->> 1)::uuid, (v_after ->> 2)::uuid, (v_after ->> 3)::uuid))
+      order by coalesce(x.lot_expires_on, date '9999-12-31') asc, x.lot_pk asc, x."location_id" asc, coalesce(x."bin_id", '00000000-0000-0000-0000-000000000000'::uuid) asc
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
-    if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 2) then
+    if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 4) then
     raise exception 'after is the nextCursor of the previous page' using errcode = '22023', hint = 'INVENTORY_INVALID';
   end if;
   select coalesce(jsonb_agg(p.j order by p.n) filter (where p.n <= v_limit), '[]'::jsonb),
@@ -5096,7 +5113,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, ''), 'lotId', x.lot_pk, 'code', x.lot_code, 'variantId', x.lot_variant, 'locationId', x."location_id", 'binId', x."bin_id", 'expiresOn', x.lot_expires_on, 'onHand', x."on_hand"::text, 'expiry', case when x.lot_expires_on is null then 'none' when x.lot_expires_on < current_date then 'expired' when x.lot_expires_on <= current_date + 30 then 'soon' else 'later' end) as j, jsonb_build_array((coalesce(x.lot_expires_on, date '9999-12-31'))::text, ((x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, '')))::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, ''), 'lotId', x.lot_pk, 'code', x.lot_code, 'variantId', x.lot_variant, 'locationId', x."location_id", 'binId', x."bin_id", 'expiresOn', x.lot_expires_on, 'onHand', x."on_hand"::text, 'expiry', case when x.lot_expires_on is null then 'none' when x.lot_expires_on < current_date then 'expired' when x.lot_expires_on <= current_date + 30 then 'soon' else 'later' end) as j, jsonb_build_array((coalesce(x.lot_expires_on, date '9999-12-31'))::text, (x.lot_pk)::text, (x."location_id")::text, (coalesce(x."bin_id", '00000000-0000-0000-0000-000000000000'::uuid))::text) as k
     from (
       select * from (select y.*, lo."id" as lot_pk, lo."code" as lot_code, lo."variant_id" as lot_variant, lo."expires_on" as lot_expires_on from "better_supabase"."stock_buckets" y join "better_supabase"."stock_lots" lo on lo."id" = y."lot_id" where y."on_hand" > 0) x
       where x."tenant_id" = page_inventory_lots.tenant
@@ -5104,13 +5121,13 @@ begin
         and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x.lot_variant = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
         and (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or x."location_id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
         and (v_search is null or x.lot_code ilike v_search)
-        and (v_after is null or (coalesce(x.lot_expires_on, date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x.lot_expires_on, date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x.lot_expires_on, date '9999-12-31') = (v_after ->> 0)::date and (x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, '')) > (v_after ->> 1)::text))))
-      order by coalesce(x.lot_expires_on, date '9999-12-31') desc, (x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, '')) asc
-      limit v_limit + 1 offset v_offset
+        and (v_after is null or (coalesce(x.lot_expires_on, date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x.lot_expires_on, date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x.lot_expires_on, date '9999-12-31') = (v_after ->> 0)::date and x.lot_pk > (v_after ->> 1)::uuid) or (coalesce(x.lot_expires_on, date '9999-12-31') = (v_after ->> 0)::date and x.lot_pk = (v_after ->> 1)::uuid and x."location_id" > (v_after ->> 2)::uuid) or (coalesce(x.lot_expires_on, date '9999-12-31') = (v_after ->> 0)::date and x.lot_pk = (v_after ->> 1)::uuid and x."location_id" = (v_after ->> 2)::uuid and coalesce(x."bin_id", '00000000-0000-0000-0000-000000000000'::uuid) > (v_after ->> 3)::uuid))))
+      order by coalesce(x.lot_expires_on, date '9999-12-31') desc, x.lot_pk asc, x."location_id" asc, coalesce(x."bin_id", '00000000-0000-0000-0000-000000000000'::uuid) asc
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'expiresOn' and coalesce(v_dir, 'asc') = 'asc' then
-    if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 2) then
+    if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 4) then
     raise exception 'after is the nextCursor of the previous page' using errcode = '22023', hint = 'INVENTORY_INVALID';
   end if;
   select coalesce(jsonb_agg(p.j order by p.n) filter (where p.n <= v_limit), '[]'::jsonb),
@@ -5118,7 +5135,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, ''), 'lotId', x.lot_pk, 'code', x.lot_code, 'variantId', x.lot_variant, 'locationId', x."location_id", 'binId', x."bin_id", 'expiresOn', x.lot_expires_on, 'onHand', x."on_hand"::text, 'expiry', case when x.lot_expires_on is null then 'none' when x.lot_expires_on < current_date then 'expired' when x.lot_expires_on <= current_date + 30 then 'soon' else 'later' end) as j, jsonb_build_array((coalesce(x.lot_expires_on, date '9999-12-31'))::text, ((x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, '')))::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, ''), 'lotId', x.lot_pk, 'code', x.lot_code, 'variantId', x.lot_variant, 'locationId', x."location_id", 'binId', x."bin_id", 'expiresOn', x.lot_expires_on, 'onHand', x."on_hand"::text, 'expiry', case when x.lot_expires_on is null then 'none' when x.lot_expires_on < current_date then 'expired' when x.lot_expires_on <= current_date + 30 then 'soon' else 'later' end) as j, jsonb_build_array((coalesce(x.lot_expires_on, date '9999-12-31'))::text, (x.lot_pk)::text, (x."location_id")::text, (coalesce(x."bin_id", '00000000-0000-0000-0000-000000000000'::uuid))::text) as k
     from (
       select * from (select y.*, lo."id" as lot_pk, lo."code" as lot_code, lo."variant_id" as lot_variant, lo."expires_on" as lot_expires_on from "better_supabase"."stock_buckets" y join "better_supabase"."stock_lots" lo on lo."id" = y."lot_id" where y."on_hand" > 0) x
       where x."tenant_id" = page_inventory_lots.tenant
@@ -5126,13 +5143,13 @@ begin
         and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x.lot_variant = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
         and (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or x."location_id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
         and (v_search is null or x.lot_code ilike v_search)
-        and (v_after is null or (coalesce(x.lot_expires_on, date '9999-12-31'), (x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, ''))) > ((v_after ->> 0)::date, (v_after ->> 1)::text))
-      order by coalesce(x.lot_expires_on, date '9999-12-31') asc, (x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, '')) asc
-      limit v_limit + 1 offset v_offset
+        and (v_after is null or (coalesce(x.lot_expires_on, date '9999-12-31'), x.lot_pk, x."location_id", coalesce(x."bin_id", '00000000-0000-0000-0000-000000000000'::uuid)) > ((v_after ->> 0)::date, (v_after ->> 1)::uuid, (v_after ->> 2)::uuid, (v_after ->> 3)::uuid))
+      order by coalesce(x.lot_expires_on, date '9999-12-31') asc, x.lot_pk asc, x."location_id" asc, coalesce(x."bin_id", '00000000-0000-0000-0000-000000000000'::uuid) asc
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'expiresOn' and coalesce(v_dir, 'asc') = 'desc' then
-    if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 2) then
+    if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 4) then
     raise exception 'after is the nextCursor of the previous page' using errcode = '22023', hint = 'INVENTORY_INVALID';
   end if;
   select coalesce(jsonb_agg(p.j order by p.n) filter (where p.n <= v_limit), '[]'::jsonb),
@@ -5140,7 +5157,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, ''), 'lotId', x.lot_pk, 'code', x.lot_code, 'variantId', x.lot_variant, 'locationId', x."location_id", 'binId', x."bin_id", 'expiresOn', x.lot_expires_on, 'onHand', x."on_hand"::text, 'expiry', case when x.lot_expires_on is null then 'none' when x.lot_expires_on < current_date then 'expired' when x.lot_expires_on <= current_date + 30 then 'soon' else 'later' end) as j, jsonb_build_array((coalesce(x.lot_expires_on, date '9999-12-31'))::text, ((x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, '')))::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, ''), 'lotId', x.lot_pk, 'code', x.lot_code, 'variantId', x.lot_variant, 'locationId', x."location_id", 'binId', x."bin_id", 'expiresOn', x.lot_expires_on, 'onHand', x."on_hand"::text, 'expiry', case when x.lot_expires_on is null then 'none' when x.lot_expires_on < current_date then 'expired' when x.lot_expires_on <= current_date + 30 then 'soon' else 'later' end) as j, jsonb_build_array((coalesce(x.lot_expires_on, date '9999-12-31'))::text, (x.lot_pk)::text, (x."location_id")::text, (coalesce(x."bin_id", '00000000-0000-0000-0000-000000000000'::uuid))::text) as k
     from (
       select * from (select y.*, lo."id" as lot_pk, lo."code" as lot_code, lo."variant_id" as lot_variant, lo."expires_on" as lot_expires_on from "better_supabase"."stock_buckets" y join "better_supabase"."stock_lots" lo on lo."id" = y."lot_id" where y."on_hand" > 0) x
       where x."tenant_id" = page_inventory_lots.tenant
@@ -5148,13 +5165,13 @@ begin
         and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x.lot_variant = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
         and (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or x."location_id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
         and (v_search is null or x.lot_code ilike v_search)
-        and (v_after is null or (coalesce(x.lot_expires_on, date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x.lot_expires_on, date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x.lot_expires_on, date '9999-12-31') = (v_after ->> 0)::date and (x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, '')) > (v_after ->> 1)::text))))
-      order by coalesce(x.lot_expires_on, date '9999-12-31') desc, (x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, '')) asc
-      limit v_limit + 1 offset v_offset
+        and (v_after is null or (coalesce(x.lot_expires_on, date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x.lot_expires_on, date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x.lot_expires_on, date '9999-12-31') = (v_after ->> 0)::date and x.lot_pk > (v_after ->> 1)::uuid) or (coalesce(x.lot_expires_on, date '9999-12-31') = (v_after ->> 0)::date and x.lot_pk = (v_after ->> 1)::uuid and x."location_id" > (v_after ->> 2)::uuid) or (coalesce(x.lot_expires_on, date '9999-12-31') = (v_after ->> 0)::date and x.lot_pk = (v_after ->> 1)::uuid and x."location_id" = (v_after ->> 2)::uuid and coalesce(x."bin_id", '00000000-0000-0000-0000-000000000000'::uuid) > (v_after ->> 3)::uuid))))
+      order by coalesce(x.lot_expires_on, date '9999-12-31') desc, x.lot_pk asc, x."location_id" asc, coalesce(x."bin_id", '00000000-0000-0000-0000-000000000000'::uuid) asc
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'onHand' and coalesce(v_dir, 'desc') = 'asc' then
-    if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 2) then
+    if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 4) then
     raise exception 'after is the nextCursor of the previous page' using errcode = '22023', hint = 'INVENTORY_INVALID';
   end if;
   select coalesce(jsonb_agg(p.j order by p.n) filter (where p.n <= v_limit), '[]'::jsonb),
@@ -5162,7 +5179,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, ''), 'lotId', x.lot_pk, 'code', x.lot_code, 'variantId', x.lot_variant, 'locationId', x."location_id", 'binId', x."bin_id", 'expiresOn', x.lot_expires_on, 'onHand', x."on_hand"::text, 'expiry', case when x.lot_expires_on is null then 'none' when x.lot_expires_on < current_date then 'expired' when x.lot_expires_on <= current_date + 30 then 'soon' else 'later' end) as j, jsonb_build_array((x."on_hand")::text, ((x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, '')))::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, ''), 'lotId', x.lot_pk, 'code', x.lot_code, 'variantId', x.lot_variant, 'locationId', x."location_id", 'binId', x."bin_id", 'expiresOn', x.lot_expires_on, 'onHand', x."on_hand"::text, 'expiry', case when x.lot_expires_on is null then 'none' when x.lot_expires_on < current_date then 'expired' when x.lot_expires_on <= current_date + 30 then 'soon' else 'later' end) as j, jsonb_build_array((x."on_hand")::text, (x.lot_pk)::text, (x."location_id")::text, (coalesce(x."bin_id", '00000000-0000-0000-0000-000000000000'::uuid))::text) as k
     from (
       select * from (select y.*, lo."id" as lot_pk, lo."code" as lot_code, lo."variant_id" as lot_variant, lo."expires_on" as lot_expires_on from "better_supabase"."stock_buckets" y join "better_supabase"."stock_lots" lo on lo."id" = y."lot_id" where y."on_hand" > 0) x
       where x."tenant_id" = page_inventory_lots.tenant
@@ -5170,13 +5187,13 @@ begin
         and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x.lot_variant = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
         and (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or x."location_id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
         and (v_search is null or x.lot_code ilike v_search)
-        and (v_after is null or (x."on_hand", (x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, ''))) > ((v_after ->> 0)::numeric, (v_after ->> 1)::text))
-      order by x."on_hand" asc, (x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, '')) asc
-      limit v_limit + 1 offset v_offset
+        and (v_after is null or (x."on_hand", x.lot_pk, x."location_id", coalesce(x."bin_id", '00000000-0000-0000-0000-000000000000'::uuid)) > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid, (v_after ->> 2)::uuid, (v_after ->> 3)::uuid))
+      order by x."on_hand" asc, x.lot_pk asc, x."location_id" asc, coalesce(x."bin_id", '00000000-0000-0000-0000-000000000000'::uuid) asc
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'onHand' and coalesce(v_dir, 'desc') = 'desc' then
-    if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 2) then
+    if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 4) then
     raise exception 'after is the nextCursor of the previous page' using errcode = '22023', hint = 'INVENTORY_INVALID';
   end if;
   select coalesce(jsonb_agg(p.j order by p.n) filter (where p.n <= v_limit), '[]'::jsonb),
@@ -5184,7 +5201,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, ''), 'lotId', x.lot_pk, 'code', x.lot_code, 'variantId', x.lot_variant, 'locationId', x."location_id", 'binId', x."bin_id", 'expiresOn', x.lot_expires_on, 'onHand', x."on_hand"::text, 'expiry', case when x.lot_expires_on is null then 'none' when x.lot_expires_on < current_date then 'expired' when x.lot_expires_on <= current_date + 30 then 'soon' else 'later' end) as j, jsonb_build_array((x."on_hand")::text, ((x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, '')))::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, ''), 'lotId', x.lot_pk, 'code', x.lot_code, 'variantId', x.lot_variant, 'locationId', x."location_id", 'binId', x."bin_id", 'expiresOn', x.lot_expires_on, 'onHand', x."on_hand"::text, 'expiry', case when x.lot_expires_on is null then 'none' when x.lot_expires_on < current_date then 'expired' when x.lot_expires_on <= current_date + 30 then 'soon' else 'later' end) as j, jsonb_build_array((x."on_hand")::text, (x.lot_pk)::text, (x."location_id")::text, (coalesce(x."bin_id", '00000000-0000-0000-0000-000000000000'::uuid))::text) as k
     from (
       select * from (select y.*, lo."id" as lot_pk, lo."code" as lot_code, lo."variant_id" as lot_variant, lo."expires_on" as lot_expires_on from "better_supabase"."stock_buckets" y join "better_supabase"."stock_lots" lo on lo."id" = y."lot_id" where y."on_hand" > 0) x
       where x."tenant_id" = page_inventory_lots.tenant
@@ -5192,13 +5209,13 @@ begin
         and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x.lot_variant = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
         and (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or x."location_id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
         and (v_search is null or x.lot_code ilike v_search)
-        and (v_after is null or (x."on_hand" <= (v_after ->> 0)::numeric and ((x."on_hand" < (v_after ->> 0)::numeric) or (x."on_hand" = (v_after ->> 0)::numeric and (x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, '')) > (v_after ->> 1)::text))))
-      order by x."on_hand" desc, (x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, '')) asc
-      limit v_limit + 1 offset v_offset
+        and (v_after is null or (x."on_hand" <= (v_after ->> 0)::numeric and ((x."on_hand" < (v_after ->> 0)::numeric) or (x."on_hand" = (v_after ->> 0)::numeric and x.lot_pk > (v_after ->> 1)::uuid) or (x."on_hand" = (v_after ->> 0)::numeric and x.lot_pk = (v_after ->> 1)::uuid and x."location_id" > (v_after ->> 2)::uuid) or (x."on_hand" = (v_after ->> 0)::numeric and x.lot_pk = (v_after ->> 1)::uuid and x."location_id" = (v_after ->> 2)::uuid and coalesce(x."bin_id", '00000000-0000-0000-0000-000000000000'::uuid) > (v_after ->> 3)::uuid))))
+      order by x."on_hand" desc, x.lot_pk asc, x."location_id" asc, coalesce(x."bin_id", '00000000-0000-0000-0000-000000000000'::uuid) asc
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'code' and coalesce(v_dir, 'asc') = 'asc' then
-    if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 2) then
+    if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 4) then
     raise exception 'after is the nextCursor of the previous page' using errcode = '22023', hint = 'INVENTORY_INVALID';
   end if;
   select coalesce(jsonb_agg(p.j order by p.n) filter (where p.n <= v_limit), '[]'::jsonb),
@@ -5206,7 +5223,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, ''), 'lotId', x.lot_pk, 'code', x.lot_code, 'variantId', x.lot_variant, 'locationId', x."location_id", 'binId', x."bin_id", 'expiresOn', x.lot_expires_on, 'onHand', x."on_hand"::text, 'expiry', case when x.lot_expires_on is null then 'none' when x.lot_expires_on < current_date then 'expired' when x.lot_expires_on <= current_date + 30 then 'soon' else 'later' end) as j, jsonb_build_array((lower(x.lot_code))::text, ((x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, '')))::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, ''), 'lotId', x.lot_pk, 'code', x.lot_code, 'variantId', x.lot_variant, 'locationId', x."location_id", 'binId', x."bin_id", 'expiresOn', x.lot_expires_on, 'onHand', x."on_hand"::text, 'expiry', case when x.lot_expires_on is null then 'none' when x.lot_expires_on < current_date then 'expired' when x.lot_expires_on <= current_date + 30 then 'soon' else 'later' end) as j, jsonb_build_array((lower(x.lot_code))::text, (x.lot_pk)::text, (x."location_id")::text, (coalesce(x."bin_id", '00000000-0000-0000-0000-000000000000'::uuid))::text) as k
     from (
       select * from (select y.*, lo."id" as lot_pk, lo."code" as lot_code, lo."variant_id" as lot_variant, lo."expires_on" as lot_expires_on from "better_supabase"."stock_buckets" y join "better_supabase"."stock_lots" lo on lo."id" = y."lot_id" where y."on_hand" > 0) x
       where x."tenant_id" = page_inventory_lots.tenant
@@ -5214,13 +5231,13 @@ begin
         and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x.lot_variant = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
         and (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or x."location_id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
         and (v_search is null or x.lot_code ilike v_search)
-        and (v_after is null or (lower(x.lot_code), (x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, ''))) > ((v_after ->> 0)::text, (v_after ->> 1)::text))
-      order by lower(x.lot_code) asc, (x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, '')) asc
-      limit v_limit + 1 offset v_offset
+        and (v_after is null or (lower(x.lot_code), x.lot_pk, x."location_id", coalesce(x."bin_id", '00000000-0000-0000-0000-000000000000'::uuid)) > ((v_after ->> 0)::text, (v_after ->> 1)::uuid, (v_after ->> 2)::uuid, (v_after ->> 3)::uuid))
+      order by lower(x.lot_code) asc, x.lot_pk asc, x."location_id" asc, coalesce(x."bin_id", '00000000-0000-0000-0000-000000000000'::uuid) asc
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'code' and coalesce(v_dir, 'asc') = 'desc' then
-    if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 2) then
+    if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 4) then
     raise exception 'after is the nextCursor of the previous page' using errcode = '22023', hint = 'INVENTORY_INVALID';
   end if;
   select coalesce(jsonb_agg(p.j order by p.n) filter (where p.n <= v_limit), '[]'::jsonb),
@@ -5228,7 +5245,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, ''), 'lotId', x.lot_pk, 'code', x.lot_code, 'variantId', x.lot_variant, 'locationId', x."location_id", 'binId', x."bin_id", 'expiresOn', x.lot_expires_on, 'onHand', x."on_hand"::text, 'expiry', case when x.lot_expires_on is null then 'none' when x.lot_expires_on < current_date then 'expired' when x.lot_expires_on <= current_date + 30 then 'soon' else 'later' end) as j, jsonb_build_array((lower(x.lot_code))::text, ((x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, '')))::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, ''), 'lotId', x.lot_pk, 'code', x.lot_code, 'variantId', x.lot_variant, 'locationId', x."location_id", 'binId', x."bin_id", 'expiresOn', x.lot_expires_on, 'onHand', x."on_hand"::text, 'expiry', case when x.lot_expires_on is null then 'none' when x.lot_expires_on < current_date then 'expired' when x.lot_expires_on <= current_date + 30 then 'soon' else 'later' end) as j, jsonb_build_array((lower(x.lot_code))::text, (x.lot_pk)::text, (x."location_id")::text, (coalesce(x."bin_id", '00000000-0000-0000-0000-000000000000'::uuid))::text) as k
     from (
       select * from (select y.*, lo."id" as lot_pk, lo."code" as lot_code, lo."variant_id" as lot_variant, lo."expires_on" as lot_expires_on from "better_supabase"."stock_buckets" y join "better_supabase"."stock_lots" lo on lo."id" = y."lot_id" where y."on_hand" > 0) x
       where x."tenant_id" = page_inventory_lots.tenant
@@ -5236,9 +5253,9 @@ begin
         and (not (v_filters -> 'variantId' is not null and jsonb_typeof(v_filters -> 'variantId') <> 'null' and not (jsonb_typeof(v_filters -> 'variantId') = 'array' and jsonb_array_length(v_filters -> 'variantId') = 0)) or x.lot_variant = any((case when jsonb_typeof(v_filters -> 'variantId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'variantId')) else array[v_filters ->> 'variantId'] end)::uuid[]))
         and (not (v_filters -> 'locationId' is not null and jsonb_typeof(v_filters -> 'locationId') <> 'null' and not (jsonb_typeof(v_filters -> 'locationId') = 'array' and jsonb_array_length(v_filters -> 'locationId') = 0)) or x."location_id" = any((case when jsonb_typeof(v_filters -> 'locationId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'locationId')) else array[v_filters ->> 'locationId'] end)::uuid[]))
         and (v_search is null or x.lot_code ilike v_search)
-        and (v_after is null or (lower(x.lot_code) <= (v_after ->> 0)::text and ((lower(x.lot_code) < (v_after ->> 0)::text) or (lower(x.lot_code) = (v_after ->> 0)::text and (x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, '')) > (v_after ->> 1)::text))))
-      order by lower(x.lot_code) desc, (x.lot_pk::text || ':' || x."location_id"::text || ':' || coalesce(x."bin_id"::text, '')) asc
-      limit v_limit + 1 offset v_offset
+        and (v_after is null or (lower(x.lot_code) <= (v_after ->> 0)::text and ((lower(x.lot_code) < (v_after ->> 0)::text) or (lower(x.lot_code) = (v_after ->> 0)::text and x.lot_pk > (v_after ->> 1)::uuid) or (lower(x.lot_code) = (v_after ->> 0)::text and x.lot_pk = (v_after ->> 1)::uuid and x."location_id" > (v_after ->> 2)::uuid) or (lower(x.lot_code) = (v_after ->> 0)::text and x.lot_pk = (v_after ->> 1)::uuid and x."location_id" = (v_after ->> 2)::uuid and coalesce(x."bin_id", '00000000-0000-0000-0000-000000000000'::uuid) > (v_after ->> 3)::uuid))))
+      order by lower(x.lot_code) desc, x.lot_pk asc, x."location_id" asc, coalesce(x."bin_id", '00000000-0000-0000-0000-000000000000'::uuid) asc
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -5290,7 +5307,7 @@ revoke execute on function "better_supabase"."get_inventory_lot"(text) from publ
 grant execute on function "better_supabase"."get_inventory_lot"(text) to authenticated, service_role;
 
 -- A keyset page of the stock locations, by code (ADR 1077). Row security decides what the caller sees. filters is
--- { kind (warehouse, store, virtual), active (true, false), each a value or a list; search (the code or name); sort (code, name), search, sort, direction, facet, count, limit, after, offset,
+-- { kind (warehouse, store, virtual), active (true, false), each a value or a list; search (the code or name); sort (code, name), search, sort, direction, facet, count, limit, after,
 -- paged, total, totalCap }.
 create or replace function "better_supabase"."page_stock_locations"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -5305,7 +5322,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -5319,8 +5335,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'INVENTORY_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'INVENTORY_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('kind', 'active') then
@@ -5378,7 +5394,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -5399,7 +5415,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."code" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'code' and coalesce(v_dir, 'asc') = 'asc' then
@@ -5420,7 +5436,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'code' and coalesce(v_dir, 'asc') = 'desc' then
@@ -5441,7 +5457,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."code" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -5462,7 +5478,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -5483,7 +5499,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -5509,7 +5525,7 @@ revoke execute on function "better_supabase"."page_stock_locations"(uuid, jsonb)
 grant execute on function "better_supabase"."page_stock_locations"(uuid, jsonb) to authenticated, service_role;
 
 -- A keyset page of the bins, by code (ADR 1077). Row security decides what the caller sees. filters is
--- { locationId, active, hold, each a value or a list; search (the code or name); sort (code), search, sort, direction, facet, count, limit, after, offset,
+-- { locationId, active, hold, each a value or a list; search (the code or name); sort (code), search, sort, direction, facet, count, limit, after,
 -- paged, total, totalCap }.
 create or replace function "better_supabase"."page_stock_bins"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -5524,7 +5540,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -5538,8 +5553,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'INVENTORY_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'INVENTORY_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('locationId', 'active') then
@@ -5600,7 +5615,7 @@ begin
         and (v_search is null or x."code" ilike v_search or coalesce(x."name", '') ilike v_search)
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -5622,7 +5637,7 @@ begin
         and (v_search is null or x."code" ilike v_search or coalesce(x."name", '') ilike v_search)
         and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."code" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'code' and coalesce(v_dir, 'asc') = 'asc' then
@@ -5644,7 +5659,7 @@ begin
         and (v_search is null or x."code" ilike v_search or coalesce(x."name", '') ilike v_search)
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'code' and coalesce(v_dir, 'asc') = 'desc' then
@@ -5666,7 +5681,7 @@ begin
         and (v_search is null or x."code" ilike v_search or coalesce(x."name", '') ilike v_search)
         and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."code" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -5693,7 +5708,7 @@ revoke execute on function "better_supabase"."page_stock_bins"(uuid, jsonb) from
 grant execute on function "better_supabase"."page_stock_bins"(uuid, jsonb) to authenticated, service_role;
 
 -- A keyset page of the catalog variants stock is kept for, by SKU, with its stock summed over the locations and its variant-wide reorder setting (ADR 1077). Row security decides what the caller sees. filters is
--- { productId (a value or a list); search (the SKU or title); sort (sku, title), search, sort, direction, facet, count, limit, after, offset,
+-- { productId (a value or a list); search (the SKU or title); sort (sku, title), search, sort, direction, facet, count, limit, after,
 -- paged, total, totalCap }.
 create or replace function "better_supabase"."page_stock_variants"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -5708,7 +5723,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -5722,8 +5736,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'INVENTORY_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'INVENTORY_INVALID';
   end if;
   if v_count then
     select count(*) into v_total from (
@@ -5765,7 +5779,7 @@ begin
         and (v_search is null or x."sku" ilike v_search or coalesce(x."title", '') ilike v_search)
         and (v_after is null or (x."sku", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."sku" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -5792,7 +5806,7 @@ begin
         and (v_search is null or x."sku" ilike v_search or coalesce(x."title", '') ilike v_search)
         and (v_after is null or (x."sku" <= (v_after ->> 0)::text and ((x."sku" < (v_after ->> 0)::text) or (x."sku" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."sku" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'sku' and coalesce(v_dir, 'asc') = 'asc' then
@@ -5819,7 +5833,7 @@ begin
         and (v_search is null or x."sku" ilike v_search or coalesce(x."title", '') ilike v_search)
         and (v_after is null or (x."sku", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."sku" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'sku' and coalesce(v_dir, 'asc') = 'desc' then
@@ -5846,7 +5860,7 @@ begin
         and (v_search is null or x."sku" ilike v_search or coalesce(x."title", '') ilike v_search)
         and (v_after is null or (x."sku" <= (v_after ->> 0)::text and ((x."sku" < (v_after ->> 0)::text) or (x."sku" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."sku" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -5873,7 +5887,7 @@ begin
         and (v_search is null or x."sku" ilike v_search or coalesce(x."title", '') ilike v_search)
         and (v_after is null or (x."title", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."title" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -5900,7 +5914,7 @@ begin
         and (v_search is null or x."sku" ilike v_search or coalesce(x."title", '') ilike v_search)
         and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."title" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -6288,6 +6302,40 @@ create index "purchase_requisition_lines_tenant_idx" on "better_supabase"."purch
 create index "inventory_receipts_tenant_idx" on "better_supabase"."inventory_receipts" ("tenant_id");
 create index "inventory_receipt_lines_tenant_idx" on "better_supabase"."inventory_receipt_lines" ("tenant_id");
 create index "stock_count_lines_tenant_idx" on "better_supabase"."stock_count_lines" ("tenant_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."inventory_locations"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."stock_levels"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."stock_reservations"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."purchase_orders"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."purchase_requisitions"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."stock_items"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."stock_serials"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."stock_buckets"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."stock_allocations"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."stock_counts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."stock_count_lines"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.inventory_locations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"inventory_location","event_prefix":"inventory_location"}');
@@ -6846,15 +6894,15 @@ as $$ select "better_supabase"."inventory_status_counts"($1) $$;
 revoke execute on function "api"."inventory_status_counts"(uuid) from public, anon;
 grant execute on function "api"."inventory_status_counts"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_inventory_movements"(tenant uuid, variant uuid default null, location uuid default null, bin uuid default null, lot uuid default null, document_type text default null, document_id text default null, row_limit integer default 50, row_offset integer default 0)
+create or replace function "api"."list_inventory_movements"(tenant uuid, variant uuid default null, location uuid default null, bin uuid default null, lot uuid default null, document_type text default null, document_id text default null, row_limit integer default 50, after uuid default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
 as $$ select "better_supabase"."list_inventory_movements"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
-revoke execute on function "api"."list_inventory_movements"(uuid, uuid, uuid, uuid, uuid, text, text, integer, integer) from public, anon;
-grant execute on function "api"."list_inventory_movements"(uuid, uuid, uuid, uuid, uuid, text, text, integer, integer) to authenticated, service_role;
+revoke execute on function "api"."list_inventory_movements"(uuid, uuid, uuid, uuid, uuid, text, text, integer, uuid) from public, anon;
+grant execute on function "api"."list_inventory_movements"(uuid, uuid, uuid, uuid, uuid, text, text, integer, uuid) to authenticated, service_role;
 
 create or replace function "api"."page_inventory_levels"(tenant uuid, filters jsonb default '{}')
 returns jsonb

@@ -6,9 +6,12 @@ export {
   type QualificationGapStatus,
   type QualificationGrantInput,
   type QualificationHolderType,
+  type QualificationRecordCheck,
   type QualificationRequirement,
   type Qualifications,
   type QualificationsOptions,
+  type QualificationShortfall,
+  type QualificationShortfallStatus,
   type QualificationSource,
   type QualificationStatus,
   type QualificationTargetType,
@@ -53,3 +56,11 @@ export type {
   QualificationTypeArchivedEventData,
   QualificationTypeSavedEventData,
 } from "./events.ts";
+
+export {
+  qualificationBadge,
+  qualificationFromBadge,
+  type QualificationBadgeOptions,
+  type QualificationBadgeProblem,
+  type QualificationFromBadgeOptions,
+} from "./open-badges.ts";

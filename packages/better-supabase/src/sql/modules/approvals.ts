@@ -85,6 +85,7 @@ import {
 import { approvalTests } from "./approvals-tests.ts";
 import { approverCheck, approverSetCheck } from "./approver.ts";
 import { driveSubjectGuard } from "./drive-kit.ts";
+import { keysetBefore } from "./keyset.ts";
 import { providerMembers, roleThrough } from "./memberships.ts";
 import { permissionHolders } from "./notifications-audience.ts";
 import { roleValue } from "./organizations-roles.ts";
@@ -436,6 +437,9 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
     });
 
   const members = ctx.of("memberships");
+  const memberTable = members.table("memberships");
+  const memberUser = members.col("memberships", "user");
+  const memberTenant = members.col("memberships", "tenant");
   const mu = members.col("memberships", "user");
   const mt = members.col("memberships", "tenant");
   const mr = members.col("memberships", "role");
@@ -1124,7 +1128,7 @@ ${indent}end if;`;
 );${has("fingerprint") ? `\nalter table ${requests} add column if not exists ${c("fingerprint")} text check (${c("fingerprint")} is null or ${c("fingerprint")} ~ '^[0-9a-f]{64}$');` : ""}${has("consumedAt") ? `\nalter table ${requests} add column if not exists ${c("consumedAt")} timestamptz;` : ""}
 ${tenantless ? `alter table ${requests} alter column ${c("tenant")} drop not null;\n` : ""}create unique index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_pending_idx`)} on ${requests} (${c("subjectType")}, ${c("subjectId")}, ${c("action")}) where ${c("status")} = 'pending';
 create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_subject_idx`)} on ${requests} (${c("subjectType")}, ${c("subjectId")});
-create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_tenant_idx`)} on ${requests} (${c("tenant")}, ${c("status")}, ${c("createdAt")} desc);
+create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_tenant_idx`)} on ${requests} (${c("tenant")}, ${c("status")}, ${c("createdAt")} desc, ${c("id")} desc);
 ${lockModuleTable(ctx, "requests", { read: true })}
 ${renderPolicy(makePolicy({ table: requests, name: ctx.naming.rename("approval_requests_read"), command: "select", roles: ["authenticated"], using: `${linked.length === 0 ? ctx.scope.check(c("tenant"), read) : `(${ctx.scope.check(c("tenant"), read)} and not ${linkedRow(c("subjectType"))})`} or ${c("requestedBy")} = (select auth.uid())` }), { target: requests })}
 
@@ -1559,6 +1563,54 @@ end;
 $$;
 ${userGrant(`${fn("cancel_approval")}(uuid, text)`)}
 
+-- Cancels every pending request a member filed in one organization, such as
+-- when they leave it or SCIM deprovisions them. Returns how many went.
+-- Service role only; the trigger below calls it when a membership goes.
+create or replace function ${fn("cancel_approvals_for")}(member uuid, tenant ${ctx.idType})
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req ${requests}%rowtype;
+  v_count integer := 0;
+begin
+  for v_req in
+    update ${requests} r set ${c("status")} = 'cancelled'${decided}
+    where r.${c("id")} in (
+      select x.${c("id")} from ${requests} x
+      where x.${c("tenant")} = cancel_approvals_for.tenant
+        and x.${c("requestedBy")} = cancel_approvals_for.member
+        and x.${c("status")} = 'pending'
+      for update
+    )
+    returning r.*
+  loop
+    ${record("approval.cancelled", "v_req", true, "'the requester left the organization'")}${contributedCancel}
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+${serviceGrant(`${fn("cancel_approvals_for")}(uuid, ${ctx.idType})`)}
+
+create or replace function ${fn("cancel_departed_approvals")}()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform ${fn("cancel_approvals_for")}(old.${memberUser}, old.${memberTenant});
+  return null;
+end;
+$$;
+${triggerGrant(`${fn("cancel_departed_approvals")}()`)}
+drop trigger if exists ${ctx.trigger("approvals_member_removed")} on ${memberTable};
+create trigger ${ctx.trigger("approvals_member_removed")} after delete on ${memberTable}
+  for each row execute function ${fn("cancel_departed_approvals")}();
+
 create or replace function ${fn("get_approval")}(request_id uuid)
 returns jsonb
 language plpgsql
@@ -1618,8 +1670,10 @@ end;
 $$;
 ${userGrant(`${fn("get_approvals")}(uuid[])`)}
 
--- assigned: only requests whose current step the caller can decide.
-create or replace function ${fn("list_approvals")}(tenant ${ctx.idType}, status text default 'pending', assigned boolean default false, subject_type text default null, subject_id text default null, page_size integer default 50, before timestamptz default null)
+-- assigned: only requests whose current step the caller can decide. Newest
+-- first; before and before_id (the last row's createdAt and id) page back.
+drop function if exists ${fn("list_approvals")}(${ctx.idType}, text, boolean, text, text, integer, timestamptz);
+create or replace function ${fn("list_approvals")}(tenant ${ctx.idType}, status text default 'pending', assigned boolean default false, subject_type text default null, subject_id text default null, page_size integer default 50, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -1630,7 +1684,7 @@ declare
   v_rows jsonb;
   v_read boolean := ${SERVICE_CALLER} or ${ctx.can("tenant", "list_approvals.tenant", read)};
 begin
-  select coalesce(jsonb_agg(t.j order by t.at desc, t.id), '[]'::jsonb) into v_rows
+  select coalesce(jsonb_agg(t.j order by t.at desc, t.id desc), '[]'::jsonb) into v_rows
   from (
     select ${json("x")} as j, x.${c("createdAt")} as at, x.${c("id")} as id
     from ${requests} x
@@ -1638,23 +1692,23 @@ begin
       and (list_approvals.status is null or ${asText(ctx, "requests", `x.${c("status")}`)} = list_approvals.status)
       and (list_approvals.subject_type is null or x.${c("subjectType")} = list_approvals.subject_type)
       and (list_approvals.subject_id is null or x.${c("subjectId")} = list_approvals.subject_id)
-      and (list_approvals.before is null or x.${c("createdAt")} < list_approvals.before)
+      and ${keysetBefore(`x.${c("createdAt")}`, `x.${c("id")}`, "list_approvals.before", "list_approvals.before_id")}
       and case
         when list_approvals.assigned then x.${c("id")} in (select ${fn("approval_eligible_ids")}(list_approvals.tenant))
         else x.${c("requestedBy")} = auth.uid() or (v_read and (${SERVICE_CALLER} or ${readable("x")})) or x.${c("id")} in (select ${fn("approval_eligible_ids")}(list_approvals.tenant))
       end
-    order by x.${c("createdAt")} desc, x.${c("id")}
+    order by x.${c("createdAt")} desc, x.${c("id")} desc
     limit ${pageSize("list_approvals.page_size", 50, 200)}
   ) t;
   return v_rows;
 end;
 $$;
-${userGrant(`${fn("list_approvals")}(${ctx.idType}, text, boolean, text, text, integer, timestamptz)`)}
+${userGrant(`${fn("list_approvals")}(${ctx.idType}, text, boolean, text, text, integer, timestamptz, uuid)`)}
 
 -- The requests of an organization as a keyset page (ADR 0749, 0949), newest
 -- first. filters is { status, subjectType, subjectId, action (each a value or
 -- a list of them), assigned (only requests the caller can decide), sort,
--- direction, facet, count, limit, after, offset, paged, total, totalCap }. The
+-- direction, facet, count, limit, after, paged, total, totalCap }. The
 -- caller sees the same requests list_approvals shows.
 create or replace function ${fn("page_approvals")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb

@@ -71,7 +71,7 @@ export function deadlinePageSql(kit: DeadlinePageKit): string {
 -- Security invoker, as list_deadlines is. filters is { subjectType, subjectId,
 -- groupKey, period, state, result, provisional (each a value or a list of
 -- them), dueBefore (a date), search (kind, jurisdiction, subject id, group), sort, direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function ${fn("page_deadlines")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

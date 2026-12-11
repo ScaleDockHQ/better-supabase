@@ -111,16 +111,48 @@ describe("requestOf claims", () => {
     expect(subject.properties).toEqual({ role: "authenticated", claims });
   });
 
-  it("passes the claims, including act, to an agent", () => {
-    const delegated = { ...claims, act: { sub: "agent-1" } };
+  it("keeps the user as the subject and the delegated client as the actor", () => {
+    const delegated = {
+      ...claims,
+      client_id: "client-1",
+      act: { sub: "agent-1" },
+    };
 
-    const { subject } = requestOf({
+    const { subject, context } = requestOf({
       actor: { id: USER, kind: "user" },
       claims: delegated,
     });
 
-    expect(subject.type).toBe("agent");
+    expect(subject).toMatchObject({ type: "user", id: USER });
     expect(subject.properties?.["claims"]).toEqual(delegated);
+    expect(context.actor).toEqual({
+      kind: "oauth-client",
+      id: "agent-1",
+      clientId: "client-1",
+      chain: { sub: "agent-1" },
+    });
+  });
+
+  it("names an agent actor and leaves the actor out when the user acts", () => {
+    const agent = {
+      ...claims,
+      act: { kind: "agent", sub: "agent-7", tools: ["a"] },
+    };
+
+    expect(
+      requestOf({ actor: { id: USER, kind: "user" }, claims: agent }).context
+        .actor,
+    ).toMatchObject({ kind: "agent", id: "agent-7" });
+    expect(
+      requestOf({ actor: { id: USER, kind: "user" }, claims }).context.actor,
+    ).toBeUndefined();
+    expect(
+      requestOf(
+        { actor: { id: USER, kind: "user" }, claims },
+        {},
+        { actor: { kind: "agent", id: "run-agent" } },
+      ).context.actor,
+    ).toEqual({ kind: "agent", id: "run-agent" });
   });
 
   it("gives an anonymous caller no claims", () => {

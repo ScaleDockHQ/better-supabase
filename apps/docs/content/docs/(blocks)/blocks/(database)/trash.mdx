@@ -155,6 +155,8 @@ Deleting a row that is already trashed returns `not_found`. `{ hard: true }` del
 select cron.schedule('purge-trash', '15 3 * * *', 'select better_supabase.purge_expired_trash()');
 ```
 
+A [data subject erasure](/docs/blocks/data-lifecycle#execute-the-erasure) of a record sets the `title` of its trash items to null and keeps the rows, so the batch still restores or purges. A legal hold on the `trash` kind keeps the title.
+
 ## Events and hooks
 
 The module records `subject.trashed`, `subject.restored` and `subject.purged` for every row, each with `organizationId`, `subjectType`, `subjectId`, the trash item `id` and the `batchId`, so search indexes and [data lifecycle](/docs/blocks/data-lifecycle) can follow them. It calls `before_trash`, `after_trash`, `before_untrash` and `after_untrash` around trash and restore.

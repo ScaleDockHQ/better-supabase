@@ -8,6 +8,7 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { whenColumn } from "../codes.ts";
 import { createdOrUpdated } from "../event-verbs.ts";
 import {
   extraFieldsJson,
@@ -54,7 +55,7 @@ const NAMES: BlockSqlNames = {
         enabled: "enabled",
         archived: "archived",
         rules: "rules",
-        rolloutPercentage: "rollout_percentage",
+        rolloutBps: "rollout_bps",
         rolloutVariants: "rollout_variants",
         rolloutSchedule: "rollout_schedule",
         createdAt: "created_at",
@@ -63,7 +64,7 @@ const NAMES: BlockSqlNames = {
       optional: [
         "description",
         "archived",
-        "rolloutPercentage",
+        "rolloutBps",
         "rolloutVariants",
         "rolloutSchedule",
         "createdAt",
@@ -230,7 +231,7 @@ function build(ctx: BlockSqlContext): string {
   const o = (logical: string): string => ctx.col("overrides", logical);
   const fn = (name: string): string => ctx.fn(name);
   const has = (logical: string): boolean => ctx.has("flags", logical);
-  const rollout = has("rolloutPercentage") && has("rolloutVariants");
+  const rollout = has("rolloutBps") && has("rolloutVariants");
   const scheduled = rollout && has("rolloutSchedule");
   const revisions = ctx.table("revisions");
   const segments = ctx.table("segments");
@@ -269,9 +270,9 @@ function build(ctx: BlockSqlContext): string {
       ["archived", "coalesce((d ->> 'archived')::boolean, false)", "archived"],
       ["rules", "coalesce(d -> 'rules', '[]'::jsonb)", "rules"],
       [
-        "rolloutPercentage",
-        "coalesce((d ->> 'rollout_percentage')::numeric, 0)",
-        "rollout_percentage",
+        "rolloutBps",
+        "coalesce((d ->> 'rollout_bps')::integer, 0)",
+        "rollout_bps",
       ],
       [
         "rolloutVariants",
@@ -361,7 +362,7 @@ create table if not exists ${flags} (
   ${f("variants")} jsonb not null default '{"on": true, "off": false}'::jsonb check (jsonb_typeof(${f("variants")}) = 'object'),
   ${f("defaultVariant")} text not null default 'off',
   ${f("enabled")} boolean not null default true,${optional("archived", () => "boolean not null default false")}
-  ${f("rules")} jsonb not null default '[]'::jsonb check (jsonb_typeof(${f("rules")}) = 'array'),${optional("rolloutPercentage", (name) => `numeric(5, 2) not null default 0 check (${name} between 0 and 100)`)}${optional("rolloutVariants", rolloutVariantsColumn)}${optional("rolloutSchedule", rolloutScheduleColumn)}${optional("createdAt", () => "timestamptz not null default now()")}${optional("updatedAt", () => "timestamptz not null default now()")}
+  ${f("rules")} jsonb not null default '[]'::jsonb check (jsonb_typeof(${f("rules")}) = 'array'),${optional("rolloutBps", rolloutBpsColumn)}${optional("rolloutVariants", rolloutVariantsColumn)}${optional("rolloutSchedule", rolloutScheduleColumn)}${optional("createdAt", () => "timestamptz not null default now()")}${optional("updatedAt", () => "timestamptz not null default now()")}
   check (${f("variants")} ? ${f("defaultVariant")})
 );${upgradeLifecycle(ctx)}${
     ctx.owns("flags")
@@ -422,7 +423,7 @@ create table if not exists ${segments} (
 ${lockTable(segments)}
 
 -- The rollout bucket of target for flag: the first 32 bits of
--- SHA-256(flag || '.' || target), modulo 10000, so 0.00 to 99.99 percent.
+-- SHA-256(flag || '.' || target), modulo 10000, so 0 to 9999 basis points.
 create or replace function ${fn("flag_bucket")}(flag text, target text)
 returns integer
 language sql
@@ -450,12 +451,13 @@ as $$
     ))
 $$;
 
--- The rollout percentage at a time: percentage without a schedule; with one,
--- 0 before startAt, then each step's percentage for its durationSeconds, then
--- finalPercentage (default the last step's). rolloutPercentageAt() in
+-- The rollout share at a time, in basis points (10000 is 100 percent): bps
+-- without a schedule; with one, 0 before startAt, then each step's bps for its
+-- durationSeconds, then finalBps (default the last step's). rolloutBpsAt() in
 -- TypeScript computes the same number.
-create or replace function ${fn("flag_rollout_percentage")}(percentage numeric, schedule jsonb, at timestamptz default now())
-returns numeric
+drop function if exists ${fn("flag_rollout_percentage")}(numeric, jsonb, timestamptz);
+create or replace function ${fn("flag_rollout_bps")}(bps integer, schedule jsonb, at timestamptz default now())
+returns integer
 language plpgsql
 immutable
 set search_path = ''
@@ -466,7 +468,7 @@ declare
   step jsonb;
 begin
   if schedule is null or jsonb_typeof(schedule) <> 'object' then
-    return percentage;
+    return bps;
   end if;
   begin
     start := (schedule ->> 'startAt')::timestamptz;
@@ -479,11 +481,11 @@ begin
   elapsed := extract(epoch from at - start);
   for step in select * from jsonb_array_elements(case when jsonb_typeof(schedule -> 'steps') = 'array' then schedule -> 'steps' else '[]'::jsonb end) loop
     if elapsed < coalesce((step ->> 'durationSeconds')::numeric, 0) then
-      return coalesce((step ->> 'percentage')::numeric, 0);
+      return coalesce((step ->> 'bps')::integer, 0);
     end if;
     elapsed := elapsed - coalesce((step ->> 'durationSeconds')::numeric, 0);
   end loop;
-  return coalesce((schedule ->> 'finalPercentage')::numeric, (schedule -> 'steps' -> -1 ->> 'percentage')::numeric, 0);
+  return coalesce((schedule ->> 'finalBps')::integer, (schedule -> 'steps' -> -1 ->> 'bps')::integer, 0);
 end;
 $$;
 
@@ -491,7 +493,10 @@ $$;
 -- an unknown flag. contexts holds custom context values, such as
 -- {"brand": "acme"}; a declared context it leaves out is read from the
 -- tenant. Reasons follow OpenFeature: DISABLED, TARGETING_MATCH, SPLIT,
--- DEFAULT.
+-- DEFAULT, and ERROR with an errorCode and errorMessage and the default
+-- variant's value: TARGETING_KEY_MISSING when a rollout has neither a member
+-- nor a tenant to bucket, GENERAL when an override, rule or split names a
+-- variant the flag doesn't have.
 drop function if exists ${fn("flag_evaluation")}(text, ${id}, uuid);
 create or replace function ${fn("flag_evaluation")}(key text, tenant ${id} default null, member uuid default auth.uid(), contexts jsonb default null)
 returns jsonb
@@ -560,13 +565,18 @@ begin
   end if;${
     rollout
       ? `
+  if chosen is null and jsonb_array_length(flag.${f("rolloutVariants")}) > 0 and target is null
+    and ${fn("flag_rollout_bps")}(flag.${f("rolloutBps")}, ${scheduled ? `flag.${f("rolloutSchedule")}` : "null"}, now()) > 0 then
+    return jsonb_build_object('value', flag.${f("variants")} -> flag.${f("defaultVariant")}, 'variant', flag.${f("defaultVariant")}, 'reason', 'ERROR',
+      'errorCode', 'TARGETING_KEY_MISSING', 'errorMessage', 'the rollout needs a member or a tenant to bucket');
+  end if;
   if chosen is null and jsonb_array_length(flag.${f("rolloutVariants")}) > 0 and target is not null
-    and ${fn("flag_bucket")}(flag.${f("key")}, target) < ${fn("flag_rollout_percentage")}(flag.${f("rolloutPercentage")}, ${scheduled ? `flag.${f("rolloutSchedule")}` : "null"}, now()) * 100 then
+    and ${fn("flag_bucket")}(flag.${f("key")}, target) < ${fn("flag_rollout_bps")}(flag.${f("rolloutBps")}, ${scheduled ? `flag.${f("rolloutSchedule")}` : "null"}, now()) then
     -- A second bucket, so growing the rollout never moves a target between
     -- variants.
     select w.split ->> 'variant' into chosen
     from (
-      select e.split, e.i, sum(coalesce((e.split ->> 'weight')::numeric, 0) * 100) over (order by e.i) as edge
+      select e.split, e.i, sum(coalesce((e.split ->> 'weightBps')::integer, 0)) over (order by e.i) as edge
       from jsonb_array_elements(flag.${f("rolloutVariants")}) with ordinality as e(split, i)
     ) w
     where ${fn("flag_bucket")}(flag.${f("key")} || '/split', target) < w.edge
@@ -576,7 +586,11 @@ begin
   end if;`
       : ""
   }
-  if chosen is null or not flag.${f("variants")} ? chosen then
+  if chosen is not null and not flag.${f("variants")} ? chosen then
+    return jsonb_build_object('value', flag.${f("variants")} -> flag.${f("defaultVariant")}, 'variant', flag.${f("defaultVariant")}, 'reason', 'ERROR',
+      'errorCode', 'GENERAL', 'errorMessage', format('the flag names the unknown variant %s', chosen));
+  end if;
+  if chosen is null then
     chosen := flag.${f("defaultVariant")};
     reason := 'DEFAULT';
   end if;
@@ -628,7 +642,7 @@ as $$
     'enabled', x.${f("enabled")},
     'archived', ${has("archived") ? `x.${f("archived")}` : "false"},
     'rules', x.${f("rules")},
-    'rollout_percentage', ${rollout ? `x.${f("rolloutPercentage")}` : "0"},
+    'rollout_bps', ${rollout ? `x.${f("rolloutBps")}` : "0"},
     'rollout_variants', ${rollout ? `x.${f("rolloutVariants")}` : "'[]'::jsonb"},
     'rollout_schedule', ${scheduled ? `x.${f("rolloutSchedule")}` : "null"},
     'segments', case when x.${f("rules")} @? '$[*].segments' then (
@@ -664,9 +678,10 @@ end;
 $$;
 
 -- Creates or updates a flag from definition: type, description, variants,
--- default_variant, enabled, archived, rules, rollout_percentage,
--- rollout_variants ([{ variant, weight }]), rollout_schedule ({ startAt,
--- steps: [{ percentage, durationSeconds }], finalPercentage }) and fields
+-- default_variant, enabled, archived, rules, rollout_bps (basis points,
+-- 10000 is 100 percent), rollout_variants ([{ variant, weightBps }]),
+-- rollout_schedule ({ startAt, steps: [{ bps, durationSeconds }], finalBps })
+-- and fields
 -- (the extra columns by name); missing keys keep their value (or the default
 -- for a new flag). Each save records a revision with message.
 drop function if exists ${fn("upsert_flag")}(text, jsonb);
@@ -686,9 +701,9 @@ begin
   if d ? 'rollout_variants' and jsonb_typeof(d -> 'rollout_variants') = 'array' and exists (
     select 1 from jsonb_array_elements(d -> 'rollout_variants') e
     where jsonb_typeof(e.value) <> 'object' or not (coalesce(d -> 'variants', (select x.${f("variants")} from ${flags} x where x.${f("key")} = upsert_flag.key), '{"on": true, "off": false}'::jsonb) ? (e.value ->> 'variant'))
-      or coalesce((e.value ->> 'weight')::numeric, -1) not between 0 and 100
+      or case when coalesce(e.value ->> 'weightBps', '') ~ '^[0-9]{1,5}$' then (e.value ->> 'weightBps')::integer > 10000 else true end
   ) then
-    ${fail("FLAGS_ROLLOUT_VARIANTS", "Each rollout variant needs a known variant and a weight from 0 to 100", "22023")}
+    ${fail("FLAGS_ROLLOUT_VARIANTS", "Each rollout variant needs a known variant and a weightBps from 0 to 10000", "22023")}
   end if;
   v_inserted := not exists (select 1 from ${flags} x where x.${f("key")} = upsert_flag.key);
   insert into ${flags} as x (${[f("key"), ...written.map(([logical]) => f(logical))].join(", ")}${insertExtraColumns(flags, extras, "coalesce(d -> 'fields', '{}'::jsonb)").columns})
@@ -870,7 +885,7 @@ grant execute on function ${fn("upsert_flag_segment")}(text, text, jsonb) to aut
 grant execute on function ${fn("delete_flag_segment")}(text) to authenticated, service_role;
 grant execute on function ${fn("set_flag_override")}(text, text, ${id}, uuid, text, text) to authenticated, service_role;
 grant execute on function ${fn("flag_condition_matches")}(jsonb, text, text, text, text[], jsonb) to anon, authenticated, service_role;
-grant execute on function ${fn("flag_rollout_percentage")}(numeric, jsonb, timestamptz) to anon, authenticated, service_role;
+grant execute on function ${fn("flag_rollout_bps")}(integer, jsonb, timestamptz) to anon, authenticated, service_role;
 revoke execute on function ${fn("flag_evaluation")}(text, ${id}, uuid, jsonb) from public, anon, authenticated;
 revoke execute on function ${fn("flag_enabled")}(text, ${id}) from public, anon;
 revoke execute on function ${fn("flag_definitions")}() from public, anon, authenticated;
@@ -880,6 +895,10 @@ grant execute on function ${fn("flag_bucket")}(text, text) to anon, authenticate
 grant execute on function ${fn("flag_evaluation")}(text, ${id}, uuid, jsonb) to service_role;
 grant execute on function ${fn("flag_enabled")}(text, ${id}) to authenticated, service_role;
 grant execute on function ${fn("flag_definitions")}() to service_role;`;
+}
+
+function rolloutBpsColumn(name: string): string {
+  return `integer not null default 0 check (${name} >= 0 and ${name} <= 10000)`;
 }
 
 function rolloutVariantsColumn(name: string): string {
@@ -914,6 +933,88 @@ function upgradeLifecycle(ctx: BlockSqlContext): string {
   ].join("");
 }
 
+/** `expression` (a number of percent) as whole basis points. */
+const toBps = (expression: string): string =>
+  `round((${expression})::numeric * 100)::integer`;
+
+/**
+ * `variants` (a jsonb array of `{ variant, weight }`) with each `weight`
+ * (percent) replaced by `weightBps`.
+ */
+const variantsInBps = (variants: string): string =>
+  `(select coalesce(jsonb_agg(case when jsonb_typeof(e.value) = 'object' and e.value ? 'weight' then (e.value - 'weight') || jsonb_build_object('weightBps', ${toBps("e.value ->> 'weight'")}) else e.value end order by e.i), '[]'::jsonb) from jsonb_array_elements(${variants}) with ordinality as e(value, i))`;
+
+/**
+ * `schedule` (a jsonb object) with each step's `percentage` replaced by `bps`
+ * and `finalPercentage` by `finalBps`.
+ */
+// `schedule` is wrapped in parentheses: `-` binds tighter than `->`, so an
+// unwrapped `definition -> 'rollout_schedule' - 'finalPercentage'` would
+// subtract the two literals.
+const scheduleInBps = (raw: string): string => {
+  const schedule = `(${raw})`;
+
+  return `(${schedule} - 'finalPercentage'
+    || case when ${schedule} ? 'finalPercentage' and jsonb_typeof(${schedule} -> 'finalPercentage') = 'number' then jsonb_build_object('finalBps', ${toBps(`${schedule} ->> 'finalPercentage'`)}) else '{}'::jsonb end
+    || case when jsonb_typeof(${schedule} -> 'steps') = 'array' then jsonb_build_object('steps', (select coalesce(jsonb_agg(case when jsonb_typeof(e.value) = 'object' and e.value ? 'percentage' then (e.value - 'percentage') || jsonb_build_object('bps', ${toBps("e.value ->> 'percentage'")}) else e.value end order by e.i), '[]'::jsonb) from jsonb_array_elements(${schedule} -> 'steps') with ordinality as e(value, i))) else '{}'::jsonb end)`;
+};
+
+/**
+ * Version 4 to 5: the rollout moves from percent to basis points. The
+ * `rollout_percentage` column becomes `rollout_bps`, each rollout variant's
+ * `weight` becomes `weightBps`, each schedule step's `percentage` becomes `bps`
+ * and `finalPercentage` becomes `finalBps`, in the flags and in their stored
+ * revisions.
+ */
+function rolloutBpsUpgrade(ctx: BlockSqlContext): string {
+  const flags = ctx.table("flags");
+  const revisions = ctx.table("revisions");
+  const f = (logical: string): string => ctx.col("flags", logical);
+  const definition = ctx.col("revisions", "definition");
+  const statements: string[] = [];
+
+  if (ctx.owns("flags") && ctx.has("flags", "rolloutBps")) {
+    statements.push(
+      whenColumn(
+        ctx,
+        "flags",
+        "rollout_percentage",
+        `alter table ${flags} add column if not exists ${f("rolloutBps")} ${rolloutBpsColumn(f("rolloutBps"))};
+update ${flags} set ${f("rolloutBps")} = ${toBps("rollout_percentage")};
+alter table ${flags} drop column rollout_percentage;`,
+      ),
+    );
+  }
+
+  if (ctx.owns("flags") && ctx.has("flags", "rolloutVariants")) {
+    const v = f("rolloutVariants");
+
+    statements.push(
+      `update ${flags} set ${v} = ${variantsInBps(v)} where ${v} @? '$[*].weight';`,
+    );
+  }
+
+  if (ctx.owns("flags") && ctx.has("flags", "rolloutSchedule")) {
+    const s = f("rolloutSchedule");
+
+    statements.push(
+      `update ${flags} set ${s} = ${scheduleInBps(s)} where ${s} ? 'finalPercentage' or ${s} @? '$.steps[*].percentage';`,
+    );
+  }
+
+  if (ctx.owns("revisions")) {
+    const d = definition;
+
+    statements.push(`update ${revisions} set ${d} = ${d} - 'rollout_percentage'
+  || case when ${d} ? 'rollout_percentage' then jsonb_build_object('rollout_bps', ${toBps(`coalesce(${d} ->> 'rollout_percentage', '0')`)}) else '{}'::jsonb end
+  || case when jsonb_typeof(${d} -> 'rollout_variants') = 'array' then jsonb_build_object('rollout_variants', ${variantsInBps(`${d} -> 'rollout_variants'`)}) else '{}'::jsonb end
+  || case when jsonb_typeof(${d} -> 'rollout_schedule') = 'object' then jsonb_build_object('rollout_schedule', ${scheduleInBps(`${d} -> 'rollout_schedule'`)}) else '{}'::jsonb end
+where ${d} ? 'rollout_percentage' or ${d} @? '$.rollout_variants[*].weight' or ${d} @? '$.rollout_schedule.steps[*].percentage' or ${d} @? '$.rollout_schedule.finalPercentage';`);
+  }
+
+  return statements.join("\n");
+}
+
 function contract(): readonly BlockSqlContractFunction[] {
   return [
     { name: "flag_bucket", args: ["text", "text"], returns: "integer" },
@@ -943,9 +1044,9 @@ function contract(): readonly BlockSqlContractFunction[] {
       returns: "boolean",
     },
     {
-      name: "flag_rollout_percentage",
-      args: ["numeric", "jsonb", "timestamptz"],
-      returns: "numeric",
+      name: "flag_rollout_bps",
+      args: ["integer", "jsonb", "timestamptz"],
+      returns: "integer",
     },
     {
       name: "set_flag_override",
@@ -960,12 +1061,36 @@ export const FLAGS: BlockSqlDefinition = {
   scopes: ["tenant"],
   title: "Feature flags",
   description:
-    "Feature flags with variants, targeting rules over tenant, user, plan, role, custom contexts such as brand and shared segments, overrides, and a scheduled percentage rollout split across weighted variants, bucketed by SHA-256. Every save records a revision you can restore. flag_enabled() goes in policies; createFlagsProvider() evaluates the same way for OpenFeature and the Flags SDK.",
+    "Feature flags with variants, targeting rules over tenant, user, plan, role, custom contexts such as brand and shared segments, overrides, and a scheduled rollout in basis points split across weighted variants, bucketed by SHA-256. Every save records a revision you can restore. flag_enabled() goes in policies; createFlagsProvider() evaluates the same way for OpenFeature and the Flags SDK.",
   requires: ["memberships"],
   integrates: ["permissions", "entitlements"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 4,
+  version: 5,
+  upgrades: [
+    {
+      from: 4,
+      description:
+        "The rollout moves from percent to basis points (10000 is 100 percent): flags.rollout_percentage numeric(5, 2) becomes rollout_bps integer, each rollout variant's weight becomes weightBps, each schedule step's percentage becomes bps and finalPercentage becomes finalBps, and flag_rollout_percentage() becomes flag_rollout_bps(). The step converts the stored flags and their revisions.",
+      sql: rolloutBpsUpgrade,
+    },
+  ],
+  deprecated: [
+    {
+      kind: "function",
+      symbol: "better_supabase.flag_rollout_percentage",
+      use: "better_supabase.flag_rollout_bps(bps, schedule, at)",
+      since: "0.109.0",
+      removed: "0.109.0",
+    },
+    {
+      kind: "column",
+      symbol: "flags.rollout_percentage",
+      use: "flags.rollout_bps (basis points, 10000 is 100 percent)",
+      since: "0.109.0",
+      removed: "0.109.0",
+    },
+  ],
   names: NAMES,
   contract,
   build,

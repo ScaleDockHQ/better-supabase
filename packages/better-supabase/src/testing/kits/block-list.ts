@@ -12,7 +12,8 @@ export interface BlockListPageOptions {
   readonly q?: string;
   readonly sort?: PageSort | readonly PageSort[];
   readonly filters?: Readonly<Record<string, readonly string[]>>;
-  readonly after?: readonly string[];
+  /** The previous page's opaque `nextCursor`. */
+  readonly after?: string;
   readonly limit?: number;
 }
 
@@ -119,8 +120,8 @@ export function testBlockList<Item>(
         expect(Array.isArray(page.items), "items is not an array");
         expect(typeof page.hasMore === "boolean", "hasMore is not a boolean");
         expect(
-          page.nextCursor === null || Array.isArray(page.nextCursor),
-          "nextCursor is neither null nor a list",
+          page.nextCursor === null || typeof page.nextCursor === "string",
+          "nextCursor is neither null nor a string",
         );
         expect(
           page.hasMore === (page.nextCursor !== null),
@@ -150,7 +151,7 @@ export function testBlockList<Item>(
       "following nextCursor walks every row once",
       async () => {
         const seen: string[] = [];
-        let after: readonly string[] | undefined;
+        let after: string | undefined;
 
         for (let step = 0; step <= rows; step += 1) {
           const page = await read(
@@ -172,6 +173,18 @@ export function testBlockList<Item>(
         expect(
           JSON.stringify(seen) === JSON.stringify(await all()),
           "the walk and one big page are in different orders",
+        );
+      },
+    ],
+    [
+      "a cursor no page returned fails with invalid_input",
+      async () => {
+        const result = await target.page({ after: "not a cursor", limit: 1 });
+
+        expect(!result.ok, "a made-up cursor read a page");
+        expect(
+          result.error.kind === "invalid_input",
+          "a made-up cursor did not fail with invalid_input",
         );
       },
     ],

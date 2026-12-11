@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@9 managed
--- @bsb-hash sha256:26c3694c7980afb4d06ac6058f18083c56215895ad9ad3656b41730f0d321c4d
+-- @bsb-hash sha256:ab37c89fcda278f25c9fca536881dd6a6376c2f0994c83ead39364e8899b27fc
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1020,6 +1020,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."usage_quotas" as res
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."usage_counters"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block-data usage
@@ -1037,7 +1041,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@9 managed
--- @bsb-hash sha256:badb0e3ff760ea59e543fcdae964bdfb46900aef7bcf29fddc2e29cdec2e4963
+-- @bsb-hash sha256:6ad064cffa74202a46e24aab97b511b2879d7435d5bec2d0ff9be551ffede586
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2250,6 +2254,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."usage_quotas" as res
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."usage_counters"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block-data usage
@@ -2267,7 +2275,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@9 managed
--- @bsb-hash sha256:fdd2753b7539f3f3c9f397acd12b45c6ee1b0a6a62a3788ca407194e107bddc6
+-- @bsb-hash sha256:7be825ecf80c5d879e3ce0108fe0b8865d66c12fafdadf3d66bdb6a752f98035
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3291,6 +3299,10 @@ create policy bsb_tenant_scope_delete on "app_private"."usage_quotas" as restric
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "app_private"."usage_counters"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block-data usage
@@ -3308,7 +3320,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@9 managed
--- @bsb-hash sha256:645418a5bf6dadd8dac194b8e0ea8207895829c6fa19baab009f0dd736dec95d
+-- @bsb-hash sha256:a2f90a4013c304f9f3669a439a24719be368dd24d132cb01799dd2ea3bdd83b1
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4327,6 +4339,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."usage_quotas" as res
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."usage_counters"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.usage.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -4579,7 +4595,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@9 managed
--- @bsb-hash sha256:6887a987d4b3326a1506c63ba61e8da83b8cb72c7f2a50c6fdc8dc8981ce033b
+-- @bsb-hash sha256:ff1f05e4d058016ebf08ab2a4930ee090b9fc02ccbe69922b0832f82cf3eab46
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5587,6 +5603,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."usage_quotas" as res
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+create trigger bsb_updated_at before update on "better_supabase"."usage_counters"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block-data usage
@@ -5604,7 +5624,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_030_usage.sql
 -- better-supabase module: usage
 -- @bsb-block usage@9 managed
--- @bsb-hash sha256:8ed12d0f389f49da9d780b32f1ea2bb1a4c88ed1e2144cc000168fda74b09b12
+-- @bsb-hash sha256:96df942ef2a4a2ef486d862910d6e85f96a706dec505b2c75287701406095629
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. reportable_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6622,6 +6642,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."usage_quotas" as res
 create policy bsb_tenant_scope_delete on "better_supabase"."usage_quotas" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."usage_counters"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_030_usage.sql
 -- better-supabase module: usage

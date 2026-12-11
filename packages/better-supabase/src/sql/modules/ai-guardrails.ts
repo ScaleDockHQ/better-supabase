@@ -6,9 +6,16 @@ import type {
 } from "../context.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 
+import {
+  GUARDRAIL_OUTCOMES,
+  GUARDRAIL_STAGES,
+} from "../../blocks/ai-guardrails/vocabulary.ts";
 import { sqlIdent } from "../../core/template.ts";
 import { lockTable, raise, schemaPreamble, serviceGrant } from "../shared.ts";
 import { guardrailPagesSql } from "./ai-guardrails-pages.ts";
+
+const sqlList = (values: readonly string[]): string =>
+  values.map((value) => `'${value}'`).join(", ");
 
 const POLICIES = {
   id: "id",
@@ -26,6 +33,7 @@ const DECISIONS = {
   agent: "agent",
   stage: "stage",
   decision: "decision",
+  policy: "policy_id",
   reasons: "reasons",
   chat: "chat_id",
   contentHash: "content_hash",
@@ -100,26 +108,29 @@ function build(ctx: BlockSqlContext): string {
     },
   });
 
-  const retention = ctx.text("retention", "90 days");
+  const retention = ctx.text("retention", "180 days");
 
   if (!/^\d+ (minutes?|hours?|days?)$/.test(retention)) {
     throw new TypeError(
-      'blocks.ai-guardrails.options.retention must be an interval such as "90 days"',
+      'blocks.ai-guardrails.options.retention must be an interval such as "180 days"',
     );
   }
 
+  const stages = sqlList(GUARDRAIL_STAGES);
+
   return `${schemaPreamble(ctx)}
--- Input and output policies per agent, and the log of what the checks decided.
--- A policy row holds the config the TypeScript check reads (injection
--- heuristics, PII handling, deny topics, the deepest tool chain); tenant is
--- null for a policy that applies to every tenant. The log keeps a hash of the
--- checked content, never the content. Only the service role reads and writes
--- these tables.
+-- Policies per agent and stage, and the log of what the checks decided. The
+-- stages are input, output, tool_input, tool_output and retrieval. A policy row
+-- holds the config the TypeScript check reads (injection heuristics, PII
+-- handling, deny topics, the deepest tool chain); tenant is null for a policy
+-- that applies to every tenant. The log keeps the outcome (allow, flag, redact
+-- or block), the policy that decided it and a hash of the checked content,
+-- never the content. Only the service role reads and writes these tables.
 create table if not exists ${policies} (
   ${p("id")} uuid primary key default gen_random_uuid(),
   ${p("tenant")} ${id},
   ${p("agent")} text not null check (${p("agent")} ~ '^(\\*|[a-z0-9][a-z0-9_.:/-]{0,127})$'),
-  ${p("stage")} text not null check (${p("stage")} in ('input', 'output')),
+  ${p("stage")} text not null check (${p("stage")} in (${stages})),
   ${p("config")} jsonb not null default '{}'::jsonb check (jsonb_typeof(${p("config")}) = 'object'),
   ${p("enabled")} boolean not null default true,
   ${p("updatedAt")} timestamptz not null default now()
@@ -131,8 +142,9 @@ create table if not exists ${decisions} (
   ${d("id")} uuid primary key default gen_random_uuid(),
   ${d("tenant")} ${id},
   ${d("agent")} text not null,
-  ${d("stage")} text not null check (${d("stage")} in ('input', 'output')),
-  ${d("decision")} text not null check (${d("decision")} in ('allow', 'redact', 'block')),
+  ${d("stage")} text not null check (${d("stage")} in (${stages})),
+  ${d("decision")} text not null check (${d("decision")} in (${sqlList(GUARDRAIL_OUTCOMES)})),
+  ${d("policy")} uuid references ${policies} (${p("id")}) on delete set null,
   ${d("reasons")} jsonb not null default '[]'::jsonb check (jsonb_typeof(${d("reasons")}) = 'array'),
   ${d("chat")} text,
   ${d("contentHash")} text,
@@ -140,6 +152,7 @@ create table if not exists ${decisions} (
 );
 create index if not exists ${sqlIdent(`${decisionsName}_agent_idx`)} on ${decisions} (${d("agent")}, ${d("createdAt")} desc);
 create index if not exists ${sqlIdent(`${decisionsName}_tenant_idx`)} on ${decisions} (${d("tenant")}, ${d("createdAt")} desc, ${d("id")} desc);
+create index if not exists ${sqlIdent(`${decisionsName}_policy_idx`)} on ${decisions} (${d("policy")});
 ${lockTable(decisions)}
 
 -- Saves the policy of an agent (or * for every agent) at a stage, replacing the
@@ -169,7 +182,11 @@ ${serviceGrant(`${fn("set_guardrail_policy")}(text, text, jsonb, ${id}, boolean)
 
 -- The policy that applies to an agent at a stage: the tenant's own for the
 -- agent, then the tenant's for *, then the system's for the agent, then the
--- system's for *. Null when none is enabled.
+-- system's for *. Null when none is enabled. At each of those steps a policy
+-- saved for the stage wins over the fallback stage: tool_output and retrieval
+-- fall back to the input policy, because they carry untrusted text into the
+-- context as the user's message does, and tool_input falls back to the output
+-- policy, because the model wrote it.
 create or replace function ${fn("get_guardrail_policy")}(agent text, stage text, tenant ${id} default null)
 returns jsonb
 language plpgsql
@@ -182,10 +199,17 @@ declare
   v_row ${policies}%rowtype;
 begin
   select x.* into v_row from ${policies} x
-  where x.${p("stage")} = get_guardrail_policy.stage
+  where x.${p("stage")} in (
+      get_guardrail_policy.stage,
+      case get_guardrail_policy.stage
+        when 'tool_output' then 'input'
+        when 'retrieval' then 'input'
+        when 'tool_input' then 'output'
+      end
+    )
     and x.${p("agent")} in (get_guardrail_policy.agent, '*')
     and (x.${p("tenant")} is null or x.${p("tenant")} = get_guardrail_policy.tenant)
-  order by (x.${p("tenant")} is null), (x.${p("agent")} = '*')
+  order by (x.${p("tenant")} is null), (x.${p("agent")} = '*'), (x.${p("stage")} <> get_guardrail_policy.stage)
   limit 1;
   if not found or not v_row.${p("enabled")} then
     return null;
@@ -195,9 +219,11 @@ end;
 $$;
 ${serviceGrant(`${fn("get_guardrail_policy")}(text, text, ${id})`)}
 
--- Logs one decision (allow, redact or block) with the reasons and a hash of
--- the content, and records guardrail.blocked for a block.
-create or replace function ${fn("record_guardrail_decision")}(agent text, stage text, decision text, reasons jsonb default '[]'::jsonb, tenant ${id} default null, chat text default null, content_hash text default null)
+-- Logs one decision (allow, flag, redact or block) with the reasons, the
+-- policy that decided it (null for a policy passed inline) and a hash of the
+-- content, and records guardrail.blocked for a block.
+drop function if exists ${fn("record_guardrail_decision")}(text, text, text, jsonb, ${id}, text, text);
+create or replace function ${fn("record_guardrail_decision")}(agent text, stage text, decision text, reasons jsonb default '[]'::jsonb, tenant ${id} default null, chat text default null, content_hash text default null, policy uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -207,8 +233,8 @@ as $$
 declare
   v_row ${decisions}%rowtype;
 begin
-  insert into ${decisions} (${d("tenant")}, ${d("agent")}, ${d("stage")}, ${d("decision")}, ${d("reasons")}, ${d("chat")}, ${d("contentHash")})
-  values (record_guardrail_decision.tenant, record_guardrail_decision.agent, record_guardrail_decision.stage, record_guardrail_decision.decision, coalesce(record_guardrail_decision.reasons, '[]'::jsonb), record_guardrail_decision.chat, record_guardrail_decision.content_hash)
+  insert into ${decisions} (${d("tenant")}, ${d("agent")}, ${d("stage")}, ${d("decision")}, ${d("policy")}, ${d("reasons")}, ${d("chat")}, ${d("contentHash")})
+  values (record_guardrail_decision.tenant, record_guardrail_decision.agent, record_guardrail_decision.stage, record_guardrail_decision.decision, record_guardrail_decision.policy, coalesce(record_guardrail_decision.reasons, '[]'::jsonb), record_guardrail_decision.chat, record_guardrail_decision.content_hash)
   returning * into v_row;
   if v_row.${d("decision")} = 'block' then
     ${blocked}
@@ -216,7 +242,7 @@ begin
   return ${decisionJson("v_row")};
 end;
 $$;
-${serviceGrant(`${fn("record_guardrail_decision")}(text, text, text, jsonb, ${id}, text, text)`)}
+${serviceGrant(`${fn("record_guardrail_decision")}(text, text, text, jsonb, ${id}, text, text, uuid)`)}
 
 -- One page of the policies a tenant has saved (the system's when tenant is
 -- null), ordered by agent and stage, optionally for one agent. after_agent and
@@ -307,11 +333,19 @@ export const AI_GUARDRAILS: BlockSqlDefinition = {
   name: "ai-guardrails",
   title: "AI guardrails",
   description:
-    "Input and output policies per agent (prompt-injection heuristics, PII redaction, topic deny lists, a tool depth limit) and a decision log; a blocked check records guardrail.blocked. Only the service role reads and writes them.",
+    "Policies per agent for the input, output, tool_input, tool_output and retrieval stages (prompt-injection heuristics, PII redaction, topic deny lists, a tool depth limit) and a decision log of allow, flag, redact and block outcomes kept 180 days by default; a blocked check records guardrail.blocked. Only the service role reads and writes them.",
   requires: [],
   integrates: ["outbox", "audit"],
   target: "schema",
-  version: 1,
+  version: 2,
   names: NAMES,
+  upgrades: [
+    {
+      from: 1,
+      description:
+        "Policies and decisions take the stages tool_input, tool_output and retrieval next to input and output, and injection heuristics also run on tool_output and retrieval. A stage without its own policy falls back: tool_output and retrieval to the input policy, tool_input to the output policy. The log gains the flag outcome (reasons found, nothing blocked or redacted; it was logged as allow before) and a policy_id column naming the policy that decided, and record_guardrail_decision takes a policy argument. The default retention is now 180 days instead of 90.",
+      sql: () => "",
+    },
+  ],
   build,
 };

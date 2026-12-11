@@ -37,10 +37,14 @@ import {
 } from "./activities-notes.ts";
 import {
   RECORDING_TABLES,
+  recordingLanguageCheck,
+  recordingConsentUpgrade,
+  recordingLanguageUpgrade,
   recordingsContract,
   recordingsOn,
   recordingsSql,
 } from "./activities-recordings.ts";
+import { keysetBefore } from "./keyset.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 /** The activity types `options.types` falls back to. */
@@ -669,10 +673,12 @@ $$;
 ${userGrant(`${fn("purge_activity")}(uuid)`)}
 
 -- A record's activities the caller can see, newest first: done ones by
--- when they happened, open ones by when they are due. before continues
--- after the last row of the previous page.
-${archivable ? `drop function if exists ${fn("activities_of")}(text, text, text[], timestamptz, integer);\n` : ""}-- archived: false hides archived activities, true lists only them.
-create or replace function ${fn("activities_of")}(subject_type text, subject_id text, types text[], before timestamptz, page_size integer${archivable ? ", archived boolean default false" : ""})
+-- when they happened, open ones by when they are due. before and before_id
+-- (the last row's time and id) continue after the last row of the previous
+-- page. archived: false hides archived activities, true lists only them.
+drop function if exists ${fn("activities_of")}(text, text, text[], timestamptz, integer);
+drop function if exists ${fn("activities_of")}(text, text, text[], timestamptz, integer, boolean);
+create or replace function ${fn("activities_of")}(subject_type text, subject_id text, types text[], before timestamptz, page_size integer${archivable ? ", archived boolean default false" : ""}, before_id uuid default null)
 returns jsonb
 language plpgsql
 ${ctx.readVolatility()}
@@ -689,14 +695,14 @@ begin
     join ${t("links")} k on k.${l("activity")} = x.${e("id")}
     where k.${l("subjectType")} = activities_of.subject_type and k.${l("subjectId")} = activities_of.subject_id
       and (activities_of.types is null or ${typeText("x")} = any (activities_of.types))
-      and (activities_of.before is null or coalesce(x.${e("doneAt")}, x.${e("dueAt")}, x.${e("createdAt")}) < activities_of.before)${archivable ? `\n      and ((x.${e("archivedAt")} is not null) = coalesce(activities_of.archived, false))` : ""}
+      and ${keysetBefore(`coalesce(x.${e("doneAt")}, x.${e("dueAt")}, x.${e("createdAt")})`, `x.${e("id")}`, "activities_of.before", "activities_of.before_id")}${archivable ? `\n      and ((x.${e("archivedAt")} is not null) = coalesce(activities_of.archived, false))` : ""}
     order by at desc, id desc
     limit ${pageSize("activities_of.page_size", 50, 200)}
   ) p;${getIfAny(ctx.read("activities_of.subject_type", "activities_of.subject_id", "activities_of"), "v_rows")}
   return v_rows;
 end;
 $$;
-${userGrant(`${fn("activities_of")}(text, text, text[], timestamptz, integer${archivable ? ", boolean" : ""})`)}
+${userGrant(`${fn("activities_of")}(text, text, text[], timestamptz, integer${archivable ? ", boolean" : ""}, uuid)`)}
 
 -- The next open activity with a due time on a record, earliest first,
 -- for a "next step" and an overdue flag; null when none is planned.
@@ -748,7 +754,7 @@ ${
         loadSubjects: (id) =>
           `v_subjects := ${subjectsOf(id)};
   v_first := v_subjects -> 0;`,
-      })
+      }) + recordingLanguageCheck(ctx)
     : ""
 }${logsBookings(ctx, types(ctx)) ? bookingActivitiesSql(ctx) : ""}${notesSql(
     ctx,
@@ -794,6 +800,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
         "timestamptz",
         "integer",
         ...(ctx.has("activities", "archivedAt") ? ["boolean"] : []),
+        "uuid",
       ],
       returns: "jsonb",
     },
@@ -832,7 +839,8 @@ export const ACTIVITIES: BlockSqlDefinition = {
   ],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 4,
+  version: 6,
+  upgrades: [recordingLanguageUpgrade, recordingConsentUpgrade],
   names: NAMES,
   contract,
   build,

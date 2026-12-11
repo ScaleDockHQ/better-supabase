@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:627321d2f88e3b71c418d318124dc5eb50eaf9d8d7eaf2768145fcef931d5f92
+-- @bsb-hash sha256:3de086007ee567c2584311db94e87d3461e3a898c08f4edb1150981b3f666da5
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -432,7 +432,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -449,8 +448,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (page_bank_accounts.tenant is not null and coalesce(better_supabase.can('tenant', page_bank_accounts.tenant, 'banking.read'), false))) then
     raise exception 'not allowed to read bank accounts' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'BANK_ACCOUNT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'BANK_ACCOUNT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('currency') then
@@ -508,7 +507,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -529,7 +528,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -550,7 +549,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -571,7 +570,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -592,7 +591,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -613,7 +612,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'position' and coalesce(v_dir, 'asc') = 'asc' then
@@ -634,7 +633,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (x."position", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."position" asc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'position' and coalesce(v_dir, 'asc') = 'desc' then
@@ -655,7 +654,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (x."position" <= (v_after ->> 0)::integer and ((x."position" < (v_after ->> 0)::integer) or (x."position" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."position" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."position" desc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -858,7 +857,9 @@ revoke execute on function "better_supabase"."list_bank_statements"(uuid) from p
 grant execute on function "better_supabase"."list_bank_statements"(uuid) to authenticated, service_role;
 
 -- A bank account's transactions, newest first, with their matches. filter:
--- { status, since, until, limit (default 100, at most 500), offset }.
+-- { status, since, until, limit (default 100, at most 500), after }. after is
+-- the id of the last transaction of the previous page, and the page continues
+-- strictly after it (keyset, no offset).
 create or replace function "better_supabase"."list_bank_transactions"(account_id uuid, filter jsonb default '{}'::jsonb)
 returns jsonb
 language plpgsql
@@ -870,6 +871,9 @@ as $$
 declare
   v_account "better_supabase"."bank_accounts"%rowtype;
   v_filter jsonb := coalesce(list_bank_transactions.filter, '{}'::jsonb);
+  v_after uuid;
+  v_on date;
+  v_at timestamptz;
 begin
   select * into v_account from "better_supabase"."bank_accounts" x where x."id" = list_bank_transactions.account_id;
   if not found then
@@ -877,6 +881,21 @@ begin
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.read'), false)) then
     raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if v_filter ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the id of the last transaction of the previous page' using errcode = '22023', hint = 'BANK_TRANSACTION_CURSOR_INVALID';
+  end if;
+  if v_filter ->> 'after' is not null then
+    if v_filter ->> 'after' !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+      raise exception 'after is the id of the last transaction of the previous page' using errcode = '22023', hint = 'BANK_TRANSACTION_CURSOR_INVALID';
+    end if;
+    v_after := (v_filter ->> 'after')::uuid;
+    select y."booked_on", y."created_at" into v_on, v_at
+    from "better_supabase"."bank_transactions" y
+    where y."account_id" = v_account."id" and y."id" = v_after;
+    if not found then
+      raise exception 'after is the id of a transaction of the bank account' using errcode = '22023', hint = 'BANK_TRANSACTION_CURSOR_INVALID';
+    end if;
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'accountId', x."account_id", 'statementId', x."statement_id", 'bookedOn', x."booked_on", 'valueOn', x."value_on", 'amount', x."amount"::text, 'currency', x."currency", 'counterpartyName', x."counterparty_name", 'counterpartyIban', x."counterparty_iban", 'remittance', x."remittance", 'structuredReference', x."structured_reference", 'endToEndId', x."end_to_end_id", 'externalId', x."external_id", 'status', x."status", 'ruleId', x."rule_id", 'matchedAt', x."matched_at", 'matchedBy', x."matched_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'matches', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'transactionId', y."transaction_id", 'targetType', y."target_type", 'targetId', y."target_id", 'amount', y."amount"::text, 'createdBy', y."created_by", 'createdAt', y."created_at") order by y."created_at", y."id") from "better_supabase"."bank_matches" y where y."transaction_id" = x."id"), '[]'::jsonb)) order by x."booked_on" desc, x."created_at" desc, x."id")
@@ -886,9 +905,12 @@ begin
         and (v_filter ->> 'status' is null or y."status" = v_filter ->> 'status')
         and (v_filter ->> 'since' is null or y."booked_on" >= (v_filter ->> 'since')::date)
         and (v_filter ->> 'until' is null or y."booked_on" <= (v_filter ->> 'until')::date)
+        and (v_after is null or (y."booked_on" <= v_on and (
+          y."booked_on" < v_on
+          or (y."booked_on" = v_on and y."created_at" < v_at)
+          or (y."booked_on" = v_on and y."created_at" = v_at and y."id" > v_after))))
       order by y."booked_on" desc, y."created_at" desc, y."id"
       limit least(greatest(coalesce((v_filter ->> 'limit')::integer, 100), 1), 500)
-      offset greatest(coalesce((v_filter ->> 'offset')::integer, 0), 0)
     ) x
   ), '[]'::jsonb);
 end;
@@ -1812,6 +1834,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."bank_matches" as res
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."bank_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."bank_rules"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."bank_transactions"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."bank_connections"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block-data banking
@@ -1829,7 +1864,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:cd6006a12fe4054e90827c5b0672e5c29dfd82175acab9d590c0c8b8e722bc23
+-- @bsb-hash sha256:9e9b60d4a37a42f71e62ab0389c71f0b1f8d1fc31d43471acea20a7f99aa8821
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2335,7 +2370,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2352,8 +2386,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (page_bank_accounts.tenant is not null and coalesce(better_supabase.can('tenant', page_bank_accounts.tenant, 'banking.read'), false))) then
     raise exception 'not allowed to read bank accounts' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'BANK_ACCOUNT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'BANK_ACCOUNT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('currency') then
@@ -2411,7 +2445,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -2432,7 +2466,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2453,7 +2487,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2474,7 +2508,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2495,7 +2529,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2516,7 +2550,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'position' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2537,7 +2571,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (x."position", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."position" asc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'position' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2558,7 +2592,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (x."position" <= (v_after ->> 0)::integer and ((x."position" < (v_after ->> 0)::integer) or (x."position" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."position" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."position" desc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2771,7 +2805,9 @@ revoke execute on function "better_supabase"."list_bank_statements"(uuid) from p
 grant execute on function "better_supabase"."list_bank_statements"(uuid) to authenticated, service_role;
 
 -- A bank account's transactions, newest first, with their matches. filter:
--- { status, since, until, limit (default 100, at most 500), offset }.
+-- { status, since, until, limit (default 100, at most 500), after }. after is
+-- the id of the last transaction of the previous page, and the page continues
+-- strictly after it (keyset, no offset).
 create or replace function "better_supabase"."list_bank_transactions"(account_id uuid, filter jsonb default '{}'::jsonb)
 returns jsonb
 language plpgsql
@@ -2783,6 +2819,9 @@ as $$
 declare
   v_account "better_supabase"."bank_accounts"%rowtype;
   v_filter jsonb := coalesce(list_bank_transactions.filter, '{}'::jsonb);
+  v_after uuid;
+  v_on date;
+  v_at timestamptz;
 begin
   select * into v_account from "better_supabase"."bank_accounts" x where x."id" = list_bank_transactions.account_id;
   if not found then
@@ -2790,6 +2829,21 @@ begin
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.read'), false)) then
     raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if v_filter ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the id of the last transaction of the previous page' using errcode = '22023', hint = 'BANK_TRANSACTION_CURSOR_INVALID';
+  end if;
+  if v_filter ->> 'after' is not null then
+    if v_filter ->> 'after' !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+      raise exception 'after is the id of the last transaction of the previous page' using errcode = '22023', hint = 'BANK_TRANSACTION_CURSOR_INVALID';
+    end if;
+    v_after := (v_filter ->> 'after')::uuid;
+    select y."booked_on", y."created_at" into v_on, v_at
+    from "better_supabase"."bank_transactions" y
+    where y."account_id" = v_account."id" and y."id" = v_after;
+    if not found then
+      raise exception 'after is the id of a transaction of the bank account' using errcode = '22023', hint = 'BANK_TRANSACTION_CURSOR_INVALID';
+    end if;
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'accountId', x."account_id", 'statementId', x."statement_id", 'bookedOn', x."booked_on", 'valueOn', x."value_on", 'amount', x."amount"::text, 'currency', x."currency", 'counterpartyName', x."counterparty_name", 'counterpartyIban', x."counterparty_iban", 'remittance', x."remittance", 'structuredReference', x."structured_reference", 'endToEndId', x."end_to_end_id", 'externalId', x."external_id", 'status', x."status", 'ruleId', x."rule_id", 'matchedAt', x."matched_at", 'matchedBy', x."matched_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'matches', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'transactionId', y."transaction_id", 'targetType', y."target_type", 'targetId', y."target_id", 'amount', y."amount"::text, 'createdBy', y."created_by", 'createdAt', y."created_at") order by y."created_at", y."id") from "better_supabase"."bank_matches" y where y."transaction_id" = x."id"), '[]'::jsonb)) order by x."booked_on" desc, x."created_at" desc, x."id")
@@ -2799,9 +2853,12 @@ begin
         and (v_filter ->> 'status' is null or y."status" = v_filter ->> 'status')
         and (v_filter ->> 'since' is null or y."booked_on" >= (v_filter ->> 'since')::date)
         and (v_filter ->> 'until' is null or y."booked_on" <= (v_filter ->> 'until')::date)
+        and (v_after is null or (y."booked_on" <= v_on and (
+          y."booked_on" < v_on
+          or (y."booked_on" = v_on and y."created_at" < v_at)
+          or (y."booked_on" = v_on and y."created_at" = v_at and y."id" > v_after))))
       order by y."booked_on" desc, y."created_at" desc, y."id"
       limit least(greatest(coalesce((v_filter ->> 'limit')::integer, 100), 1), 500)
-      offset greatest(coalesce((v_filter ->> 'offset')::integer, 0), 0)
     ) x
   ), '[]'::jsonb);
 end;
@@ -3285,7 +3342,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -3302,8 +3358,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (page_payment_batches.tenant is not null and coalesce(better_supabase.can('tenant', page_payment_batches.tenant, 'banking.read'), false))) then
     raise exception 'not allowed to read payment batches' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'PAYMENT_BATCH_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'PAYMENT_BATCH_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'currency') then
@@ -3364,7 +3420,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."message_id" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -3386,7 +3442,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."message_id" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3408,7 +3464,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."message_id" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3430,7 +3486,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."message_id" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'executionOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -3452,7 +3508,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."message_id" ilike v_search)
         and (v_after is null or (coalesce(x."execution_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."execution_on", date '9999-12-31') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'executionOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3474,7 +3530,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."message_id" ilike v_search)
         and (v_after is null or (coalesce(x."execution_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."execution_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."execution_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."execution_on", date '9999-12-31') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -4484,6 +4540,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."payment_batch_items"
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."bank_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."bank_rules"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."bank_transactions"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."bank_connections"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.bank_transactions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bank_transaction","event_prefix":"bank_transaction"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.bank_accounts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"bank_account","event_prefix":"bank_account","archive_column":"archived_at"}');
@@ -4509,7 +4578,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:575cd8af9c9b72b367103b00b3712d78bc280b3b5a9480d2aa3c7a5f2f5eaefa
+-- @bsb-hash sha256:5cb487f0ace621f6793b878ac4d765b1681f89943d650ddd2ec37464fced3a50
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4945,7 +5014,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -4962,8 +5030,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (page_bank_accounts.tenant is not null and coalesce(better_supabase.can('tenant', page_bank_accounts.tenant, 'banking.read'), false))) then
     raise exception 'not allowed to read bank accounts' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'BANK_ACCOUNT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'BANK_ACCOUNT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('currency') then
@@ -5021,7 +5089,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -5042,7 +5110,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -5063,7 +5131,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -5084,7 +5152,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -5105,7 +5173,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -5126,7 +5194,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'position' and coalesce(v_dir, 'asc') = 'asc' then
@@ -5147,7 +5215,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (x."position", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."position" asc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'position' and coalesce(v_dir, 'asc') = 'desc' then
@@ -5168,7 +5236,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (x."position" <= (v_after ->> 0)::integer and ((x."position" < (v_after ->> 0)::integer) or (x."position" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."position" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."position" desc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -5371,7 +5439,9 @@ revoke execute on function "app_private"."list_bank_statements"(uuid) from publi
 grant execute on function "app_private"."list_bank_statements"(uuid) to authenticated, service_role;
 
 -- A bank account's transactions, newest first, with their matches. filter:
--- { status, since, until, limit (default 100, at most 500), offset }.
+-- { status, since, until, limit (default 100, at most 500), after }. after is
+-- the id of the last transaction of the previous page, and the page continues
+-- strictly after it (keyset, no offset).
 create or replace function "app_private"."list_bank_transactions"(account_id uuid, filter jsonb default '{}'::jsonb)
 returns jsonb
 language plpgsql
@@ -5383,6 +5453,9 @@ as $$
 declare
   v_account "app_private"."bank_accounts"%rowtype;
   v_filter jsonb := coalesce(list_bank_transactions.filter, '{}'::jsonb);
+  v_after uuid;
+  v_on date;
+  v_at timestamptz;
 begin
   select * into v_account from "app_private"."bank_accounts" x where x."id" = list_bank_transactions.account_id;
   if not found then
@@ -5390,6 +5463,21 @@ begin
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.read'), false)) then
     raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if v_filter ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the id of the last transaction of the previous page' using errcode = '22023', hint = 'BANK_TRANSACTION_CURSOR_INVALID';
+  end if;
+  if v_filter ->> 'after' is not null then
+    if v_filter ->> 'after' !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+      raise exception 'after is the id of the last transaction of the previous page' using errcode = '22023', hint = 'BANK_TRANSACTION_CURSOR_INVALID';
+    end if;
+    v_after := (v_filter ->> 'after')::uuid;
+    select y."booked_on", y."created_at" into v_on, v_at
+    from "app_private"."bank_transactions" y
+    where y."account_id" = v_account."id" and y."id" = v_after;
+    if not found then
+      raise exception 'after is the id of a transaction of the bank account' using errcode = '22023', hint = 'BANK_TRANSACTION_CURSOR_INVALID';
+    end if;
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'accountId', x."account_id", 'statementId', x."statement_id", 'bookedOn', x."booked_on", 'valueOn', x."value_on", 'amount', x."amount"::text, 'currency', x."currency", 'counterpartyName', x."counterparty_name", 'counterpartyIban', x."counterparty_iban", 'remittance', x."remittance", 'structuredReference', x."structured_reference", 'endToEndId', x."end_to_end_id", 'externalId', x."external_id", 'status', x."status", 'ruleId', x."rule_id", 'matchedAt', x."matched_at", 'matchedBy', x."matched_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'matches', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'transactionId', y."transaction_id", 'targetType', y."target_type", 'targetId', y."target_id", 'amount', y."amount"::text, 'createdBy', y."created_by", 'createdAt', y."created_at") order by y."created_at", y."id") from "app_private"."bank_matches" y where y."transaction_id" = x."id"), '[]'::jsonb)) order by x."booked_on" desc, x."created_at" desc, x."id")
@@ -5399,9 +5487,12 @@ begin
         and (v_filter ->> 'status' is null or y."status" = v_filter ->> 'status')
         and (v_filter ->> 'since' is null or y."booked_on" >= (v_filter ->> 'since')::date)
         and (v_filter ->> 'until' is null or y."booked_on" <= (v_filter ->> 'until')::date)
+        and (v_after is null or (y."booked_on" <= v_on and (
+          y."booked_on" < v_on
+          or (y."booked_on" = v_on and y."created_at" < v_at)
+          or (y."booked_on" = v_on and y."created_at" = v_at and y."id" > v_after))))
       order by y."booked_on" desc, y."created_at" desc, y."id"
       limit least(greatest(coalesce((v_filter ->> 'limit')::integer, 100), 1), 500)
-      offset greatest(coalesce((v_filter ->> 'offset')::integer, 0), 0)
     ) x
   ), '[]'::jsonb);
 end;
@@ -6325,6 +6416,19 @@ create policy bsb_tenant_scope_delete on "app_private"."bank_matches" as restric
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "app_private"."bank_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."bank_rules"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."bank_transactions"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."bank_connections"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block-data banking
@@ -6342,7 +6446,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:b6d3ca133b0e61e0d4a0ce1af887cab4bf5267d4046a957ca624052344b3a390
+-- @bsb-hash sha256:2561cb6f249a0c024142bca3f195f43a3680b1e14f5ccb9bb8458f9d587d881e
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6773,7 +6877,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -6790,8 +6893,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (page_bank_accounts.tenant is not null and coalesce(better_supabase.can('tenant', page_bank_accounts.tenant, 'banking.read'), false))) then
     raise exception 'not allowed to read bank accounts' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'BANK_ACCOUNT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'BANK_ACCOUNT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('currency') then
@@ -6849,7 +6952,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -6870,7 +6973,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -6891,7 +6994,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -6912,7 +7015,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -6933,7 +7036,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -6954,7 +7057,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'position' and coalesce(v_dir, 'asc') = 'asc' then
@@ -6975,7 +7078,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (x."position", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."position" asc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'position' and coalesce(v_dir, 'asc') = 'desc' then
@@ -6996,7 +7099,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (x."position" <= (v_after ->> 0)::integer and ((x."position" < (v_after ->> 0)::integer) or (x."position" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."position" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."position" desc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -7199,7 +7302,9 @@ revoke execute on function "better_supabase"."list_bank_statements"(uuid) from p
 grant execute on function "better_supabase"."list_bank_statements"(uuid) to authenticated, service_role;
 
 -- A bank account's transactions, newest first, with their matches. filter:
--- { status, since, until, limit (default 100, at most 500), offset }.
+-- { status, since, until, limit (default 100, at most 500), after }. after is
+-- the id of the last transaction of the previous page, and the page continues
+-- strictly after it (keyset, no offset).
 create or replace function "better_supabase"."list_bank_transactions"(account_id uuid, filter jsonb default '{}'::jsonb)
 returns jsonb
 language plpgsql
@@ -7211,6 +7316,9 @@ as $$
 declare
   v_account "better_supabase"."bank_accounts"%rowtype;
   v_filter jsonb := coalesce(list_bank_transactions.filter, '{}'::jsonb);
+  v_after uuid;
+  v_on date;
+  v_at timestamptz;
 begin
   select * into v_account from "better_supabase"."bank_accounts" x where x."id" = list_bank_transactions.account_id;
   if not found then
@@ -7218,6 +7326,21 @@ begin
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.read'), false)) then
     raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if v_filter ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the id of the last transaction of the previous page' using errcode = '22023', hint = 'BANK_TRANSACTION_CURSOR_INVALID';
+  end if;
+  if v_filter ->> 'after' is not null then
+    if v_filter ->> 'after' !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+      raise exception 'after is the id of the last transaction of the previous page' using errcode = '22023', hint = 'BANK_TRANSACTION_CURSOR_INVALID';
+    end if;
+    v_after := (v_filter ->> 'after')::uuid;
+    select y."booked_on", y."created_at" into v_on, v_at
+    from "better_supabase"."bank_transactions" y
+    where y."account_id" = v_account."id" and y."id" = v_after;
+    if not found then
+      raise exception 'after is the id of a transaction of the bank account' using errcode = '22023', hint = 'BANK_TRANSACTION_CURSOR_INVALID';
+    end if;
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'accountId', x."account_id", 'statementId', x."statement_id", 'bookedOn', x."booked_on", 'valueOn', x."value_on", 'amount', x."amount"::text, 'currency', x."currency", 'counterpartyName', x."counterparty_name", 'counterpartyIban', x."counterparty_iban", 'remittance', x."remittance", 'structuredReference', x."structured_reference", 'endToEndId', x."end_to_end_id", 'externalId', x."external_id", 'status', x."status", 'ruleId', x."rule_id", 'matchedAt', x."matched_at", 'matchedBy', x."matched_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'matches', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'transactionId', y."transaction_id", 'targetType', y."target_type", 'targetId', y."target_id", 'amount', y."amount"::text, 'createdBy', y."created_by", 'createdAt', y."created_at") order by y."created_at", y."id") from "better_supabase"."bank_matches" y where y."transaction_id" = x."id"), '[]'::jsonb)) order by x."booked_on" desc, x."created_at" desc, x."id")
@@ -7227,9 +7350,12 @@ begin
         and (v_filter ->> 'status' is null or y."status" = v_filter ->> 'status')
         and (v_filter ->> 'since' is null or y."booked_on" >= (v_filter ->> 'since')::date)
         and (v_filter ->> 'until' is null or y."booked_on" <= (v_filter ->> 'until')::date)
+        and (v_after is null or (y."booked_on" <= v_on and (
+          y."booked_on" < v_on
+          or (y."booked_on" = v_on and y."created_at" < v_at)
+          or (y."booked_on" = v_on and y."created_at" = v_at and y."id" > v_after))))
       order by y."booked_on" desc, y."created_at" desc, y."id"
       limit least(greatest(coalesce((v_filter ->> 'limit')::integer, 100), 1), 500)
-      offset greatest(coalesce((v_filter ->> 'offset')::integer, 0), 0)
     ) x
   ), '[]'::jsonb);
 end;
@@ -8153,6 +8279,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."bank_matches" as res
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."bank_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."bank_rules"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."bank_transactions"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."bank_connections"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.banking.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -8382,7 +8521,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:17de8c33a61d33663097427f80a8d5d01df1d69afecc8408797b307f5cc0925b
+-- @bsb-hash sha256:6cb19e43168b115d6e9177ae2d97579f026611132abe9639ad7f2206e613f98f
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8763,7 +8902,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -8780,8 +8918,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (page_bank_accounts.tenant is not null and coalesce(better_supabase.can('tenant', page_bank_accounts.tenant, 'banking.read'), false))) then
     raise exception 'not allowed to read bank accounts' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'BANK_ACCOUNT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'BANK_ACCOUNT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('currency') then
@@ -8839,7 +8977,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -8860,7 +8998,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -8881,7 +9019,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -8902,7 +9040,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -8923,7 +9061,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -8944,7 +9082,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'position' and coalesce(v_dir, 'asc') = 'asc' then
@@ -8965,7 +9103,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (x."position", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."position" asc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'position' and coalesce(v_dir, 'asc') = 'desc' then
@@ -8986,7 +9124,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (x."position" <= (v_after ->> 0)::integer and ((x."position" < (v_after ->> 0)::integer) or (x."position" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."position" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."position" desc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -9189,7 +9327,9 @@ revoke execute on function "better_supabase"."list_bank_statements"(uuid) from p
 grant execute on function "better_supabase"."list_bank_statements"(uuid) to authenticated, service_role;
 
 -- A bank account's transactions, newest first, with their matches. filter:
--- { status, since, until, limit (default 100, at most 500), offset }.
+-- { status, since, until, limit (default 100, at most 500), after }. after is
+-- the id of the last transaction of the previous page, and the page continues
+-- strictly after it (keyset, no offset).
 create or replace function "better_supabase"."list_bank_transactions"(account_id uuid, filter jsonb default '{}'::jsonb)
 returns jsonb
 language plpgsql
@@ -9201,6 +9341,9 @@ as $$
 declare
   v_account "better_supabase"."bank_accounts"%rowtype;
   v_filter jsonb := coalesce(list_bank_transactions.filter, '{}'::jsonb);
+  v_after uuid;
+  v_on date;
+  v_at timestamptz;
 begin
   select * into v_account from "better_supabase"."bank_accounts" x where x."id" = list_bank_transactions.account_id;
   if not found then
@@ -9208,6 +9351,21 @@ begin
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."tenant_id", 'banking.read'), false)) then
     raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if v_filter ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the id of the last transaction of the previous page' using errcode = '22023', hint = 'BANK_TRANSACTION_CURSOR_INVALID';
+  end if;
+  if v_filter ->> 'after' is not null then
+    if v_filter ->> 'after' !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+      raise exception 'after is the id of the last transaction of the previous page' using errcode = '22023', hint = 'BANK_TRANSACTION_CURSOR_INVALID';
+    end if;
+    v_after := (v_filter ->> 'after')::uuid;
+    select y."booked_on", y."created_at" into v_on, v_at
+    from "better_supabase"."bank_transactions" y
+    where y."account_id" = v_account."id" and y."id" = v_after;
+    if not found then
+      raise exception 'after is the id of a transaction of the bank account' using errcode = '22023', hint = 'BANK_TRANSACTION_CURSOR_INVALID';
+    end if;
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'accountId', x."account_id", 'statementId', x."statement_id", 'bookedOn', x."booked_on", 'valueOn', x."value_on", 'amount', x."amount"::text, 'currency', x."currency", 'counterpartyName', x."counterparty_name", 'counterpartyIban', x."counterparty_iban", 'remittance', x."remittance", 'structuredReference', x."structured_reference", 'endToEndId', x."end_to_end_id", 'externalId', x."external_id", 'status', x."status", 'ruleId', x."rule_id", 'matchedAt', x."matched_at", 'matchedBy', x."matched_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'matches', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'transactionId', y."transaction_id", 'targetType', y."target_type", 'targetId', y."target_id", 'amount', y."amount"::text, 'createdBy', y."created_by", 'createdAt', y."created_at") order by y."created_at", y."id") from "better_supabase"."bank_matches" y where y."transaction_id" = x."id"), '[]'::jsonb)) order by x."booked_on" desc, x."created_at" desc, x."id")
@@ -9217,9 +9375,12 @@ begin
         and (v_filter ->> 'status' is null or y."status" = v_filter ->> 'status')
         and (v_filter ->> 'since' is null or y."booked_on" >= (v_filter ->> 'since')::date)
         and (v_filter ->> 'until' is null or y."booked_on" <= (v_filter ->> 'until')::date)
+        and (v_after is null or (y."booked_on" <= v_on and (
+          y."booked_on" < v_on
+          or (y."booked_on" = v_on and y."created_at" < v_at)
+          or (y."booked_on" = v_on and y."created_at" = v_at and y."id" > v_after))))
       order by y."booked_on" desc, y."created_at" desc, y."id"
       limit least(greatest(coalesce((v_filter ->> 'limit')::integer, 100), 1), 500)
-      offset greatest(coalesce((v_filter ->> 'offset')::integer, 0), 0)
     ) x
   ), '[]'::jsonb);
 end;
@@ -10143,6 +10304,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."bank_matches" as res
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."bank_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."bank_rules"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."bank_transactions"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."bank_connections"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block-data banking
@@ -10160,7 +10334,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_155_banking.sql
 -- better-supabase module: banking
 -- @bsb-block banking@1 managed
--- @bsb-hash sha256:b67440f61c3fbabf6ee4ee71f23de338a7503837cd4ceaa32b1d7fcbe6545fd2
+-- @bsb-hash sha256:fb18218662b64340fede35892c1a1c6d692c197bee236dbde978cc5daecfab14
 -- Bank accounts with imported CAMT.053, MT940 and feed statements, matches of each transaction to invoices, expense reports and accounting entries with suggestions from RF and Dutch payment references, bank rules that book or set aside what they match, and a reconciliation status per account against the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10591,7 +10765,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -10608,8 +10781,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (page_bank_accounts.tenant is not null and coalesce(better_supabase.can('tenant', page_bank_accounts.tenant, 'banking.read'), false))) then
     raise exception 'not allowed to read bank accounts' using errcode = '42501', hint = 'BANKING_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'BANK_ACCOUNT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'BANK_ACCOUNT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('currency') then
@@ -10667,7 +10840,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -10688,7 +10861,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -10709,7 +10882,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -10730,7 +10903,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -10751,7 +10924,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -10772,7 +10945,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'position' and coalesce(v_dir, 'asc') = 'asc' then
@@ -10793,7 +10966,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (x."position", lower(x."name"), x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."position" asc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'position' and coalesce(v_dir, 'asc') = 'desc' then
@@ -10814,7 +10987,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."iban" ilike v_search or x."holder" ilike v_search)
         and (v_after is null or (x."position" <= (v_after ->> 0)::integer and ((x."position" < (v_after ->> 0)::integer) or (x."position" = (v_after ->> 0)::integer and lower(x."name") > (v_after ->> 1)::text) or (x."position" = (v_after ->> 0)::integer and lower(x."name") = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."position" desc, lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -11017,7 +11190,9 @@ revoke execute on function "better_supabase"."list_bank_statements"(uuid) from p
 grant execute on function "better_supabase"."list_bank_statements"(uuid) to authenticated, service_role;
 
 -- A bank account's transactions, newest first, with their matches. filter:
--- { status, since, until, limit (default 100, at most 500), offset }.
+-- { status, since, until, limit (default 100, at most 500), after }. after is
+-- the id of the last transaction of the previous page, and the page continues
+-- strictly after it (keyset, no offset).
 create or replace function "better_supabase"."list_bank_transactions"(account_id uuid, filter jsonb default '{}'::jsonb)
 returns jsonb
 language plpgsql
@@ -11029,6 +11204,9 @@ as $$
 declare
   v_account "better_supabase"."bank_accounts"%rowtype;
   v_filter jsonb := coalesce(list_bank_transactions.filter, '{}'::jsonb);
+  v_after uuid;
+  v_on date;
+  v_at timestamptz;
 begin
   select * into v_account from "better_supabase"."bank_accounts" x where x."id" = list_bank_transactions.account_id;
   if not found then
@@ -11036,6 +11214,21 @@ begin
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_account."org_id", 'banking.read'), false)) then
     raise exception 'no such bank account' using errcode = 'P0002', hint = 'BANK_ACCOUNT_NOT_FOUND';
+  end if;
+  if v_filter ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the id of the last transaction of the previous page' using errcode = '22023', hint = 'BANK_TRANSACTION_CURSOR_INVALID';
+  end if;
+  if v_filter ->> 'after' is not null then
+    if v_filter ->> 'after' !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+      raise exception 'after is the id of the last transaction of the previous page' using errcode = '22023', hint = 'BANK_TRANSACTION_CURSOR_INVALID';
+    end if;
+    v_after := (v_filter ->> 'after')::uuid;
+    select y."booked_on", y."created_at" into v_on, v_at
+    from "better_supabase"."bank_transactions" y
+    where y."account_id" = v_account."id" and y."id" = v_after;
+    if not found then
+      raise exception 'after is the id of a transaction of the bank account' using errcode = '22023', hint = 'BANK_TRANSACTION_CURSOR_INVALID';
+    end if;
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'accountId', x."account_id", 'statementId', x."statement_id", 'bookedOn', x."booked_on", 'valueOn', x."value_on", 'amount', x."amount"::text, 'currency', x."currency", 'counterpartyName', x."counterparty_name", 'counterpartyIban', x."counterparty_iban", 'remittance', x."remittance", 'structuredReference', x."structured_reference", 'endToEndId', x."end_to_end_id", 'externalId', x."external_id", 'status', x."status", 'ruleId', x."rule_id", 'matchedAt', x."matched_at", 'matchedBy', x."matched_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at", 'matches', coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'transactionId', y."transaction_id", 'targetType', y."target_type", 'targetId', y."target_id", 'amount', y."amount"::text, 'createdBy', y."created_by", 'createdAt', y."created_at") order by y."created_at", y."id") from "better_supabase"."bank_matches" y where y."transaction_id" = x."id"), '[]'::jsonb)) order by x."booked_on" desc, x."created_at" desc, x."id")
@@ -11045,9 +11238,12 @@ begin
         and (v_filter ->> 'status' is null or y."status" = v_filter ->> 'status')
         and (v_filter ->> 'since' is null or y."booked_on" >= (v_filter ->> 'since')::date)
         and (v_filter ->> 'until' is null or y."booked_on" <= (v_filter ->> 'until')::date)
+        and (v_after is null or (y."booked_on" <= v_on and (
+          y."booked_on" < v_on
+          or (y."booked_on" = v_on and y."created_at" < v_at)
+          or (y."booked_on" = v_on and y."created_at" = v_at and y."id" > v_after))))
       order by y."booked_on" desc, y."created_at" desc, y."id"
       limit least(greatest(coalesce((v_filter ->> 'limit')::integer, 100), 1), 500)
-      offset greatest(coalesce((v_filter ->> 'offset')::integer, 0), 0)
     ) x
   ), '[]'::jsonb);
 end;
@@ -11970,6 +12166,19 @@ create policy bsb_tenant_scope_update on "better_supabase"."bank_matches" as res
 create policy bsb_tenant_scope_delete on "better_supabase"."bank_matches" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."bank_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."bank_rules"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."bank_transactions"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."bank_connections"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_155_banking.sql
 -- better-supabase module: banking

@@ -25,6 +25,7 @@ import {
 } from "../subjects.ts";
 import {
   attachmentInsertDefaults,
+  mediaTypeEssenceSql,
   inlineSubjectReadable,
   columnOrNull,
   namedRowJson,
@@ -62,6 +63,11 @@ import {
 } from "./attachments-offline.ts";
 import { attachmentPageSql } from "./attachments-page.ts";
 import { pathExpression, pathTemplate } from "./attachments-path.ts";
+import {
+  attachmentColumnRulesSql,
+  attachmentNameUpgradeSql,
+  MEDIA_TYPE_PATTERN,
+} from "./attachments-rules.ts";
 import { attachmentsSeeds } from "./attachments-seeds.ts";
 import { subjectBuckets, subjectUpload } from "./attachments-subjects.ts";
 import {
@@ -321,7 +327,7 @@ begin
   v_row.${c("tenant")} := create_attachment.tenant;
   v_row.${c("bucket")} := ${bucketFor};
   v_row.${c("name")} := create_attachment.name;
-  v_row.${c("mimeType")} := lower(create_attachment.mime_type);
+  v_row.${c("mimeType")} := ${mediaTypeEssenceSql("create_attachment.mime_type")};
   v_row.${c("size")} := create_attachment.size;
   v_row.${c("subjectType")} := create_attachment.subject_type;
   v_row.${c("subjectId")} := create_attachment.subject_id;${metadata ? `\n  v_row.${c("metadata")} := coalesce(create_attachment.metadata, '{}');` : ""}
@@ -470,7 +476,7 @@ create table if not exists ${t} (
   ${c("bucket")} text not null default ${bucketLiteral},
   ${c("path")} text,
   ${c("name")} text not null check (length(${c("name")}) between 1 and 255),
-  ${c("mimeType")} text not null check (${c("mimeType")} ~ '^[a-z0-9.+-]+/[a-z0-9.+-]+$'),
+  ${c("mimeType")} text not null,
   ${c("size")} bigint not null,
   ${c("status")} text not null default 'pending' check (${c("status")} in ('pending', 'clean', 'infected', 'failed')),${has("detail") ? `\n  ${c("detail")} text,` : ""}
   ${c("uploadedBy")} uuid references auth.users (id) on delete set null default auth.uid(),
@@ -544,6 +550,7 @@ ${ensureCheck(t, "bsb_attachments_tenant", `${c("tenant")} is not null or coales
 ${ensureCheck(t, "bsb_attachments_bucket", `${c("bucket")} in (${bucketList})`, { notValid: true })}
 ${ensureCheck(t, "bsb_attachments_size", `${c("size")} between 0 and ${String(maxSize)}`)}
 ${mimeCheck}
+${attachmentColumnRulesSql(ctx, { t, c, has, fn })}
 create unique index if not exists ${ctx.naming.rename("attachments_object_idx")} on ${t} (${c("bucket")}, ${c("path")});
 create index if not exists ${ctx.naming.rename("attachments_subject_idx")} on ${t} (${c("tenant")}, ${c("subjectType")}, ${c("subjectId")});
 create index if not exists ${ctx.naming.rename("attachments_subject_lookup_idx")} on ${t} (${c("subjectType")}, ${c("subjectId")});
@@ -703,7 +710,7 @@ as $$${
     extras.length === 0 && !documents
       ? `
   insert into ${t} as x (${insertColumns.join(", ")})
-  values (create_attachment.tenant, ${bucketFor}, create_attachment.name, lower(create_attachment.mime_type), create_attachment.size, create_attachment.subject_type, create_attachment.subject_id${metadata ? ", coalesce(create_attachment.metadata, '{}')" : ""}${sizes.map((logical) => `, create_attachment.${logical}`).join("")})
+  values (create_attachment.tenant, ${bucketFor}, create_attachment.name, ${mediaTypeEssenceSql("create_attachment.mime_type")}, create_attachment.size, create_attachment.subject_type, create_attachment.subject_id${metadata ? ", coalesce(create_attachment.metadata, '{}')" : ""}${sizes.map((logical) => `, create_attachment.${logical}`).join("")})
   returning ${rowJson("x")}`
       : createWithExtras
   }
@@ -737,7 +744,7 @@ begin
   update ${t} a set
     ${c("uploadedAt")} = now(),
     ${c("size")} = coalesce((v_meta ->> 'size')::bigint, a.${c("size")}),
-    ${c("mimeType")} = coalesce(lower(v_meta ->> 'mimetype'), a.${c("mimeType")})${requireScan ? "" : `,\n    ${c("status")} = 'clean'`}
+    ${c("mimeType")} = coalesce(${mediaTypeEssenceSql("v_meta ->> 'mimetype'")}, a.${c("mimeType")})${requireScan ? "" : `,\n    ${c("status")} = 'clean'`}
   where a.${c("id")} = v_row.${c("id")}
   returning * into v_row;
   ${uploaded}
@@ -759,7 +766,8 @@ ${
 }${attachmentImportsOn(ctx) ? importAttachmentSql(ctx, t, c) : ""}
 -- Records a scan result (service role). A clean or infected file keeps its
 -- status, so a replayed job changes nothing.
-create or replace function ${fn("set_attachment_status")}(id uuid, status text, detail text default null, sha256 text default null)
+drop function if exists ${fn("set_attachment_status")}(uuid, text, text, text);
+create or replace function ${fn("set_attachment_status")}(id uuid, status text, detail text default null, sha256 text default null, detected_mime_type text default null)
 returns jsonb
 language plpgsql
 security invoker
@@ -776,6 +784,9 @@ begin
   end if;
   if set_attachment_status.sha256 is not null and set_attachment_status.sha256 !~ '^[0-9a-f]{64}$' then
     ${fail("ATTACHMENT_HASH_INVALID", "sha256 must be 64 lowercase hex characters", "22023")}
+  end if;
+  if set_attachment_status.detected_mime_type is not null and set_attachment_status.detected_mime_type !~ ${sqlString(MEDIA_TYPE_PATTERN)} then
+    ${fail("ATTACHMENT_MEDIA_TYPE_INVALID", "detected_mime_type must be a lowercase media type without parameters", "22023")}
   end if;
   update ${t} a set
     ${statusAssignments(ctx, c, has)}
@@ -975,13 +986,13 @@ grant execute on function ${fn("object_scan")}(text, text) to service_role;
 grant execute on function ${fn("set_object_scan")}(text, text, text, text) to service_role;
 revoke execute on function ${fn("create_attachment")}(${CREATE_ARGS(id, documents)}${extraFieldsArg(extras).type}) from public, anon;
 revoke execute on function ${fn("confirm_attachment")}(uuid, jsonb) from public, anon;
-revoke execute on function ${fn("set_attachment_status")}(uuid, text, text, text) from public, anon, authenticated;
+revoke execute on function ${fn("set_attachment_status")}(uuid, text, text, text, text) from public, anon, authenticated;
 revoke execute on function ${fn("list_attachments")}(${id}, text, text) from public, anon;
 revoke execute on function ${fn("get_attachment")}(uuid) from public, anon;
 revoke execute on function ${fn("delete_attachment")}(uuid) from public, anon;
 grant execute on function ${fn("create_attachment")}(${CREATE_ARGS(id, documents)}${extraFieldsArg(extras).type}) to authenticated, service_role;
 grant execute on function ${fn("confirm_attachment")}(uuid, jsonb) to authenticated, service_role;
-grant execute on function ${fn("set_attachment_status")}(uuid, text, text, text) to service_role;
+grant execute on function ${fn("set_attachment_status")}(uuid, text, text, text, text) to service_role;
 grant execute on function ${fn("list_attachments")}(${id}, text, text) to authenticated, service_role;
 revoke execute on function ${fn("attachment_counts")}(${id}, text, text[]) from public, anon;
 grant execute on function ${fn("attachment_counts")}(${id}, text, text[]) to authenticated, service_role;
@@ -1036,7 +1047,15 @@ export const ATTACHMENTS: BlockSqlDefinition = {
   integrates: ["profiles", "subjects", "imports"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 10,
+  version: 11,
+  upgrades: [
+    {
+      from: 10,
+      description:
+        "Names are stored in NFC without control or format characters, which a trigger enforces from now on; the step rewrites stored names. The media type check follows RFC 6838, and detected_mime_type holds the type the scan job read from the file's bytes. set_attachment_status takes detected_mime_type.",
+      sql: attachmentNameUpgradeSql,
+    },
+  ],
   names: NAMES,
   topics: (ctx) => [`${attachmentsTopicOf(ctx)}:{tenant}`],
   contract: (ctx) =>

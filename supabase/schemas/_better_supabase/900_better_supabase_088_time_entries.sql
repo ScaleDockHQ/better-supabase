@@ -1,6 +1,6 @@
 -- better-supabase module: time-entries
 -- @bsb-block time-entries@4 managed
--- @bsb-hash sha256:9e7c3783831427f411cb075644f2e941ddddc1d0283082598125a852e4070263
+-- @bsb-hash sha256:a10628e4bca7d19e66fce0f87c328e707968d190511aec46c25e43b2916e8943
 -- Time entries with one running timer per member and no overlaps, on any record, billable with a rate. Weekly timesheets go through approvals, and a submitted or approved week is locked.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -63,7 +63,7 @@ create table "better_supabase"."timesheets" (
   unique ("tenant_id", "user_id", "week")
 );
 create index "timesheets_approval_idx" on "better_supabase"."timesheets" ("approval_id") where "approval_id" is not null;
-create index "timesheets_week_idx" on "better_supabase"."timesheets" ("tenant_id", "week" desc);
+create index "timesheets_week_idx" on "better_supabase"."timesheets" ("tenant_id", "week" desc, "id" desc);
 alter table "better_supabase"."timesheets" enable row level security;
 revoke all on "better_supabase"."timesheets" from public, anon, authenticated;
 grant select on "better_supabase"."timesheets" to authenticated;
@@ -881,7 +881,7 @@ grant execute on function "better_supabase"."list_time_entries"(uuid, uuid, time
 -- list), userId, from, to (the first value counts), everyone (true for all
 -- members), archived (true lists only archived entries), search (note), sort
 -- (startedAt, endedAt, seconds, createdAt), direction, facet, count, limit,
--- after, offset, paged, total, totalCap }.
+-- after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_time_entries"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -897,7 +897,6 @@ declare
   v_everyone boolean := coalesce(nullif(case when jsonb_typeof(v_filters -> 'everyone') = 'array' then v_filters #>> '{everyone,0}' else v_filters ->> 'everyone' end, '') = 'true', false);
   v_user uuid := coalesce(nullif(nullif(case when jsonb_typeof(v_filters -> 'userId') = 'array' then v_filters #>> '{userId,0}' else v_filters ->> 'userId' end, ''), '')::uuid, auth.uid());
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -914,8 +913,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or ((coalesce(v_user = auth.uid(), false) and not v_everyone) and coalesce(better_supabase.can('tenant', page_time_entries.tenant, 'time_entries.track'), false)) or coalesce(better_supabase.can('tenant', page_time_entries.tenant, 'time_entries.read'), false)) then
     raise exception 'not allowed to read these entries' using errcode = '42501', hint = 'TIME_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'TIME_ENTRY_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'TIME_ENTRY_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('subjectType', 'billable') then
@@ -988,7 +987,7 @@ begin
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."started_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -1014,7 +1013,7 @@ begin
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."started_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1040,7 +1039,7 @@ begin
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."started_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1066,7 +1065,7 @@ begin
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."started_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'endedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1092,7 +1091,7 @@ begin
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (coalesce(x."ended_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."ended_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."ended_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."ended_at", 'infinity'::timestamptz) asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'endedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1118,7 +1117,7 @@ begin
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (coalesce(x."ended_at", 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."ended_at", 'infinity'::timestamptz) desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'seconds' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1144,7 +1143,7 @@ begin
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) >= (v_after ->> 0)::bigint and ((coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) > (v_after ->> 0)::bigint) or (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) = (v_after ->> 0)::bigint and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'seconds' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1170,7 +1169,7 @@ begin
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0), x."id") < ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by coalesce(case when x."ended_at" is null then null else extract(epoch from x."ended_at" - x."started_at")::bigint end, 0) desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1196,7 +1195,7 @@ begin
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1222,7 +1221,7 @@ begin
         and (v_search is null or x."note" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1555,7 +1554,9 @@ revoke execute on function "better_supabase"."withdraw_timesheet"(uuid) from pub
 grant execute on function "better_supabase"."withdraw_timesheet"(uuid) to authenticated, service_role;
 
 -- Newest week first: the caller's timesheets, or everyone's with the read permission.
-create or replace function "better_supabase"."list_timesheets"(tenant uuid, user_id uuid default null, status text default null, page_size integer default 50, before date default null)
+-- before and before_id (the last timesheet's week and id) page back.
+
+create or replace function "better_supabase"."list_timesheets"(tenant uuid, user_id uuid default null, status text default null, page_size integer default 50, before date default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -1572,23 +1573,23 @@ begin
   if not v_reader and list_timesheets.user_id is not null and list_timesheets.user_id is distinct from auth.uid() then
     raise exception 'not allowed to read another member''s timesheets' using errcode = '42501', hint = 'TIME_FORBIDDEN';
   end if;
-  select coalesce(jsonb_agg(q.item order by q.week desc, q.created desc), '[]'::jsonb) into v_rows
+  select coalesce(jsonb_agg(q.item order by q.week desc, q.id desc), '[]'::jsonb) into v_rows
   from (
-    select jsonb_build_object('id', s."id", 'organizationId', s."tenant_id", 'userId', s."user_id", 'week', s."week", 'status', case when s."approved_at" is not null then 'approved' when x."status" = 'pending' then 'submitted' when x."status" = 'rejected' then 'rejected' else 'open' end, 'approvalId', s."approval_id", 'note', s."note", 'submittedAt', s."submitted_at", 'approvedAt', s."approved_at", 'createdAt', s."created_at") as item, s."week" as week, s."created_at" as created
+    select jsonb_build_object('id', s."id", 'organizationId', s."tenant_id", 'userId', s."user_id", 'week', s."week", 'status', case when s."approved_at" is not null then 'approved' when x."status" = 'pending' then 'submitted' when x."status" = 'rejected' then 'rejected' else 'open' end, 'approvalId', s."approval_id", 'note', s."note", 'submittedAt', s."submitted_at", 'approvedAt', s."approved_at", 'createdAt', s."created_at") as item, s."week" as week, s."id" as id
     from "better_supabase"."timesheets" s
     left join "better_supabase"."approval_requests" x on x."id" = s."approval_id"
     where s."tenant_id" = list_timesheets.tenant
       and (case when v_reader then list_timesheets.user_id is null or s."user_id" = list_timesheets.user_id else s."user_id" = auth.uid() end)
       and (list_timesheets.status is null or (case when s."approved_at" is not null then 'approved' when x."status" = 'pending' then 'submitted' when x."status" = 'rejected' then 'rejected' else 'open' end)::text = list_timesheets.status)
-      and (list_timesheets.before is null or s."week" < list_timesheets.before)
-    order by s."week" desc, s."created_at" desc
+      and (list_timesheets.before is null or (s."week", s."id") < (list_timesheets.before, coalesce(list_timesheets.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
+    order by s."week" desc, s."id" desc
     limit least(greatest(coalesce(list_timesheets.page_size, 50), 1), 200)
   ) q;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_timesheets"(uuid, uuid, text, integer, date) from public, anon;
-grant execute on function "better_supabase"."list_timesheets"(uuid, uuid, text, integer, date) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_timesheets"(uuid, uuid, text, integer, date, uuid) from public, anon;
+grant execute on function "better_supabase"."list_timesheets"(uuid, uuid, text, integer, date, uuid) to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -1625,6 +1626,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."timesheets" as restr
 create policy bsb_tenant_scope_delete on "better_supabase"."timesheets" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."time_entries"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.time_entries deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"time_entry","event_prefix":"time_entry","archive_column":"archived_at"}');
@@ -1794,12 +1799,12 @@ as $$ select "better_supabase"."withdraw_timesheet"($1) $$;
 revoke execute on function "api"."withdraw_timesheet"(uuid) from public, anon;
 grant execute on function "api"."withdraw_timesheet"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_timesheets"(tenant uuid, user_id uuid default null, status text default null, page_size integer default 50, before date default null)
+create or replace function "api"."list_timesheets"(tenant uuid, user_id uuid default null, status text default null, page_size integer default 50, before date default null, before_id uuid default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."list_timesheets"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."list_timesheets"(uuid, uuid, text, integer, date) from public, anon;
-grant execute on function "api"."list_timesheets"(uuid, uuid, text, integer, date) to authenticated, service_role;
+as $$ select "better_supabase"."list_timesheets"($1, $2, $3, $4, $5, $6) $$;
+revoke execute on function "api"."list_timesheets"(uuid, uuid, text, integer, date, uuid) from public, anon;
+grant execute on function "api"."list_timesheets"(uuid, uuid, text, integer, date, uuid) to authenticated, service_role;

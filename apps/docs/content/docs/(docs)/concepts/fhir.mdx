@@ -111,10 +111,10 @@ if (item.ok) {
 }
 ```
 
-| Function                                    | Reads                                                                                            | Gives                                      |
-| ------------------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------ |
-| `fromFhirObservation(input, options)`       | A final, amended, corrected or preliminary `Observation` whose code matches one of `definitions` | An item for `db.observations.ingest`       |
-| `fromFhirMedicationRequest(input, options)` | A `MedicationRequest` with an order intent, its medication code, dosage and timing               | An order for `db.medications.importOrders` |
+| Function                                    | Reads                                                                                                                                                                               | Gives                                      |
+| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `fromFhirObservation(input, options)`       | A registered, preliminary, final, amended, corrected or cancelled `Observation` whose code matches one of `definitions`; its status goes on the item, with `amended` as `corrected` | An item for `db.observations.ingest`       |
+| `fromFhirMedicationRequest(input, options)` | A `MedicationRequest` with an order intent, its medication code, dosage and timing                                                                                                  | An order for `db.medications.importOrders` |
 
 Both need an id or identifier on the resource, which becomes the
 `externalId`, so importing the same resource twice records it once. The
@@ -155,17 +155,34 @@ with a signed JWT) and token refresh are not covered.
 ## CDS Hooks
 
 `createCdsHooksServer` is a Fetch handler for the CDS Hooks 2.0 service API:
-`GET /cds-services` lists the services and `POST /cds-services/<id>` runs
-one. A service implements `CdsService` (versioned, `apiVersion: 1`) and
+`GET /cds-services` lists the services, `POST /cds-services/<id>` runs
+one and `POST /cds-services/<id>/feedback` takes the card outcomes. A service implements `CdsService` (versioned, `apiVersion: 1`) and
 returns cards. `cdsCardOfAlert` turns a care alert from the
 [clinical decision support](/docs/blocks/clinical-decision-support) block into
 a card.
 
 ```ts
-import { cdsCardOfAlert, createCdsHooksServer } from "better-supabase/fhir";
+import {
+  cdsAlertFeedback,
+  cdsCardOfAlert,
+  createCdsHooksServer,
+} from "better-supabase/fhir";
 
 export const POST = createCdsHooksServer({
-  authorize: async (request) => verifyEhrJwt(request),
+  issuers: [
+    {
+      iss: "https://ehr.example.org",
+      jwks: "https://ehr.example.org/jwks.json",
+    },
+  ],
+  overrideReasons: [
+    {
+      system: "https://acme.com/cds/override",
+      code: "benefit",
+      display: "Benefit outweighs risk",
+    },
+  ],
+  feedback: cdsAlertFeedback(clinicalDecisionSupport),
   services: [
     {
       apiVersion: 1,
@@ -186,8 +203,31 @@ export const POST = createCdsHooksServer({
 });
 ```
 
-Set `authorize`: CDS Hooks expects the EHR to sign each request with a JWT
-that you verify, and the helper leaves that check to you. A failing service
-answers 500 with no detail, and a request for another hook or with a
+The server accepts only signed requests: it throws at creation without
+`issuers` or `authorize`. With `issuers`, each request needs `Authorization:
+Bearer <jwt>` signed with ES384 or RS384 by one of those EHRs (CDS Hooks 2.0
+section 4.1). The server takes the keys from the issuer's JWK Set (a URL is
+fetched without redirects, cached for five minutes and fetched again for an
+unknown `kid`; a `jku` header is never followed) and checks that `aud` is the
+URL the request went to, `exp` is current and at most an hour away, and `jti`
+is set. `fresh(jti, expires)` refuses a replayed token. `authorize(request,
+caller)` runs after it, or alone for a server that only the EHR's network
+reaches. A request that fails answers 401.
+
+Cards carry `overrideReasons`, from `cdsCardOfAlert(alert, source, {
+overrideReasons })` or the server's option for every card without its own,
+so the EHR offers them when a clinician dismisses a card. `cdsCardOfAlert`
+sets the card's `uuid` to the alert id, and `cdsAlertFeedback(alerts)`
+records each outcome through `decide`: an override with the reason's display
+and the clinician's comment as `overridden`, an accepted card as
+`acknowledged`. A card decided before keeps its first decision.
+
+`toFhirDetectedIssue(alert, options)` maps a care alert to a FHIR R4
+`DetectedIssue`: the kind as a v3 ActCode (`DOSE`, `DUPTHPY`, `DRG`, `ALGY`),
+the severity as `high`, `moderate` or `low`, the medication orders as
+implicated `MedicationRequest`s and a decision as a mitigation. A resolved
+alert is `cancelled`.
+
+A failing service answers 500 with no detail, and a request for another hook or with a
 malformed body answers 400. Both helpers follow the versions in
 `SPEC_PINS.smartAppLaunch` and `SPEC_PINS.cdsHooks`.

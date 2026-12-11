@@ -149,6 +149,33 @@ async function callerScope(request: Request): Promise<string> {
 interface StoredResponse {
   readonly body: string;
   readonly contentType: string | null;
+  /** The `REPLAYED_HEADERS` the first response set. */
+  readonly headers?: Readonly<Record<string, string>>;
+}
+
+/**
+ * Response headers a replay repeats, besides `Content-Type`: the ones that
+ * describe the stored result rather than the exchange.
+ */
+const REPLAYED_HEADERS = [
+  "location",
+  "etag",
+  "cache-control",
+  "content-location",
+] as const;
+
+function replayedHeaders(headers: Headers): Record<string, string> {
+  const kept: Record<string, string> = {};
+
+  for (const name of REPLAYED_HEADERS) {
+    const value = headers.get(name);
+
+    if (value !== null) {
+      kept[name] = value;
+    }
+  }
+
+  return kept;
 }
 
 interface BeginRow {
@@ -367,6 +394,7 @@ export function createIdempotency(options: IdempotencyOptions): Idempotency {
           return new Response(stored.body, {
             status: started.data.status ?? 200,
             headers: {
+              ...stored.headers,
               ...(stored.contentType
                 ? { "content-type": stored.contentType }
                 : {}),
@@ -448,9 +476,12 @@ export function createIdempotency(options: IdempotencyOptions): Idempotency {
           return response;
         }
 
+        const replayed = replayedHeaders(response.headers);
+
         const stored: StoredResponse = {
           body: await response.clone().text(),
           contentType: response.headers.get("content-type"),
+          ...(Object.keys(replayed).length > 0 ? { headers: replayed } : {}),
         };
 
         const completed = await hooked.complete({

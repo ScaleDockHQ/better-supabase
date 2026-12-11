@@ -64,7 +64,7 @@ texts). It is off by default. Query it with
 
 `saveCompany` and `savePerson` create a record when the input has no `id`, and change the keys the input names otherwise: a key left out keeps its value, and `null` clears it. A new record needs a `name` (`PARTY_NAME_REQUIRED`). Domains and emails are stored in lower case, and an active record can't share its domain or email with another in the organization (`PARTY_DOMAIN_TAKEN`, `PARTY_EMAIL_TAKEN`), so an import finds the existing record instead of a duplicate.
 
-A person has a `mode`: `external` (default) is someone outside your organization, and `tenant` is a member, which needs a `userId` when the person is created (`PARTY_MODE_INVALID`). A company can keep its `legalName` (the registered name, when it differs from `name`), its `registrationId` (the chamber of commerce number) and a `phone`. Each is a base column that replaces an app column of the same name: delete your own column and its schema file, run `better-supabase upgrade`, or map the column to `null` in `blocks.contacts.columns` to leave it out.
+A person has a `mode`: `external` (default) is someone outside your organization, and `tenant` is a member, which needs a `userId` when the person is created (`PARTY_MODE_INVALID`). A company can keep its `legalName` (the registered name, when it differs from `name`), its `registrationId` (the chamber of commerce number) and a `phone`. Phone numbers are stored in E.164 (`+31612345678`): the write functions strip spaces, dots, dashes and parentheses and read a leading `00` as `+`, and a check refuses a number that still isn't E.164. Location countries are stored as upper-case ISO 3166-1 alpha-2 codes, and email addresses (a company's `billingEmail`, a person's email identities and channels) in lower case. Each is a base column that replaces an app column of the same name: delete your own column and its schema file, run `better-supabase upgrade`, or map the column to `null` in `blocks.contacts.columns` to leave it out.
 
 A lifecycle stage is one of `options.companyLifecycles` (default `lead`, `prospect`, `customer`, `churned`) or `options.personLifecycles` (default `lead`, `mql`, `sql`, `opportunity`, `customer`); a new record starts at the first (`PARTY_LIFECYCLE_INVALID` for another value). `archiveCompany(id)` and `archivePerson(id)` hide a record from the lists, and `archived: false` restores it.
 
@@ -346,6 +346,18 @@ for (const card of cards) {
   await db.contacts.savePerson(organizationId, vcardToPersonInput(card));
 }
 ```
+
+`personVCard(person, parts)` writes the structured `N` property only from the
+name parts you pass (`familyName`, `givenName`, `additionalNames`,
+`honorificPrefixes`, `honorificSuffixes`), such as a people table's given and
+last name columns. It never splits the full name, because no rule tells a given
+name from a family name such as `van der Berg`; without parts the card has `FN`
+only. `parseVCards` reads all five parts back.
+
+A phone number that starts with `+` is written as a `tel:` URI
+(`TEL;VALUE=uri:tel:+31612345678`). Any other number is written as text
+(`TEL;VALUE=text:020 555 1234`), because a local number makes no valid `tel:`
+URI without its country.
 
 `parseVCards` never throws. It reads versions 2.1, 3.0 and 4.0, and a card it
 cannot use comes back in `skipped` with its index and a reason. Filenames drop

@@ -58,7 +58,7 @@ import { money } from "better-supabase/commerce";
 const { id } = await promotions
   .savePromotion(organizationId, {
     name: "Black Friday",
-    discount: { kind: "percentage", percent: "20" },
+    discount: { kind: "percentage", discountBps: 2000 },
     scope: "categories",
     targets: [apparelCategoryId],
     startsAt: Temporal.Instant.from("2026-11-27T00:00:00Z"),
@@ -71,7 +71,7 @@ const { id } = await promotions
 
 | Field              | What it does                                                                                                         |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------- |
-| `discount`         | `percentage` with `percent` (up to two decimals), `fixed` with an `amount`, or `free_shipping`                       |
+| `discount`         | `percentage` with `discountBps` (basis points, 10000 is 100 percent), `fixed` with an `amount`, or `free_shipping`   |
 | `minSubtotal`      | The cart subtotal before discounts that the promotion needs, in the cart's currency                                  |
 | `scope`, `targets` | `order` (default) or `products`, `categories` or `collections` with their ids; a category includes its children      |
 | `startsAt`         | When the promotion starts; `endsAt` is when it stops                                                                 |
@@ -179,7 +179,7 @@ const client = createPromotions({
 });
 await client.savePromotion(organizationId, {
   name: "Black Friday",
-  discount: { kind: "percentage", percent: "20" },
+  discount: { kind: "percentage", discountBps: 2000 },
   fields: { campaign: "bf-2026" },
 });
 ```

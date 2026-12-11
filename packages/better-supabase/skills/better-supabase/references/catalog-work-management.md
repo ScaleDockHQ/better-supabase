@@ -369,8 +369,8 @@ Security advisories for a software vendor: products and versions with CycloneDX 
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`
 - Works with: `relations`, `incidents`, `risks`, `outbox`, `audit`
-- Entities: `advisory`, `advisory_product`, `advisory_product_version`, `sbom_component`, `vulnerability`, `vex_statement`, `advisory_vulnerability`
-- Tables: `advisories`, `advisory_products`, `advisory_product_versions`, `sbom_components`, `vulnerabilities`, `vex_statements`, `advisory_vulnerabilities`
+- Entities: `advisory`, `advisory_product`, `advisory_product_version`, `sbom_component`, `vulnerability`, `vex_statement`, `advisory_vulnerability`, `advisory_revision`
+- Tables: `advisories`, `advisory_products`, `advisory_product_versions`, `sbom_components`, `vulnerabilities`, `vex_statements`, `advisory_vulnerabilities`, `advisory_revisions`
 - Permission keys: `advisories.read`, `advisories.write`, `advisories.publish`
 - Events (`AdvisoriesEvents`): `advisory.created`, `advisory.published`, `advisory.updated`, `advisory_product.created`, `advisory_product.updated`, `advisory_product_version.created`, `sbom_component.imported`, `vex_statement.updated`, `vulnerability.created`, `vulnerability.enriched`, `vulnerability.exploited`
 - Providers: `feed: VulnerabilityFeed`

@@ -14,7 +14,7 @@ export function sessionPolicyTables(
   ctx: BlockSqlContext,
   layout: BlockSqlLayout,
 ): readonly string[] {
-  if (!ctx.flag("policies", false)) {
+  if (!ctx.flag("policies", true)) {
     return [];
   }
 
@@ -350,6 +350,37 @@ function bootstrapTargets(
 }
 
 /**
+ * PL/pgSQL that moves the versions of `users` (a `uuid[]` expression): the
+ * module's `bump_authz_versions`, whose trigger broadcasts the change on
+ * `authz:<uid>`, or the provider's `versions.bump`. Empty without a version
+ * source, since nothing would tell the client.
+ */
+function versionBump(
+  ctx: BlockSqlContext,
+  layout: BlockSqlLayout,
+  users: string,
+): string {
+  const provider = layout.authzVersionsProvider;
+
+  if (provider !== undefined) {
+    return provider.bump === undefined
+      ? ""
+      : `\n  perform (${fillTemplate("authorization.versions.bump", provider.bump, { users })});`;
+  }
+
+  return ctx.flag("authzVersions", false)
+    ? `\n  perform better_supabase.bump_authz_versions(${users});`
+    : "";
+}
+
+/** The sentence the end_sessions comments add when they move versions. */
+function bumpNote(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
+  return versionBump(ctx, layout, "") === ""
+    ? ""
+    : " It moves the user's\n-- authorization version, so an open tab hears it on authz:<uid> and signs out.";
+}
+
+/**
  * Whether the database keeps a live authorization version: the module's own
  * table (`authzVersions`) or the provider's (`authorization.versions`).
  */
@@ -634,6 +665,7 @@ function hookPlan(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
     and jsonb_typeof(v_claims -> 'memberships') = 'array'
     and coalesce(v_claims ->> '${truncated}', 'false') <> 'true'
     and coalesce(v_claims ->> '${teamClaim}', 'false') <> 'true'
+    and coalesce(v_claims ->> 'memberships_truncated', 'false') <> 'true'
     and (v_claims ->> 'authz_ver')::bigint = ${current}
   then
     return 'reuse';
@@ -928,6 +960,37 @@ $$;
 revoke execute on function better_supabase.session_active() from public, anon;
 grant execute on function better_supabase.session_active() to authenticated;
 
+-- session_active(), and the session signed in less than max_age ago, for
+-- reauthentication limits such as NIST SP 800-63B (12 hours at AAL3, 24 hours
+-- at AAL2). A refresh keeps the session's sign-in time, so only signing in
+-- again resets it. Tokens without a session pass, as in session_active().
+--   using ((select better_supabase.session_active(interval '12 hours')))
+create or replace function better_supabase.session_active(max_age interval)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  session text := auth.jwt() ->> 'session_id';
+begin
+  if not better_supabase.session_active() then
+    return false;
+  end if;
+  if auth.jwt() -> 'act' is not null or session is null or session_active.max_age is null then
+    return true;
+  end if;
+  return exists (
+    select 1 from auth.sessions s
+    where s.id = session::uuid and s.created_at > now() - session_active.max_age
+  );
+end;
+$$;
+
+revoke execute on function better_supabase.session_active(interval) from public, anon;
+grant execute on function better_supabase.session_active(interval) to authenticated;
+
 -- Why session_active() is false: user_banned while the caller's user is banned,
 -- else session_not_found. The bootstrap wrappers return it as end_reason.
 create or replace function better_supabase.session_end_reason()
@@ -969,7 +1032,8 @@ revoke execute on function better_supabase.last_sign_ins(uuid[]) from public, an
 grant execute on function better_supabase.last_sign_ins(uuid[]) to service_role;
 
 -- Deletes every session and refresh token of a user and returns how many
--- sessions went. Only the service role calls this, over SQL or the Data API.
+-- sessions went.${bumpNote(ctx, layout)} Only the service role calls this, over
+-- SQL or the Data API.
 create or replace function better_supabase.end_sessions(p_user uuid)
 returns int
 language plpgsql
@@ -984,13 +1048,38 @@ begin
     delete from auth.sessions s where s.user_id = end_sessions.p_user returning s.id
   )
   select count(*)::int into ended from gone;
-  delete from auth.refresh_tokens t where t.user_id = end_sessions.p_user::text;
+  delete from auth.refresh_tokens t where t.user_id = end_sessions.p_user::text;${versionBump(ctx, layout, "array[end_sessions.p_user]")}
   return ended;
 end;
 $$;
 
 revoke execute on function better_supabase.end_sessions(uuid) from public, anon, authenticated;
 grant execute on function better_supabase.end_sessions(uuid) to service_role;
+
+-- Ends one session, such as the one an OpenID Connect back-channel logout or
+-- a CAEP session-revoked event names: its refresh tokens go with it, and
+-- session_active() turns false for its access tokens.${bumpNote(ctx, layout)}
+-- Returns whether it existed. Only the service role calls this.
+create or replace function better_supabase.end_session(p_session uuid)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_user uuid;
+begin
+  delete from auth.sessions s where s.id = end_session.p_session returning s.user_id into v_user;
+  if v_user is null then
+    return false;
+  end if;${versionBump(ctx, layout, "array[v_user]")}
+  return true;
+end;
+$$;
+
+revoke execute on function better_supabase.end_session(uuid) from public, anon, authenticated;
+grant execute on function better_supabase.end_session(uuid) to service_role;
 
 -- The caller's own unexpired sessions, most recently active first, with the
 -- one behind the current token marked.

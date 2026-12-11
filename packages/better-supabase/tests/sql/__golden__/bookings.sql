@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
--- @bsb-block bookings@1 managed
--- @bsb-hash sha256:d2dfc5e98dd1a3db2abbf1b539768ecc657926effc3c8880947d90f1f9d9b0b7
+-- @bsb-block bookings@2 managed
+-- @bsb-hash sha256:a3a2e6ee44562b247edcd0f110cdff4f04a297b4418638955b2db4e6fca6ac16
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -293,6 +293,11 @@ create policy bsb_booking_waitlist_entries_read on "better_supabase"."booking_wa
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))) or "customer_id" = (select auth.uid()));
 
+
+alter table "better_supabase"."bookings" add constraint "bsb_bookings_bookings_customer_email_lower"
+  check ("customer_email" = lower("customer_email"));
+alter table "better_supabase"."booking_waitlist_entries" add constraint "bsb_bookings_waitlist_customer_email_lower"
+  check ("customer_email" = lower("customer_email"));
 
 -- The free seats of a resource over block, lowest first.
 create or replace function "better_supabase"."booking_free_seats"(resource uuid, block tstzrange)
@@ -1212,9 +1217,9 @@ begin
   end if;
   select * into v_policy from "better_supabase"."booking_policies" x where x."service_id" = get_booking_policy.service;
   if not found then
-    return jsonb_build_object('confirmation', 'auto', 'autoConfirmPercent', 100, 'depositAmount', 0, 'currency', null, 'unpaidHoldFor', '24:00:00', 'cancelWindow', '00:00:00', 'lateCancel', 'fee', 'lateCancelFee', 0, 'noShowFee', 0, 'waitlist', false, 'offerFor', '02:00:00', 'waitlistLock', '01:00:00') || jsonb_build_object('serviceId', get_booking_policy.service);
+    return jsonb_build_object('confirmation', 'auto', 'autoConfirmPercent', 100, 'depositAmount', '0', 'currency', null, 'unpaidHoldFor', '24:00:00', 'cancelWindow', '00:00:00', 'lateCancel', 'fee', 'lateCancelFee', '0', 'noShowFee', '0', 'waitlist', false, 'offerFor', '02:00:00', 'waitlistLock', '01:00:00') || jsonb_build_object('serviceId', get_booking_policy.service);
   end if;
-  return jsonb_build_object('confirmation', v_policy."confirmation", 'autoConfirmPercent', v_policy."auto_confirm_percent", 'depositAmount', v_policy."deposit_amount", 'currency', v_policy."currency", 'unpaidHoldFor', v_policy."unpaid_hold_for"::text, 'cancelWindow', v_policy."cancel_window"::text, 'lateCancel', v_policy."late_cancel", 'lateCancelFee', v_policy."late_cancel_fee", 'noShowFee', v_policy."no_show_fee", 'waitlist', v_policy."waitlist", 'offerFor', v_policy."offer_for"::text, 'waitlistLock', v_policy."waitlist_lock"::text) || jsonb_build_object('serviceId', get_booking_policy.service);
+  return jsonb_build_object('confirmation', v_policy."confirmation", 'autoConfirmPercent', v_policy."auto_confirm_percent", 'depositAmount', v_policy."deposit_amount"::text, 'currency', v_policy."currency", 'unpaidHoldFor', v_policy."unpaid_hold_for"::text, 'cancelWindow', v_policy."cancel_window"::text, 'lateCancel', v_policy."late_cancel", 'lateCancelFee', v_policy."late_cancel_fee"::text, 'noShowFee', v_policy."no_show_fee"::text, 'waitlist', v_policy."waitlist", 'offerFor', v_policy."offer_for"::text, 'waitlistLock', v_policy."waitlist_lock"::text) || jsonb_build_object('serviceId', get_booking_policy.service);
 end;
 $$;
 revoke execute on function "better_supabase"."get_booking_policy"(uuid) from public, anon;
@@ -1324,7 +1329,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'bookingId', x."booking_id", 'kind', x."kind", 'amount', x."amount", 'currency', x."currency", 'status', x."status", 'reference', x."reference", 'createdAt', x."created_at", 'settledAt', x."settled_at") order by x."created_at", x."id"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'bookingId', x."booking_id", 'kind', x."kind", 'amount', x."amount"::text, 'currency', x."currency", 'status', x."status", 'reference', x."reference", 'createdAt', x."created_at", 'settledAt', x."settled_at") order by x."created_at", x."id"), '[]'::jsonb)
   from "better_supabase"."booking_charges" x
   where x."booking_id" = list_booking_charges.booking
 $$;
@@ -1363,7 +1368,7 @@ begin
     raise exception 'settle a charge as paid or waived' using errcode = '22023', hint = 'BOOKING_STATUS_INVALID';
   end if;
   if v_charge."status" = settle_booking_charge.to_status then
-    return jsonb_build_object('id', v_charge."id", 'bookingId', v_charge."booking_id", 'kind', v_charge."kind", 'amount', v_charge."amount", 'currency', v_charge."currency", 'status', v_charge."status", 'reference', v_charge."reference", 'createdAt', v_charge."created_at", 'settledAt', v_charge."settled_at");
+    return jsonb_build_object('id', v_charge."id", 'bookingId', v_charge."booking_id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency", 'status', v_charge."status", 'reference', v_charge."reference", 'createdAt', v_charge."created_at", 'settledAt', v_charge."settled_at");
   end if;
   if v_charge."status" <> 'due' then
     raise exception 'the charge is already settled' using errcode = 'PT409', hint = 'BOOKING_CHARGE_SETTLED';
@@ -1387,7 +1392,7 @@ begin
       perform "better_supabase"."change_booking"(v_booking."id", 'confirmed', null, null);
     end if;
   end if;
-  return jsonb_build_object('id', v_charge."id", 'bookingId', v_charge."booking_id", 'kind', v_charge."kind", 'amount', v_charge."amount", 'currency', v_charge."currency", 'status', v_charge."status", 'reference', v_charge."reference", 'createdAt', v_charge."created_at", 'settledAt', v_charge."settled_at");
+  return jsonb_build_object('id', v_charge."id", 'bookingId', v_charge."booking_id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency", 'status', v_charge."status", 'reference', v_charge."reference", 'createdAt', v_charge."created_at", 'settledAt', v_charge."settled_at");
 end;
 $$;
 revoke execute on function "better_supabase"."settle_booking_charge"(uuid, text, text) from public, anon;
@@ -1785,7 +1790,7 @@ grant execute on function "better_supabase"."list_bookings_for_customer"(uuid, t
 -- list), from, to (the first value counts: bookings that overlap the window),
 -- archived (true adds archived bookings), search (customer name, email), sort
 -- (startsAt, createdAt, customerName), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function "better_supabase"."page_bookings"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -1799,7 +1804,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1813,8 +1817,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'BOOKING_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'BOOKING_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'resourceId') then
@@ -1887,7 +1891,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(bk."during") >= (v_after ->> 0)::timestamptz and ((lower(bk."during") > (v_after ->> 0)::timestamptz) or (lower(bk."during") = (v_after ->> 0)::timestamptz and bk."id" < (v_after ->> 1)::uuid))))
       order by lower(bk."during") asc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -1913,7 +1917,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(bk."during"), bk."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by lower(bk."during") desc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1939,7 +1943,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(bk."during") >= (v_after ->> 0)::timestamptz and ((lower(bk."during") > (v_after ->> 0)::timestamptz) or (lower(bk."during") = (v_after ->> 0)::timestamptz and bk."id" < (v_after ->> 1)::uuid))))
       order by lower(bk."during") asc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1965,7 +1969,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(bk."during"), bk."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by lower(bk."during") desc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1991,7 +1995,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (bk."created_at" >= (v_after ->> 0)::timestamptz and ((bk."created_at" > (v_after ->> 0)::timestamptz) or (bk."created_at" = (v_after ->> 0)::timestamptz and bk."id" < (v_after ->> 1)::uuid))))
       order by bk."created_at" asc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2017,7 +2021,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (bk."created_at", bk."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by bk."created_at" desc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'customerName' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2043,7 +2047,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(coalesce(bk."customer_name", '')) >= (v_after ->> 0)::text and ((lower(coalesce(bk."customer_name", '')) > (v_after ->> 0)::text) or (lower(coalesce(bk."customer_name", '')) = (v_after ->> 0)::text and bk."id" < (v_after ->> 1)::uuid))))
       order by lower(coalesce(bk."customer_name", '')) asc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'customerName' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2069,7 +2073,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(coalesce(bk."customer_name", '')), bk."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(coalesce(bk."customer_name", '')) desc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   end if;
@@ -2281,10 +2285,20 @@ create policy bsb_tenant_scope_delete on "better_supabase"."booking_waitlist_ent
 create index "booking_availability_tenant_idx" on "better_supabase"."booking_availability" ("tenant_id");
 create index "booking_exceptions_tenant_idx" on "better_supabase"."booking_exceptions" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."bookings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."booking_policies"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."booking_waitlist_entries"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block-data bookings
--- @bsb-hash sha256:01e1d19922ddc759d5754a0f61158ad5181bc611238d2a91dad9476309f95673
+-- @bsb-hash sha256:c55ed5fd8b39dd496e19c42b546963660cb2f456cef3aea561f2c224306d0d09
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -2293,14 +2307,14 @@ create index "booking_exceptions_tenant_idx" on "better_supabase"."booking_excep
 create extension if not exists "btree_gist" with schema "extensions";
 
 insert into better_supabase.blocks (name, version, mode)
-values ('bookings', 1, 'managed')
+values ('bookings', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
--- @bsb-block bookings@1 managed
--- @bsb-hash sha256:65d956f4e87e3cace2d867c7e301b9e1fec9fd8c581d5608bae3869696a6e8cd
+-- @bsb-block bookings@2 managed
+-- @bsb-hash sha256:cd0cb92bea4ed36aaa9499e720ffb4add24bbefb016611d1363704d73fc894f6
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2592,6 +2606,11 @@ create policy bsb_booking_waitlist_entries_read on "better_supabase"."booking_wa
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))) or "customer_id" = (select auth.uid()));
 
+
+alter table "better_supabase"."bookings" add constraint "bsb_bookings_bookings_customer_email_lower"
+  check ("customer_email" = lower("customer_email"));
+alter table "better_supabase"."booking_waitlist_entries" add constraint "bsb_bookings_waitlist_customer_email_lower"
+  check ("customer_email" = lower("customer_email"));
 
 -- The free seats of a resource over block, lowest first.
 create or replace function "better_supabase"."booking_free_seats"(resource uuid, block tstzrange)
@@ -3168,7 +3187,7 @@ begin
     insert into "better_supabase"."booking_charges" ("tenant_id", "booking_id", "kind", "amount", "currency")
     values (v_booking."tenant_id", v_booking."id", 'deposit', v_policy."deposit_amount", v_policy."currency")
     returning * into v_charge;
-    perform "better_supabase".emit_event('booking.charge_added', jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'chargeId', v_charge."id", 'kind', v_charge."kind", 'amount', v_charge."amount", 'currency', v_charge."currency"), 'bookings/' || v_booking."id"::text, (v_booking."tenant_id")::text, null, 'better-supabase/bookings');
+    perform "better_supabase".emit_event('booking.charge_added', jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'chargeId', v_charge."id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency"), 'bookings/' || v_booking."id"::text, (v_booking."tenant_id")::text, null, 'better-supabase/bookings');
   end if;
   if v_status = 'confirmed' then
     select r."calendar_id", r."tz", sv."name" into v_calendar, v_tz, v_title
@@ -3361,7 +3380,7 @@ begin
       insert into "better_supabase"."booking_charges" ("tenant_id", "booking_id", "kind", "amount", "currency")
     values (v_booking."tenant_id", v_booking."id", 'late_cancel', v_policy."late_cancel_fee", v_policy."currency")
     returning * into v_charge;
-    perform "better_supabase".emit_event('booking.charge_added', jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'chargeId', v_charge."id", 'kind', v_charge."kind", 'amount', v_charge."amount", 'currency', v_charge."currency"), 'bookings/' || v_booking."id"::text, (v_booking."tenant_id")::text, null, 'better-supabase/bookings');
+    perform "better_supabase".emit_event('booking.charge_added', jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'chargeId', v_charge."id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency"), 'bookings/' || v_booking."id"::text, (v_booking."tenant_id")::text, null, 'better-supabase/bookings');
     end if;
     for v_entry in
       update "better_supabase"."booking_waitlist_entries" x set "status" = 'withdrawn', "offer_hash" = null, "updated_at" = now()
@@ -3556,9 +3575,9 @@ begin
   end if;
   select * into v_policy from "better_supabase"."booking_policies" x where x."service_id" = get_booking_policy.service;
   if not found then
-    return jsonb_build_object('confirmation', 'auto', 'autoConfirmPercent', 100, 'depositAmount', 0, 'currency', null, 'unpaidHoldFor', '24:00:00', 'cancelWindow', '00:00:00', 'lateCancel', 'fee', 'lateCancelFee', 0, 'noShowFee', 0, 'waitlist', false, 'offerFor', '02:00:00', 'waitlistLock', '01:00:00') || jsonb_build_object('serviceId', get_booking_policy.service);
+    return jsonb_build_object('confirmation', 'auto', 'autoConfirmPercent', 100, 'depositAmount', '0', 'currency', null, 'unpaidHoldFor', '24:00:00', 'cancelWindow', '00:00:00', 'lateCancel', 'fee', 'lateCancelFee', '0', 'noShowFee', '0', 'waitlist', false, 'offerFor', '02:00:00', 'waitlistLock', '01:00:00') || jsonb_build_object('serviceId', get_booking_policy.service);
   end if;
-  return jsonb_build_object('confirmation', v_policy."confirmation", 'autoConfirmPercent', v_policy."auto_confirm_percent", 'depositAmount', v_policy."deposit_amount", 'currency', v_policy."currency", 'unpaidHoldFor', v_policy."unpaid_hold_for"::text, 'cancelWindow', v_policy."cancel_window"::text, 'lateCancel', v_policy."late_cancel", 'lateCancelFee', v_policy."late_cancel_fee", 'noShowFee', v_policy."no_show_fee", 'waitlist', v_policy."waitlist", 'offerFor', v_policy."offer_for"::text, 'waitlistLock', v_policy."waitlist_lock"::text) || jsonb_build_object('serviceId', get_booking_policy.service);
+  return jsonb_build_object('confirmation', v_policy."confirmation", 'autoConfirmPercent', v_policy."auto_confirm_percent", 'depositAmount', v_policy."deposit_amount"::text, 'currency', v_policy."currency", 'unpaidHoldFor', v_policy."unpaid_hold_for"::text, 'cancelWindow', v_policy."cancel_window"::text, 'lateCancel', v_policy."late_cancel", 'lateCancelFee', v_policy."late_cancel_fee"::text, 'noShowFee', v_policy."no_show_fee"::text, 'waitlist', v_policy."waitlist", 'offerFor', v_policy."offer_for"::text, 'waitlistLock', v_policy."waitlist_lock"::text) || jsonb_build_object('serviceId', get_booking_policy.service);
 end;
 $$;
 revoke execute on function "better_supabase"."get_booking_policy"(uuid) from public, anon;
@@ -3651,7 +3670,7 @@ begin
     insert into "better_supabase"."booking_charges" ("tenant_id", "booking_id", "kind", "amount", "currency")
     values (v_booking."tenant_id", v_booking."id", 'no_show', v_policy."no_show_fee", v_policy."currency")
     returning * into v_charge;
-    perform "better_supabase".emit_event('booking.charge_added', jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'chargeId', v_charge."id", 'kind', v_charge."kind", 'amount', v_charge."amount", 'currency', v_charge."currency"), 'bookings/' || v_booking."id"::text, (v_booking."tenant_id")::text, null, 'better-supabase/bookings');
+    perform "better_supabase".emit_event('booking.charge_added', jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'chargeId', v_charge."id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency"), 'bookings/' || v_booking."id"::text, (v_booking."tenant_id")::text, null, 'better-supabase/bookings');
   end if;
   perform "better_supabase".emit_event('booking.no_show_recorded', jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id"), 'bookings/' || v_booking."id"::text, (v_booking."tenant_id")::text, null, 'better-supabase/bookings');
   return jsonb_build_object('id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'seat', v_booking."seat", 'partySize', v_booking."party_size", 'awaiting', v_booking."awaiting", 'noShowAt', v_booking."no_show_at", 'startsAt', lower(v_booking."during"), 'endsAt', upper(v_booking."during"), 'status', v_booking."status", 'holdExpiresAt', v_booking."hold_expires_at", 'customerName', v_booking."customer_name", 'customerEmail', v_booking."customer_email", 'customerUserId', v_booking."customer_id", 'notes', v_booking."notes", 'createdAt', v_booking."created_at", 'cancelledAt', v_booking."cancelled_at", 'cancelReason', v_booking."cancel_reason", 'archivedAt', v_booking."archived_at");
@@ -3668,7 +3687,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'bookingId', x."booking_id", 'kind', x."kind", 'amount', x."amount", 'currency', x."currency", 'status', x."status", 'reference', x."reference", 'createdAt', x."created_at", 'settledAt', x."settled_at") order by x."created_at", x."id"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'bookingId', x."booking_id", 'kind', x."kind", 'amount', x."amount"::text, 'currency', x."currency", 'status', x."status", 'reference', x."reference", 'createdAt', x."created_at", 'settledAt', x."settled_at") order by x."created_at", x."id"), '[]'::jsonb)
   from "better_supabase"."booking_charges" x
   where x."booking_id" = list_booking_charges.booking
 $$;
@@ -3707,7 +3726,7 @@ begin
     raise exception 'settle a charge as paid or waived' using errcode = '22023', hint = 'BOOKING_STATUS_INVALID';
   end if;
   if v_charge."status" = settle_booking_charge.to_status then
-    return jsonb_build_object('id', v_charge."id", 'bookingId', v_charge."booking_id", 'kind', v_charge."kind", 'amount', v_charge."amount", 'currency', v_charge."currency", 'status', v_charge."status", 'reference', v_charge."reference", 'createdAt', v_charge."created_at", 'settledAt', v_charge."settled_at");
+    return jsonb_build_object('id', v_charge."id", 'bookingId', v_charge."booking_id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency", 'status', v_charge."status", 'reference', v_charge."reference", 'createdAt', v_charge."created_at", 'settledAt', v_charge."settled_at");
   end if;
   if v_charge."status" <> 'due' then
     raise exception 'the charge is already settled' using errcode = 'PT409', hint = 'BOOKING_CHARGE_SETTLED';
@@ -3716,9 +3735,9 @@ begin
   where x."id" = v_charge."id" returning * into v_charge;
   select * into v_booking from "better_supabase"."bookings" bk where bk."id" = v_charge."booking_id" for update;
   if settle_booking_charge.to_status = 'paid' then
-    perform "better_supabase".emit_event('booking.charge_paid', jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'chargeId', v_charge."id", 'kind', v_charge."kind", 'amount', v_charge."amount", 'currency', v_charge."currency"), 'bookings/' || v_booking."id"::text, (v_booking."tenant_id")::text, null, 'better-supabase/bookings');
+    perform "better_supabase".emit_event('booking.charge_paid', jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'chargeId', v_charge."id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency"), 'bookings/' || v_booking."id"::text, (v_booking."tenant_id")::text, null, 'better-supabase/bookings');
   else
-    perform "better_supabase".emit_event('booking.charge_waived', jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'chargeId', v_charge."id", 'kind', v_charge."kind", 'amount', v_charge."amount", 'currency', v_charge."currency"), 'bookings/' || v_booking."id"::text, (v_booking."tenant_id")::text, null, 'better-supabase/bookings');
+    perform "better_supabase".emit_event('booking.charge_waived', jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'chargeId', v_charge."id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency"), 'bookings/' || v_booking."id"::text, (v_booking."tenant_id")::text, null, 'better-supabase/bookings');
   end if;
   if v_charge."kind" = 'deposit' and v_booking."status" = 'hold' and v_booking."awaiting" = 'deposit' and v_booking."hold_expires_at" > now() then
     select * into v_policy from "better_supabase"."booking_policies" x where x."service_id" = v_booking."service_id";
@@ -3731,7 +3750,7 @@ begin
       perform "better_supabase"."change_booking"(v_booking."id", 'confirmed', null, null);
     end if;
   end if;
-  return jsonb_build_object('id', v_charge."id", 'bookingId', v_charge."booking_id", 'kind', v_charge."kind", 'amount', v_charge."amount", 'currency', v_charge."currency", 'status', v_charge."status", 'reference', v_charge."reference", 'createdAt', v_charge."created_at", 'settledAt', v_charge."settled_at");
+  return jsonb_build_object('id', v_charge."id", 'bookingId', v_charge."booking_id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency", 'status', v_charge."status", 'reference', v_charge."reference", 'createdAt', v_charge."created_at", 'settledAt', v_charge."settled_at");
 end;
 $$;
 revoke execute on function "better_supabase"."settle_booking_charge"(uuid, text, text) from public, anon;
@@ -4032,7 +4051,7 @@ begin
     insert into "better_supabase"."booking_charges" ("tenant_id", "booking_id", "kind", "amount", "currency")
     values (v_booking."tenant_id", v_booking."id", 'deposit', v_policy."deposit_amount", v_policy."currency")
     returning * into v_charge;
-    perform "better_supabase".emit_event('booking.charge_added', jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'chargeId', v_charge."id", 'kind', v_charge."kind", 'amount', v_charge."amount", 'currency', v_charge."currency"), 'bookings/' || v_booking."id"::text, (v_booking."tenant_id")::text, null, 'better-supabase/bookings');
+    perform "better_supabase".emit_event('booking.charge_added', jsonb_build_object('organizationId', v_booking."tenant_id", 'id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'chargeId', v_charge."id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency"), 'bookings/' || v_booking."id"::text, (v_booking."tenant_id")::text, null, 'better-supabase/bookings');
     perform "better_supabase"."enqueue_job"(queue => 'bookings.expire-holds', payload => jsonb_build_object('bookingId', v_booking."id"), delay => greatest(ceil(extract(epoch from (v_booking."hold_expires_at" - now())))::integer + 1, 1), dedupe_key => 'bookings:expire:' || v_booking."id"::text || ':' || extract(epoch from v_booking."hold_expires_at")::bigint::text, dedupe_running => false);
     v_result := jsonb_build_object('id', v_booking."id", 'resourceId', v_booking."resource_id", 'serviceId', v_booking."service_id", 'seat', v_booking."seat", 'partySize', v_booking."party_size", 'awaiting', v_booking."awaiting", 'noShowAt', v_booking."no_show_at", 'startsAt', lower(v_booking."during"), 'endsAt', upper(v_booking."during"), 'status', v_booking."status", 'holdExpiresAt', v_booking."hold_expires_at", 'customerName', v_booking."customer_name", 'customerEmail', v_booking."customer_email", 'customerUserId', v_booking."customer_id", 'notes', v_booking."notes", 'createdAt', v_booking."created_at", 'cancelledAt', v_booking."cancelled_at", 'cancelReason', v_booking."cancel_reason", 'archivedAt', v_booking."archived_at");
   elsif found and v_policy."confirmation" = 'manual' then
@@ -4129,7 +4148,7 @@ grant execute on function "better_supabase"."list_bookings_for_customer"(uuid, t
 -- list), from, to (the first value counts: bookings that overlap the window),
 -- archived (true adds archived bookings), search (customer name, email), sort
 -- (startsAt, createdAt, customerName), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function "better_supabase"."page_bookings"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -4143,7 +4162,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -4157,8 +4175,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'BOOKING_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'BOOKING_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'resourceId') then
@@ -4231,7 +4249,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(bk."during") >= (v_after ->> 0)::timestamptz and ((lower(bk."during") > (v_after ->> 0)::timestamptz) or (lower(bk."during") = (v_after ->> 0)::timestamptz and bk."id" < (v_after ->> 1)::uuid))))
       order by lower(bk."during") asc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -4257,7 +4275,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(bk."during"), bk."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by lower(bk."during") desc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4283,7 +4301,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(bk."during") >= (v_after ->> 0)::timestamptz and ((lower(bk."during") > (v_after ->> 0)::timestamptz) or (lower(bk."during") = (v_after ->> 0)::timestamptz and bk."id" < (v_after ->> 1)::uuid))))
       order by lower(bk."during") asc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4309,7 +4327,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(bk."during"), bk."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by lower(bk."during") desc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4335,7 +4353,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (bk."created_at" >= (v_after ->> 0)::timestamptz and ((bk."created_at" > (v_after ->> 0)::timestamptz) or (bk."created_at" = (v_after ->> 0)::timestamptz and bk."id" < (v_after ->> 1)::uuid))))
       order by bk."created_at" asc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4361,7 +4379,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (bk."created_at", bk."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by bk."created_at" desc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'customerName' and coalesce(v_dir, 'asc') = 'asc' then
@@ -4387,7 +4405,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(coalesce(bk."customer_name", '')) >= (v_after ->> 0)::text and ((lower(coalesce(bk."customer_name", '')) > (v_after ->> 0)::text) or (lower(coalesce(bk."customer_name", '')) = (v_after ->> 0)::text and bk."id" < (v_after ->> 1)::uuid))))
       order by lower(coalesce(bk."customer_name", '')) asc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'customerName' and coalesce(v_dir, 'asc') = 'desc' then
@@ -4413,7 +4431,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(coalesce(bk."customer_name", '')), bk."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(coalesce(bk."customer_name", '')) desc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   end if;
@@ -4912,13 +4930,23 @@ create policy bsb_tenant_scope_delete on "better_supabase"."booking_waitlist_ent
 create index "booking_availability_tenant_idx" on "better_supabase"."booking_availability" ("tenant_id");
 create index "booking_exceptions_tenant_idx" on "better_supabase"."booking_exceptions" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."bookings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."booking_policies"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."booking_waitlist_entries"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.bookings deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"booking","event_prefix":"booking","archive_column":"archived_at"}');
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block-data bookings
--- @bsb-hash sha256:01e1d19922ddc759d5754a0f61158ad5181bc611238d2a91dad9476309f95673
+-- @bsb-hash sha256:c55ed5fd8b39dd496e19c42b546963660cb2f456cef3aea561f2c224306d0d09
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -4927,14 +4955,14 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create extension if not exists "btree_gist" with schema "extensions";
 
 insert into better_supabase.blocks (name, version, mode)
-values ('bookings', 1, 'managed')
+values ('bookings', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
--- @bsb-block bookings@1 managed
--- @bsb-hash sha256:e3251a3eaa78283346e560179c49f6d48add8d7bc0c5ae40cd25acefca29fee6
+-- @bsb-block bookings@2 managed
+-- @bsb-hash sha256:273a1d31a8c36a01b7ac15d468e204e16252325df3204d2deeb128cf1a60b6eb
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5231,6 +5259,11 @@ create policy bsb_booking_waitlist_entries_read on "app_private"."booking_waitli
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))) or "customer_id" = (select auth.uid()));
 
+
+alter table "app_private"."bookings" add constraint "bsb_bookings_bookings_customer_email_lower"
+  check ("customer_email" = lower("customer_email"));
+alter table "app_private"."booking_waitlist_entries" add constraint "bsb_bookings_waitlist_customer_email_lower"
+  check ("customer_email" = lower("customer_email"));
 
 -- The free seats of a resource over block, lowest first.
 create or replace function "app_private"."booking_free_seats"(resource uuid, block tstzrange)
@@ -6150,9 +6183,9 @@ begin
   end if;
   select * into v_policy from "app_private"."booking_policies" x where x."service_id" = get_booking_policy.service;
   if not found then
-    return jsonb_build_object('confirmation', 'auto', 'autoConfirmPercent', 100, 'depositAmount', 0, 'currency', null, 'unpaidHoldFor', '24:00:00', 'cancelWindow', '00:00:00', 'lateCancel', 'fee', 'lateCancelFee', 0, 'noShowFee', 0, 'waitlist', false, 'offerFor', '02:00:00', 'waitlistLock', '01:00:00') || jsonb_build_object('serviceId', get_booking_policy.service);
+    return jsonb_build_object('confirmation', 'auto', 'autoConfirmPercent', 100, 'depositAmount', '0', 'currency', null, 'unpaidHoldFor', '24:00:00', 'cancelWindow', '00:00:00', 'lateCancel', 'fee', 'lateCancelFee', '0', 'noShowFee', '0', 'waitlist', false, 'offerFor', '02:00:00', 'waitlistLock', '01:00:00') || jsonb_build_object('serviceId', get_booking_policy.service);
   end if;
-  return jsonb_build_object('confirmation', v_policy."confirmation", 'autoConfirmPercent', v_policy."auto_confirm_percent", 'depositAmount', v_policy."deposit_amount", 'currency', v_policy."currency", 'unpaidHoldFor', v_policy."unpaid_hold_for"::text, 'cancelWindow', v_policy."cancel_window"::text, 'lateCancel', v_policy."late_cancel", 'lateCancelFee', v_policy."late_cancel_fee", 'noShowFee', v_policy."no_show_fee", 'waitlist', v_policy."waitlist", 'offerFor', v_policy."offer_for"::text, 'waitlistLock', v_policy."waitlist_lock"::text) || jsonb_build_object('serviceId', get_booking_policy.service);
+  return jsonb_build_object('confirmation', v_policy."confirmation", 'autoConfirmPercent', v_policy."auto_confirm_percent", 'depositAmount', v_policy."deposit_amount"::text, 'currency', v_policy."currency", 'unpaidHoldFor', v_policy."unpaid_hold_for"::text, 'cancelWindow', v_policy."cancel_window"::text, 'lateCancel', v_policy."late_cancel", 'lateCancelFee', v_policy."late_cancel_fee"::text, 'noShowFee', v_policy."no_show_fee"::text, 'waitlist', v_policy."waitlist", 'offerFor', v_policy."offer_for"::text, 'waitlistLock', v_policy."waitlist_lock"::text) || jsonb_build_object('serviceId', get_booking_policy.service);
 end;
 $$;
 revoke execute on function "app_private"."get_booking_policy"(uuid) from public, anon;
@@ -6262,7 +6295,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'bookingId', x."booking_id", 'kind', x."kind", 'amount', x."amount", 'currency', x."currency", 'status', x."status", 'reference', x."reference", 'createdAt', x."created_at", 'settledAt', x."settled_at") order by x."created_at", x."id"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'bookingId', x."booking_id", 'kind', x."kind", 'amount', x."amount"::text, 'currency', x."currency", 'status', x."status", 'reference', x."reference", 'createdAt', x."created_at", 'settledAt', x."settled_at") order by x."created_at", x."id"), '[]'::jsonb)
   from "app_private"."booking_charges" x
   where x."booking_id" = list_booking_charges.booking
 $$;
@@ -6301,7 +6334,7 @@ begin
     raise exception 'settle a charge as paid or waived' using errcode = '22023', hint = 'BOOKING_STATUS_INVALID';
   end if;
   if v_charge."status" = settle_booking_charge.to_status then
-    return jsonb_build_object('id', v_charge."id", 'bookingId', v_charge."booking_id", 'kind', v_charge."kind", 'amount', v_charge."amount", 'currency', v_charge."currency", 'status', v_charge."status", 'reference', v_charge."reference", 'createdAt', v_charge."created_at", 'settledAt', v_charge."settled_at");
+    return jsonb_build_object('id', v_charge."id", 'bookingId', v_charge."booking_id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency", 'status', v_charge."status", 'reference', v_charge."reference", 'createdAt', v_charge."created_at", 'settledAt', v_charge."settled_at");
   end if;
   if v_charge."status" <> 'due' then
     raise exception 'the charge is already settled' using errcode = 'PT409', hint = 'BOOKING_CHARGE_SETTLED';
@@ -6325,7 +6358,7 @@ begin
       perform "app_private"."change_booking"(v_booking."id", 'confirmed', null, null);
     end if;
   end if;
-  return jsonb_build_object('id', v_charge."id", 'bookingId', v_charge."booking_id", 'kind', v_charge."kind", 'amount', v_charge."amount", 'currency', v_charge."currency", 'status', v_charge."status", 'reference', v_charge."reference", 'createdAt', v_charge."created_at", 'settledAt', v_charge."settled_at");
+  return jsonb_build_object('id', v_charge."id", 'bookingId', v_charge."booking_id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency", 'status', v_charge."status", 'reference', v_charge."reference", 'createdAt', v_charge."created_at", 'settledAt', v_charge."settled_at");
 end;
 $$;
 revoke execute on function "app_private"."settle_booking_charge"(uuid, text, text) from public, anon;
@@ -6723,7 +6756,7 @@ grant execute on function "app_private"."list_bookings_for_customer"(uuid, text,
 -- list), from, to (the first value counts: bookings that overlap the window),
 -- archived (true adds archived bookings), search (customer name, email), sort
 -- (startsAt, createdAt, customerName), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function "app_private"."page_bookings"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -6737,7 +6770,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -6751,8 +6783,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'BOOKING_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'BOOKING_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'resourceId') then
@@ -6825,7 +6857,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(bk."during") >= (v_after ->> 0)::timestamptz and ((lower(bk."during") > (v_after ->> 0)::timestamptz) or (lower(bk."during") = (v_after ->> 0)::timestamptz and bk."id" < (v_after ->> 1)::uuid))))
       order by lower(bk."during") asc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -6851,7 +6883,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(bk."during"), bk."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by lower(bk."during") desc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -6877,7 +6909,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(bk."during") >= (v_after ->> 0)::timestamptz and ((lower(bk."during") > (v_after ->> 0)::timestamptz) or (lower(bk."during") = (v_after ->> 0)::timestamptz and bk."id" < (v_after ->> 1)::uuid))))
       order by lower(bk."during") asc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -6903,7 +6935,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(bk."during"), bk."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by lower(bk."during") desc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -6929,7 +6961,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (bk."created_at" >= (v_after ->> 0)::timestamptz and ((bk."created_at" > (v_after ->> 0)::timestamptz) or (bk."created_at" = (v_after ->> 0)::timestamptz and bk."id" < (v_after ->> 1)::uuid))))
       order by bk."created_at" asc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -6955,7 +6987,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (bk."created_at", bk."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by bk."created_at" desc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'customerName' and coalesce(v_dir, 'asc') = 'asc' then
@@ -6981,7 +7013,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(coalesce(bk."customer_name", '')) >= (v_after ->> 0)::text and ((lower(coalesce(bk."customer_name", '')) > (v_after ->> 0)::text) or (lower(coalesce(bk."customer_name", '')) = (v_after ->> 0)::text and bk."id" < (v_after ->> 1)::uuid))))
       order by lower(coalesce(bk."customer_name", '')) asc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'customerName' and coalesce(v_dir, 'asc') = 'desc' then
@@ -7007,7 +7039,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(coalesce(bk."customer_name", '')), bk."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(coalesce(bk."customer_name", '')) desc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   end if;
@@ -7219,10 +7251,20 @@ create policy bsb_tenant_scope_delete on "app_private"."booking_waitlist_entries
 create index "booking_availability_tenant_idx" on "app_private"."booking_availability" ("tenant_id");
 create index "booking_exceptions_tenant_idx" on "app_private"."booking_exceptions" ("tenant_id");
 
+create trigger bsb_updated_at before update on "app_private"."bookings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."booking_policies"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."booking_waitlist_entries"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block-data bookings
--- @bsb-hash sha256:01e1d19922ddc759d5754a0f61158ad5181bc611238d2a91dad9476309f95673
+-- @bsb-hash sha256:c55ed5fd8b39dd496e19c42b546963660cb2f456cef3aea561f2c224306d0d09
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -7231,14 +7273,14 @@ create index "booking_exceptions_tenant_idx" on "app_private"."booking_exception
 create extension if not exists "btree_gist" with schema "extensions";
 
 insert into better_supabase.blocks (name, version, mode)
-values ('bookings', 1, 'managed')
+values ('bookings', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
--- @bsb-block bookings@1 managed
--- @bsb-hash sha256:945b184236788a8a72d1cf427b434952f32b2c7dd04a71492c102b5d85d708a8
+-- @bsb-block bookings@2 managed
+-- @bsb-hash sha256:a4062d8297e022d5c5ba32f234d72932940fa77a5070bdf9b5837c236600a7b4
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7530,6 +7572,11 @@ create policy bsb_booking_waitlist_entries_read on "better_supabase"."booking_wa
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))) or "customer_id" = (select auth.uid()));
 
+
+alter table "better_supabase"."bookings" add constraint "bsb_bookings_bookings_customer_email_lower"
+  check ("customer_email" = lower("customer_email"));
+alter table "better_supabase"."booking_waitlist_entries" add constraint "bsb_bookings_waitlist_customer_email_lower"
+  check ("customer_email" = lower("customer_email"));
 
 -- The free seats of a resource over block, lowest first.
 create or replace function "better_supabase"."booking_free_seats"(resource uuid, block tstzrange)
@@ -8449,9 +8496,9 @@ begin
   end if;
   select * into v_policy from "better_supabase"."booking_policies" x where x."service_id" = get_booking_policy.service;
   if not found then
-    return jsonb_build_object('confirmation', 'auto', 'autoConfirmPercent', 100, 'depositAmount', 0, 'currency', null, 'unpaidHoldFor', '24:00:00', 'cancelWindow', '00:00:00', 'lateCancel', 'fee', 'lateCancelFee', 0, 'noShowFee', 0, 'waitlist', false, 'offerFor', '02:00:00', 'waitlistLock', '01:00:00') || jsonb_build_object('serviceId', get_booking_policy.service);
+    return jsonb_build_object('confirmation', 'auto', 'autoConfirmPercent', 100, 'depositAmount', '0', 'currency', null, 'unpaidHoldFor', '24:00:00', 'cancelWindow', '00:00:00', 'lateCancel', 'fee', 'lateCancelFee', '0', 'noShowFee', '0', 'waitlist', false, 'offerFor', '02:00:00', 'waitlistLock', '01:00:00') || jsonb_build_object('serviceId', get_booking_policy.service);
   end if;
-  return jsonb_build_object('confirmation', v_policy."confirmation", 'autoConfirmPercent', v_policy."auto_confirm_percent", 'depositAmount', v_policy."deposit_amount", 'currency', v_policy."currency", 'unpaidHoldFor', v_policy."unpaid_hold_for"::text, 'cancelWindow', v_policy."cancel_window"::text, 'lateCancel', v_policy."late_cancel", 'lateCancelFee', v_policy."late_cancel_fee", 'noShowFee', v_policy."no_show_fee", 'waitlist', v_policy."waitlist", 'offerFor', v_policy."offer_for"::text, 'waitlistLock', v_policy."waitlist_lock"::text) || jsonb_build_object('serviceId', get_booking_policy.service);
+  return jsonb_build_object('confirmation', v_policy."confirmation", 'autoConfirmPercent', v_policy."auto_confirm_percent", 'depositAmount', v_policy."deposit_amount"::text, 'currency', v_policy."currency", 'unpaidHoldFor', v_policy."unpaid_hold_for"::text, 'cancelWindow', v_policy."cancel_window"::text, 'lateCancel', v_policy."late_cancel", 'lateCancelFee', v_policy."late_cancel_fee"::text, 'noShowFee', v_policy."no_show_fee"::text, 'waitlist', v_policy."waitlist", 'offerFor', v_policy."offer_for"::text, 'waitlistLock', v_policy."waitlist_lock"::text) || jsonb_build_object('serviceId', get_booking_policy.service);
 end;
 $$;
 revoke execute on function "better_supabase"."get_booking_policy"(uuid) from public, anon;
@@ -8561,7 +8608,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'bookingId', x."booking_id", 'kind', x."kind", 'amount', x."amount", 'currency', x."currency", 'status', x."status", 'reference', x."reference", 'createdAt', x."created_at", 'settledAt', x."settled_at") order by x."created_at", x."id"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'bookingId', x."booking_id", 'kind', x."kind", 'amount', x."amount"::text, 'currency', x."currency", 'status', x."status", 'reference', x."reference", 'createdAt', x."created_at", 'settledAt', x."settled_at") order by x."created_at", x."id"), '[]'::jsonb)
   from "better_supabase"."booking_charges" x
   where x."booking_id" = list_booking_charges.booking
 $$;
@@ -8600,7 +8647,7 @@ begin
     raise exception 'settle a charge as paid or waived' using errcode = '22023', hint = 'BOOKING_STATUS_INVALID';
   end if;
   if v_charge."status" = settle_booking_charge.to_status then
-    return jsonb_build_object('id', v_charge."id", 'bookingId', v_charge."booking_id", 'kind', v_charge."kind", 'amount', v_charge."amount", 'currency', v_charge."currency", 'status', v_charge."status", 'reference', v_charge."reference", 'createdAt', v_charge."created_at", 'settledAt', v_charge."settled_at");
+    return jsonb_build_object('id', v_charge."id", 'bookingId', v_charge."booking_id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency", 'status', v_charge."status", 'reference', v_charge."reference", 'createdAt', v_charge."created_at", 'settledAt', v_charge."settled_at");
   end if;
   if v_charge."status" <> 'due' then
     raise exception 'the charge is already settled' using errcode = 'PT409', hint = 'BOOKING_CHARGE_SETTLED';
@@ -8624,7 +8671,7 @@ begin
       perform "better_supabase"."change_booking"(v_booking."id", 'confirmed', null, null);
     end if;
   end if;
-  return jsonb_build_object('id', v_charge."id", 'bookingId', v_charge."booking_id", 'kind', v_charge."kind", 'amount', v_charge."amount", 'currency', v_charge."currency", 'status', v_charge."status", 'reference', v_charge."reference", 'createdAt', v_charge."created_at", 'settledAt', v_charge."settled_at");
+  return jsonb_build_object('id', v_charge."id", 'bookingId', v_charge."booking_id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency", 'status', v_charge."status", 'reference', v_charge."reference", 'createdAt', v_charge."created_at", 'settledAt', v_charge."settled_at");
 end;
 $$;
 revoke execute on function "better_supabase"."settle_booking_charge"(uuid, text, text) from public, anon;
@@ -9022,7 +9069,7 @@ grant execute on function "better_supabase"."list_bookings_for_customer"(uuid, t
 -- list), from, to (the first value counts: bookings that overlap the window),
 -- archived (true adds archived bookings), search (customer name, email), sort
 -- (startsAt, createdAt, customerName), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function "better_supabase"."page_bookings"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -9036,7 +9083,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -9050,8 +9096,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'BOOKING_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'BOOKING_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'resourceId') then
@@ -9124,7 +9170,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(bk."during") >= (v_after ->> 0)::timestamptz and ((lower(bk."during") > (v_after ->> 0)::timestamptz) or (lower(bk."during") = (v_after ->> 0)::timestamptz and bk."id" < (v_after ->> 1)::uuid))))
       order by lower(bk."during") asc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -9150,7 +9196,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(bk."during"), bk."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by lower(bk."during") desc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -9176,7 +9222,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(bk."during") >= (v_after ->> 0)::timestamptz and ((lower(bk."during") > (v_after ->> 0)::timestamptz) or (lower(bk."during") = (v_after ->> 0)::timestamptz and bk."id" < (v_after ->> 1)::uuid))))
       order by lower(bk."during") asc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -9202,7 +9248,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(bk."during"), bk."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by lower(bk."during") desc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -9228,7 +9274,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (bk."created_at" >= (v_after ->> 0)::timestamptz and ((bk."created_at" > (v_after ->> 0)::timestamptz) or (bk."created_at" = (v_after ->> 0)::timestamptz and bk."id" < (v_after ->> 1)::uuid))))
       order by bk."created_at" asc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -9254,7 +9300,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (bk."created_at", bk."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by bk."created_at" desc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'customerName' and coalesce(v_dir, 'asc') = 'asc' then
@@ -9280,7 +9326,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(coalesce(bk."customer_name", '')) >= (v_after ->> 0)::text and ((lower(coalesce(bk."customer_name", '')) > (v_after ->> 0)::text) or (lower(coalesce(bk."customer_name", '')) = (v_after ->> 0)::text and bk."id" < (v_after ->> 1)::uuid))))
       order by lower(coalesce(bk."customer_name", '')) asc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'customerName' and coalesce(v_dir, 'asc') = 'desc' then
@@ -9306,7 +9352,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(coalesce(bk."customer_name", '')), bk."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(coalesce(bk."customer_name", '')) desc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   end if;
@@ -9517,6 +9563,16 @@ create policy bsb_tenant_scope_delete on "better_supabase"."booking_waitlist_ent
 -- don't start with it.
 create index "booking_availability_tenant_idx" on "better_supabase"."booking_availability" ("tenant_id");
 create index "booking_exceptions_tenant_idx" on "better_supabase"."booking_exceptions" ("tenant_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."bookings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."booking_policies"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."booking_waitlist_entries"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- blocks.bookings.api: entry points for the Data API.
 create schema if not exists "api";
@@ -9880,7 +9936,7 @@ grant execute on function "api"."get_booking"(uuid) to authenticated, service_ro
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block-data bookings
--- @bsb-hash sha256:01e1d19922ddc759d5754a0f61158ad5181bc611238d2a91dad9476309f95673
+-- @bsb-hash sha256:c55ed5fd8b39dd496e19c42b546963660cb2f456cef3aea561f2c224306d0d09
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -9889,14 +9945,14 @@ grant execute on function "api"."get_booking"(uuid) to authenticated, service_ro
 create extension if not exists "btree_gist" with schema "extensions";
 
 insert into better_supabase.blocks (name, version, mode)
-values ('bookings', 1, 'managed')
+values ('bookings', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
--- @bsb-block bookings@1 managed
--- @bsb-hash sha256:aefc3fbbb4c3c699c0ec54e7a0fcf843bac0340f92a9535792d91de1260b51a7
+-- @bsb-block bookings@2 managed
+-- @bsb-hash sha256:8d45f6f71b2a91869e37265722ae8beda6891c9c8dd8738b211abec0b0346957
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10156,6 +10212,7 @@ grant all on "better_supabase"."booking_waitlist_entries" to service_role;
 create policy bsb_booking_waitlist_entries_select on "better_supabase"."booking_waitlist_entries"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))) or "customer_id" = (select auth.uid()));
+
 
 
 -- The free seats of a resource over block, lowest first.
@@ -11076,9 +11133,9 @@ begin
   end if;
   select * into v_policy from "better_supabase"."booking_policies" x where x."service_id" = get_booking_policy.service;
   if not found then
-    return jsonb_build_object('confirmation', 'auto', 'autoConfirmPercent', 100, 'depositAmount', 0, 'currency', null, 'unpaidHoldFor', '24:00:00', 'cancelWindow', '00:00:00', 'lateCancel', 'fee', 'lateCancelFee', 0, 'noShowFee', 0, 'waitlist', false, 'offerFor', '02:00:00', 'waitlistLock', '01:00:00') || jsonb_build_object('serviceId', get_booking_policy.service);
+    return jsonb_build_object('confirmation', 'auto', 'autoConfirmPercent', 100, 'depositAmount', '0', 'currency', null, 'unpaidHoldFor', '24:00:00', 'cancelWindow', '00:00:00', 'lateCancel', 'fee', 'lateCancelFee', '0', 'noShowFee', '0', 'waitlist', false, 'offerFor', '02:00:00', 'waitlistLock', '01:00:00') || jsonb_build_object('serviceId', get_booking_policy.service);
   end if;
-  return jsonb_build_object('confirmation', v_policy."confirmation", 'autoConfirmPercent', v_policy."auto_confirm_percent", 'depositAmount', v_policy."deposit_amount", 'currency', v_policy."currency", 'unpaidHoldFor', v_policy."unpaid_hold_for"::text, 'cancelWindow', v_policy."cancel_window"::text, 'lateCancel', v_policy."late_cancel", 'lateCancelFee', v_policy."late_cancel_fee", 'noShowFee', v_policy."no_show_fee", 'waitlist', v_policy."waitlist", 'offerFor', v_policy."offer_for"::text, 'waitlistLock', v_policy."waitlist_lock"::text) || jsonb_build_object('serviceId', get_booking_policy.service);
+  return jsonb_build_object('confirmation', v_policy."confirmation", 'autoConfirmPercent', v_policy."auto_confirm_percent", 'depositAmount', v_policy."deposit_amount"::text, 'currency', v_policy."currency", 'unpaidHoldFor', v_policy."unpaid_hold_for"::text, 'cancelWindow', v_policy."cancel_window"::text, 'lateCancel', v_policy."late_cancel", 'lateCancelFee', v_policy."late_cancel_fee"::text, 'noShowFee', v_policy."no_show_fee"::text, 'waitlist', v_policy."waitlist", 'offerFor', v_policy."offer_for"::text, 'waitlistLock', v_policy."waitlist_lock"::text) || jsonb_build_object('serviceId', get_booking_policy.service);
 end;
 $$;
 revoke execute on function "better_supabase"."get_booking_policy"(uuid) from public, anon;
@@ -11188,7 +11245,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'bookingId', x."booking_id", 'kind', x."kind", 'amount', x."amount", 'currency', x."currency", 'status', x."status", 'reference', x."reference", 'createdAt', x."created_at", 'settledAt', x."settled_at") order by x."created_at", x."id"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'bookingId', x."booking_id", 'kind', x."kind", 'amount', x."amount"::text, 'currency', x."currency", 'status', x."status", 'reference', x."reference", 'createdAt', x."created_at", 'settledAt', x."settled_at") order by x."created_at", x."id"), '[]'::jsonb)
   from "better_supabase"."booking_charges" x
   where x."booking_id" = list_booking_charges.booking
 $$;
@@ -11227,7 +11284,7 @@ begin
     raise exception 'settle a charge as paid or waived' using errcode = '22023', hint = 'BOOKING_STATUS_INVALID';
   end if;
   if v_charge."status" = settle_booking_charge.to_status then
-    return jsonb_build_object('id', v_charge."id", 'bookingId', v_charge."booking_id", 'kind', v_charge."kind", 'amount', v_charge."amount", 'currency', v_charge."currency", 'status', v_charge."status", 'reference', v_charge."reference", 'createdAt', v_charge."created_at", 'settledAt', v_charge."settled_at");
+    return jsonb_build_object('id', v_charge."id", 'bookingId', v_charge."booking_id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency", 'status', v_charge."status", 'reference', v_charge."reference", 'createdAt', v_charge."created_at", 'settledAt', v_charge."settled_at");
   end if;
   if v_charge."status" <> 'due' then
     raise exception 'the charge is already settled' using errcode = 'PT409', hint = 'BOOKING_CHARGE_SETTLED';
@@ -11251,7 +11308,7 @@ begin
       perform "better_supabase"."change_booking"(v_booking."id", 'confirmed', null, null);
     end if;
   end if;
-  return jsonb_build_object('id', v_charge."id", 'bookingId', v_charge."booking_id", 'kind', v_charge."kind", 'amount', v_charge."amount", 'currency', v_charge."currency", 'status', v_charge."status", 'reference', v_charge."reference", 'createdAt', v_charge."created_at", 'settledAt', v_charge."settled_at");
+  return jsonb_build_object('id', v_charge."id", 'bookingId', v_charge."booking_id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency", 'status', v_charge."status", 'reference', v_charge."reference", 'createdAt', v_charge."created_at", 'settledAt', v_charge."settled_at");
 end;
 $$;
 revoke execute on function "better_supabase"."settle_booking_charge"(uuid, text, text) from public, anon;
@@ -11649,7 +11706,7 @@ grant execute on function "better_supabase"."list_bookings_for_customer"(uuid, t
 -- list), from, to (the first value counts: bookings that overlap the window),
 -- archived (true adds archived bookings), search (customer name, email), sort
 -- (startsAt, createdAt, customerName), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function "better_supabase"."page_bookings"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -11663,7 +11720,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -11677,8 +11733,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'BOOKING_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'BOOKING_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'resourceId') then
@@ -11751,7 +11807,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(bk."during") >= (v_after ->> 0)::timestamptz and ((lower(bk."during") > (v_after ->> 0)::timestamptz) or (lower(bk."during") = (v_after ->> 0)::timestamptz and bk."id" < (v_after ->> 1)::uuid))))
       order by lower(bk."during") asc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -11777,7 +11833,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(bk."during"), bk."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by lower(bk."during") desc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -11803,7 +11859,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(bk."during") >= (v_after ->> 0)::timestamptz and ((lower(bk."during") > (v_after ->> 0)::timestamptz) or (lower(bk."during") = (v_after ->> 0)::timestamptz and bk."id" < (v_after ->> 1)::uuid))))
       order by lower(bk."during") asc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -11829,7 +11885,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(bk."during"), bk."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by lower(bk."during") desc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -11855,7 +11911,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (bk."created_at" >= (v_after ->> 0)::timestamptz and ((bk."created_at" > (v_after ->> 0)::timestamptz) or (bk."created_at" = (v_after ->> 0)::timestamptz and bk."id" < (v_after ->> 1)::uuid))))
       order by bk."created_at" asc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -11881,7 +11937,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (bk."created_at", bk."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by bk."created_at" desc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'customerName' and coalesce(v_dir, 'asc') = 'asc' then
@@ -11907,7 +11963,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(coalesce(bk."customer_name", '')) >= (v_after ->> 0)::text and ((lower(coalesce(bk."customer_name", '')) > (v_after ->> 0)::text) or (lower(coalesce(bk."customer_name", '')) = (v_after ->> 0)::text and bk."id" < (v_after ->> 1)::uuid))))
       order by lower(coalesce(bk."customer_name", '')) asc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'customerName' and coalesce(v_dir, 'asc') = 'desc' then
@@ -11933,7 +11989,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(coalesce(bk."customer_name", '')), bk."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(coalesce(bk."customer_name", '')) desc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   end if;
@@ -12145,10 +12201,20 @@ create policy bsb_tenant_scope_delete on "better_supabase"."booking_waitlist_ent
 create index if not exists "booking_availability_tenant_idx" on "better_supabase"."booking_availability" ("tenant_id");
 create index if not exists "booking_exceptions_tenant_idx" on "better_supabase"."booking_exceptions" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."bookings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."booking_policies"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."booking_waitlist_entries"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block-data bookings
--- @bsb-hash sha256:01e1d19922ddc759d5754a0f61158ad5181bc611238d2a91dad9476309f95673
+-- @bsb-hash sha256:c55ed5fd8b39dd496e19c42b546963660cb2f456cef3aea561f2c224306d0d09
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -12157,14 +12223,14 @@ create index if not exists "booking_exceptions_tenant_idx" on "better_supabase".
 create extension if not exists "btree_gist" with schema "extensions";
 
 insert into better_supabase.blocks (name, version, mode)
-values ('bookings', 1, 'managed')
+values ('bookings', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
--- @bsb-block bookings@1 managed
--- @bsb-hash sha256:2c8e50334989c0d25ed5d590d96a312ce8045790fac5078c168e7148c98b22ba
+-- @bsb-block bookings@2 managed
+-- @bsb-hash sha256:a6a07e33abb5e3a496977776a34b24896826585e761a8285fc1f065f799944cd
 -- Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12456,6 +12522,11 @@ create policy bsb_booking_waitlist_entries_read on "better_supabase"."booking_wa
   for select to authenticated
   using ("org_id" = any(array(select better_supabase.tenant_ids_with('bookings.read'))) or "customer_id" = (select auth.uid()));
 
+
+alter table "better_supabase"."bookings" add constraint "bsb_bookings_bookings_customer_email_lower"
+  check ("customer_email" = lower("customer_email"));
+alter table "better_supabase"."booking_waitlist_entries" add constraint "bsb_bookings_waitlist_customer_email_lower"
+  check ("customer_email" = lower("customer_email"));
 
 -- The free seats of a resource over block, lowest first.
 create or replace function "better_supabase"."booking_free_seats"(resource uuid, block tstzrange)
@@ -13375,9 +13446,9 @@ begin
   end if;
   select * into v_policy from "better_supabase"."booking_policies" x where x."service_id" = get_booking_policy.service;
   if not found then
-    return jsonb_build_object('confirmation', 'auto', 'autoConfirmPercent', 100, 'depositAmount', 0, 'currency', null, 'unpaidHoldFor', '24:00:00', 'cancelWindow', '00:00:00', 'lateCancel', 'fee', 'lateCancelFee', 0, 'noShowFee', 0, 'waitlist', false, 'offerFor', '02:00:00', 'waitlistLock', '01:00:00') || jsonb_build_object('serviceId', get_booking_policy.service);
+    return jsonb_build_object('confirmation', 'auto', 'autoConfirmPercent', 100, 'depositAmount', '0', 'currency', null, 'unpaidHoldFor', '24:00:00', 'cancelWindow', '00:00:00', 'lateCancel', 'fee', 'lateCancelFee', '0', 'noShowFee', '0', 'waitlist', false, 'offerFor', '02:00:00', 'waitlistLock', '01:00:00') || jsonb_build_object('serviceId', get_booking_policy.service);
   end if;
-  return jsonb_build_object('confirmation', v_policy."confirmation", 'autoConfirmPercent', v_policy."auto_confirm_percent", 'depositAmount', v_policy."deposit_amount", 'currency', v_policy."currency", 'unpaidHoldFor', v_policy."unpaid_hold_for"::text, 'cancelWindow', v_policy."cancel_window"::text, 'lateCancel', v_policy."late_cancel", 'lateCancelFee', v_policy."late_cancel_fee", 'noShowFee', v_policy."no_show_fee", 'waitlist', v_policy."waitlist", 'offerFor', v_policy."offer_for"::text, 'waitlistLock', v_policy."waitlist_lock"::text) || jsonb_build_object('serviceId', get_booking_policy.service);
+  return jsonb_build_object('confirmation', v_policy."confirmation", 'autoConfirmPercent', v_policy."auto_confirm_percent", 'depositAmount', v_policy."deposit_amount"::text, 'currency', v_policy."currency", 'unpaidHoldFor', v_policy."unpaid_hold_for"::text, 'cancelWindow', v_policy."cancel_window"::text, 'lateCancel', v_policy."late_cancel", 'lateCancelFee', v_policy."late_cancel_fee"::text, 'noShowFee', v_policy."no_show_fee"::text, 'waitlist', v_policy."waitlist", 'offerFor', v_policy."offer_for"::text, 'waitlistLock', v_policy."waitlist_lock"::text) || jsonb_build_object('serviceId', get_booking_policy.service);
 end;
 $$;
 revoke execute on function "better_supabase"."get_booking_policy"(uuid) from public, anon;
@@ -13487,7 +13558,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'bookingId', x."booking_id", 'kind', x."kind", 'amount', x."amount", 'currency', x."currency", 'status', x."status", 'reference', x."reference", 'createdAt', x."created_at", 'settledAt', x."settled_at") order by x."created_at", x."id"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'bookingId', x."booking_id", 'kind', x."kind", 'amount', x."amount"::text, 'currency', x."currency", 'status', x."status", 'reference', x."reference", 'createdAt', x."created_at", 'settledAt', x."settled_at") order by x."created_at", x."id"), '[]'::jsonb)
   from "better_supabase"."booking_charges" x
   where x."booking_id" = list_booking_charges.booking
 $$;
@@ -13526,7 +13597,7 @@ begin
     raise exception 'settle a charge as paid or waived' using errcode = '22023', hint = 'BOOKING_STATUS_INVALID';
   end if;
   if v_charge."status" = settle_booking_charge.to_status then
-    return jsonb_build_object('id', v_charge."id", 'bookingId', v_charge."booking_id", 'kind', v_charge."kind", 'amount', v_charge."amount", 'currency', v_charge."currency", 'status', v_charge."status", 'reference', v_charge."reference", 'createdAt', v_charge."created_at", 'settledAt', v_charge."settled_at");
+    return jsonb_build_object('id', v_charge."id", 'bookingId', v_charge."booking_id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency", 'status', v_charge."status", 'reference', v_charge."reference", 'createdAt', v_charge."created_at", 'settledAt', v_charge."settled_at");
   end if;
   if v_charge."status" <> 'due' then
     raise exception 'the charge is already settled' using errcode = 'PT409', hint = 'BOOKING_CHARGE_SETTLED';
@@ -13550,7 +13621,7 @@ begin
       perform "better_supabase"."change_booking"(v_booking."id", 'confirmed', null, null);
     end if;
   end if;
-  return jsonb_build_object('id', v_charge."id", 'bookingId', v_charge."booking_id", 'kind', v_charge."kind", 'amount', v_charge."amount", 'currency', v_charge."currency", 'status', v_charge."status", 'reference', v_charge."reference", 'createdAt', v_charge."created_at", 'settledAt', v_charge."settled_at");
+  return jsonb_build_object('id', v_charge."id", 'bookingId', v_charge."booking_id", 'kind', v_charge."kind", 'amount', v_charge."amount"::text, 'currency', v_charge."currency", 'status', v_charge."status", 'reference', v_charge."reference", 'createdAt', v_charge."created_at", 'settledAt', v_charge."settled_at");
 end;
 $$;
 revoke execute on function "better_supabase"."settle_booking_charge"(uuid, text, text) from public, anon;
@@ -13948,7 +14019,7 @@ grant execute on function "better_supabase"."list_bookings_for_customer"(uuid, t
 -- list), from, to (the first value counts: bookings that overlap the window),
 -- archived (true adds archived bookings), search (customer name, email), sort
 -- (startsAt, createdAt, customerName), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function "better_supabase"."page_bookings"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -13962,7 +14033,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -13976,8 +14046,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'BOOKING_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'BOOKING_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'resourceId') then
@@ -14050,7 +14120,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(bk."during") >= (v_after ->> 0)::timestamptz and ((lower(bk."during") > (v_after ->> 0)::timestamptz) or (lower(bk."during") = (v_after ->> 0)::timestamptz and bk."id" < (v_after ->> 1)::uuid))))
       order by lower(bk."during") asc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -14076,7 +14146,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(bk."during"), bk."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by lower(bk."during") desc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -14102,7 +14172,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(bk."during") >= (v_after ->> 0)::timestamptz and ((lower(bk."during") > (v_after ->> 0)::timestamptz) or (lower(bk."during") = (v_after ->> 0)::timestamptz and bk."id" < (v_after ->> 1)::uuid))))
       order by lower(bk."during") asc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -14128,7 +14198,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(bk."during"), bk."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by lower(bk."during") desc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -14154,7 +14224,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (bk."created_at" >= (v_after ->> 0)::timestamptz and ((bk."created_at" > (v_after ->> 0)::timestamptz) or (bk."created_at" = (v_after ->> 0)::timestamptz and bk."id" < (v_after ->> 1)::uuid))))
       order by bk."created_at" asc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -14180,7 +14250,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (bk."created_at", bk."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by bk."created_at" desc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'customerName' and coalesce(v_dir, 'asc') = 'asc' then
@@ -14206,7 +14276,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(coalesce(bk."customer_name", '')) >= (v_after ->> 0)::text and ((lower(coalesce(bk."customer_name", '')) > (v_after ->> 0)::text) or (lower(coalesce(bk."customer_name", '')) = (v_after ->> 0)::text and bk."id" < (v_after ->> 1)::uuid))))
       order by lower(coalesce(bk."customer_name", '')) asc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   elsif v_sort = 'customerName' and coalesce(v_dir, 'asc') = 'desc' then
@@ -14232,7 +14302,7 @@ begin
         and (v_search is null or bk."customer_name" ilike v_search or bk."customer_email" ilike v_search)
         and (v_after is null or (lower(coalesce(bk."customer_name", '')), bk."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(coalesce(bk."customer_name", '')) desc, bk."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) bk
   ) p;
   end if;
@@ -14444,10 +14514,20 @@ create policy bsb_tenant_scope_delete on "better_supabase"."booking_waitlist_ent
 create index "booking_availability_tenant_idx" on "better_supabase"."booking_availability" ("org_id");
 create index "booking_exceptions_tenant_idx" on "better_supabase"."booking_exceptions" ("org_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."bookings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."booking_policies"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."booking_waitlist_entries"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_073_bookings.sql
 -- better-supabase module: bookings
 -- @bsb-block-data bookings
--- @bsb-hash sha256:01e1d19922ddc759d5754a0f61158ad5181bc611238d2a91dad9476309f95673
+-- @bsb-hash sha256:c55ed5fd8b39dd496e19c42b546963660cb2f456cef3aea561f2c224306d0d09
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -14456,6 +14536,6 @@ create index "booking_exceptions_tenant_idx" on "better_supabase"."booking_excep
 create extension if not exists "btree_gist" with schema "extensions";
 
 insert into better_supabase.blocks (name, version, mode)
-values ('bookings', 1, 'managed')
+values ('bookings', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

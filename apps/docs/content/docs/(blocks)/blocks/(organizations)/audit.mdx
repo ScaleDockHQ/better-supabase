@@ -42,6 +42,10 @@ const id = await audit
   .orThrow();
 ```
 
+The row trigger records an agent or OAuth client acting for the user in
+`metadata.actor` (`kind`, `id`, `clientId`), and fills `impersonatedBy` only
+for a support session or `actingAs` impersonation.
+
 Its fields are the arguments of `audit_event`. `actorId`, `actorKind`,
 `actorLabel`, `ip`, `userAgent`, `sessionId`, `requestId` and `scope` count
 only for the service role and direct admin connections; any other caller
@@ -390,22 +394,10 @@ const page = await audit
 // page.total: 12
 ```
 
-A table with page numbers opens page N with `offset` next to `count`:
-
-```ts
-const page = await audit
-  .list({
-    organizationId,
-    limit: 25,
-    offset: (pageNumber - 1) * 25,
-    count: true,
-  })
-  .orThrow();
-// page.entries: the entries of that page; page.total: every match
-```
-
-`offset` skips that many entries after the filters (and after `before`, when
-both are set), and `export` takes it too, to start an export at that entry.
+Pages are keyset pages: `cursor` continues after the last entry of the
+previous page, so a deep page never scans the entries before it. There is no
+`offset` and no page number: a table shows `page.total` and moves on with
+`page.next`.
 
 `export` takes the same filters, `search` and `order`. Restricted details (row snapshots, IP, user agent) are
 never in the list. `audit.reveal(entryId)` returns them for a member with the
@@ -698,10 +690,23 @@ adopted logs and CSV.
 `format: "ocsf"` maps each entry to an
 [OCSF](https://schema.ocsf.io/1.9.0) event (`SPEC_PINS.ocsf`). Row changes
 are Entity Management (`class_uid` 3004) with the table and record as the
-`entity`; `audit_event()` entries are API Activity (6003) with the event type
-as `api.operation`. The activity comes from the event type's last segment:
-`created` is Create, `exported` is Read, `renamed` is Update and `revoked` is
-Delete; anything else is Other (99) with the event type as `activity_name`.
+`entity`. An `audit_event()` entry takes the class of its event type, which
+`ocsfClassOf(eventType)` returns:
+
+| Event types                                                                                     | Class                   | Activities                                                                                                    |
+| ----------------------------------------------------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `*.signed_in`, `session.created`, `*.signed_out`, `session.revoked`                             | Authentication (3002)   | Logon (1), Logoff (2)                                                                                         |
+| `impersonation.*`, `support_session.*`                                                          | Authentication (3002)   | Account Switch (7)                                                                                            |
+| `organization.member_*`, `organization.role_*`, `invitation.*`, `user.*`, `service_principal.*` | User Management (3007)  | Create, Delete, Enable, Disable, Assign Roles (16), Remove Roles (17), Other                                  |
+| `mfa*.enrolled`, `mfa*.unenrolled`                                                              | User Management (3007)  | Enable MFA Factors (12), Disable MFA Factors (13)                                                             |
+| `api_key.created`, `api_key.rotated`, `api_key.revoked`                                         | User Management (3007)  | Add Programmatic Credentials (18), Remove Programmatic Credentials (19)                                       |
+| `role.*`, `<name>_role.*`, `role_permission.*`                                                  | Role Management (3008)  | Create, Update, Delete, Assign Privileges (4), Remove Privileges (5)                                          |
+| `team_member.added`, `team_member.deleted`                                                      | Group Management (3006) | Add User (3), Remove User (4)                                                                                 |
+| anything else                                                                                   | API Activity (6003)     | from the last segment: `created` Create, `exported` Read, `renamed` Update, `revoked` Delete, else Other (99) |
+
+An identity event carries the record as `user` (or `iam_role` for a role) and
+keeps its event type in `unmapped.event_type`; an API Activity event carries it
+as `api.operation`. Other (99) sets `activity_name` to the event type.
 `toOcsf(entry, product)` maps one entry.
 
 ## Retention

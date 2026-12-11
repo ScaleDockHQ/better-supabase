@@ -1,6 +1,6 @@
 -- better-supabase module: dam
--- @bsb-block dam@1 managed
--- @bsb-hash sha256:df7f247bdbb6361a8ab063fa9ec839c02eb6373f5c9c6192dfc3686ca84d038e
+-- @bsb-block dam@2 managed
+-- @bsb-hash sha256:80da20ed3a051d1a14f8d8add0d1a33ae65bbe12909760d1223a60a4e90c28c6
 -- Renditions of drive files (thumbnails and web sizes made through the drive's preview renderers) and usage rights with a territory, a channel and an expiry date, with a reminder before a right ends.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -16,7 +16,7 @@ create table "better_supabase"."dam_renditions" (
   "node_id" uuid not null,
   "kind" text not null constraint bsb_dam_renditions_kind_check check ("kind" ~ '^[a-z][a-z0-9_]{0,40}$'),
   "status" text not null default 'ready' constraint bsb_dam_renditions_status_check check ("status" in ('pending', 'ready', 'failed')),
-  "format" text constraint bsb_dam_renditions_format_check check ("format" is null or length("format") <= 20),
+  "format" text,
   "width" integer constraint bsb_dam_renditions_width_check check ("width" is null or "width" > 0),
   "height" integer constraint bsb_dam_renditions_height_check check ("height" is null or "height" > 0),
   "size_bytes" bigint constraint bsb_dam_renditions_size_bytes_check check ("size_bytes" is null or "size_bytes" >= 0),
@@ -26,6 +26,9 @@ create table "better_supabase"."dam_renditions" (
   "updated_at" timestamptz not null default now(),
   unique ("tenant_id", "node_id", "kind")
 );
+-- The rendition's full media type (RFC 6838), such as image/webp.
+alter table "better_supabase"."dam_renditions" add constraint "bsb_dam_renditions_format"
+  check ("format" is null or "format" ~ '^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$');
 alter table "better_supabase"."dam_renditions" enable row level security;
 revoke all on "better_supabase"."dam_renditions" from public, anon, authenticated;
 grant select on "better_supabase"."dam_renditions" to authenticated;
@@ -41,7 +44,7 @@ create table "better_supabase"."dam_usage_rights" (
   "tenant_id" uuid not null,
   "node_id" uuid not null,
   "licensee" text not null constraint bsb_dam_usage_rights_licensee_check check (length("licensee") >= 1 and length("licensee") <= 200),
-  "territory" text constraint bsb_dam_usage_rights_territory_check check ("territory" is null or length("territory") >= 1 and length("territory") <= 100),
+  "territory" text,
   "channel" text constraint bsb_dam_usage_rights_channel_check check ("channel" is null or length("channel") >= 1 and length("channel") <= 100),
   "starts_on" date not null default current_date,
   "expires_on" date,
@@ -53,6 +56,10 @@ create table "better_supabase"."dam_usage_rights" (
   "created_at" timestamptz not null default now(),
   constraint bsb_dam_usage_rights_check check ("expires_on" is null or "expires_on" >= "starts_on")
 );
+-- A territory is an ISO 3166-1 alpha-2 code or EU. Rights from before the
+-- check keep their text; NOT VALID skips them.
+alter table "better_supabase"."dam_usage_rights" add constraint "bsb_dam_rights_territory"
+  check ("territory" is null or "territory" ~ '^(?:EU|AD|AE|AF|AG|AI|AL|AM|AO|AQ|AR|AS|AT|AU|AW|AX|AZ|BA|BB|BD|BE|BF|BG|BH|BI|BJ|BL|BM|BN|BO|BQ|BR|BS|BT|BV|BW|BY|BZ|CA|CC|CD|CF|CG|CH|CI|CK|CL|CM|CN|CO|CR|CU|CV|CW|CX|CY|CZ|DE|DJ|DK|DM|DO|DZ|EC|EE|EG|EH|ER|ES|ET|FI|FJ|FK|FM|FO|FR|GA|GB|GD|GE|GF|GG|GH|GI|GL|GM|GN|GP|GQ|GR|GS|GT|GU|GW|GY|HK|HM|HN|HR|HT|HU|ID|IE|IL|IM|IN|IO|IQ|IR|IS|IT|JE|JM|JO|JP|KE|KG|KH|KI|KM|KN|KP|KR|KW|KY|KZ|LA|LB|LC|LI|LK|LR|LS|LT|LU|LV|LY|MA|MC|MD|ME|MF|MG|MH|MK|ML|MM|MN|MO|MP|MQ|MR|MS|MT|MU|MV|MW|MX|MY|MZ|NA|NC|NE|NF|NG|NI|NL|NO|NP|NR|NU|NZ|OM|PA|PE|PF|PG|PH|PK|PL|PM|PN|PR|PS|PT|PW|PY|QA|RE|RO|RS|RU|RW|SA|SB|SC|SD|SE|SG|SH|SI|SJ|SK|SL|SM|SN|SO|SR|SS|ST|SV|SX|SY|SZ|TC|TD|TF|TG|TH|TJ|TK|TL|TM|TN|TO|TR|TT|TV|TW|TZ|UA|UG|UM|US|UY|UZ|VA|VC|VE|VG|VI|VN|VU|WF|WS|YE|YT|ZA|ZM|ZW)$') not valid;
 create index "dam_usage_rights_list_idx" on "better_supabase"."dam_usage_rights" ("tenant_id", (coalesce("expires_on", 'infinity'::date)), "id");
 create index "dam_usage_rights_node_idx" on "better_supabase"."dam_usage_rights" ("tenant_id", "node_id");
 create index "dam_usage_rights_expiry_idx" on "better_supabase"."dam_usage_rights" ("expires_on") where "revoked_at" is null and "expires_on" is not null;
@@ -107,7 +114,7 @@ begin
       "error" = excluded."error", "updated_at" = now()
     returning * into v_row;
   exception when check_violation or not_null_violation or invalid_text_representation or numeric_value_out_of_range then
-    raise exception 'a rendition has a format of up to 20 characters, a width and height above 0, a size of 0 or more and a path of up to 1000 characters' using errcode = '22023', hint = 'DAM_INVALID';
+    raise exception 'a rendition has a media type such as image/webp as its format, a width and height above 0, a size of 0 or more and a path of up to 1000 characters' using errcode = '22023', hint = 'DAM_INVALID';
   end;
   perform "better_supabase".emit_event('dam_rendition.recorded', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'nodeId', v_row."node_id", 'kind', v_row."kind", 'status', v_row."status"), 'dam-renditions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/dam');
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'nodeId', v_row."node_id", 'kind', v_row."kind", 'status', v_row."status", 'format', v_row."format", 'width', v_row."width", 'height', v_row."height", 'sizeBytes', v_row."size_bytes", 'path', v_row."path", 'error', v_row."error", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
@@ -173,7 +180,7 @@ begin
   begin
     insert into "better_supabase"."dam_usage_rights" ("tenant_id", "node_id", "licensee", "territory", "channel", "starts_on", "expires_on", "note", "created_by")
     values (grant_usage_right.tenant, (grant_usage_right.input ->> 'nodeId')::uuid, trim(grant_usage_right.input ->> 'licensee'),
-      nullif(trim(grant_usage_right.input ->> 'territory'), ''), nullif(trim(grant_usage_right.input ->> 'channel'), ''),
+      nullif(upper(trim(grant_usage_right.input ->> 'territory')), ''), nullif(trim(grant_usage_right.input ->> 'channel'), ''),
       coalesce((grant_usage_right.input ->> 'startsOn')::date, current_date), (grant_usage_right.input ->> 'expiresOn')::date,
       nullif(trim(grant_usage_right.input ->> 'note'), ''), auth.uid())
     returning * into v_row;
@@ -270,8 +277,8 @@ grant execute on function "better_supabase"."get_usage_right"(uuid) to authentic
 
 -- Usage rights, soonest expiry first. filters is { nodeId, status: 'upcoming'
 -- | 'active' | 'expired' | 'revoked' (nodeId and status each a value or a list of
--- them), expiringWithinDays, sort, direction, facet, count, limit, after, offset,
--- paged, total, totalCap } (ADR 0749).
+-- them), expiringWithinDays, sort, direction, facet, count, limit, after, paged,
+-- total, totalCap } (ADR 0749).
 create or replace function "better_supabase"."list_usage_rights"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -283,7 +290,6 @@ as $$
 declare
   v_filters jsonb := coalesce(list_usage_rights.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -301,8 +307,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_usage_rights.tenant is not null and coalesce(better_supabase.can('tenant', list_usage_rights.tenant, 'dam.read'), false))) then
     raise exception 'not allowed to read usage rights' using errcode = '42501', hint = 'DAM_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DAM_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DAM_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -360,7 +366,7 @@ begin
         and (v_expiring is null or (x."revoked_at" is null and x."expires_on" is not null and x."expires_on" between current_date and current_date + v_expiring))
         and (v_after is null or (coalesce(x."expires_on", 'infinity'::date), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."expires_on", 'infinity'::date) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -381,7 +387,7 @@ begin
         and (v_expiring is null or (x."revoked_at" is null and x."expires_on" is not null and x."expires_on" between current_date and current_date + v_expiring))
         and (v_after is null or (coalesce(x."expires_on", 'infinity'::date) <= (v_after ->> 0)::date and ((coalesce(x."expires_on", 'infinity'::date) < (v_after ->> 0)::date) or (coalesce(x."expires_on", 'infinity'::date) = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."expires_on", 'infinity'::date) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'expiresOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -402,7 +408,7 @@ begin
         and (v_expiring is null or (x."revoked_at" is null and x."expires_on" is not null and x."expires_on" between current_date and current_date + v_expiring))
         and (v_after is null or (coalesce(x."expires_on", 'infinity'::date), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."expires_on", 'infinity'::date) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'expiresOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -423,7 +429,7 @@ begin
         and (v_expiring is null or (x."revoked_at" is null and x."expires_on" is not null and x."expires_on" between current_date and current_date + v_expiring))
         and (v_after is null or (coalesce(x."expires_on", 'infinity'::date) <= (v_after ->> 0)::date and ((coalesce(x."expires_on", 'infinity'::date) < (v_after ->> 0)::date) or (coalesce(x."expires_on", 'infinity'::date) = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."expires_on", 'infinity'::date) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'desc') = 'asc' then
@@ -444,7 +450,7 @@ begin
         and (v_expiring is null or (x."revoked_at" is null and x."expires_on" is not null and x."expires_on" between current_date and current_date + v_expiring))
         and (v_after is null or (coalesce(x."starts_on", '-infinity'::date), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."starts_on", '-infinity'::date) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'desc') = 'desc' then
@@ -465,7 +471,7 @@ begin
         and (v_expiring is null or (x."revoked_at" is null and x."expires_on" is not null and x."expires_on" between current_date and current_date + v_expiring))
         and (v_after is null or (coalesce(x."starts_on", '-infinity'::date) <= (v_after ->> 0)::date and ((coalesce(x."starts_on", '-infinity'::date) < (v_after ->> 0)::date) or (coalesce(x."starts_on", '-infinity'::date) = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."starts_on", '-infinity'::date) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -513,7 +519,7 @@ begin
   select * into v_row from "better_supabase"."dam_usage_rights" x
   where x."tenant_id" = check_usage.tenant and x."node_id" = check_usage.node_id
     and case when x."revoked_at" is not null then 'revoked' when x."starts_on" > v_day then 'upcoming' when x."expires_on" is not null and x."expires_on" < v_day then 'expired' else 'active' end = 'active'
-    and (x."territory" is null or x."territory" = v_filters ->> 'territory')
+    and (x."territory" is null or x."territory" = upper(v_filters ->> 'territory'))
     and (x."channel" is null or x."channel" = v_filters ->> 'channel')
   order by x."expires_on" desc nulls first, x."id"
   limit 1;
@@ -621,6 +627,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."dam_renditions" as r
 create policy bsb_tenant_scope_delete on "better_supabase"."dam_renditions" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."dam_renditions"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger "bsb_search_dam_usage_right_index"
   after insert or delete on "better_supabase"."dam_usage_rights"
   for each row execute function "better_supabase"."search_index_row"('dam_usage_right', 'id');

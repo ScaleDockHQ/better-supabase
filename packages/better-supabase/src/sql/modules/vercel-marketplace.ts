@@ -9,8 +9,11 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { CURRENCY_PATTERN, matches, whenColumn } from "../codes.ts";
 import { createdOrUpdated } from "../event-verbs.ts";
+import { minorUnitsOf } from "../money-sql.ts";
 import {
+  ensureCheck,
   fail,
   lockTable,
   schemaPreamble,
@@ -122,7 +125,7 @@ const NAMES: BlockSqlNames = {
         state: "state",
         periodStart: "period_starts_at",
         periodEnd: "period_ends_at",
-        total: "total",
+        totalMinor: "total_minor",
         currency: "currency",
         items: "items",
         eventAt: "event_at",
@@ -209,7 +212,7 @@ function build(ctx: BlockSqlContext): string {
   const pc = column("plans");
   const vc = column("invoices");
   const mc = column("meterReports");
-  const currency = sqlString(ctx.text("currency", "usd"));
+  const currency = sqlString(invoiceCurrency(ctx));
 
   // A null column is a table constraint.
   const create = (
@@ -327,8 +330,11 @@ function build(ctx: BlockSqlContext): string {
     ],
     ["periodStart", "record_marketplace_invoice.period_start"],
     ["periodEnd", "record_marketplace_invoice.period_end"],
-    ["total", "coalesce(record_marketplace_invoice.total, 0)"],
-    ["currency", `coalesce(record_marketplace_invoice.currency, ${currency})`],
+    ["totalMinor", "coalesce(record_marketplace_invoice.total_minor, 0)"],
+    [
+      "currency",
+      `coalesce(upper(record_marketplace_invoice.currency), ${currency})`,
+    ],
     ["items", "coalesce(record_marketplace_invoice.items, '[]'::jsonb)"],
     ["eventAt", "coalesce(record_marketplace_invoice.event_at, now())"],
   ]);
@@ -434,13 +440,13 @@ ${create("invoices", [
   ["state", "text not null default 'pending'"],
   ["periodStart", "timestamptz"],
   ["periodEnd", "timestamptz"],
-  ["total", "numeric not null default 0"],
+  ["totalMinor", "bigint not null default 0"],
   ["currency", `text not null default ${currency}`],
   ["items", "jsonb not null default '[]'::jsonb"],
   ["eventAt", "timestamptz not null default now()"],
   ["createdAt", "timestamptz not null default now()"],
   [null, `unique (${vc("installation")}, ${vc("externalId")})`],
-])}${stamp("invoices")}${unique("invoices", "external", ["installation", "externalId"])}
+])}${ctx.owns("invoices") ? `\n${ensureCheck(v, "bsb_vercel_marketplace_invoice_currency", matches(vc("currency"), CURRENCY_PATTERN))}` : ""}${stamp("invoices")}${unique("invoices", "external", ["installation", "externalId"])}
 ${lockTable(v)}
 
 ${create("meterReports", [
@@ -604,9 +610,11 @@ begin${guard}
 end;
 $$;
 
--- Stores an invoice Vercel sent, or its newer state. An older event never
--- overwrites a newer one (event_at guard), so redelivery in any order is safe.
-create or replace function ${fn("record_marketplace_invoice")}(configuration_id text, external_id text, state text, period_start timestamptz default null, period_end timestamptz default null, total numeric default null, currency text default null, items jsonb default null, event_at timestamptz default now())
+-- Stores an invoice Vercel sent, or its newer state. total_minor is the total
+-- in the currency's minor units. An older event never overwrites a newer one
+-- (event_at guard), so redelivery in any order is safe.
+drop function if exists ${fn("record_marketplace_invoice")}(text, text, text, timestamptz, timestamptz, numeric, text, jsonb, timestamptz);
+create or replace function ${fn("record_marketplace_invoice")}(configuration_id text, external_id text, state text, period_start timestamptz default null, period_end timestamptz default null, total_minor bigint default null, currency text default null, items jsonb default null, event_at timestamptz default now())
 returns jsonb
 language plpgsql
 security definer
@@ -637,8 +645,8 @@ begin${guard}
         `coalesce(excluded.${vc("periodEnd")}, ${v}.${vc("periodEnd")})`,
       ],
       [
-        "total",
-        `case when record_marketplace_invoice.total is null then ${v}.${vc("total")} else excluded.${vc("total")} end`,
+        "totalMinor",
+        `case when record_marketplace_invoice.total_minor is null then ${v}.${vc("totalMinor")} else excluded.${vc("totalMinor")} end`,
       ],
       [
         "currency",
@@ -666,7 +674,7 @@ begin${guard}
       },
     })}
   end if;
-  return ${json("invoices", "v_row")};
+  return ${json("invoices", "v_row")} || jsonb_build_object('total_minor', v_row.${vc("totalMinor")}::text);
 end;
 $$;
 
@@ -963,7 +971,7 @@ ${serviceGrant(`${fn("marketplace_installation")}(text)`)}
 ${serviceGrant(`${fn("delete_marketplace_installation")}(text)`)}
 ${serviceGrant(`${fn("upsert_marketplace_plan")}(text, text, text, jsonb)`)}
 ${serviceGrant(`${fn("upsert_marketplace_resource")}(text, text, text, text, text, jsonb)`)}
-${serviceGrant(`${fn("record_marketplace_invoice")}(text, text, text, timestamptz, timestamptz, numeric, text, jsonb, timestamptz)`)}
+${serviceGrant(`${fn("record_marketplace_invoice")}(text, text, text, timestamptz, timestamptz, bigint, text, jsonb, timestamptz)`)}
 ${serviceGrant(`${fn("record_marketplace_meter_report")}(text, text, timestamptz, timestamptz, numeric, text)`)}
 ${serviceGrant(`${fn("mark_marketplace_meter_reported")}(uuid[])`)}
 ${serviceGrant(`${fn("unreported_marketplace_meter_reports")}(text)`)}
@@ -1010,7 +1018,7 @@ function contract(): readonly BlockSqlContractFunction[] {
         "text",
         "timestamptz",
         "timestamptz",
-        "numeric",
+        "bigint",
         "text",
         "jsonb",
         "timestamptz",
@@ -1065,6 +1073,48 @@ function contract(): readonly BlockSqlContractFunction[] {
   ];
 }
 
+/**
+ * `options.currency`, the currency of an invoice whose event names none, as an
+ * upper case ISO 4217 code. Default `USD`.
+ */
+function invoiceCurrency(ctx: BlockSqlContext): string {
+  const code = ctx.text("currency", "USD").toUpperCase();
+
+  if (!/^[A-Z]{3}$/.test(code)) {
+    throw new TypeError(
+      `blocks['vercel-marketplace'].options.currency must be an ISO 4217 code such as USD, not "${code}"`,
+    );
+  }
+
+  return code;
+}
+
+/**
+ * Version 3 to 4: `marketplace_invoices.total numeric` becomes `total_minor
+ * bigint` in the minor units of the invoice's currency, and the currency is an
+ * upper case ISO 4217 code with `USD` as its default.
+ */
+function invoiceTotalUpgrade(ctx: BlockSqlContext): string {
+  if (!ctx.owns("invoices")) {
+    return "";
+  }
+
+  const invoices = ctx.table("invoices");
+  const currency = ctx.col("invoices", "currency");
+  const minor = ctx.col("invoices", "totalMinor");
+
+  return `update ${invoices} set ${currency} = upper(${currency}) where ${currency} <> upper(${currency});
+alter table ${invoices} alter column ${currency} set default ${sqlString(invoiceCurrency(ctx))};
+${whenColumn(
+  ctx,
+  "invoices",
+  "total",
+  `alter table ${invoices} add column if not exists ${minor} bigint not null default 0;
+update ${invoices} set ${minor} = round(total * power(10::numeric, ${minorUnitsOf(currency)}))::bigint where ${minorUnitsOf(currency)} is not null;
+alter table ${invoices} drop column total;`,
+)}`;
+}
+
 export const VERCEL_MARKETPLACE: BlockSqlDefinition = {
   name: "vercel-marketplace",
   title: "Vercel Marketplace",
@@ -1073,7 +1123,15 @@ export const VERCEL_MARKETPLACE: BlockSqlDefinition = {
   requires: [],
   integrates: ["outbox", "audit"],
   target: "schema",
-  version: 3,
+  version: 4,
+  upgrades: [
+    {
+      from: 3,
+      description:
+        "marketplace_invoices.total numeric becomes total_minor bigint in the minor units of the invoice's currency, and the currency is an upper case ISO 4217 code (default USD, checked). The step upper-cases stored currencies and converts each stored total with its currency's minor units; record_marketplace_invoice takes total_minor bigint instead of total numeric.",
+      sql: invoiceTotalUpgrade,
+    },
+  ],
   names: NAMES,
   contract,
   build,

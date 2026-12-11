@@ -27,7 +27,7 @@ const setup = (person: string): string =>
     ),
     seed(
       "notice",
-      `insert into ${T}.moderation_notices (tenant_id, subject_type, subject_id, explanation, notifier_id, item_id) values ('${OTHER}', 'note', 'n1', 'Unlawful', '${person}', $item)`,
+      `insert into ${T}.moderation_notices (tenant_id, subject_type, subject_id, explanation, notifier_id, good_faith, item_id) values ('${OTHER}', 'note', 'n1', 'Unlawful', '${person}', true, $item)`,
     ),
     seed(
       "appeal",

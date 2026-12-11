@@ -125,9 +125,8 @@ export interface AuditListOptions {
   readonly until?: Temporal.Instant;
   /** `page.next` of the previous page; `undefined` starts at the newest. */
   readonly cursor?: AuditCursor | undefined;
-  /** Default 50, at most 1000. */
+  /** Default 50, at most 1000. Page on with `cursor`; there is no offset. */
   readonly limit?: number;
-  readonly offset?: number;
 }
 
 export interface AuditPage<Columns extends AuditColumns = AuditColumns> {
@@ -572,7 +571,6 @@ export function createAudit<Columns extends AuditColumns = AuditColumns>(
         cursor_id: cursor?.id,
         max_items: limit,
         ascending: list.order === "asc",
-        skip: list.offset,
         ...(list.fields === undefined ? {} : { entry_fields: list.fields }),
       },
       (value): AuditPage<Columns> => {
@@ -639,13 +637,7 @@ export function createAudit<Columns extends AuditColumns = AuditColumns>(
     const encoder = new TextEncoder();
     let before: AuditCursor | undefined;
 
-    const {
-      offset: start,
-      columns,
-      preamble,
-      formatRow,
-      ...filters
-    } = exporting;
+    const { columns, preamble, formatRow, ...filters } = exporting;
 
     const csv = {
       ...(columns === undefined ? {} : { columns }),
@@ -654,7 +646,6 @@ export function createAudit<Columns extends AuditColumns = AuditColumns>(
     };
 
     const reveals = format === "csv" && revealsDetails(columns);
-    let offset = start;
     let header = format === "csv";
     let done = false;
 
@@ -667,11 +658,8 @@ export function createAudit<Columns extends AuditColumns = AuditColumns>(
         const page = await list({
           ...filters,
           ...(before ? { cursor: before } : {}),
-          ...(offset === undefined ? {} : { offset }),
           limit: exporting.batch ?? 500,
         });
-
-        offset = undefined;
 
         if (!page.ok) {
           done = true;

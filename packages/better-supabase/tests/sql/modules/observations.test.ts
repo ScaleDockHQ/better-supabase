@@ -26,6 +26,19 @@ const sqlOf = (
     .join("\n");
 
 describe("observations module", () => {
+  it("stores the FHIR statuses and an ingested reading's own status", () => {
+    const sql = sqlOf();
+
+    expect(sql).toContain(
+      "in ('registered', 'preliminary', 'final', 'amended', 'corrected', 'cancelled', 'entered_in_error')",
+    );
+    expect(sql).toContain(
+      "if coalesce(v_item ->> 'status', 'final') not in ('registered', 'preliminary', 'final', 'corrected', 'cancelled') then",
+    );
+    expect(sql).toContain(`"status" in ('final', 'corrected')`);
+    expect(sql).not.toContain(`"status" = 'final'`);
+  });
+
   it("keeps the vital signs out unless defaults is vitals", () => {
     expect(sqlOf()).not.toContain("8867-4");
 

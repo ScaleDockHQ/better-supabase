@@ -138,7 +138,11 @@ describe("toFhirObservation", () => {
   });
 
   it.each([
+    ["registered", "registered"],
+    ["preliminary", "preliminary"],
     ["amended", "amended"],
+    ["corrected", "corrected"],
+    ["cancelled", "cancelled"],
     ["entered_in_error", "entered-in-error"],
   ] as const)("maps the %s status", (status, expected) => {
     expect(toFhirObservation({ ...base, status }).status).toBe(expected);
@@ -412,11 +416,35 @@ describe("fromFhirObservation", () => {
     ).toBe(false);
   });
 
+  it.each([
+    ["preliminary", "preliminary"],
+    ["amended", "corrected"],
+    ["corrected", "corrected"],
+    ["cancelled", "cancelled"],
+  ] as const)("imports the %s status as %s", (status, stored) => {
+    const result = fromFhirObservation(
+      observation({
+        status,
+        code: coded("8867-4", LOINC),
+        valueQuantity: { value: 72, code: "/min" },
+      }),
+      { subjectType: "client", definitions },
+    );
+
+    expect(result.ok ? result.data.status : undefined).toBe(stored);
+  });
+
+  it("writes a UCUM code only for a UCUM unit", () => {
+    expect(
+      toFhirObservation({ ...base, unit: "beats per minute" }).valueQuantity,
+    ).toEqual({ value: base.value, unit: "beats per minute" });
+  });
+
   it("lists every problem of a resource it can't store", () => {
     const result = fromFhirObservation(
       {
         resourceType: "Observation",
-        status: "registered",
+        status: "unknown",
         code: coded("unknown"),
         subject: { reference: "#contained" },
         effectiveDateTime: "2026-10-30",

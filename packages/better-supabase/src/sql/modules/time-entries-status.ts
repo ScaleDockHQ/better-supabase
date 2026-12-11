@@ -10,6 +10,7 @@ import {
   conflict,
 } from "../shared.ts";
 import { deciderCall, writerCall } from "./direct-approver.ts";
+import { keysetBefore } from "./keyset.ts";
 import { atOnceSql, timesheetAtOnce } from "./time-entries-options.ts";
 import { entryLive } from "./time-entries-owner.ts";
 
@@ -560,7 +561,10 @@ $$;
 ${userGrant(`${fn("withdraw_timesheet")}(uuid)`)}
 
 -- Newest week first: the caller's timesheets, or everyone's with the read permission.
-${by ? `drop function if exists ${fn("list_timesheets")}(${ctx.idType}, uuid, text, integer, date);\n` : ""}create or replace function ${fn("list_timesheets")}(tenant ${ctx.idType}, user_id uuid default null, status text default null, page_size integer default 50, before date default null${ownerParam})
+-- before and before_id (the last timesheet's week and id) page back.
+drop function if exists ${fn("list_timesheets")}(${ctx.idType}, uuid, text, integer, date);
+drop function if exists ${fn("list_timesheets")}(${ctx.idType}, uuid, text, integer, date, uuid);
+create or replace function ${fn("list_timesheets")}(tenant ${ctx.idType}, user_id uuid default null, status text default null, page_size integer default 50, before date default null${ownerParam}, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -584,9 +588,9 @@ begin
   end if;`
       : ""
   }
-  select coalesce(jsonb_agg(q.item order by q.week desc, q.created desc), '[]'::jsonb) into v_rows
+  select coalesce(jsonb_agg(q.item order by q.week desc, q.id desc), '[]'::jsonb) into v_rows
   from (
-    select ${json("s")} as item, s.${t("week")} as week, s.${t("createdAt")} as created
+    select ${json("s")} as item, s.${t("week")} as week, s.${t("id")} as id
     from ${timesheets} s
     where s.${t("tenant")} = list_timesheets.tenant
       and ${
@@ -595,13 +599,13 @@ begin
           : `(case when v_reader then list_timesheets.user_id is null or s.${t("user")} = list_timesheets.user_id else s.${t("user")} = auth.uid() end)`
       }
       and (list_timesheets.status is null or (${label("s")})::text = list_timesheets.status)
-      and (list_timesheets.before is null or s.${t("week")} < list_timesheets.before)
-    order by s.${t("week")} desc, s.${t("createdAt")} desc
+      and ${keysetBefore(`s.${t("week")}`, `s.${t("id")}`, "list_timesheets.before", "list_timesheets.before_id")}
+    order by s.${t("week")} desc, s.${t("id")} desc
     limit ${pageSize("list_timesheets.page_size", 50, 200)}
   ) q;
   return v_rows;
 end;
 $$;
-${userGrant(`${fn("list_timesheets")}(${ctx.idType}, uuid, text, integer, date${ownerType})`)}
+${userGrant(`${fn("list_timesheets")}(${ctx.idType}, uuid, text, integer, date${ownerType}, uuid)`)}
 `;
 }

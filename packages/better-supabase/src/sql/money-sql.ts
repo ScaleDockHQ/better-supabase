@@ -23,10 +23,6 @@ export const int8Text = (alias: string, columns: readonly string[]): string =>
  * for.
  */
 export function currencyMinorUnitsFunction(name: string): string {
-  const rows = Object.entries(ISO_4217_MINOR_UNITS)
-    .map(([code, units]) => `(${sqlString(code)}, ${String(units)})`)
-    .join(", ");
-
   return `create or replace function ${name}(code text)
 returns integer
 language sql
@@ -34,7 +30,20 @@ immutable
 parallel safe
 set search_path = ''
 as $$
-  select c.units from (values ${rows}) as c (code, units) where c.code = $1
+  select c.units from (values ${minorUnitRows()}) as c (code, units) where c.code = $1
 $$;
 grant execute on function ${name}(text) to anon, authenticated, service_role;`;
 }
+
+const minorUnitRows = (): string =>
+  Object.entries(ISO_4217_MINOR_UNITS)
+    .map(([code, units]) => `(${sqlString(code)}, ${String(units)})`)
+    .join(", ");
+
+/**
+ * The minor units of the currency code `code` (a SQL expression) as a scalar
+ * subquery, or null for a code the pinned list doesn't carry. Upgrade steps use
+ * it to turn a stored decimal into minor units without a module function.
+ */
+export const minorUnitsOf = (code: string): string =>
+  `(select c.units from (values ${minorUnitRows()}) as c (code, units) where c.code = ${code})`;

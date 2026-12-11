@@ -34,6 +34,27 @@ export type CalendarAccessFunctions = {
   readonly share?: CalendarAccessHook;
 };
 
+/** `blocks.calendar.options.workingHours`. */
+export type CalendarWorkingHoursOptions = {
+  /**
+   * `"employee"` keys working hours by a row of the employees block, so staff
+   * without an account have hours. Default `"user"`.
+   */
+  readonly owner?: "user" | "employee";
+  /**
+   * Weeks in the rota, 1 to 4. With 2 or more each stretch carries a `week`,
+   * counted from `cycleAnchor`. Default 1.
+   */
+  readonly cycleWeeks?: number;
+  /** The Monday week 1 starts on, `YYYY-MM-DD`. Default `2001-01-01`. */
+  readonly cycleAnchor?: string;
+  /**
+   * An organization default week with breaks (`calendar_default_hours`), which
+   * free/busy uses for people who set no hours of their own. Default `false`.
+   */
+  readonly defaults?: boolean;
+};
+
 /** `blocks.calendar.options`. */
 export type CalendarSqlOptions = {
   /**
@@ -63,6 +84,11 @@ export type CalendarSqlOptions = {
    * Default `false`.
    */
   readonly noOverlap?: boolean;
+  /**
+   * Working hours by employee, a rota of several weeks and an organization
+   * default week with breaks. Every part is off by default.
+   */
+  readonly workingHours?: CalendarWorkingHoursOptions;
 };
 
 export const calendarSqlOptions: BlockOptionsSchema<CalendarSqlOptions> =
@@ -78,5 +104,6 @@ export const calendarSqlOptions: BlockOptionsSchema<CalendarSqlOptions> =
     ruleDialect: option.unknown<CalendarRuleDialect>(),
     readOnly: option.unknown<CalendarReadOnly>(),
     defaultAlarms: option.boolean({ default: false }),
+    workingHours: option.unknown<CalendarWorkingHoursOptions>(),
     noOverlap: option.boolean({ default: false }),
   });

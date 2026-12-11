@@ -1,6 +1,8 @@
 import type { BlockSqlContext, BlockSqlTableSpec } from "../context.ts";
+import type { BlockSqlUpgrade } from "../module-types.ts";
 
 import { sqlIdent } from "../../core/template.ts";
+import { codeStep, currencyCheck, normalizedCode } from "../codes.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { fail, SERVICE_CALLER, serviceGrant, userGrant } from "../shared.ts";
 import { lockModuleTable } from "./over-app.ts";
@@ -377,6 +379,30 @@ ${userGrant(`${store.fn("open_items_drift")}(${tenant})`)}
  * The open-item table, the triggers that keep it current, rebuild and drift,
  * and the stored page read.
  */
+const OPEN_ITEM_CURRENCY_CHECK = "bsb_invoices_open_items_currency";
+
+/**
+ * Version 4 to 5: uppercases the stored open item currencies and adds the ISO
+ * 4217 check, `not valid` for a row that still isn't a code (the next refresh
+ * rewrites it from its invoice).
+ */
+export const openItemCurrencyUpgrade: BlockSqlUpgrade = {
+  from: 4,
+  description:
+    "Uppercases stored open item currencies and checks them against the ISO 4217 code form",
+  sql: (ctx) =>
+    ctx.hasTable("openItems")
+      ? codeStep(ctx, {
+          table: "openItems",
+          column: "currency",
+          name: OPEN_ITEM_CURRENCY_CHECK,
+          nullable: false,
+          normalize: normalizedCode,
+          check: currencyCheck,
+        })
+      : "",
+};
+
 export function openItemsStoreSql(
   ctx: BlockSqlContext,
   store: OpenItemStore,
@@ -396,7 +422,7 @@ create table if not exists ${table} (
   ${o("side")} text not null check (${o("side")} in ('customer', 'supplier')),
   ${o("documentType")} text not null default 'invoice' check (${o("documentType")} in ('invoice', 'unallocated_payment')),
   ${o("document")} uuid not null,
-  ${o("currency")} text not null,
+  ${o("currency")} text not null constraint ${sqlIdent(OPEN_ITEM_CURRENCY_CHECK)} check (${currencyCheck(o("currency"))}),
   ${o("dueOn")} date,
   ${o("issuedOn")} date,
   ${o("gross")} bigint not null,
@@ -419,13 +445,17 @@ ${renderPolicy(
 )}
 ${refreshSql(ctx, store)}
 ${maintenanceSql(ctx, store)}
--- One page of today's open items, with a total that stops at count_cap.
+-- One page of today's open items, with a total that stops at count_cap, by due
+-- date (none last), then document. after is the nextCursor of the previous
+-- page, [dueOn, documentId, documentType], and the page continues strictly
+-- after it (keyset, no offset).
+drop function if exists ${store.fn("open_items_page")}(${ctx.idType}, text, text, integer, integer, integer);
 create or replace function ${store.fn("open_items_page")}(
   tenant ${ctx.idType},
   side text default null,
   party_id text default null,
   "limit" integer default 50,
-  "offset" integer default 0,
+  after jsonb default null,
   count_cap integer default 10000
 )
 returns jsonb
@@ -437,9 +467,26 @@ as $$
 declare
   v_total integer;
   v_rows jsonb;
+  v_limit integer := least(greatest(coalesce(open_items_page."limit", 50), 1), 200);
+  v_after jsonb := open_items_page.after;
+  v_due date;
+  v_doc uuid;
+  v_type text;
+  v_more boolean;
 begin
   if not (${SERVICE_CALLER} or ${ctx.scope.can("open_items_page.tenant", store.read)}) then
     ${fail("INVOICE_FORBIDDEN", "not allowed to read this organization's invoices", "42501")}
+  end if;
+  if v_after is not null and jsonb_typeof(v_after) <> 'null' then
+    if jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 3
+      or not (jsonb_typeof(v_after -> 0) = 'null' or coalesce(v_after ->> 0, '') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+      or coalesce(v_after ->> 1, '') !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+      or jsonb_typeof(v_after -> 2) is distinct from 'string' then
+      ${fail("INVOICE_OPEN_ITEMS_INVALID", "after is the nextCursor of the previous page", "22023")}
+    end if;
+    v_due := (v_after ->> 0)::date;
+    v_doc := (v_after ->> 1)::uuid;
+    v_type := v_after ->> 2;
   end if;
   select count(*) into v_total from ${table} e
   where e.${o("tenant")} = open_items_page.tenant
@@ -447,7 +494,7 @@ begin
     and ${shown}
     and (open_items_page.party_id is null or e.${o("party")} = open_items_page.party_id)
     and (open_items_page.side is null or e.${o("side")} = open_items_page.side);
-  select coalesce(jsonb_agg(row_to_json(p)), '[]'::jsonb) into v_rows from (
+  select coalesce(jsonb_agg(to_jsonb(p) order by p."dueOn" nulls last, p."documentId", p."documentType"), '[]'::jsonb) into v_rows from (
     select e.${o("side")} as side, e.${o("party")} as "partyId", e.${o("documentType")} as "documentType",
       e.${o("document")} as "documentId", e.${o("currency")} as currency, e.${o("dueOn")} as "dueOn",
       e.${o("issuedOn")} as "issuedOn", e.${o("gross")}::text as amount, e.${o("balance")}::text as balance
@@ -457,14 +504,22 @@ begin
       and ${shown}
       and (open_items_page.party_id is null or e.${o("party")} = open_items_page.party_id)
       and (open_items_page.side is null or e.${o("side")} = open_items_page.side)
-    order by e.${o("dueOn")} nulls last, e.${o("document")}
-    limit least(greatest(coalesce(open_items_page."limit", 50), 1), 200)
-    offset greatest(coalesce(open_items_page."offset", 0), 0)
+      and (v_doc is null
+        or (v_due is not null and (e.${o("dueOn")} > v_due or e.${o("dueOn")} is null
+          or (e.${o("dueOn")} = v_due and (e.${o("document")}, e.${o("documentType")}) > (v_doc, v_type))))
+        or (v_due is null and e.${o("dueOn")} is null and (e.${o("document")}, e.${o("documentType")}) > (v_doc, v_type)))
+    order by e.${o("dueOn")} nulls last, e.${o("document")}, e.${o("documentType")}
+    limit v_limit + 1
   ) p;
-  return jsonb_build_object('rows', v_rows, 'total', least(v_total, coalesce(open_items_page.count_cap, 10000)));
+  v_more := jsonb_array_length(v_rows) > v_limit;
+  if v_more then
+    v_rows := v_rows - v_limit;
+  end if;
+  return jsonb_build_object('rows', v_rows, 'total', least(v_total, coalesce(open_items_page.count_cap, 10000)),
+    'nextCursor', case when v_more then jsonb_build_array(v_rows -> -1 -> 'dueOn', v_rows -> -1 -> 'documentId', v_rows -> -1 -> 'documentType') end);
 end;
 $$;
-${userGrant(`${store.fn("open_items_page")}(${ctx.idType}, text, text, integer, integer, integer)`)}
+${userGrant(`${store.fn("open_items_page")}(${ctx.idType}, text, text, integer, jsonb, integer)`)}
 `;
 }
 

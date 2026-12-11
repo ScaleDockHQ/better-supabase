@@ -31,6 +31,7 @@ import {
 } from "./search-keys.ts";
 import { searchPageFunction } from "./search-page.ts";
 import { userStateFunctions } from "./search-state.ts";
+import { fixedUserState } from "./share-links-state.ts";
 
 const NAMES: BlockSqlNames = {
   hooks: ["before_search_document_index", "after_search_document_index"],
@@ -768,6 +769,7 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
       ? {
           table: shareLinks.table("state"),
           col: (column: string) => shareLinks.col("state", column),
+          fixed: fixedUserState(shareLinks),
         }
       : undefined;
 
@@ -816,8 +818,10 @@ create extension if not exists unaccent with schema extensions;
 ${tables}
 ${enqueueTable}
 
--- Lowercase and without accents. unaccent is stable because its dictionary
--- can change; pinning the dictionary makes this safe to index.
+-- NFC first, so a decomposed accent (e plus a combining acute) folds like the
+-- precomposed one, then lowercase and without accents. unaccent is stable
+-- because its dictionary can change; pinning the dictionary makes this safe to
+-- index.
 create or replace function ${fn("search_normalize")}(value text)
 returns text
 language sql
@@ -825,7 +829,7 @@ immutable
 parallel safe
 set search_path = ''
 as $$
-  select lower(extensions.unaccent('extensions.unaccent'::regdictionary, coalesce(value, '')))
+  select lower(extensions.unaccent('extensions.unaccent'::regdictionary, normalize(coalesce(value, ''), nfc)))
 $$;
 ${userGrant(`${fn("search_normalize")}(text)`)}
 
@@ -1004,7 +1008,16 @@ export const SEARCH: BlockSqlDefinition = {
   integrates: ["share-links", "vector-search"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 6,
+  version: 7,
+  upgrades: [
+    {
+      from: 6,
+      description:
+        "search_normalize turns text into NFC before it folds case and accents, so text typed with combining accents matches. The data migration reindexes the documents.",
+      sql: () => "",
+      data: true,
+    },
+  ],
   names: NAMES,
   contract,
   build,

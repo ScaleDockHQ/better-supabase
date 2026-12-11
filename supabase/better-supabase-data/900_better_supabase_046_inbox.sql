@@ -1,6 +1,6 @@
 -- better-supabase module: inbox
 -- @bsb-block-data inbox
--- @bsb-hash sha256:51514c93a5c3b884abcc07948570e48fb99ef700d028805d3e6993113fb086ed
+-- @bsb-hash sha256:7b135935a482357e0f6af047174011b833a694024f7882df903aa339fc9c1cd3
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -11,6 +11,6 @@ values ('inbox.conversation_to_task', 'inbox', 'inbox_conversation', 'inbox_conv
 on conflict ("key") do update set "subject_type" = excluded."subject_type", "trigger" = excluded."trigger", "name" = excluded."name", "description" = excluded."description", "actions" = excluded."actions", "enabled" = excluded."enabled", "block" = excluded."block", "updated_at" = now();
 
 insert into better_supabase.blocks (name, version, mode)
-values ('inbox', 11, 'managed')
+values ('inbox', 12, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

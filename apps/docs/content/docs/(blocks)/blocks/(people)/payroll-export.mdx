@@ -83,7 +83,7 @@ const myProvider: PayrollExportFormat = {
 };
 ```
 
-A format with another `apiVersion` fails before it renders. `csvPayrollFormat` is the reference: a header and one row per line, with `;` as the delimiter and a `.` decimal by default. A cell that starts with `=`, `+`, `-` or `@` gets a leading apostrophe so a spreadsheet doesn't run it.
+A format with another `apiVersion` fails before it renders. `csvPayrollFormat` is the reference: a header and one row per line, with `;` as the delimiter and a `.` decimal by default. A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return gets a leading apostrophe so a spreadsheet doesn't run it (the OWASP CSV injection guidance); a plain number such as `-1.50` stays a number.
 
 ### Nmbrs and Loket
 

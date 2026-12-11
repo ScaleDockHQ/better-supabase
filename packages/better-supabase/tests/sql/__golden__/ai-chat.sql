@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
--- @bsb-block ai-chat@6 managed
--- @bsb-hash sha256:62ad27a9b54b7d341ed675a40657bcb78fa35ebaaa62dd9dd45c65c58f8af506
+-- @bsb-block ai-chat@7 managed
+-- @bsb-hash sha256:10a49518b734790c25ab78aea4ec27d88f0e043eea3870a38cc82395679c0429
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -143,10 +143,15 @@ create policy bsb_ai_messages_read on "better_supabase"."ai_messages"
   for select to authenticated
   using ("chat_id" in (select x."id" from "better_supabase"."ai_chats" x));
 
--- One generation: the stream it wrote, its usage and cost.
+-- One generation: the stream it wrote, its usage and cost. A run outlives its
+-- chat (chat_id turns null), so deleting a chat keeps the cost evidence; the
+-- tenant (copied from the chat on insert) and owner stay. The token columns follow the OpenTelemetry
+-- gen_ai.usage attributes: input includes cached tokens, output includes
+-- reasoning tokens.
 create table "better_supabase"."ai_runs" (
   "id" uuid primary key default gen_random_uuid(),
-  "chat_id" uuid not null references "better_supabase"."ai_chats" ("id") on delete cascade,
+  "tenant_id" uuid,
+  "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete set null,
   "owner_id" uuid not null,
   "assistant_message_id" text,
   "stream_id" text,
@@ -156,6 +161,14 @@ create table "better_supabase"."ai_runs" (
   "status" text not null default 'running' constraint bsb_ai_runs_status_check check ("status" in ('queued', 'running', 'cancel_requested', 'completed', 'failed', 'cancelled')),
   "provider_generation_id" text,
   "usage" jsonb not null default '{}' constraint bsb_ai_runs_usage_check check (jsonb_typeof("usage") = 'object'),
+  "provider" text,
+  "response_model" text,
+  "finish_reason" text,
+  "input_tokens" bigint constraint bsb_ai_runs_input_tokens_check check ("input_tokens" >= 0),
+  "output_tokens" bigint constraint bsb_ai_runs_output_tokens_check check ("output_tokens" >= 0),
+  "cache_read_tokens" bigint constraint bsb_ai_runs_cache_read_tokens_check check ("cache_read_tokens" >= 0),
+  "cache_write_tokens" bigint constraint bsb_ai_runs_cache_write_tokens_check check ("cache_write_tokens" >= 0),
+  "reasoning_tokens" bigint constraint bsb_ai_runs_reasoning_tokens_check check ("reasoning_tokens" >= 0),
   "cost_micro_usd" bigint constraint bsb_ai_runs_cost_micro_usd_check check ("cost_micro_usd" >= 0),
   "error" text,
   "started_at" timestamptz not null default now(),
@@ -163,6 +176,7 @@ create table "better_supabase"."ai_runs" (
 );
 create index ai_runs_chat_idx on "better_supabase"."ai_runs" ("chat_id", "started_at" desc);
 create index ai_runs_owner_idx on "better_supabase"."ai_runs" ("owner_id");
+create index ai_runs_tenant_idx on "better_supabase"."ai_runs" ("tenant_id", "started_at" desc);
 create index ai_runs_generation_idx on "better_supabase"."ai_runs" ("provider_generation_id") where "provider_generation_id" is not null;
 create index ai_runs_external_idx on "better_supabase"."ai_runs" ("engine", "external_run_id") where "external_run_id" is not null;
 alter table "better_supabase"."ai_runs" enable row level security;
@@ -172,11 +186,33 @@ grant select on "better_supabase"."ai_runs" to authenticated;
 create policy bsb_ai_runs_owner_read on "better_supabase"."ai_runs"
   for select to authenticated
   using ("owner_id" = (select auth.uid()));
+-- A run keeps the tenant of its chat, so it stays attributable (and the
+-- tenant purge reaches it) after the chat is deleted. Only the service role and
+-- the block's own functions write the table, so the trigger runs as the caller.
+create or replace function "better_supabase"."fill_ai_run_tenant"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if new."tenant_id" is null and new."chat_id" is not null then
+    select x."tenant_id" into new."tenant_id" from "better_supabase"."ai_chats" x where x."id" = new."chat_id";
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function "better_supabase"."fill_ai_run_tenant"() from public, anon, authenticated;
+create trigger "bsb_ai_runs_tenant" before insert on "better_supabase"."ai_runs"
+  for each row execute function "better_supabase"."fill_ai_run_tenant"();
 
 -- Tool calls that wait for a person: requested by the server, decided once.
+-- An approval outlives its chat (chat_id turns null) as evidence of who
+-- decided what; the tenant is copied from the chat on insert.
 create table "better_supabase"."ai_tool_approvals" (
   "approval_id" text primary key constraint bsb_ai_tool_approvals_approval_id_check check (length("approval_id") >= 1 and length("approval_id") <= 200),
-  "chat_id" uuid not null references "better_supabase"."ai_chats" ("id") on delete cascade,
+  "tenant_id" uuid,
+  "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete set null,
   "owner_id" uuid not null,
   "run_id" uuid references "better_supabase"."ai_runs" ("id") on delete set null,
   "message_id" text,
@@ -193,6 +229,7 @@ create table "better_supabase"."ai_tool_approvals" (
 create index ai_tool_approvals_chat_idx on "better_supabase"."ai_tool_approvals" ("chat_id");
 create index ai_tool_approvals_run_idx on "better_supabase"."ai_tool_approvals" ("run_id");
 create index ai_tool_approvals_owner_idx on "better_supabase"."ai_tool_approvals" ("owner_id");
+create index ai_tool_approvals_tenant_idx on "better_supabase"."ai_tool_approvals" ("tenant_id", "created_at" desc);
 alter table "better_supabase"."ai_tool_approvals" enable row level security;
 revoke all on "better_supabase"."ai_tool_approvals" from public, anon, authenticated;
 grant all on "better_supabase"."ai_tool_approvals" to service_role;
@@ -200,6 +237,25 @@ grant select on "better_supabase"."ai_tool_approvals" to authenticated;
 create policy bsb_ai_tool_approvals_owner_read on "better_supabase"."ai_tool_approvals"
   for select to authenticated
   using ("owner_id" = (select auth.uid()));
+-- An approval keeps the tenant of its chat, so it stays attributable (and the
+-- tenant purge reaches it) after the chat is deleted. Only the service role and
+-- the block's own functions write the table, so the trigger runs as the caller.
+create or replace function "better_supabase"."fill_ai_tool_approval_tenant"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if new."tenant_id" is null and new."chat_id" is not null then
+    select x."tenant_id" into new."tenant_id" from "better_supabase"."ai_chats" x where x."id" = new."chat_id";
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function "better_supabase"."fill_ai_tool_approval_tenant"() from public, anon, authenticated;
+create trigger "bsb_ai_tool_approvals_tenant" before insert on "better_supabase"."ai_tool_approvals"
+  for each row execute function "better_supabase"."fill_ai_tool_approval_tenant"();
 
 -- Per tenant: whether a tool runs (auto), waits for approval (ask) or never
 -- runs (deny).
@@ -238,13 +294,15 @@ create policy bsb_ai_pending_inputs_owner_read on "better_supabase"."ai_pending_
   for select to authenticated
   using ("owner_id" = (select auth.uid()));
 
--- The sources a reply cited, copied out of its parts when it is saved.
+-- The sources a reply cited, copied out of its parts when it is saved. Only
+-- http and https URLs are kept, so a javascript: or data: link never reaches
+-- a renderer.
 create table "better_supabase"."ai_message_sources" (
   "chat_id" uuid not null,
   "message_id" text not null,
   "source_id" text not null,
   "source_type" text not null default 'url' constraint bsb_ai_message_sources_source_type_check check ("source_type" in ('url', 'document')),
-  "url" text,
+  "url" text constraint bsb_ai_message_sources_url_check check ("url" ~* '^https?://'),
   "title" text,
   "provider_metadata" jsonb,
   primary key ("chat_id", "message_id", "source_id"),
@@ -347,11 +405,12 @@ alter table "better_supabase"."ai_moderation_events" enable row level security;
 revoke all on "better_supabase"."ai_moderation_events" from public, anon, authenticated;
 grant all on "better_supabase"."ai_moderation_events" to service_role;
 
--- The progress of a long run, one row per step key, so a reload shows it.
+-- The progress of a long run, one row per step key, so a reload shows it. A
+-- step lives as long as its run, which outlives the chat.
 create table "better_supabase"."ai_run_steps" (
   "id" uuid primary key default gen_random_uuid(),
   "run_id" uuid not null references "better_supabase"."ai_runs" ("id") on delete cascade,
-  "chat_id" uuid not null references "better_supabase"."ai_chats" ("id") on delete cascade,
+  "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete set null,
   "owner_id" uuid not null,
   "step_key" text not null constraint bsb_ai_run_steps_step_key_check check (length("step_key") >= 1 and length("step_key") <= 200),
   "label" text not null constraint bsb_ai_run_steps_label_check check (length("label") >= 1 and length("label") <= 300),
@@ -762,7 +821,7 @@ grant execute on function "better_supabase"."list_ai_projects"(uuid) to authenti
 -- pinned, archived (a value or a list of 'true' and 'false'; without archived
 -- the archived chats stay out), search (titles and message text), sort
 -- (lastMessageAt, createdAt, title), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }. Temporary chats never show.
+-- paged, total, totalCap }. Temporary chats never show.
 create or replace function "better_supabase"."page_ai_chats"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -777,7 +836,6 @@ declare
   v_project text := nullif(case when jsonb_typeof(v_filters -> 'projectId') = 'array' then v_filters #>> '{projectId,0}' else v_filters ->> 'projectId' end, '');
   v_query tsquery;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -800,8 +858,8 @@ begin
   if nullif(btrim(v_filters ->> 'search'), '') is not null then
     v_query := websearch_to_tsquery('simple'::regconfig, v_filters ->> 'search');
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'AI_CHAT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'AI_CHAT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('pinned', 'archived') then
@@ -871,7 +929,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -896,7 +954,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastMessageAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -921,7 +979,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastMessageAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -946,7 +1004,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -971,7 +1029,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -996,7 +1054,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1021,7 +1079,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (lower(coalesce(x."title", '')) >= (v_after ->> 0)::text and ((lower(coalesce(x."title", '')) > (v_after ->> 0)::text) or (lower(coalesce(x."title", '')) = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by lower(coalesce(x."title", '')) asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1046,7 +1104,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (lower(coalesce(x."title", '')), x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(coalesce(x."title", '')) desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1079,7 +1137,7 @@ grant execute on function "better_supabase"."page_ai_chats"(uuid, jsonb) to auth
 -- then the most recently changed. filters is { pinned, archived (a value or a
 -- list of 'true' and 'false'; without archived the archived projects stay
 -- out), search (name), sort (updatedAt, name), direction, facet, count,
--- limit, after, offset, paged, total, totalCap }.
+-- limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_ai_projects"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -1094,7 +1152,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1111,8 +1168,8 @@ begin
   if v_uid is null then
     return case when v_paged then jsonb_build_object('items', '[]'::jsonb, 'hasMore', false, 'nextCursor', null) else '[]'::jsonb end;
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'AI_CHAT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'AI_CHAT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('pinned', 'archived') then
@@ -1173,7 +1230,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."pinned" >= (v_after ->> 0)::boolean and ((x."pinned" > (v_after ->> 0)::boolean) or (x."pinned" = (v_after ->> 0)::boolean and x."updated_at" < (v_after ->> 1)::timestamptz) or (x."pinned" = (v_after ->> 0)::boolean and x."updated_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."pinned" asc, x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -1195,7 +1252,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."pinned" <= (v_after ->> 0)::boolean and ((x."pinned" < (v_after ->> 0)::boolean) or (x."pinned" = (v_after ->> 0)::boolean and x."updated_at" < (v_after ->> 1)::timestamptz) or (x."pinned" = (v_after ->> 0)::boolean and x."updated_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."pinned" desc, x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1217,7 +1274,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1239,7 +1296,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1261,7 +1318,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1283,7 +1340,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1910,7 +1967,8 @@ grant execute on function "better_supabase"."append_ai_user_message"(uuid, jsonb
 
 -- Stores a reply under parent_id (the service role only): an upsert by id, so
 -- the server saves once at the end and again after a resumed stream. Copies
--- source parts to "better_supabase"."ai_message_sources" and moves the leaf to the reply.
+-- source parts to "better_supabase"."ai_message_sources", leaving out a source whose URL is not http or
+-- https, and moves the leaf to the reply.
 create or replace function "better_supabase"."upsert_ai_assistant_message"(chat uuid, message jsonb, parent_id text, status text default 'complete', model text default null, format text default 'canonical', native jsonb default null, run uuid default null)
 returns jsonb
 language plpgsql
@@ -1963,6 +2021,7 @@ begin
   select distinct on (coalesce(e ->> 'id', e ->> 'sourceId')) v_chat."id", v_id, coalesce(e ->> 'id', e ->> 'sourceId'), case e ->> 'type' when 'source-url' then 'url' when 'source-document' then 'document' else coalesce(e ->> 'sourceType', 'url') end, e ->> 'url', e ->> 'title', e -> 'providerMetadata'
   from jsonb_array_elements(upsert_ai_assistant_message.message -> 'parts') e
   where e ->> 'type' in ('source', 'source-url', 'source-document') and nullif(coalesce(e ->> 'id', e ->> 'sourceId'), '') is not null and case e ->> 'type' when 'source-url' then 'url' when 'source-document' then 'document' else coalesce(e ->> 'sourceType', 'url') end in ('url', 'document')
+    and (e ->> 'url' ~* '^https?://' or (e ->> 'url' is null and case e ->> 'type' when 'source-url' then 'url' when 'source-document' then 'document' else coalesce(e ->> 'sourceType', 'url') end = 'document'))
   order by coalesce(e ->> 'id', e ->> 'sourceId');
   update "better_supabase"."ai_chats" x set "current_leaf_id" = v_id, "last_message_at" = clock_timestamp(), "updated_at" = now() where x."id" = v_chat."id";
   if upsert_ai_assistant_message.run is not null then
@@ -2021,8 +2080,8 @@ begin
     update "better_supabase"."ai_runs" x set "status" = 'cancelled', "ended_at" = now()
     where x."id" = v_chat."active_run_id" and x."ended_at" is null;
   end if;
-  insert into "better_supabase"."ai_runs" ("chat_id", "owner_id", "assistant_message_id", "stream_id", "engine", "external_run_id", "model")
-  values (v_chat."id", v_chat."owner_id", claim_ai_chat_stream.message_id, claim_ai_chat_stream.stream, coalesce(claim_ai_chat_stream.engine, 'ai-sdk'), claim_ai_chat_stream.external_run_id, coalesce(claim_ai_chat_stream.model, v_chat."model"))
+  insert into "better_supabase"."ai_runs" ("tenant_id", "chat_id", "owner_id", "assistant_message_id", "stream_id", "engine", "external_run_id", "model")
+  values (v_chat."tenant_id", v_chat."id", v_chat."owner_id", claim_ai_chat_stream.message_id, claim_ai_chat_stream.stream, coalesce(claim_ai_chat_stream.engine, 'ai-sdk'), claim_ai_chat_stream.external_run_id, coalesce(claim_ai_chat_stream.model, v_chat."model"))
   returning "id" into v_run_id;
   update "better_supabase"."ai_chats" x set "active_stream_id" = claim_ai_chat_stream.stream, "active_run_id" = v_run_id, "updated_at" = now()
   where x."id" = v_chat."id";
@@ -2034,7 +2093,9 @@ revoke execute on function "better_supabase"."claim_ai_chat_stream"(uuid, text, 
 grant execute on function "better_supabase"."claim_ai_chat_stream"(uuid, text, text, text, text, text) to service_role;
 
 -- Ends the claim when the stream finished (the service role only) and
--- records the run's status, usage, gateway generation id and cost.
+-- records the run's status, usage, gateway generation id and cost. The typed
+-- columns (provider, response_model, finish_reason and the token counts) are
+-- copied from the usage keys of the same names.
 create or replace function "better_supabase"."release_ai_chat_stream"(chat uuid, stream text, status text default 'completed', usage jsonb default null, generation_id text default null, error text default null, cost_micro_usd bigint default null)
 returns boolean
 language plpgsql
@@ -2058,6 +2119,14 @@ begin
     "provider_generation_id" = coalesce(release_ai_chat_stream.generation_id, x."provider_generation_id"),
     "error" = release_ai_chat_stream.error,
     "cost_micro_usd" = coalesce(release_ai_chat_stream.cost_micro_usd, x."cost_micro_usd"),
+    "input_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'inputTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'inputTokens')::numeric), 0)::bigint end, x."input_tokens"),
+    "output_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'outputTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'outputTokens')::numeric), 0)::bigint end, x."output_tokens"),
+    "cache_read_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'cacheReadTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'cacheReadTokens')::numeric), 0)::bigint end, x."cache_read_tokens"),
+    "cache_write_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'cacheWriteTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'cacheWriteTokens')::numeric), 0)::bigint end, x."cache_write_tokens"),
+    "reasoning_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'reasoningTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'reasoningTokens')::numeric), 0)::bigint end, x."reasoning_tokens"),
+    "provider" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'provider') = 'string' and length(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'provider') between 1 and 200 then coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'provider' end, x."provider"),
+    "response_model" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'responseModel') = 'string' and length(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'responseModel') between 1 and 200 then coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'responseModel' end, x."response_model"),
+    "finish_reason" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'finishReason') = 'string' and length(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'finishReason') between 1 and 200 then coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'finishReason' end, x."finish_reason"),
     "ended_at" = coalesce(x."ended_at", now())
   where x."chat_id" = release_ai_chat_stream.chat and x."stream_id" = release_ai_chat_stream.stream;
   update "better_supabase"."ai_chats" x set "active_stream_id" = null, "active_run_id" = null, "updated_at" = now()
@@ -2104,7 +2173,8 @@ $$;
 revoke execute on function "better_supabase"."request_ai_chat_stop"(uuid) from public, anon;
 grant execute on function "better_supabase"."request_ai_chat_stop"(uuid) to authenticated, service_role;
 
--- Records the cost the gateway reported later for a generation id.
+-- Records the cost the gateway reported later for a generation id, and copies
+-- the typed usage columns from the usage keys it carries.
 create or replace function "better_supabase"."set_ai_run_cost"(generation_id text, cost_micro_usd bigint, usage jsonb default null)
 returns boolean
 language plpgsql
@@ -2119,6 +2189,14 @@ begin
   end if;
   update "better_supabase"."ai_runs" x set
     "cost_micro_usd" = set_ai_run_cost.cost_micro_usd,
+    "input_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'inputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'inputTokens')::numeric), 0)::bigint end, x."input_tokens"),
+    "output_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'outputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'outputTokens')::numeric), 0)::bigint end, x."output_tokens"),
+    "cache_read_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheReadTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheReadTokens')::numeric), 0)::bigint end, x."cache_read_tokens"),
+    "cache_write_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheWriteTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheWriteTokens')::numeric), 0)::bigint end, x."cache_write_tokens"),
+    "reasoning_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'reasoningTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'reasoningTokens')::numeric), 0)::bigint end, x."reasoning_tokens"),
+    "provider" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'provider') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider' end, x."provider"),
+    "response_model" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'responseModel') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel' end, x."response_model"),
+    "finish_reason" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'finishReason') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason' end, x."finish_reason"),
     "usage" = x."usage" || coalesce(set_ai_run_cost.usage, '{}'::jsonb)
   where x."provider_generation_id" = set_ai_run_cost.generation_id;
   get diagnostics v_count = row_count;
@@ -2220,13 +2298,14 @@ declare
   v_row "better_supabase"."ai_tool_approvals";
 begin
   select * into v_row from "better_supabase"."ai_tool_approvals" x where x."approval_id" = ai_tool_approval_approvable.approval_id;
-  return found and v_row."decision" is null and coalesce(v_row."owner_id" = (select auth.uid()), false);
+  return found and v_row."decision" is null and coalesce((select better_supabase.caller_is_principal()) and v_row."owner_id" = (select auth.uid()), false);
 end;
 $$;
 revoke execute on function "better_supabase"."ai_tool_approval_approvable"(text) from public, anon, authenticated;
 
 -- Approves or denies a waiting tool call, once; the service role or the chat's owner.
--- Repeating the same decision returns the row.
+-- Repeating the same decision returns the row. An agent or OAuth client acting
+-- for the user may not decide (ACTOR_APPROVAL_FORBIDDEN).
 create or replace function "better_supabase"."decide_ai_tool_approval"(approval_id text, approved boolean, reason text default null)
 returns jsonb
 language plpgsql
@@ -2238,8 +2317,11 @@ declare
   v_row "better_supabase"."ai_tool_approvals";
 begin
   perform better_supabase.raise_actor_readonly() where not better_supabase.actor_may_write();
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."ai_tool_approvals" x where x."approval_id" = decide_ai_tool_approval.approval_id for update;
-  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or v_row."owner_id" = (select auth.uid())) then
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (select better_supabase.caller_is_principal()) and v_row."owner_id" = (select auth.uid())) then
     raise exception 'No approval %', decide_ai_tool_approval.approval_id using errcode = 'P0002', hint = 'AI_APPROVAL_NOT_FOUND';
   end if;
   return "better_supabase"."apply_ai_tool_approval"(decide_ai_tool_approval.approval_id, decide_ai_tool_approval.approved, decide_ai_tool_approval.reason);
@@ -2272,7 +2354,8 @@ revoke execute on function "better_supabase"."get_ai_tool_approvals"(uuid, text[
 grant execute on function "better_supabase"."get_ai_tool_approvals"(uuid, text[]) to authenticated, service_role;
 
 -- Sets whether a tool runs (auto), asks (ask) or never runs (deny) in a
--- tenant ('ai_chat.manage'); policy null removes the rule.
+-- tenant ('ai_chat.manage'); policy null removes the rule. Only the user sets it,
+-- so an agent can't turn its own approvals off.
 create or replace function "better_supabase"."set_ai_tool_policy"(tenant uuid, tool text, policy text)
 returns jsonb
 language plpgsql
@@ -2283,6 +2366,9 @@ as $$
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_ai_tool_policy.tenant, 'ai_chat.manage'), false)) then
     raise exception 'You may not change tool policies here' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
@@ -2912,7 +2998,8 @@ $$;
 revoke execute on function "better_supabase"."list_ai_sandboxes"(uuid, uuid) from public, anon;
 grant execute on function "better_supabase"."list_ai_sandboxes"(uuid, uuid) to authenticated, service_role;
 
--- One run, when the caller may read its chat.
+-- One run, when the caller may read its chat or owns the run (a run
+-- outlives its chat).
 create or replace function "better_supabase"."get_ai_run"(run uuid)
 returns jsonb
 language plpgsql
@@ -2924,10 +3011,14 @@ declare
   v_run "better_supabase"."ai_runs";
 begin
   select * into v_run from "better_supabase"."ai_runs" x where x."id" = get_ai_run.run;
-  if not found or not "better_supabase"."ai_chat_can_read"(v_run."chat_id") then
+  if not found or not (
+    coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
+    or v_run."owner_id" = (select auth.uid())
+    or (v_run."chat_id" is not null and "better_supabase"."ai_chat_can_read"(v_run."chat_id"))
+  ) then
     raise exception 'No run %', get_ai_run.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
   end if;
-  return jsonb_build_object('id', v_run."id", 'chat_id', v_run."chat_id", 'owner_id', v_run."owner_id", 'assistant_message_id', v_run."assistant_message_id", 'stream_id', v_run."stream_id", 'engine', v_run."engine", 'external_run_id', v_run."external_run_id", 'model', v_run."model", 'status', v_run."status", 'usage', v_run."usage", 'cost_micro_usd', v_run."cost_micro_usd", 'error', v_run."error", 'started_at', v_run."started_at", 'ended_at', v_run."ended_at");
+  return jsonb_build_object('id', v_run."id", 'chat_id', v_run."chat_id", 'owner_id', v_run."owner_id", 'assistant_message_id', v_run."assistant_message_id", 'stream_id', v_run."stream_id", 'engine', v_run."engine", 'external_run_id', v_run."external_run_id", 'organization_id', v_run."tenant_id", 'model', v_run."model", 'status', v_run."status", 'usage', v_run."usage", 'provider', v_run."provider", 'response_model', v_run."response_model", 'finish_reason', v_run."finish_reason", 'input_tokens', v_run."input_tokens", 'output_tokens', v_run."output_tokens", 'cache_read_tokens', v_run."cache_read_tokens", 'cache_write_tokens', v_run."cache_write_tokens", 'reasoning_tokens', v_run."reasoning_tokens", 'cost_micro_usd', v_run."cost_micro_usd", 'error', v_run."error", 'started_at', v_run."started_at", 'ended_at', v_run."ended_at");
 end;
 $$;
 revoke execute on function "better_supabase"."get_ai_run"(uuid) from public, anon;
@@ -2947,7 +3038,7 @@ begin
     raise exception 'No chat %', list_ai_runs.chat using errcode = 'P0002', hint = 'AI_CHAT_NOT_FOUND';
   end if;
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'chat_id', y."chat_id", 'owner_id', y."owner_id", 'assistant_message_id', y."assistant_message_id", 'stream_id', y."stream_id", 'engine', y."engine", 'external_run_id', y."external_run_id", 'model', y."model", 'status', y."status", 'usage', y."usage", 'cost_micro_usd', y."cost_micro_usd", 'error', y."error", 'started_at', y."started_at", 'ended_at', y."ended_at") order by y."started_at" desc), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'chat_id', y."chat_id", 'owner_id', y."owner_id", 'assistant_message_id', y."assistant_message_id", 'stream_id', y."stream_id", 'engine', y."engine", 'external_run_id', y."external_run_id", 'organization_id', y."tenant_id", 'model', y."model", 'status', y."status", 'usage', y."usage", 'provider', y."provider", 'response_model', y."response_model", 'finish_reason', y."finish_reason", 'input_tokens', y."input_tokens", 'output_tokens', y."output_tokens", 'cache_read_tokens', y."cache_read_tokens", 'cache_write_tokens', y."cache_write_tokens", 'reasoning_tokens', y."reasoning_tokens", 'cost_micro_usd', y."cost_micro_usd", 'error', y."error", 'started_at', y."started_at", 'ended_at', y."ended_at") order by y."started_at" desc), '[]'::jsonb)
     from (
       select * from "better_supabase"."ai_runs" x
       where (
@@ -2968,9 +3059,11 @@ revoke execute on function "better_supabase"."list_ai_runs"(uuid, boolean, integ
 grant execute on function "better_supabase"."list_ai_runs"(uuid, boolean, integer) to authenticated, service_role;
 
 -- What each user of a tenant spent on runs, most expensive first, for the
--- runs that started in since (inclusive) to until (exclusive). ai_runs is
--- readable by its owner only, so this is the one read across a tenant
--- ('ai_chat.manage'). Usage keys that are not numbers count as zero.
+-- runs that started in since (inclusive) to until (exclusive), runs of
+-- deleted chats included. ai_runs is readable by its owner only, so this is
+-- the one read across a tenant ('ai_chat.manage'). Token counts come from
+-- the typed columns, or the usage keys of a run recorded before them; a key
+-- that is not a number counts as zero.
 create or replace function "better_supabase"."ai_usage_by_user"(tenant uuid, since timestamptz default null, until timestamptz default null, size integer default 50)
 returns jsonb
 language plpgsql
@@ -2989,7 +3082,9 @@ begin
       'failed', u.failed,
       'input_tokens', u.input_tokens,
       'output_tokens', u.output_tokens,
-      'cached_input_tokens', u.cached_input_tokens,
+      'cache_read_tokens', u.cache_read_tokens,
+      'cache_write_tokens', u.cache_write_tokens,
+      'reasoning_tokens', u.reasoning_tokens,
       'cost_micro_usd', u.cost_micro_usd,
       'last_run_at', u.last_run_at
     ) order by u.cost_micro_usd desc, u.runs desc, u.user_id), '[]'::jsonb)
@@ -2998,14 +3093,15 @@ begin
         x."owner_id" as user_id,
         count(*) as runs,
         count(*) filter (where x."status" = 'failed') as failed,
-        coalesce(sum(case when jsonb_typeof(x."usage" -> 'inputTokens') = 'number' then (x."usage" ->> 'inputTokens')::numeric end), 0)::bigint as input_tokens,
-        coalesce(sum(case when jsonb_typeof(x."usage" -> 'outputTokens') = 'number' then (x."usage" ->> 'outputTokens')::numeric end), 0)::bigint as output_tokens,
-        coalesce(sum(case when jsonb_typeof(x."usage" -> 'cachedInputTokens') = 'number' then (x."usage" ->> 'cachedInputTokens')::numeric end), 0)::bigint as cached_input_tokens,
+        coalesce(sum(coalesce(x."input_tokens", case when jsonb_typeof(x."usage" -> 'inputTokens') = 'number' then greatest(round((x."usage" ->> 'inputTokens')::numeric), 0)::bigint end)), 0)::bigint as input_tokens,
+        coalesce(sum(coalesce(x."output_tokens", case when jsonb_typeof(x."usage" -> 'outputTokens') = 'number' then greatest(round((x."usage" ->> 'outputTokens')::numeric), 0)::bigint end)), 0)::bigint as output_tokens,
+        coalesce(sum(coalesce(x."cache_read_tokens", case when jsonb_typeof(x."usage" -> 'cacheReadTokens') = 'number' then greatest(round((x."usage" ->> 'cacheReadTokens')::numeric), 0)::bigint end, case when jsonb_typeof(x."usage" -> 'cachedInputTokens') = 'number' then greatest(round((x."usage" ->> 'cachedInputTokens')::numeric), 0)::bigint end)), 0)::bigint as cache_read_tokens,
+        coalesce(sum(coalesce(x."cache_write_tokens", case when jsonb_typeof(x."usage" -> 'cacheWriteTokens') = 'number' then greatest(round((x."usage" ->> 'cacheWriteTokens')::numeric), 0)::bigint end)), 0)::bigint as cache_write_tokens,
+        coalesce(sum(coalesce(x."reasoning_tokens", case when jsonb_typeof(x."usage" -> 'reasoningTokens') = 'number' then greatest(round((x."usage" ->> 'reasoningTokens')::numeric), 0)::bigint end)), 0)::bigint as reasoning_tokens,
         coalesce(sum(x."cost_micro_usd"), 0)::bigint as cost_micro_usd,
         max(x."started_at") as last_run_at
       from "better_supabase"."ai_runs" x
-      join "better_supabase"."ai_chats" c on c."id" = x."chat_id"
-      where c."tenant_id" = ai_usage_by_user.tenant
+      where x."tenant_id" = ai_usage_by_user.tenant
         and (ai_usage_by_user.since is null or x."started_at" >= ai_usage_by_user.since)
         and (ai_usage_by_user.until is null or x."started_at" < ai_usage_by_user.until)
       group by x."owner_id"
@@ -3103,7 +3199,9 @@ begin
     "detail" = "better_supabase"."ai_run_steps"."detail" || excluded."detail",
     "ended_at" = case when excluded."status" <> 'running' then coalesce("better_supabase"."ai_run_steps"."ended_at", now()) end
   returning * into v_row;
-  perform "better_supabase"."ai_chat_notify"(v_run."chat_id", null, 'run.step', jsonb_build_object('runId', v_run."id", 'key', v_row."step_key", 'status', v_row."status"), false);
+  if v_run."chat_id" is not null then
+    perform "better_supabase"."ai_chat_notify"(v_run."chat_id", null, 'run.step', jsonb_build_object('runId', v_run."id", 'key', v_row."step_key", 'status', v_row."status"), false);
+  end if;
   return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'chat_id', v_row."chat_id", 'step_key', v_row."step_key", 'label', v_row."label", 'status', v_row."status", 'detail', v_row."detail", 'started_at', v_row."started_at", 'ended_at', v_row."ended_at");
 end;
 $$;
@@ -3122,7 +3220,11 @@ declare
   v_run "better_supabase"."ai_runs";
 begin
   select * into v_run from "better_supabase"."ai_runs" x where x."id" = list_ai_run_steps.run;
-  if not found or not "better_supabase"."ai_chat_can_read"(v_run."chat_id") then
+  if not found or not (
+    coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
+    or v_run."owner_id" = (select auth.uid())
+    or (v_run."chat_id" is not null and "better_supabase"."ai_chat_can_read"(v_run."chat_id"))
+  ) then
     raise exception 'No run %', list_ai_run_steps.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
   end if;
   return (
@@ -3164,6 +3266,34 @@ as $$
 $$;
 revoke execute on function "better_supabase"."list_ai_run_steps_for"(uuid[], integer) from public, anon;
 grant execute on function "better_supabase"."list_ai_run_steps_for"(uuid[], integer) to authenticated, service_role;
+
+-- Deletes moderation events older than 180 days
+-- (options.moderationRetention), at most batch per call, and returns how many.
+create or replace function "better_supabase"."purge_ai_moderation_events"(batch integer default 1000)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_count integer;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server purges moderation events' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  with doomed as (
+    select x."id" from "better_supabase"."ai_moderation_events" x
+    where x."created_at" < now() - interval '180 days'
+      and not false
+    limit greatest(coalesce(purge_ai_moderation_events.batch, 1000), 1)
+  )
+  delete from "better_supabase"."ai_moderation_events" m using doomed where m."id" = doomed."id";
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."purge_ai_moderation_events"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."purge_ai_moderation_events"(integer) to service_role;
 
 -- A harness session's state, or null (the service role only). Experimental.
 create or replace function "better_supabase"."get_ai_harness_session"(chat uuid, harness text)
@@ -3391,6 +3521,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."ai_chats" as restric
 create policy bsb_tenant_scope_delete on "better_supabase"."ai_chats" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."ai_runs" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("owner_id" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_runs" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."ai_runs" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_runs" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."ai_tool_approvals" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("owner_id" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_tool_approvals" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."ai_tool_approvals" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_tool_approvals" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."ai_sandboxes" as restrictive
   for select to public
   using (
@@ -3412,24 +3574,43 @@ create policy bsb_tenant_scope_delete on "better_supabase"."ai_sandboxes" as res
 -- don't start with it.
 create index "ai_projects_tenant_idx" on "better_supabase"."ai_projects" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."ai_projects"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ai_chats"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ai_tool_policies"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ai_message_feedback"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ai_sandboxes"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ai_harness_sessions"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
--- @bsb-hash sha256:3327d9f734c036dbbceb467ff8215e8ecf97e75a84d82950791d5d0fd5246cb5
+-- @bsb-hash sha256:ed38c7263d2a02b5ef697fb91d20bee9d8186083c32f5a2938862bf66a6b9dbb
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-chat', 6, 'managed')
+values ('ai-chat', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
--- @bsb-block ai-chat@6 managed
--- @bsb-hash sha256:b5f4ca061f520ce8444568304d23f3f6c6261c90772df3eca2879377e35e08f3
+-- @bsb-block ai-chat@7 managed
+-- @bsb-hash sha256:01e3850ef08255fd0ba5a334b82ee9aa8d79b7605dac81a8c25334ae7586e331
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3571,10 +3752,15 @@ create policy bsb_ai_messages_read on "better_supabase"."ai_messages"
   for select to authenticated
   using ("chat_id" in (select x."id" from "better_supabase"."ai_chats" x));
 
--- One generation: the stream it wrote, its usage and cost.
+-- One generation: the stream it wrote, its usage and cost. A run outlives its
+-- chat (chat_id turns null), so deleting a chat keeps the cost evidence; the
+-- tenant (copied from the chat on insert) and owner stay. The token columns follow the OpenTelemetry
+-- gen_ai.usage attributes: input includes cached tokens, output includes
+-- reasoning tokens.
 create table "better_supabase"."ai_runs" (
   "id" uuid primary key default gen_random_uuid(),
-  "chat_id" uuid not null references "better_supabase"."ai_chats" ("id") on delete cascade,
+  "tenant_id" uuid,
+  "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete set null,
   "owner_id" uuid not null,
   "assistant_message_id" text,
   "stream_id" text,
@@ -3584,6 +3770,14 @@ create table "better_supabase"."ai_runs" (
   "status" text not null default 'running' constraint bsb_ai_runs_status_check check ("status" in ('queued', 'running', 'cancel_requested', 'completed', 'failed', 'cancelled')),
   "provider_generation_id" text,
   "usage" jsonb not null default '{}' constraint bsb_ai_runs_usage_check check (jsonb_typeof("usage") = 'object'),
+  "provider" text,
+  "response_model" text,
+  "finish_reason" text,
+  "input_tokens" bigint constraint bsb_ai_runs_input_tokens_check check ("input_tokens" >= 0),
+  "output_tokens" bigint constraint bsb_ai_runs_output_tokens_check check ("output_tokens" >= 0),
+  "cache_read_tokens" bigint constraint bsb_ai_runs_cache_read_tokens_check check ("cache_read_tokens" >= 0),
+  "cache_write_tokens" bigint constraint bsb_ai_runs_cache_write_tokens_check check ("cache_write_tokens" >= 0),
+  "reasoning_tokens" bigint constraint bsb_ai_runs_reasoning_tokens_check check ("reasoning_tokens" >= 0),
   "cost_micro_usd" bigint constraint bsb_ai_runs_cost_micro_usd_check check ("cost_micro_usd" >= 0),
   "error" text,
   "started_at" timestamptz not null default now(),
@@ -3591,6 +3785,7 @@ create table "better_supabase"."ai_runs" (
 );
 create index ai_runs_chat_idx on "better_supabase"."ai_runs" ("chat_id", "started_at" desc);
 create index ai_runs_owner_idx on "better_supabase"."ai_runs" ("owner_id");
+create index ai_runs_tenant_idx on "better_supabase"."ai_runs" ("tenant_id", "started_at" desc);
 create index ai_runs_generation_idx on "better_supabase"."ai_runs" ("provider_generation_id") where "provider_generation_id" is not null;
 create index ai_runs_external_idx on "better_supabase"."ai_runs" ("engine", "external_run_id") where "external_run_id" is not null;
 alter table "better_supabase"."ai_runs" enable row level security;
@@ -3600,11 +3795,33 @@ grant select on "better_supabase"."ai_runs" to authenticated;
 create policy bsb_ai_runs_owner_read on "better_supabase"."ai_runs"
   for select to authenticated
   using ("owner_id" = (select auth.uid()));
+-- A run keeps the tenant of its chat, so it stays attributable (and the
+-- tenant purge reaches it) after the chat is deleted. Only the service role and
+-- the block's own functions write the table, so the trigger runs as the caller.
+create or replace function "better_supabase"."fill_ai_run_tenant"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if new."tenant_id" is null and new."chat_id" is not null then
+    select x."tenant_id" into new."tenant_id" from "better_supabase"."ai_chats" x where x."id" = new."chat_id";
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function "better_supabase"."fill_ai_run_tenant"() from public, anon, authenticated;
+create trigger "bsb_ai_runs_tenant" before insert on "better_supabase"."ai_runs"
+  for each row execute function "better_supabase"."fill_ai_run_tenant"();
 
 -- Tool calls that wait for a person: requested by the server, decided once.
+-- An approval outlives its chat (chat_id turns null) as evidence of who
+-- decided what; the tenant is copied from the chat on insert.
 create table "better_supabase"."ai_tool_approvals" (
   "approval_id" text primary key constraint bsb_ai_tool_approvals_approval_id_check check (length("approval_id") >= 1 and length("approval_id") <= 200),
-  "chat_id" uuid not null references "better_supabase"."ai_chats" ("id") on delete cascade,
+  "tenant_id" uuid,
+  "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete set null,
   "owner_id" uuid not null,
   "run_id" uuid references "better_supabase"."ai_runs" ("id") on delete set null,
   "message_id" text,
@@ -3621,6 +3838,7 @@ create table "better_supabase"."ai_tool_approvals" (
 create index ai_tool_approvals_chat_idx on "better_supabase"."ai_tool_approvals" ("chat_id");
 create index ai_tool_approvals_run_idx on "better_supabase"."ai_tool_approvals" ("run_id");
 create index ai_tool_approvals_owner_idx on "better_supabase"."ai_tool_approvals" ("owner_id");
+create index ai_tool_approvals_tenant_idx on "better_supabase"."ai_tool_approvals" ("tenant_id", "created_at" desc);
 alter table "better_supabase"."ai_tool_approvals" enable row level security;
 revoke all on "better_supabase"."ai_tool_approvals" from public, anon, authenticated;
 grant all on "better_supabase"."ai_tool_approvals" to service_role;
@@ -3628,6 +3846,25 @@ grant select on "better_supabase"."ai_tool_approvals" to authenticated;
 create policy bsb_ai_tool_approvals_owner_read on "better_supabase"."ai_tool_approvals"
   for select to authenticated
   using ("owner_id" = (select auth.uid()));
+-- An approval keeps the tenant of its chat, so it stays attributable (and the
+-- tenant purge reaches it) after the chat is deleted. Only the service role and
+-- the block's own functions write the table, so the trigger runs as the caller.
+create or replace function "better_supabase"."fill_ai_tool_approval_tenant"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if new."tenant_id" is null and new."chat_id" is not null then
+    select x."tenant_id" into new."tenant_id" from "better_supabase"."ai_chats" x where x."id" = new."chat_id";
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function "better_supabase"."fill_ai_tool_approval_tenant"() from public, anon, authenticated;
+create trigger "bsb_ai_tool_approvals_tenant" before insert on "better_supabase"."ai_tool_approvals"
+  for each row execute function "better_supabase"."fill_ai_tool_approval_tenant"();
 
 -- Per tenant: whether a tool runs (auto), waits for approval (ask) or never
 -- runs (deny).
@@ -3666,13 +3903,15 @@ create policy bsb_ai_pending_inputs_owner_read on "better_supabase"."ai_pending_
   for select to authenticated
   using ("owner_id" = (select auth.uid()));
 
--- The sources a reply cited, copied out of its parts when it is saved.
+-- The sources a reply cited, copied out of its parts when it is saved. Only
+-- http and https URLs are kept, so a javascript: or data: link never reaches
+-- a renderer.
 create table "better_supabase"."ai_message_sources" (
   "chat_id" uuid not null,
   "message_id" text not null,
   "source_id" text not null,
   "source_type" text not null default 'url' constraint bsb_ai_message_sources_source_type_check check ("source_type" in ('url', 'document')),
-  "url" text,
+  "url" text constraint bsb_ai_message_sources_url_check check ("url" ~* '^https?://'),
   "title" text,
   "provider_metadata" jsonb,
   primary key ("chat_id", "message_id", "source_id"),
@@ -3775,11 +4014,12 @@ alter table "better_supabase"."ai_moderation_events" enable row level security;
 revoke all on "better_supabase"."ai_moderation_events" from public, anon, authenticated;
 grant all on "better_supabase"."ai_moderation_events" to service_role;
 
--- The progress of a long run, one row per step key, so a reload shows it.
+-- The progress of a long run, one row per step key, so a reload shows it. A
+-- step lives as long as its run, which outlives the chat.
 create table "better_supabase"."ai_run_steps" (
   "id" uuid primary key default gen_random_uuid(),
   "run_id" uuid not null references "better_supabase"."ai_runs" ("id") on delete cascade,
-  "chat_id" uuid not null references "better_supabase"."ai_chats" ("id") on delete cascade,
+  "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete set null,
   "owner_id" uuid not null,
   "step_key" text not null constraint bsb_ai_run_steps_step_key_check check (length("step_key") >= 1 and length("step_key") <= 200),
   "label" text not null constraint bsb_ai_run_steps_label_check check (length("label") >= 1 and length("label") <= 300),
@@ -4190,7 +4430,7 @@ grant execute on function "better_supabase"."list_ai_projects"(uuid) to authenti
 -- pinned, archived (a value or a list of 'true' and 'false'; without archived
 -- the archived chats stay out), search (titles and message text), sort
 -- (lastMessageAt, createdAt, title), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }. Temporary chats never show.
+-- paged, total, totalCap }. Temporary chats never show.
 create or replace function "better_supabase"."page_ai_chats"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -4205,7 +4445,6 @@ declare
   v_project text := nullif(case when jsonb_typeof(v_filters -> 'projectId') = 'array' then v_filters #>> '{projectId,0}' else v_filters ->> 'projectId' end, '');
   v_query tsquery;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -4228,8 +4467,8 @@ begin
   if nullif(btrim(v_filters ->> 'search'), '') is not null then
     v_query := websearch_to_tsquery('simple'::regconfig, v_filters ->> 'search');
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'AI_CHAT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'AI_CHAT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('pinned', 'archived') then
@@ -4299,7 +4538,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -4324,7 +4563,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastMessageAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4349,7 +4588,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastMessageAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4374,7 +4613,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4399,7 +4638,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4424,7 +4663,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -4449,7 +4688,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (lower(coalesce(x."title", '')) >= (v_after ->> 0)::text and ((lower(coalesce(x."title", '')) > (v_after ->> 0)::text) or (lower(coalesce(x."title", '')) = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by lower(coalesce(x."title", '')) asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -4474,7 +4713,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (lower(coalesce(x."title", '')), x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(coalesce(x."title", '')) desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -4507,7 +4746,7 @@ grant execute on function "better_supabase"."page_ai_chats"(uuid, jsonb) to auth
 -- then the most recently changed. filters is { pinned, archived (a value or a
 -- list of 'true' and 'false'; without archived the archived projects stay
 -- out), search (name), sort (updatedAt, name), direction, facet, count,
--- limit, after, offset, paged, total, totalCap }.
+-- limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_ai_projects"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -4522,7 +4761,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -4539,8 +4777,8 @@ begin
   if v_uid is null then
     return case when v_paged then jsonb_build_object('items', '[]'::jsonb, 'hasMore', false, 'nextCursor', null) else '[]'::jsonb end;
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'AI_CHAT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'AI_CHAT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('pinned', 'archived') then
@@ -4601,7 +4839,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."pinned" >= (v_after ->> 0)::boolean and ((x."pinned" > (v_after ->> 0)::boolean) or (x."pinned" = (v_after ->> 0)::boolean and x."updated_at" < (v_after ->> 1)::timestamptz) or (x."pinned" = (v_after ->> 0)::boolean and x."updated_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."pinned" asc, x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -4623,7 +4861,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."pinned" <= (v_after ->> 0)::boolean and ((x."pinned" < (v_after ->> 0)::boolean) or (x."pinned" = (v_after ->> 0)::boolean and x."updated_at" < (v_after ->> 1)::timestamptz) or (x."pinned" = (v_after ->> 0)::boolean and x."updated_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."pinned" desc, x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4645,7 +4883,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4667,7 +4905,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -4689,7 +4927,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -4711,7 +4949,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -5341,7 +5579,8 @@ grant execute on function "better_supabase"."append_ai_user_message"(uuid, jsonb
 
 -- Stores a reply under parent_id (the service role only): an upsert by id, so
 -- the server saves once at the end and again after a resumed stream. Copies
--- source parts to "better_supabase"."ai_message_sources" and moves the leaf to the reply.
+-- source parts to "better_supabase"."ai_message_sources", leaving out a source whose URL is not http or
+-- https, and moves the leaf to the reply.
 create or replace function "better_supabase"."upsert_ai_assistant_message"(chat uuid, message jsonb, parent_id text, status text default 'complete', model text default null, format text default 'canonical', native jsonb default null, run uuid default null)
 returns jsonb
 language plpgsql
@@ -5394,6 +5633,7 @@ begin
   select distinct on (coalesce(e ->> 'id', e ->> 'sourceId')) v_chat."id", v_id, coalesce(e ->> 'id', e ->> 'sourceId'), case e ->> 'type' when 'source-url' then 'url' when 'source-document' then 'document' else coalesce(e ->> 'sourceType', 'url') end, e ->> 'url', e ->> 'title', e -> 'providerMetadata'
   from jsonb_array_elements(upsert_ai_assistant_message.message -> 'parts') e
   where e ->> 'type' in ('source', 'source-url', 'source-document') and nullif(coalesce(e ->> 'id', e ->> 'sourceId'), '') is not null and case e ->> 'type' when 'source-url' then 'url' when 'source-document' then 'document' else coalesce(e ->> 'sourceType', 'url') end in ('url', 'document')
+    and (e ->> 'url' ~* '^https?://' or (e ->> 'url' is null and case e ->> 'type' when 'source-url' then 'url' when 'source-document' then 'document' else coalesce(e ->> 'sourceType', 'url') end = 'document'))
   order by coalesce(e ->> 'id', e ->> 'sourceId');
   update "better_supabase"."ai_chats" x set "current_leaf_id" = v_id, "last_message_at" = clock_timestamp(), "updated_at" = now() where x."id" = v_chat."id";
   if upsert_ai_assistant_message.run is not null then
@@ -5452,8 +5692,8 @@ begin
     update "better_supabase"."ai_runs" x set "status" = 'cancelled', "ended_at" = now()
     where x."id" = v_chat."active_run_id" and x."ended_at" is null;
   end if;
-  insert into "better_supabase"."ai_runs" ("chat_id", "owner_id", "assistant_message_id", "stream_id", "engine", "external_run_id", "model")
-  values (v_chat."id", v_chat."owner_id", claim_ai_chat_stream.message_id, claim_ai_chat_stream.stream, coalesce(claim_ai_chat_stream.engine, 'ai-sdk'), claim_ai_chat_stream.external_run_id, coalesce(claim_ai_chat_stream.model, v_chat."model"))
+  insert into "better_supabase"."ai_runs" ("tenant_id", "chat_id", "owner_id", "assistant_message_id", "stream_id", "engine", "external_run_id", "model")
+  values (v_chat."tenant_id", v_chat."id", v_chat."owner_id", claim_ai_chat_stream.message_id, claim_ai_chat_stream.stream, coalesce(claim_ai_chat_stream.engine, 'ai-sdk'), claim_ai_chat_stream.external_run_id, coalesce(claim_ai_chat_stream.model, v_chat."model"))
   returning "id" into v_run_id;
   update "better_supabase"."ai_chats" x set "active_stream_id" = claim_ai_chat_stream.stream, "active_run_id" = v_run_id, "updated_at" = now()
   where x."id" = v_chat."id";
@@ -5465,7 +5705,9 @@ revoke execute on function "better_supabase"."claim_ai_chat_stream"(uuid, text, 
 grant execute on function "better_supabase"."claim_ai_chat_stream"(uuid, text, text, text, text, text) to service_role;
 
 -- Ends the claim when the stream finished (the service role only) and
--- records the run's status, usage, gateway generation id and cost.
+-- records the run's status, usage, gateway generation id and cost. The typed
+-- columns (provider, response_model, finish_reason and the token counts) are
+-- copied from the usage keys of the same names.
 create or replace function "better_supabase"."release_ai_chat_stream"(chat uuid, stream text, status text default 'completed', usage jsonb default null, generation_id text default null, error text default null, cost_micro_usd bigint default null)
 returns boolean
 language plpgsql
@@ -5493,6 +5735,14 @@ begin
     "provider_generation_id" = coalesce(release_ai_chat_stream.generation_id, x."provider_generation_id"),
     "error" = release_ai_chat_stream.error,
     "cost_micro_usd" = coalesce(release_ai_chat_stream.cost_micro_usd, x."cost_micro_usd"),
+    "input_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'inputTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'inputTokens')::numeric), 0)::bigint end, x."input_tokens"),
+    "output_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'outputTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'outputTokens')::numeric), 0)::bigint end, x."output_tokens"),
+    "cache_read_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'cacheReadTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'cacheReadTokens')::numeric), 0)::bigint end, x."cache_read_tokens"),
+    "cache_write_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'cacheWriteTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'cacheWriteTokens')::numeric), 0)::bigint end, x."cache_write_tokens"),
+    "reasoning_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'reasoningTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'reasoningTokens')::numeric), 0)::bigint end, x."reasoning_tokens"),
+    "provider" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'provider') = 'string' and length(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'provider') between 1 and 200 then coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'provider' end, x."provider"),
+    "response_model" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'responseModel') = 'string' and length(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'responseModel') between 1 and 200 then coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'responseModel' end, x."response_model"),
+    "finish_reason" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'finishReason') = 'string' and length(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'finishReason') between 1 and 200 then coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'finishReason' end, x."finish_reason"),
     "ended_at" = coalesce(x."ended_at", now())
   where x."chat_id" = release_ai_chat_stream.chat and x."stream_id" = release_ai_chat_stream.stream
   returning x."id", x."usage", x."owner_id" into v_run, v_usage, v_owner;
@@ -5551,7 +5801,8 @@ $$;
 revoke execute on function "better_supabase"."request_ai_chat_stop"(uuid) from public, anon;
 grant execute on function "better_supabase"."request_ai_chat_stop"(uuid) to authenticated, service_role;
 
--- Records the cost the gateway reported later for a generation id.
+-- Records the cost the gateway reported later for a generation id, and copies
+-- the typed usage columns from the usage keys it carries.
 create or replace function "better_supabase"."set_ai_run_cost"(generation_id text, cost_micro_usd bigint, usage jsonb default null)
 returns boolean
 language plpgsql
@@ -5566,6 +5817,14 @@ begin
   end if;
   update "better_supabase"."ai_runs" x set
     "cost_micro_usd" = set_ai_run_cost.cost_micro_usd,
+    "input_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'inputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'inputTokens')::numeric), 0)::bigint end, x."input_tokens"),
+    "output_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'outputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'outputTokens')::numeric), 0)::bigint end, x."output_tokens"),
+    "cache_read_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheReadTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheReadTokens')::numeric), 0)::bigint end, x."cache_read_tokens"),
+    "cache_write_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheWriteTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheWriteTokens')::numeric), 0)::bigint end, x."cache_write_tokens"),
+    "reasoning_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'reasoningTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'reasoningTokens')::numeric), 0)::bigint end, x."reasoning_tokens"),
+    "provider" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'provider') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider' end, x."provider"),
+    "response_model" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'responseModel') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel' end, x."response_model"),
+    "finish_reason" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'finishReason') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason' end, x."finish_reason"),
     "usage" = x."usage" || coalesce(set_ai_run_cost.usage, '{}'::jsonb)
   where x."provider_generation_id" = set_ai_run_cost.generation_id;
   get diagnostics v_count = row_count;
@@ -5688,13 +5947,14 @@ declare
   v_row "better_supabase"."ai_tool_approvals";
 begin
   select * into v_row from "better_supabase"."ai_tool_approvals" x where x."approval_id" = ai_tool_approval_approvable.approval_id;
-  return found and v_row."decision" is null and coalesce(v_row."owner_id" = (select auth.uid()), false);
+  return found and v_row."decision" is null and coalesce((select better_supabase.caller_is_principal()) and v_row."owner_id" = (select auth.uid()), false);
 end;
 $$;
 revoke execute on function "better_supabase"."ai_tool_approval_approvable"(text) from public, anon, authenticated;
 
 -- Approves or denies a waiting tool call, once; the service role or the chat's owner.
--- Repeating the same decision returns the row.
+-- Repeating the same decision returns the row. An agent or OAuth client acting
+-- for the user may not decide (ACTOR_APPROVAL_FORBIDDEN).
 create or replace function "better_supabase"."decide_ai_tool_approval"(approval_id text, approved boolean, reason text default null)
 returns jsonb
 language plpgsql
@@ -5706,8 +5966,11 @@ declare
   v_row "better_supabase"."ai_tool_approvals";
 begin
   perform better_supabase.raise_actor_readonly() where not better_supabase.actor_may_write();
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."ai_tool_approvals" x where x."approval_id" = decide_ai_tool_approval.approval_id for update;
-  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or v_row."owner_id" = (select auth.uid())) then
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (select better_supabase.caller_is_principal()) and v_row."owner_id" = (select auth.uid())) then
     raise exception 'No approval %', decide_ai_tool_approval.approval_id using errcode = 'P0002', hint = 'AI_APPROVAL_NOT_FOUND';
   end if;
   return "better_supabase"."apply_ai_tool_approval"(decide_ai_tool_approval.approval_id, decide_ai_tool_approval.approved, decide_ai_tool_approval.reason);
@@ -5740,7 +6003,8 @@ revoke execute on function "better_supabase"."get_ai_tool_approvals"(uuid, text[
 grant execute on function "better_supabase"."get_ai_tool_approvals"(uuid, text[]) to authenticated, service_role;
 
 -- Sets whether a tool runs (auto), asks (ask) or never runs (deny) in a
--- tenant ('ai_chat.manage'); policy null removes the rule.
+-- tenant ('ai_chat.manage'); policy null removes the rule. Only the user sets it,
+-- so an agent can't turn its own approvals off.
 create or replace function "better_supabase"."set_ai_tool_policy"(tenant uuid, tool text, policy text)
 returns jsonb
 language plpgsql
@@ -5751,6 +6015,9 @@ as $$
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_ai_tool_policy.tenant, 'ai_chat.manage'), false)) then
     raise exception 'You may not change tool policies here' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
@@ -6270,7 +6537,8 @@ $$;
 revoke execute on function "better_supabase"."list_ai_sandboxes"(uuid, uuid) from public, anon;
 grant execute on function "better_supabase"."list_ai_sandboxes"(uuid, uuid) to authenticated, service_role;
 
--- One run, when the caller may read its chat.
+-- One run, when the caller may read its chat or owns the run (a run
+-- outlives its chat).
 create or replace function "better_supabase"."get_ai_run"(run uuid)
 returns jsonb
 language plpgsql
@@ -6282,10 +6550,14 @@ declare
   v_run "better_supabase"."ai_runs";
 begin
   select * into v_run from "better_supabase"."ai_runs" x where x."id" = get_ai_run.run;
-  if not found or not "better_supabase"."ai_chat_can_read"(v_run."chat_id") then
+  if not found or not (
+    coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
+    or v_run."owner_id" = (select auth.uid())
+    or (v_run."chat_id" is not null and "better_supabase"."ai_chat_can_read"(v_run."chat_id"))
+  ) then
     raise exception 'No run %', get_ai_run.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
   end if;
-  return jsonb_build_object('id', v_run."id", 'chat_id', v_run."chat_id", 'owner_id', v_run."owner_id", 'assistant_message_id', v_run."assistant_message_id", 'stream_id', v_run."stream_id", 'engine', v_run."engine", 'external_run_id', v_run."external_run_id", 'model', v_run."model", 'status', v_run."status", 'usage', v_run."usage", 'cost_micro_usd', v_run."cost_micro_usd", 'error', v_run."error", 'started_at', v_run."started_at", 'ended_at', v_run."ended_at");
+  return jsonb_build_object('id', v_run."id", 'chat_id', v_run."chat_id", 'owner_id', v_run."owner_id", 'assistant_message_id', v_run."assistant_message_id", 'stream_id', v_run."stream_id", 'engine', v_run."engine", 'external_run_id', v_run."external_run_id", 'organization_id', v_run."tenant_id", 'model', v_run."model", 'status', v_run."status", 'usage', v_run."usage", 'provider', v_run."provider", 'response_model', v_run."response_model", 'finish_reason', v_run."finish_reason", 'input_tokens', v_run."input_tokens", 'output_tokens', v_run."output_tokens", 'cache_read_tokens', v_run."cache_read_tokens", 'cache_write_tokens', v_run."cache_write_tokens", 'reasoning_tokens', v_run."reasoning_tokens", 'cost_micro_usd', v_run."cost_micro_usd", 'error', v_run."error", 'started_at', v_run."started_at", 'ended_at', v_run."ended_at");
 end;
 $$;
 revoke execute on function "better_supabase"."get_ai_run"(uuid) from public, anon;
@@ -6305,7 +6577,7 @@ begin
     raise exception 'No chat %', list_ai_runs.chat using errcode = 'P0002', hint = 'AI_CHAT_NOT_FOUND';
   end if;
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'chat_id', y."chat_id", 'owner_id', y."owner_id", 'assistant_message_id', y."assistant_message_id", 'stream_id', y."stream_id", 'engine', y."engine", 'external_run_id', y."external_run_id", 'model', y."model", 'status', y."status", 'usage', y."usage", 'cost_micro_usd', y."cost_micro_usd", 'error', y."error", 'started_at', y."started_at", 'ended_at', y."ended_at") order by y."started_at" desc), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'chat_id', y."chat_id", 'owner_id', y."owner_id", 'assistant_message_id', y."assistant_message_id", 'stream_id', y."stream_id", 'engine', y."engine", 'external_run_id', y."external_run_id", 'organization_id', y."tenant_id", 'model', y."model", 'status', y."status", 'usage', y."usage", 'provider', y."provider", 'response_model', y."response_model", 'finish_reason', y."finish_reason", 'input_tokens', y."input_tokens", 'output_tokens', y."output_tokens", 'cache_read_tokens', y."cache_read_tokens", 'cache_write_tokens', y."cache_write_tokens", 'reasoning_tokens', y."reasoning_tokens", 'cost_micro_usd', y."cost_micro_usd", 'error', y."error", 'started_at', y."started_at", 'ended_at', y."ended_at") order by y."started_at" desc), '[]'::jsonb)
     from (
       select * from "better_supabase"."ai_runs" x
       where (
@@ -6326,9 +6598,11 @@ revoke execute on function "better_supabase"."list_ai_runs"(uuid, boolean, integ
 grant execute on function "better_supabase"."list_ai_runs"(uuid, boolean, integer) to authenticated, service_role;
 
 -- What each user of a tenant spent on runs, most expensive first, for the
--- runs that started in since (inclusive) to until (exclusive). ai_runs is
--- readable by its owner only, so this is the one read across a tenant
--- ('ai_chat.manage'). Usage keys that are not numbers count as zero.
+-- runs that started in since (inclusive) to until (exclusive), runs of
+-- deleted chats included. ai_runs is readable by its owner only, so this is
+-- the one read across a tenant ('ai_chat.manage'). Token counts come from
+-- the typed columns, or the usage keys of a run recorded before them; a key
+-- that is not a number counts as zero.
 create or replace function "better_supabase"."ai_usage_by_user"(tenant uuid, since timestamptz default null, until timestamptz default null, size integer default 50)
 returns jsonb
 language plpgsql
@@ -6347,7 +6621,9 @@ begin
       'failed', u.failed,
       'input_tokens', u.input_tokens,
       'output_tokens', u.output_tokens,
-      'cached_input_tokens', u.cached_input_tokens,
+      'cache_read_tokens', u.cache_read_tokens,
+      'cache_write_tokens', u.cache_write_tokens,
+      'reasoning_tokens', u.reasoning_tokens,
       'cost_micro_usd', u.cost_micro_usd,
       'last_run_at', u.last_run_at
     ) order by u.cost_micro_usd desc, u.runs desc, u.user_id), '[]'::jsonb)
@@ -6356,14 +6632,15 @@ begin
         x."owner_id" as user_id,
         count(*) as runs,
         count(*) filter (where x."status" = 'failed') as failed,
-        coalesce(sum(case when jsonb_typeof(x."usage" -> 'inputTokens') = 'number' then (x."usage" ->> 'inputTokens')::numeric end), 0)::bigint as input_tokens,
-        coalesce(sum(case when jsonb_typeof(x."usage" -> 'outputTokens') = 'number' then (x."usage" ->> 'outputTokens')::numeric end), 0)::bigint as output_tokens,
-        coalesce(sum(case when jsonb_typeof(x."usage" -> 'cachedInputTokens') = 'number' then (x."usage" ->> 'cachedInputTokens')::numeric end), 0)::bigint as cached_input_tokens,
+        coalesce(sum(coalesce(x."input_tokens", case when jsonb_typeof(x."usage" -> 'inputTokens') = 'number' then greatest(round((x."usage" ->> 'inputTokens')::numeric), 0)::bigint end)), 0)::bigint as input_tokens,
+        coalesce(sum(coalesce(x."output_tokens", case when jsonb_typeof(x."usage" -> 'outputTokens') = 'number' then greatest(round((x."usage" ->> 'outputTokens')::numeric), 0)::bigint end)), 0)::bigint as output_tokens,
+        coalesce(sum(coalesce(x."cache_read_tokens", case when jsonb_typeof(x."usage" -> 'cacheReadTokens') = 'number' then greatest(round((x."usage" ->> 'cacheReadTokens')::numeric), 0)::bigint end, case when jsonb_typeof(x."usage" -> 'cachedInputTokens') = 'number' then greatest(round((x."usage" ->> 'cachedInputTokens')::numeric), 0)::bigint end)), 0)::bigint as cache_read_tokens,
+        coalesce(sum(coalesce(x."cache_write_tokens", case when jsonb_typeof(x."usage" -> 'cacheWriteTokens') = 'number' then greatest(round((x."usage" ->> 'cacheWriteTokens')::numeric), 0)::bigint end)), 0)::bigint as cache_write_tokens,
+        coalesce(sum(coalesce(x."reasoning_tokens", case when jsonb_typeof(x."usage" -> 'reasoningTokens') = 'number' then greatest(round((x."usage" ->> 'reasoningTokens')::numeric), 0)::bigint end)), 0)::bigint as reasoning_tokens,
         coalesce(sum(x."cost_micro_usd"), 0)::bigint as cost_micro_usd,
         max(x."started_at") as last_run_at
       from "better_supabase"."ai_runs" x
-      join "better_supabase"."ai_chats" c on c."id" = x."chat_id"
-      where c."tenant_id" = ai_usage_by_user.tenant
+      where x."tenant_id" = ai_usage_by_user.tenant
         and (ai_usage_by_user.since is null or x."started_at" >= ai_usage_by_user.since)
         and (ai_usage_by_user.until is null or x."started_at" < ai_usage_by_user.until)
       group by x."owner_id"
@@ -6461,7 +6738,9 @@ begin
     "detail" = "better_supabase"."ai_run_steps"."detail" || excluded."detail",
     "ended_at" = case when excluded."status" <> 'running' then coalesce("better_supabase"."ai_run_steps"."ended_at", now()) end
   returning * into v_row;
-  perform "better_supabase"."ai_chat_notify"(v_run."chat_id", null, 'run.step', jsonb_build_object('runId', v_run."id", 'key', v_row."step_key", 'status', v_row."status"), false);
+  if v_run."chat_id" is not null then
+    perform "better_supabase"."ai_chat_notify"(v_run."chat_id", null, 'run.step', jsonb_build_object('runId', v_run."id", 'key', v_row."step_key", 'status', v_row."status"), false);
+  end if;
   return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'chat_id', v_row."chat_id", 'step_key', v_row."step_key", 'label', v_row."label", 'status', v_row."status", 'detail', v_row."detail", 'started_at', v_row."started_at", 'ended_at', v_row."ended_at");
 end;
 $$;
@@ -6480,7 +6759,11 @@ declare
   v_run "better_supabase"."ai_runs";
 begin
   select * into v_run from "better_supabase"."ai_runs" x where x."id" = list_ai_run_steps.run;
-  if not found or not "better_supabase"."ai_chat_can_read"(v_run."chat_id") then
+  if not found or not (
+    coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
+    or v_run."owner_id" = (select auth.uid())
+    or (v_run."chat_id" is not null and "better_supabase"."ai_chat_can_read"(v_run."chat_id"))
+  ) then
     raise exception 'No run %', list_ai_run_steps.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
   end if;
   return (
@@ -6522,6 +6805,34 @@ as $$
 $$;
 revoke execute on function "better_supabase"."list_ai_run_steps_for"(uuid[], integer) from public, anon;
 grant execute on function "better_supabase"."list_ai_run_steps_for"(uuid[], integer) to authenticated, service_role;
+
+-- Deletes moderation events older than 180 days
+-- (options.moderationRetention), at most batch per call, and returns how many.
+create or replace function "better_supabase"."purge_ai_moderation_events"(batch integer default 1000)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_count integer;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server purges moderation events' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  with doomed as (
+    select x."id" from "better_supabase"."ai_moderation_events" x
+    where x."created_at" < now() - interval '180 days'
+      and not "better_supabase"."is_held_memo"('ai_moderation_events', (x."tenant_id")::text)
+    limit greatest(coalesce(purge_ai_moderation_events.batch, 1000), 1)
+  )
+  delete from "better_supabase"."ai_moderation_events" m using doomed where m."id" = doomed."id";
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."purge_ai_moderation_events"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."purge_ai_moderation_events"(integer) to service_role;
 
 -- A harness session's state, or null (the service role only). Experimental.
 create or replace function "better_supabase"."get_ai_harness_session"(chat uuid, harness text)
@@ -6749,6 +7060,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."ai_chats" as restric
 create policy bsb_tenant_scope_delete on "better_supabase"."ai_chats" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."ai_runs" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("owner_id" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_runs" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."ai_runs" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_runs" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."ai_tool_approvals" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("owner_id" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_tool_approvals" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."ai_tool_approvals" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_tool_approvals" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."ai_sandboxes" as restrictive
   for select to public
   using (
@@ -6770,6 +7113,25 @@ create policy bsb_tenant_scope_delete on "better_supabase"."ai_sandboxes" as res
 -- don't start with it.
 create index "ai_projects_tenant_idx" on "better_supabase"."ai_projects" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."ai_projects"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ai_chats"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ai_tool_policies"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ai_message_feedback"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ai_sandboxes"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ai_harness_sessions"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.ai_chats deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"ai_chat","event_prefix":"ai_chat","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.ai_projects deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"ai_project","event_prefix":"ai_project","archive_column":"archived_at"}');
@@ -6777,21 +7139,21 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
--- @bsb-hash sha256:3327d9f734c036dbbceb467ff8215e8ecf97e75a84d82950791d5d0fd5246cb5
+-- @bsb-hash sha256:ed38c7263d2a02b5ef697fb91d20bee9d8186083c32f5a2938862bf66a6b9dbb
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-chat', 6, 'managed')
+values ('ai-chat', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
--- @bsb-block ai-chat@6 managed
--- @bsb-hash sha256:2ecd1383d0b45fc6f19befa310c09297ab5e3145ce489fcecf916871b73b3a41
+-- @bsb-block ai-chat@7 managed
+-- @bsb-hash sha256:4ce517348d8efdaaab99dfe5a900d709560aa190174b6fcccb249fde61055862
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6938,10 +7300,15 @@ create policy bsb_ai_messages_read on "app_private"."ai_messages"
   for select to authenticated
   using ("chat_id" in (select x."id" from "app_private"."ai_chats" x));
 
--- One generation: the stream it wrote, its usage and cost.
+-- One generation: the stream it wrote, its usage and cost. A run outlives its
+-- chat (chat_id turns null), so deleting a chat keeps the cost evidence; the
+-- tenant (copied from the chat on insert) and owner stay. The token columns follow the OpenTelemetry
+-- gen_ai.usage attributes: input includes cached tokens, output includes
+-- reasoning tokens.
 create table "app_private"."ai_runs" (
   "id" uuid primary key default gen_random_uuid(),
-  "chat_id" uuid not null references "app_private"."ai_chats" ("id") on delete cascade,
+  "tenant_id" uuid,
+  "chat_id" uuid references "app_private"."ai_chats" ("id") on delete set null,
   "owner_id" uuid not null,
   "assistant_message_id" text,
   "stream_id" text,
@@ -6951,6 +7318,14 @@ create table "app_private"."ai_runs" (
   "status" text not null default 'running' constraint bsb_ai_runs_status_check check ("status" in ('queued', 'running', 'cancel_requested', 'completed', 'failed', 'cancelled')),
   "provider_generation_id" text,
   "usage" jsonb not null default '{}' constraint bsb_ai_runs_usage_check check (jsonb_typeof("usage") = 'object'),
+  "provider" text,
+  "response_model" text,
+  "finish_reason" text,
+  "input_tokens" bigint constraint bsb_ai_runs_input_tokens_check check ("input_tokens" >= 0),
+  "output_tokens" bigint constraint bsb_ai_runs_output_tokens_check check ("output_tokens" >= 0),
+  "cache_read_tokens" bigint constraint bsb_ai_runs_cache_read_tokens_check check ("cache_read_tokens" >= 0),
+  "cache_write_tokens" bigint constraint bsb_ai_runs_cache_write_tokens_check check ("cache_write_tokens" >= 0),
+  "reasoning_tokens" bigint constraint bsb_ai_runs_reasoning_tokens_check check ("reasoning_tokens" >= 0),
   "cost_micro_usd" bigint constraint bsb_ai_runs_cost_micro_usd_check check ("cost_micro_usd" >= 0),
   "error" text,
   "started_at" timestamptz not null default now(),
@@ -6958,6 +7333,7 @@ create table "app_private"."ai_runs" (
 );
 create index ai_runs_chat_idx on "app_private"."ai_runs" ("chat_id", "started_at" desc);
 create index ai_runs_owner_idx on "app_private"."ai_runs" ("owner_id");
+create index ai_runs_tenant_idx on "app_private"."ai_runs" ("tenant_id", "started_at" desc);
 create index ai_runs_generation_idx on "app_private"."ai_runs" ("provider_generation_id") where "provider_generation_id" is not null;
 create index ai_runs_external_idx on "app_private"."ai_runs" ("engine", "external_run_id") where "external_run_id" is not null;
 alter table "app_private"."ai_runs" enable row level security;
@@ -6967,11 +7343,33 @@ grant select on "app_private"."ai_runs" to authenticated;
 create policy bsb_ai_runs_owner_read on "app_private"."ai_runs"
   for select to authenticated
   using ("owner_id" = (select auth.uid()));
+-- A run keeps the tenant of its chat, so it stays attributable (and the
+-- tenant purge reaches it) after the chat is deleted. Only the service role and
+-- the block's own functions write the table, so the trigger runs as the caller.
+create or replace function "app_private"."fill_ai_run_tenant"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if new."tenant_id" is null and new."chat_id" is not null then
+    select x."tenant_id" into new."tenant_id" from "app_private"."ai_chats" x where x."id" = new."chat_id";
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function "app_private"."fill_ai_run_tenant"() from public, anon, authenticated;
+create trigger "bsb_ai_runs_tenant" before insert on "app_private"."ai_runs"
+  for each row execute function "app_private"."fill_ai_run_tenant"();
 
 -- Tool calls that wait for a person: requested by the server, decided once.
+-- An approval outlives its chat (chat_id turns null) as evidence of who
+-- decided what; the tenant is copied from the chat on insert.
 create table "app_private"."ai_tool_approvals" (
   "approval_id" text primary key constraint bsb_ai_tool_approvals_approval_id_check check (length("approval_id") >= 1 and length("approval_id") <= 200),
-  "chat_id" uuid not null references "app_private"."ai_chats" ("id") on delete cascade,
+  "tenant_id" uuid,
+  "chat_id" uuid references "app_private"."ai_chats" ("id") on delete set null,
   "owner_id" uuid not null,
   "run_id" uuid references "app_private"."ai_runs" ("id") on delete set null,
   "message_id" text,
@@ -6988,6 +7386,7 @@ create table "app_private"."ai_tool_approvals" (
 create index ai_tool_approvals_chat_idx on "app_private"."ai_tool_approvals" ("chat_id");
 create index ai_tool_approvals_run_idx on "app_private"."ai_tool_approvals" ("run_id");
 create index ai_tool_approvals_owner_idx on "app_private"."ai_tool_approvals" ("owner_id");
+create index ai_tool_approvals_tenant_idx on "app_private"."ai_tool_approvals" ("tenant_id", "created_at" desc);
 alter table "app_private"."ai_tool_approvals" enable row level security;
 revoke all on "app_private"."ai_tool_approvals" from public, anon, authenticated;
 grant all on "app_private"."ai_tool_approvals" to service_role;
@@ -6995,6 +7394,25 @@ grant select on "app_private"."ai_tool_approvals" to authenticated;
 create policy bsb_ai_tool_approvals_owner_read on "app_private"."ai_tool_approvals"
   for select to authenticated
   using ("owner_id" = (select auth.uid()));
+-- An approval keeps the tenant of its chat, so it stays attributable (and the
+-- tenant purge reaches it) after the chat is deleted. Only the service role and
+-- the block's own functions write the table, so the trigger runs as the caller.
+create or replace function "app_private"."fill_ai_tool_approval_tenant"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if new."tenant_id" is null and new."chat_id" is not null then
+    select x."tenant_id" into new."tenant_id" from "app_private"."ai_chats" x where x."id" = new."chat_id";
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function "app_private"."fill_ai_tool_approval_tenant"() from public, anon, authenticated;
+create trigger "bsb_ai_tool_approvals_tenant" before insert on "app_private"."ai_tool_approvals"
+  for each row execute function "app_private"."fill_ai_tool_approval_tenant"();
 
 -- Per tenant: whether a tool runs (auto), waits for approval (ask) or never
 -- runs (deny).
@@ -7033,13 +7451,15 @@ create policy bsb_ai_pending_inputs_owner_read on "app_private"."ai_pending_inpu
   for select to authenticated
   using ("owner_id" = (select auth.uid()));
 
--- The sources a reply cited, copied out of its parts when it is saved.
+-- The sources a reply cited, copied out of its parts when it is saved. Only
+-- http and https URLs are kept, so a javascript: or data: link never reaches
+-- a renderer.
 create table "app_private"."ai_message_sources" (
   "chat_id" uuid not null,
   "message_id" text not null,
   "source_id" text not null,
   "source_type" text not null default 'url' constraint bsb_ai_message_sources_source_type_check check ("source_type" in ('url', 'document')),
-  "url" text,
+  "url" text constraint bsb_ai_message_sources_url_check check ("url" ~* '^https?://'),
   "title" text,
   "provider_metadata" jsonb,
   primary key ("chat_id", "message_id", "source_id"),
@@ -7142,11 +7562,12 @@ alter table "app_private"."ai_moderation_events" enable row level security;
 revoke all on "app_private"."ai_moderation_events" from public, anon, authenticated;
 grant all on "app_private"."ai_moderation_events" to service_role;
 
--- The progress of a long run, one row per step key, so a reload shows it.
+-- The progress of a long run, one row per step key, so a reload shows it. A
+-- step lives as long as its run, which outlives the chat.
 create table "app_private"."ai_run_steps" (
   "id" uuid primary key default gen_random_uuid(),
   "run_id" uuid not null references "app_private"."ai_runs" ("id") on delete cascade,
-  "chat_id" uuid not null references "app_private"."ai_chats" ("id") on delete cascade,
+  "chat_id" uuid references "app_private"."ai_chats" ("id") on delete set null,
   "owner_id" uuid not null,
   "step_key" text not null constraint bsb_ai_run_steps_step_key_check check (length("step_key") >= 1 and length("step_key") <= 200),
   "label" text not null constraint bsb_ai_run_steps_label_check check (length("label") >= 1 and length("label") <= 300),
@@ -7557,7 +7978,7 @@ grant execute on function "app_private"."list_ai_projects"(uuid) to authenticate
 -- pinned, archived (a value or a list of 'true' and 'false'; without archived
 -- the archived chats stay out), search (titles and message text), sort
 -- (lastMessageAt, createdAt, title), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }. Temporary chats never show.
+-- paged, total, totalCap }. Temporary chats never show.
 create or replace function "app_private"."page_ai_chats"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -7572,7 +7993,6 @@ declare
   v_project text := nullif(case when jsonb_typeof(v_filters -> 'projectId') = 'array' then v_filters #>> '{projectId,0}' else v_filters ->> 'projectId' end, '');
   v_query tsquery;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -7595,8 +8015,8 @@ begin
   if nullif(btrim(v_filters ->> 'search'), '') is not null then
     v_query := websearch_to_tsquery('simple'::regconfig, v_filters ->> 'search');
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'AI_CHAT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'AI_CHAT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('pinned', 'archived') then
@@ -7666,7 +8086,7 @@ begin
         or exists (select 1 from "app_private"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -7691,7 +8111,7 @@ begin
         or exists (select 1 from "app_private"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastMessageAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -7716,7 +8136,7 @@ begin
         or exists (select 1 from "app_private"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastMessageAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -7741,7 +8161,7 @@ begin
         or exists (select 1 from "app_private"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -7766,7 +8186,7 @@ begin
         or exists (select 1 from "app_private"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -7791,7 +8211,7 @@ begin
         or exists (select 1 from "app_private"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -7816,7 +8236,7 @@ begin
         or exists (select 1 from "app_private"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (lower(coalesce(x."title", '')) >= (v_after ->> 0)::text and ((lower(coalesce(x."title", '')) > (v_after ->> 0)::text) or (lower(coalesce(x."title", '')) = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by lower(coalesce(x."title", '')) asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -7841,7 +8261,7 @@ begin
         or exists (select 1 from "app_private"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (lower(coalesce(x."title", '')), x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(coalesce(x."title", '')) desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -7874,7 +8294,7 @@ grant execute on function "app_private"."page_ai_chats"(uuid, jsonb) to authenti
 -- then the most recently changed. filters is { pinned, archived (a value or a
 -- list of 'true' and 'false'; without archived the archived projects stay
 -- out), search (name), sort (updatedAt, name), direction, facet, count,
--- limit, after, offset, paged, total, totalCap }.
+-- limit, after, paged, total, totalCap }.
 create or replace function "app_private"."page_ai_projects"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -7889,7 +8309,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -7906,8 +8325,8 @@ begin
   if v_uid is null then
     return case when v_paged then jsonb_build_object('items', '[]'::jsonb, 'hasMore', false, 'nextCursor', null) else '[]'::jsonb end;
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'AI_CHAT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'AI_CHAT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('pinned', 'archived') then
@@ -7968,7 +8387,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."pinned" >= (v_after ->> 0)::boolean and ((x."pinned" > (v_after ->> 0)::boolean) or (x."pinned" = (v_after ->> 0)::boolean and x."updated_at" < (v_after ->> 1)::timestamptz) or (x."pinned" = (v_after ->> 0)::boolean and x."updated_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."pinned" asc, x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -7990,7 +8409,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."pinned" <= (v_after ->> 0)::boolean and ((x."pinned" < (v_after ->> 0)::boolean) or (x."pinned" = (v_after ->> 0)::boolean and x."updated_at" < (v_after ->> 1)::timestamptz) or (x."pinned" = (v_after ->> 0)::boolean and x."updated_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."pinned" desc, x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -8012,7 +8431,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -8034,7 +8453,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -8056,7 +8475,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -8078,7 +8497,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -8705,7 +9124,8 @@ grant execute on function "app_private"."append_ai_user_message"(uuid, jsonb, te
 
 -- Stores a reply under parent_id (the service role only): an upsert by id, so
 -- the server saves once at the end and again after a resumed stream. Copies
--- source parts to "app_private"."ai_message_sources" and moves the leaf to the reply.
+-- source parts to "app_private"."ai_message_sources", leaving out a source whose URL is not http or
+-- https, and moves the leaf to the reply.
 create or replace function "app_private"."upsert_ai_assistant_message"(chat uuid, message jsonb, parent_id text, status text default 'complete', model text default null, format text default 'canonical', native jsonb default null, run uuid default null)
 returns jsonb
 language plpgsql
@@ -8758,6 +9178,7 @@ begin
   select distinct on (coalesce(e ->> 'id', e ->> 'sourceId')) v_chat."id", v_id, coalesce(e ->> 'id', e ->> 'sourceId'), case e ->> 'type' when 'source-url' then 'url' when 'source-document' then 'document' else coalesce(e ->> 'sourceType', 'url') end, e ->> 'url', e ->> 'title', e -> 'providerMetadata'
   from jsonb_array_elements(upsert_ai_assistant_message.message -> 'parts') e
   where e ->> 'type' in ('source', 'source-url', 'source-document') and nullif(coalesce(e ->> 'id', e ->> 'sourceId'), '') is not null and case e ->> 'type' when 'source-url' then 'url' when 'source-document' then 'document' else coalesce(e ->> 'sourceType', 'url') end in ('url', 'document')
+    and (e ->> 'url' ~* '^https?://' or (e ->> 'url' is null and case e ->> 'type' when 'source-url' then 'url' when 'source-document' then 'document' else coalesce(e ->> 'sourceType', 'url') end = 'document'))
   order by coalesce(e ->> 'id', e ->> 'sourceId');
   update "app_private"."ai_chats" x set "current_leaf_id" = v_id, "last_message_at" = clock_timestamp(), "updated_at" = now() where x."id" = v_chat."id";
   if upsert_ai_assistant_message.run is not null then
@@ -8816,8 +9237,8 @@ begin
     update "app_private"."ai_runs" x set "status" = 'cancelled', "ended_at" = now()
     where x."id" = v_chat."active_run_id" and x."ended_at" is null;
   end if;
-  insert into "app_private"."ai_runs" ("chat_id", "owner_id", "assistant_message_id", "stream_id", "engine", "external_run_id", "model")
-  values (v_chat."id", v_chat."owner_id", claim_ai_chat_stream.message_id, claim_ai_chat_stream.stream, coalesce(claim_ai_chat_stream.engine, 'ai-sdk'), claim_ai_chat_stream.external_run_id, coalesce(claim_ai_chat_stream.model, v_chat."model"))
+  insert into "app_private"."ai_runs" ("tenant_id", "chat_id", "owner_id", "assistant_message_id", "stream_id", "engine", "external_run_id", "model")
+  values (v_chat."tenant_id", v_chat."id", v_chat."owner_id", claim_ai_chat_stream.message_id, claim_ai_chat_stream.stream, coalesce(claim_ai_chat_stream.engine, 'ai-sdk'), claim_ai_chat_stream.external_run_id, coalesce(claim_ai_chat_stream.model, v_chat."model"))
   returning "id" into v_run_id;
   update "app_private"."ai_chats" x set "active_stream_id" = claim_ai_chat_stream.stream, "active_run_id" = v_run_id, "updated_at" = now()
   where x."id" = v_chat."id";
@@ -8829,7 +9250,9 @@ revoke execute on function "app_private"."claim_ai_chat_stream"(uuid, text, text
 grant execute on function "app_private"."claim_ai_chat_stream"(uuid, text, text, text, text, text) to service_role;
 
 -- Ends the claim when the stream finished (the service role only) and
--- records the run's status, usage, gateway generation id and cost.
+-- records the run's status, usage, gateway generation id and cost. The typed
+-- columns (provider, response_model, finish_reason and the token counts) are
+-- copied from the usage keys of the same names.
 create or replace function "app_private"."release_ai_chat_stream"(chat uuid, stream text, status text default 'completed', usage jsonb default null, generation_id text default null, error text default null, cost_micro_usd bigint default null)
 returns boolean
 language plpgsql
@@ -8853,6 +9276,14 @@ begin
     "provider_generation_id" = coalesce(release_ai_chat_stream.generation_id, x."provider_generation_id"),
     "error" = release_ai_chat_stream.error,
     "cost_micro_usd" = coalesce(release_ai_chat_stream.cost_micro_usd, x."cost_micro_usd"),
+    "input_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'inputTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'inputTokens')::numeric), 0)::bigint end, x."input_tokens"),
+    "output_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'outputTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'outputTokens')::numeric), 0)::bigint end, x."output_tokens"),
+    "cache_read_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'cacheReadTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'cacheReadTokens')::numeric), 0)::bigint end, x."cache_read_tokens"),
+    "cache_write_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'cacheWriteTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'cacheWriteTokens')::numeric), 0)::bigint end, x."cache_write_tokens"),
+    "reasoning_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'reasoningTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'reasoningTokens')::numeric), 0)::bigint end, x."reasoning_tokens"),
+    "provider" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'provider') = 'string' and length(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'provider') between 1 and 200 then coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'provider' end, x."provider"),
+    "response_model" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'responseModel') = 'string' and length(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'responseModel') between 1 and 200 then coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'responseModel' end, x."response_model"),
+    "finish_reason" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'finishReason') = 'string' and length(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'finishReason') between 1 and 200 then coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'finishReason' end, x."finish_reason"),
     "ended_at" = coalesce(x."ended_at", now())
   where x."chat_id" = release_ai_chat_stream.chat and x."stream_id" = release_ai_chat_stream.stream;
   update "app_private"."ai_chats" x set "active_stream_id" = null, "active_run_id" = null, "updated_at" = now()
@@ -8899,7 +9330,8 @@ $$;
 revoke execute on function "app_private"."request_ai_chat_stop"(uuid) from public, anon;
 grant execute on function "app_private"."request_ai_chat_stop"(uuid) to authenticated, service_role;
 
--- Records the cost the gateway reported later for a generation id.
+-- Records the cost the gateway reported later for a generation id, and copies
+-- the typed usage columns from the usage keys it carries.
 create or replace function "app_private"."set_ai_run_cost"(generation_id text, cost_micro_usd bigint, usage jsonb default null)
 returns boolean
 language plpgsql
@@ -8914,6 +9346,14 @@ begin
   end if;
   update "app_private"."ai_runs" x set
     "cost_micro_usd" = set_ai_run_cost.cost_micro_usd,
+    "input_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'inputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'inputTokens')::numeric), 0)::bigint end, x."input_tokens"),
+    "output_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'outputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'outputTokens')::numeric), 0)::bigint end, x."output_tokens"),
+    "cache_read_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheReadTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheReadTokens')::numeric), 0)::bigint end, x."cache_read_tokens"),
+    "cache_write_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheWriteTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheWriteTokens')::numeric), 0)::bigint end, x."cache_write_tokens"),
+    "reasoning_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'reasoningTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'reasoningTokens')::numeric), 0)::bigint end, x."reasoning_tokens"),
+    "provider" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'provider') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider' end, x."provider"),
+    "response_model" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'responseModel') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel' end, x."response_model"),
+    "finish_reason" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'finishReason') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason' end, x."finish_reason"),
     "usage" = x."usage" || coalesce(set_ai_run_cost.usage, '{}'::jsonb)
   where x."provider_generation_id" = set_ai_run_cost.generation_id;
   get diagnostics v_count = row_count;
@@ -9015,13 +9455,14 @@ declare
   v_row "app_private"."ai_tool_approvals";
 begin
   select * into v_row from "app_private"."ai_tool_approvals" x where x."approval_id" = ai_tool_approval_approvable.approval_id;
-  return found and v_row."decision" is null and coalesce(v_row."owner_id" = (select auth.uid()), false);
+  return found and v_row."decision" is null and coalesce((select better_supabase.caller_is_principal()) and v_row."owner_id" = (select auth.uid()), false);
 end;
 $$;
 revoke execute on function "app_private"."ai_tool_approval_approvable"(text) from public, anon, authenticated;
 
 -- Approves or denies a waiting tool call, once; the service role or the chat's owner.
--- Repeating the same decision returns the row.
+-- Repeating the same decision returns the row. An agent or OAuth client acting
+-- for the user may not decide (ACTOR_APPROVAL_FORBIDDEN).
 create or replace function "app_private"."decide_ai_tool_approval"(approval_id text, approved boolean, reason text default null)
 returns jsonb
 language plpgsql
@@ -9033,8 +9474,11 @@ declare
   v_row "app_private"."ai_tool_approvals";
 begin
   perform better_supabase.raise_actor_readonly() where not better_supabase.actor_may_write();
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_row from "app_private"."ai_tool_approvals" x where x."approval_id" = decide_ai_tool_approval.approval_id for update;
-  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or v_row."owner_id" = (select auth.uid())) then
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (select better_supabase.caller_is_principal()) and v_row."owner_id" = (select auth.uid())) then
     raise exception 'No approval %', decide_ai_tool_approval.approval_id using errcode = 'P0002', hint = 'AI_APPROVAL_NOT_FOUND';
   end if;
   return "app_private"."apply_ai_tool_approval"(decide_ai_tool_approval.approval_id, decide_ai_tool_approval.approved, decide_ai_tool_approval.reason);
@@ -9067,7 +9511,8 @@ revoke execute on function "app_private"."get_ai_tool_approvals"(uuid, text[]) f
 grant execute on function "app_private"."get_ai_tool_approvals"(uuid, text[]) to authenticated, service_role;
 
 -- Sets whether a tool runs (auto), asks (ask) or never runs (deny) in a
--- tenant ('ai_chat.manage'); policy null removes the rule.
+-- tenant ('ai_chat.manage'); policy null removes the rule. Only the user sets it,
+-- so an agent can't turn its own approvals off.
 create or replace function "app_private"."set_ai_tool_policy"(tenant uuid, tool text, policy text)
 returns jsonb
 language plpgsql
@@ -9078,6 +9523,9 @@ as $$
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_ai_tool_policy.tenant, 'ai_chat.manage'), false)) then
     raise exception 'You may not change tool policies here' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
@@ -9707,7 +10155,8 @@ $$;
 revoke execute on function "app_private"."list_ai_sandboxes"(uuid, uuid) from public, anon;
 grant execute on function "app_private"."list_ai_sandboxes"(uuid, uuid) to authenticated, service_role;
 
--- One run, when the caller may read its chat.
+-- One run, when the caller may read its chat or owns the run (a run
+-- outlives its chat).
 create or replace function "app_private"."get_ai_run"(run uuid)
 returns jsonb
 language plpgsql
@@ -9719,10 +10168,14 @@ declare
   v_run "app_private"."ai_runs";
 begin
   select * into v_run from "app_private"."ai_runs" x where x."id" = get_ai_run.run;
-  if not found or not "app_private"."ai_chat_can_read"(v_run."chat_id") then
+  if not found or not (
+    coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
+    or v_run."owner_id" = (select auth.uid())
+    or (v_run."chat_id" is not null and "app_private"."ai_chat_can_read"(v_run."chat_id"))
+  ) then
     raise exception 'No run %', get_ai_run.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
   end if;
-  return jsonb_build_object('id', v_run."id", 'chat_id', v_run."chat_id", 'owner_id', v_run."owner_id", 'assistant_message_id', v_run."assistant_message_id", 'stream_id', v_run."stream_id", 'engine', v_run."engine", 'external_run_id', v_run."external_run_id", 'model', v_run."model", 'status', v_run."status", 'usage', v_run."usage", 'cost_micro_usd', v_run."cost_micro_usd", 'error', v_run."error", 'started_at', v_run."started_at", 'ended_at', v_run."ended_at");
+  return jsonb_build_object('id', v_run."id", 'chat_id', v_run."chat_id", 'owner_id', v_run."owner_id", 'assistant_message_id', v_run."assistant_message_id", 'stream_id', v_run."stream_id", 'engine', v_run."engine", 'external_run_id', v_run."external_run_id", 'organization_id', v_run."tenant_id", 'model', v_run."model", 'status', v_run."status", 'usage', v_run."usage", 'provider', v_run."provider", 'response_model', v_run."response_model", 'finish_reason', v_run."finish_reason", 'input_tokens', v_run."input_tokens", 'output_tokens', v_run."output_tokens", 'cache_read_tokens', v_run."cache_read_tokens", 'cache_write_tokens', v_run."cache_write_tokens", 'reasoning_tokens', v_run."reasoning_tokens", 'cost_micro_usd', v_run."cost_micro_usd", 'error', v_run."error", 'started_at', v_run."started_at", 'ended_at', v_run."ended_at");
 end;
 $$;
 revoke execute on function "app_private"."get_ai_run"(uuid) from public, anon;
@@ -9742,7 +10195,7 @@ begin
     raise exception 'No chat %', list_ai_runs.chat using errcode = 'P0002', hint = 'AI_CHAT_NOT_FOUND';
   end if;
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'chat_id', y."chat_id", 'owner_id', y."owner_id", 'assistant_message_id', y."assistant_message_id", 'stream_id', y."stream_id", 'engine', y."engine", 'external_run_id', y."external_run_id", 'model', y."model", 'status', y."status", 'usage', y."usage", 'cost_micro_usd', y."cost_micro_usd", 'error', y."error", 'started_at', y."started_at", 'ended_at', y."ended_at") order by y."started_at" desc), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'chat_id', y."chat_id", 'owner_id', y."owner_id", 'assistant_message_id', y."assistant_message_id", 'stream_id', y."stream_id", 'engine', y."engine", 'external_run_id', y."external_run_id", 'organization_id', y."tenant_id", 'model', y."model", 'status', y."status", 'usage', y."usage", 'provider', y."provider", 'response_model', y."response_model", 'finish_reason', y."finish_reason", 'input_tokens', y."input_tokens", 'output_tokens', y."output_tokens", 'cache_read_tokens', y."cache_read_tokens", 'cache_write_tokens', y."cache_write_tokens", 'reasoning_tokens', y."reasoning_tokens", 'cost_micro_usd', y."cost_micro_usd", 'error', y."error", 'started_at', y."started_at", 'ended_at', y."ended_at") order by y."started_at" desc), '[]'::jsonb)
     from (
       select * from "app_private"."ai_runs" x
       where (
@@ -9763,9 +10216,11 @@ revoke execute on function "app_private"."list_ai_runs"(uuid, boolean, integer) 
 grant execute on function "app_private"."list_ai_runs"(uuid, boolean, integer) to authenticated, service_role;
 
 -- What each user of a tenant spent on runs, most expensive first, for the
--- runs that started in since (inclusive) to until (exclusive). ai_runs is
--- readable by its owner only, so this is the one read across a tenant
--- ('ai_chat.manage'). Usage keys that are not numbers count as zero.
+-- runs that started in since (inclusive) to until (exclusive), runs of
+-- deleted chats included. ai_runs is readable by its owner only, so this is
+-- the one read across a tenant ('ai_chat.manage'). Token counts come from
+-- the typed columns, or the usage keys of a run recorded before them; a key
+-- that is not a number counts as zero.
 create or replace function "app_private"."ai_usage_by_user"(tenant uuid, since timestamptz default null, until timestamptz default null, size integer default 50)
 returns jsonb
 language plpgsql
@@ -9784,7 +10239,9 @@ begin
       'failed', u.failed,
       'input_tokens', u.input_tokens,
       'output_tokens', u.output_tokens,
-      'cached_input_tokens', u.cached_input_tokens,
+      'cache_read_tokens', u.cache_read_tokens,
+      'cache_write_tokens', u.cache_write_tokens,
+      'reasoning_tokens', u.reasoning_tokens,
       'cost_micro_usd', u.cost_micro_usd,
       'last_run_at', u.last_run_at
     ) order by u.cost_micro_usd desc, u.runs desc, u.user_id), '[]'::jsonb)
@@ -9793,14 +10250,15 @@ begin
         x."owner_id" as user_id,
         count(*) as runs,
         count(*) filter (where x."status" = 'failed') as failed,
-        coalesce(sum(case when jsonb_typeof(x."usage" -> 'inputTokens') = 'number' then (x."usage" ->> 'inputTokens')::numeric end), 0)::bigint as input_tokens,
-        coalesce(sum(case when jsonb_typeof(x."usage" -> 'outputTokens') = 'number' then (x."usage" ->> 'outputTokens')::numeric end), 0)::bigint as output_tokens,
-        coalesce(sum(case when jsonb_typeof(x."usage" -> 'cachedInputTokens') = 'number' then (x."usage" ->> 'cachedInputTokens')::numeric end), 0)::bigint as cached_input_tokens,
+        coalesce(sum(coalesce(x."input_tokens", case when jsonb_typeof(x."usage" -> 'inputTokens') = 'number' then greatest(round((x."usage" ->> 'inputTokens')::numeric), 0)::bigint end)), 0)::bigint as input_tokens,
+        coalesce(sum(coalesce(x."output_tokens", case when jsonb_typeof(x."usage" -> 'outputTokens') = 'number' then greatest(round((x."usage" ->> 'outputTokens')::numeric), 0)::bigint end)), 0)::bigint as output_tokens,
+        coalesce(sum(coalesce(x."cache_read_tokens", case when jsonb_typeof(x."usage" -> 'cacheReadTokens') = 'number' then greatest(round((x."usage" ->> 'cacheReadTokens')::numeric), 0)::bigint end, case when jsonb_typeof(x."usage" -> 'cachedInputTokens') = 'number' then greatest(round((x."usage" ->> 'cachedInputTokens')::numeric), 0)::bigint end)), 0)::bigint as cache_read_tokens,
+        coalesce(sum(coalesce(x."cache_write_tokens", case when jsonb_typeof(x."usage" -> 'cacheWriteTokens') = 'number' then greatest(round((x."usage" ->> 'cacheWriteTokens')::numeric), 0)::bigint end)), 0)::bigint as cache_write_tokens,
+        coalesce(sum(coalesce(x."reasoning_tokens", case when jsonb_typeof(x."usage" -> 'reasoningTokens') = 'number' then greatest(round((x."usage" ->> 'reasoningTokens')::numeric), 0)::bigint end)), 0)::bigint as reasoning_tokens,
         coalesce(sum(x."cost_micro_usd"), 0)::bigint as cost_micro_usd,
         max(x."started_at") as last_run_at
       from "app_private"."ai_runs" x
-      join "app_private"."ai_chats" c on c."id" = x."chat_id"
-      where c."tenant_id" = ai_usage_by_user.tenant
+      where x."tenant_id" = ai_usage_by_user.tenant
         and (ai_usage_by_user.since is null or x."started_at" >= ai_usage_by_user.since)
         and (ai_usage_by_user.until is null or x."started_at" < ai_usage_by_user.until)
       group by x."owner_id"
@@ -9898,7 +10356,9 @@ begin
     "detail" = "app_private"."ai_run_steps"."detail" || excluded."detail",
     "ended_at" = case when excluded."status" <> 'running' then coalesce("app_private"."ai_run_steps"."ended_at", now()) end
   returning * into v_row;
-  perform "app_private"."ai_chat_notify"(v_run."chat_id", null, 'run.step', jsonb_build_object('runId', v_run."id", 'key', v_row."step_key", 'status', v_row."status"), false);
+  if v_run."chat_id" is not null then
+    perform "app_private"."ai_chat_notify"(v_run."chat_id", null, 'run.step', jsonb_build_object('runId', v_run."id", 'key', v_row."step_key", 'status', v_row."status"), false);
+  end if;
   return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'chat_id', v_row."chat_id", 'step_key', v_row."step_key", 'label', v_row."label", 'status', v_row."status", 'detail', v_row."detail", 'started_at', v_row."started_at", 'ended_at', v_row."ended_at");
 end;
 $$;
@@ -9917,7 +10377,11 @@ declare
   v_run "app_private"."ai_runs";
 begin
   select * into v_run from "app_private"."ai_runs" x where x."id" = list_ai_run_steps.run;
-  if not found or not "app_private"."ai_chat_can_read"(v_run."chat_id") then
+  if not found or not (
+    coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
+    or v_run."owner_id" = (select auth.uid())
+    or (v_run."chat_id" is not null and "app_private"."ai_chat_can_read"(v_run."chat_id"))
+  ) then
     raise exception 'No run %', list_ai_run_steps.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
   end if;
   return (
@@ -9959,6 +10423,34 @@ as $$
 $$;
 revoke execute on function "app_private"."list_ai_run_steps_for"(uuid[], integer) from public, anon;
 grant execute on function "app_private"."list_ai_run_steps_for"(uuid[], integer) to authenticated, service_role;
+
+-- Deletes moderation events older than 180 days
+-- (options.moderationRetention), at most batch per call, and returns how many.
+create or replace function "app_private"."purge_ai_moderation_events"(batch integer default 1000)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_count integer;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server purges moderation events' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  with doomed as (
+    select x."id" from "app_private"."ai_moderation_events" x
+    where x."created_at" < now() - interval '180 days'
+      and not false
+    limit greatest(coalesce(purge_ai_moderation_events.batch, 1000), 1)
+  )
+  delete from "app_private"."ai_moderation_events" m using doomed where m."id" = doomed."id";
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+revoke execute on function "app_private"."purge_ai_moderation_events"(integer) from public, anon, authenticated;
+grant execute on function "app_private"."purge_ai_moderation_events"(integer) to service_role;
 
 -- A harness session's state, or null (the service role only). Experimental.
 create or replace function "app_private"."get_ai_harness_session"(chat uuid, harness text)
@@ -10186,6 +10678,38 @@ create policy bsb_tenant_scope_update on "app_private"."ai_chats" as restrictive
 create policy bsb_tenant_scope_delete on "app_private"."ai_chats" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."ai_runs" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("owner_id" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."ai_runs" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."ai_runs" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."ai_runs" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."ai_tool_approvals" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("owner_id" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."ai_tool_approvals" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."ai_tool_approvals" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."ai_tool_approvals" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."ai_sandboxes" as restrictive
   for select to public
   using (
@@ -10207,24 +10731,43 @@ create policy bsb_tenant_scope_delete on "app_private"."ai_sandboxes" as restric
 -- don't start with it.
 create index "ai_projects_tenant_idx" on "app_private"."ai_projects" ("tenant_id");
 
+create trigger bsb_updated_at before update on "app_private"."ai_projects"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."ai_chats"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."ai_tool_policies"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."ai_message_feedback"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."ai_sandboxes"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."ai_harness_sessions"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
--- @bsb-hash sha256:3327d9f734c036dbbceb467ff8215e8ecf97e75a84d82950791d5d0fd5246cb5
+-- @bsb-hash sha256:ed38c7263d2a02b5ef697fb91d20bee9d8186083c32f5a2938862bf66a6b9dbb
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-chat', 6, 'managed')
+values ('ai-chat', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
--- @bsb-block ai-chat@6 managed
--- @bsb-hash sha256:cf86f72e5f1c287bf33a9ec924cc4e20ce7ec22111162dc0b86ef5b6ad849b81
+-- @bsb-block ai-chat@7 managed
+-- @bsb-hash sha256:60a2ac0d7907c378e0dd1d125a0a4d73e4ec1292df10af14622f79a103e7f1aa
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10366,10 +10909,15 @@ create policy bsb_ai_messages_read on "better_supabase"."ai_messages"
   for select to authenticated
   using ("chat_id" in (select x."id" from "better_supabase"."ai_chats" x));
 
--- One generation: the stream it wrote, its usage and cost.
+-- One generation: the stream it wrote, its usage and cost. A run outlives its
+-- chat (chat_id turns null), so deleting a chat keeps the cost evidence; the
+-- tenant (copied from the chat on insert) and owner stay. The token columns follow the OpenTelemetry
+-- gen_ai.usage attributes: input includes cached tokens, output includes
+-- reasoning tokens.
 create table "better_supabase"."ai_runs" (
   "id" uuid primary key default gen_random_uuid(),
-  "chat_id" uuid not null references "better_supabase"."ai_chats" ("id") on delete cascade,
+  "tenant_id" uuid,
+  "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete set null,
   "owner_id" uuid not null,
   "assistant_message_id" text,
   "stream_id" text,
@@ -10379,6 +10927,14 @@ create table "better_supabase"."ai_runs" (
   "status" text not null default 'running' constraint bsb_ai_runs_status_check check ("status" in ('queued', 'running', 'cancel_requested', 'completed', 'failed', 'cancelled')),
   "provider_generation_id" text,
   "usage" jsonb not null default '{}' constraint bsb_ai_runs_usage_check check (jsonb_typeof("usage") = 'object'),
+  "provider" text,
+  "response_model" text,
+  "finish_reason" text,
+  "input_tokens" bigint constraint bsb_ai_runs_input_tokens_check check ("input_tokens" >= 0),
+  "output_tokens" bigint constraint bsb_ai_runs_output_tokens_check check ("output_tokens" >= 0),
+  "cache_read_tokens" bigint constraint bsb_ai_runs_cache_read_tokens_check check ("cache_read_tokens" >= 0),
+  "cache_write_tokens" bigint constraint bsb_ai_runs_cache_write_tokens_check check ("cache_write_tokens" >= 0),
+  "reasoning_tokens" bigint constraint bsb_ai_runs_reasoning_tokens_check check ("reasoning_tokens" >= 0),
   "cost_micro_usd" bigint constraint bsb_ai_runs_cost_micro_usd_check check ("cost_micro_usd" >= 0),
   "error" text,
   "started_at" timestamptz not null default now(),
@@ -10386,6 +10942,7 @@ create table "better_supabase"."ai_runs" (
 );
 create index ai_runs_chat_idx on "better_supabase"."ai_runs" ("chat_id", "started_at" desc);
 create index ai_runs_owner_idx on "better_supabase"."ai_runs" ("owner_id");
+create index ai_runs_tenant_idx on "better_supabase"."ai_runs" ("tenant_id", "started_at" desc);
 create index ai_runs_generation_idx on "better_supabase"."ai_runs" ("provider_generation_id") where "provider_generation_id" is not null;
 create index ai_runs_external_idx on "better_supabase"."ai_runs" ("engine", "external_run_id") where "external_run_id" is not null;
 alter table "better_supabase"."ai_runs" enable row level security;
@@ -10395,11 +10952,33 @@ grant select on "better_supabase"."ai_runs" to authenticated;
 create policy bsb_ai_runs_owner_read on "better_supabase"."ai_runs"
   for select to authenticated
   using ("owner_id" = (select auth.uid()));
+-- A run keeps the tenant of its chat, so it stays attributable (and the
+-- tenant purge reaches it) after the chat is deleted. Only the service role and
+-- the block's own functions write the table, so the trigger runs as the caller.
+create or replace function "better_supabase"."fill_ai_run_tenant"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if new."tenant_id" is null and new."chat_id" is not null then
+    select x."tenant_id" into new."tenant_id" from "better_supabase"."ai_chats" x where x."id" = new."chat_id";
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function "better_supabase"."fill_ai_run_tenant"() from public, anon, authenticated;
+create trigger "bsb_ai_runs_tenant" before insert on "better_supabase"."ai_runs"
+  for each row execute function "better_supabase"."fill_ai_run_tenant"();
 
 -- Tool calls that wait for a person: requested by the server, decided once.
+-- An approval outlives its chat (chat_id turns null) as evidence of who
+-- decided what; the tenant is copied from the chat on insert.
 create table "better_supabase"."ai_tool_approvals" (
   "approval_id" text primary key constraint bsb_ai_tool_approvals_approval_id_check check (length("approval_id") >= 1 and length("approval_id") <= 200),
-  "chat_id" uuid not null references "better_supabase"."ai_chats" ("id") on delete cascade,
+  "tenant_id" uuid,
+  "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete set null,
   "owner_id" uuid not null,
   "run_id" uuid references "better_supabase"."ai_runs" ("id") on delete set null,
   "message_id" text,
@@ -10416,6 +10995,7 @@ create table "better_supabase"."ai_tool_approvals" (
 create index ai_tool_approvals_chat_idx on "better_supabase"."ai_tool_approvals" ("chat_id");
 create index ai_tool_approvals_run_idx on "better_supabase"."ai_tool_approvals" ("run_id");
 create index ai_tool_approvals_owner_idx on "better_supabase"."ai_tool_approvals" ("owner_id");
+create index ai_tool_approvals_tenant_idx on "better_supabase"."ai_tool_approvals" ("tenant_id", "created_at" desc);
 alter table "better_supabase"."ai_tool_approvals" enable row level security;
 revoke all on "better_supabase"."ai_tool_approvals" from public, anon, authenticated;
 grant all on "better_supabase"."ai_tool_approvals" to service_role;
@@ -10423,6 +11003,25 @@ grant select on "better_supabase"."ai_tool_approvals" to authenticated;
 create policy bsb_ai_tool_approvals_owner_read on "better_supabase"."ai_tool_approvals"
   for select to authenticated
   using ("owner_id" = (select auth.uid()));
+-- An approval keeps the tenant of its chat, so it stays attributable (and the
+-- tenant purge reaches it) after the chat is deleted. Only the service role and
+-- the block's own functions write the table, so the trigger runs as the caller.
+create or replace function "better_supabase"."fill_ai_tool_approval_tenant"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if new."tenant_id" is null and new."chat_id" is not null then
+    select x."tenant_id" into new."tenant_id" from "better_supabase"."ai_chats" x where x."id" = new."chat_id";
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function "better_supabase"."fill_ai_tool_approval_tenant"() from public, anon, authenticated;
+create trigger "bsb_ai_tool_approvals_tenant" before insert on "better_supabase"."ai_tool_approvals"
+  for each row execute function "better_supabase"."fill_ai_tool_approval_tenant"();
 
 -- Per tenant: whether a tool runs (auto), waits for approval (ask) or never
 -- runs (deny).
@@ -10461,13 +11060,15 @@ create policy bsb_ai_pending_inputs_owner_read on "better_supabase"."ai_pending_
   for select to authenticated
   using ("owner_id" = (select auth.uid()));
 
--- The sources a reply cited, copied out of its parts when it is saved.
+-- The sources a reply cited, copied out of its parts when it is saved. Only
+-- http and https URLs are kept, so a javascript: or data: link never reaches
+-- a renderer.
 create table "better_supabase"."ai_message_sources" (
   "chat_id" uuid not null,
   "message_id" text not null,
   "source_id" text not null,
   "source_type" text not null default 'url' constraint bsb_ai_message_sources_source_type_check check ("source_type" in ('url', 'document')),
-  "url" text,
+  "url" text constraint bsb_ai_message_sources_url_check check ("url" ~* '^https?://'),
   "title" text,
   "provider_metadata" jsonb,
   primary key ("chat_id", "message_id", "source_id"),
@@ -10570,11 +11171,12 @@ alter table "better_supabase"."ai_moderation_events" enable row level security;
 revoke all on "better_supabase"."ai_moderation_events" from public, anon, authenticated;
 grant all on "better_supabase"."ai_moderation_events" to service_role;
 
--- The progress of a long run, one row per step key, so a reload shows it.
+-- The progress of a long run, one row per step key, so a reload shows it. A
+-- step lives as long as its run, which outlives the chat.
 create table "better_supabase"."ai_run_steps" (
   "id" uuid primary key default gen_random_uuid(),
   "run_id" uuid not null references "better_supabase"."ai_runs" ("id") on delete cascade,
-  "chat_id" uuid not null references "better_supabase"."ai_chats" ("id") on delete cascade,
+  "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete set null,
   "owner_id" uuid not null,
   "step_key" text not null constraint bsb_ai_run_steps_step_key_check check (length("step_key") >= 1 and length("step_key") <= 200),
   "label" text not null constraint bsb_ai_run_steps_label_check check (length("label") >= 1 and length("label") <= 300),
@@ -10985,7 +11587,7 @@ grant execute on function "better_supabase"."list_ai_projects"(uuid) to authenti
 -- pinned, archived (a value or a list of 'true' and 'false'; without archived
 -- the archived chats stay out), search (titles and message text), sort
 -- (lastMessageAt, createdAt, title), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }. Temporary chats never show.
+-- paged, total, totalCap }. Temporary chats never show.
 create or replace function "better_supabase"."page_ai_chats"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -11000,7 +11602,6 @@ declare
   v_project text := nullif(case when jsonb_typeof(v_filters -> 'projectId') = 'array' then v_filters #>> '{projectId,0}' else v_filters ->> 'projectId' end, '');
   v_query tsquery;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -11023,8 +11624,8 @@ begin
   if nullif(btrim(v_filters ->> 'search'), '') is not null then
     v_query := websearch_to_tsquery('simple'::regconfig, v_filters ->> 'search');
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'AI_CHAT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'AI_CHAT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('pinned', 'archived') then
@@ -11094,7 +11695,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -11119,7 +11720,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastMessageAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -11144,7 +11745,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastMessageAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -11169,7 +11770,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -11194,7 +11795,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -11219,7 +11820,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -11244,7 +11845,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (lower(coalesce(x."title", '')) >= (v_after ->> 0)::text and ((lower(coalesce(x."title", '')) > (v_after ->> 0)::text) or (lower(coalesce(x."title", '')) = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by lower(coalesce(x."title", '')) asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -11269,7 +11870,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (lower(coalesce(x."title", '')), x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(coalesce(x."title", '')) desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -11302,7 +11903,7 @@ grant execute on function "better_supabase"."page_ai_chats"(uuid, jsonb) to auth
 -- then the most recently changed. filters is { pinned, archived (a value or a
 -- list of 'true' and 'false'; without archived the archived projects stay
 -- out), search (name), sort (updatedAt, name), direction, facet, count,
--- limit, after, offset, paged, total, totalCap }.
+-- limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_ai_projects"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -11317,7 +11918,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -11334,8 +11934,8 @@ begin
   if v_uid is null then
     return case when v_paged then jsonb_build_object('items', '[]'::jsonb, 'hasMore', false, 'nextCursor', null) else '[]'::jsonb end;
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'AI_CHAT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'AI_CHAT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('pinned', 'archived') then
@@ -11396,7 +11996,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."pinned" >= (v_after ->> 0)::boolean and ((x."pinned" > (v_after ->> 0)::boolean) or (x."pinned" = (v_after ->> 0)::boolean and x."updated_at" < (v_after ->> 1)::timestamptz) or (x."pinned" = (v_after ->> 0)::boolean and x."updated_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."pinned" asc, x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -11418,7 +12018,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."pinned" <= (v_after ->> 0)::boolean and ((x."pinned" < (v_after ->> 0)::boolean) or (x."pinned" = (v_after ->> 0)::boolean and x."updated_at" < (v_after ->> 1)::timestamptz) or (x."pinned" = (v_after ->> 0)::boolean and x."updated_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."pinned" desc, x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -11440,7 +12040,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -11462,7 +12062,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -11484,7 +12084,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -11506,7 +12106,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -12133,7 +12733,8 @@ grant execute on function "better_supabase"."append_ai_user_message"(uuid, jsonb
 
 -- Stores a reply under parent_id (the service role only): an upsert by id, so
 -- the server saves once at the end and again after a resumed stream. Copies
--- source parts to "better_supabase"."ai_message_sources" and moves the leaf to the reply.
+-- source parts to "better_supabase"."ai_message_sources", leaving out a source whose URL is not http or
+-- https, and moves the leaf to the reply.
 create or replace function "better_supabase"."upsert_ai_assistant_message"(chat uuid, message jsonb, parent_id text, status text default 'complete', model text default null, format text default 'canonical', native jsonb default null, run uuid default null)
 returns jsonb
 language plpgsql
@@ -12186,6 +12787,7 @@ begin
   select distinct on (coalesce(e ->> 'id', e ->> 'sourceId')) v_chat."id", v_id, coalesce(e ->> 'id', e ->> 'sourceId'), case e ->> 'type' when 'source-url' then 'url' when 'source-document' then 'document' else coalesce(e ->> 'sourceType', 'url') end, e ->> 'url', e ->> 'title', e -> 'providerMetadata'
   from jsonb_array_elements(upsert_ai_assistant_message.message -> 'parts') e
   where e ->> 'type' in ('source', 'source-url', 'source-document') and nullif(coalesce(e ->> 'id', e ->> 'sourceId'), '') is not null and case e ->> 'type' when 'source-url' then 'url' when 'source-document' then 'document' else coalesce(e ->> 'sourceType', 'url') end in ('url', 'document')
+    and (e ->> 'url' ~* '^https?://' or (e ->> 'url' is null and case e ->> 'type' when 'source-url' then 'url' when 'source-document' then 'document' else coalesce(e ->> 'sourceType', 'url') end = 'document'))
   order by coalesce(e ->> 'id', e ->> 'sourceId');
   update "better_supabase"."ai_chats" x set "current_leaf_id" = v_id, "last_message_at" = clock_timestamp(), "updated_at" = now() where x."id" = v_chat."id";
   if upsert_ai_assistant_message.run is not null then
@@ -12244,8 +12846,8 @@ begin
     update "better_supabase"."ai_runs" x set "status" = 'cancelled', "ended_at" = now()
     where x."id" = v_chat."active_run_id" and x."ended_at" is null;
   end if;
-  insert into "better_supabase"."ai_runs" ("chat_id", "owner_id", "assistant_message_id", "stream_id", "engine", "external_run_id", "model")
-  values (v_chat."id", v_chat."owner_id", claim_ai_chat_stream.message_id, claim_ai_chat_stream.stream, coalesce(claim_ai_chat_stream.engine, 'ai-sdk'), claim_ai_chat_stream.external_run_id, coalesce(claim_ai_chat_stream.model, v_chat."model"))
+  insert into "better_supabase"."ai_runs" ("tenant_id", "chat_id", "owner_id", "assistant_message_id", "stream_id", "engine", "external_run_id", "model")
+  values (v_chat."tenant_id", v_chat."id", v_chat."owner_id", claim_ai_chat_stream.message_id, claim_ai_chat_stream.stream, coalesce(claim_ai_chat_stream.engine, 'ai-sdk'), claim_ai_chat_stream.external_run_id, coalesce(claim_ai_chat_stream.model, v_chat."model"))
   returning "id" into v_run_id;
   update "better_supabase"."ai_chats" x set "active_stream_id" = claim_ai_chat_stream.stream, "active_run_id" = v_run_id, "updated_at" = now()
   where x."id" = v_chat."id";
@@ -12257,7 +12859,9 @@ revoke execute on function "better_supabase"."claim_ai_chat_stream"(uuid, text, 
 grant execute on function "better_supabase"."claim_ai_chat_stream"(uuid, text, text, text, text, text) to service_role;
 
 -- Ends the claim when the stream finished (the service role only) and
--- records the run's status, usage, gateway generation id and cost.
+-- records the run's status, usage, gateway generation id and cost. The typed
+-- columns (provider, response_model, finish_reason and the token counts) are
+-- copied from the usage keys of the same names.
 create or replace function "better_supabase"."release_ai_chat_stream"(chat uuid, stream text, status text default 'completed', usage jsonb default null, generation_id text default null, error text default null, cost_micro_usd bigint default null)
 returns boolean
 language plpgsql
@@ -12281,6 +12885,14 @@ begin
     "provider_generation_id" = coalesce(release_ai_chat_stream.generation_id, x."provider_generation_id"),
     "error" = release_ai_chat_stream.error,
     "cost_micro_usd" = coalesce(release_ai_chat_stream.cost_micro_usd, x."cost_micro_usd"),
+    "input_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'inputTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'inputTokens')::numeric), 0)::bigint end, x."input_tokens"),
+    "output_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'outputTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'outputTokens')::numeric), 0)::bigint end, x."output_tokens"),
+    "cache_read_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'cacheReadTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'cacheReadTokens')::numeric), 0)::bigint end, x."cache_read_tokens"),
+    "cache_write_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'cacheWriteTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'cacheWriteTokens')::numeric), 0)::bigint end, x."cache_write_tokens"),
+    "reasoning_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'reasoningTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'reasoningTokens')::numeric), 0)::bigint end, x."reasoning_tokens"),
+    "provider" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'provider') = 'string' and length(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'provider') between 1 and 200 then coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'provider' end, x."provider"),
+    "response_model" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'responseModel') = 'string' and length(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'responseModel') between 1 and 200 then coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'responseModel' end, x."response_model"),
+    "finish_reason" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'finishReason') = 'string' and length(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'finishReason') between 1 and 200 then coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'finishReason' end, x."finish_reason"),
     "ended_at" = coalesce(x."ended_at", now())
   where x."chat_id" = release_ai_chat_stream.chat and x."stream_id" = release_ai_chat_stream.stream;
   update "better_supabase"."ai_chats" x set "active_stream_id" = null, "active_run_id" = null, "updated_at" = now()
@@ -12327,7 +12939,8 @@ $$;
 revoke execute on function "better_supabase"."request_ai_chat_stop"(uuid) from public, anon;
 grant execute on function "better_supabase"."request_ai_chat_stop"(uuid) to authenticated, service_role;
 
--- Records the cost the gateway reported later for a generation id.
+-- Records the cost the gateway reported later for a generation id, and copies
+-- the typed usage columns from the usage keys it carries.
 create or replace function "better_supabase"."set_ai_run_cost"(generation_id text, cost_micro_usd bigint, usage jsonb default null)
 returns boolean
 language plpgsql
@@ -12342,6 +12955,14 @@ begin
   end if;
   update "better_supabase"."ai_runs" x set
     "cost_micro_usd" = set_ai_run_cost.cost_micro_usd,
+    "input_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'inputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'inputTokens')::numeric), 0)::bigint end, x."input_tokens"),
+    "output_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'outputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'outputTokens')::numeric), 0)::bigint end, x."output_tokens"),
+    "cache_read_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheReadTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheReadTokens')::numeric), 0)::bigint end, x."cache_read_tokens"),
+    "cache_write_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheWriteTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheWriteTokens')::numeric), 0)::bigint end, x."cache_write_tokens"),
+    "reasoning_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'reasoningTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'reasoningTokens')::numeric), 0)::bigint end, x."reasoning_tokens"),
+    "provider" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'provider') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider' end, x."provider"),
+    "response_model" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'responseModel') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel' end, x."response_model"),
+    "finish_reason" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'finishReason') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason' end, x."finish_reason"),
     "usage" = x."usage" || coalesce(set_ai_run_cost.usage, '{}'::jsonb)
   where x."provider_generation_id" = set_ai_run_cost.generation_id;
   get diagnostics v_count = row_count;
@@ -12443,13 +13064,14 @@ declare
   v_row "better_supabase"."ai_tool_approvals";
 begin
   select * into v_row from "better_supabase"."ai_tool_approvals" x where x."approval_id" = ai_tool_approval_approvable.approval_id;
-  return found and v_row."decision" is null and coalesce(v_row."owner_id" = (select auth.uid()), false);
+  return found and v_row."decision" is null and coalesce((select better_supabase.caller_is_principal()) and v_row."owner_id" = (select auth.uid()), false);
 end;
 $$;
 revoke execute on function "better_supabase"."ai_tool_approval_approvable"(text) from public, anon, authenticated;
 
 -- Approves or denies a waiting tool call, once; the service role or the chat's owner.
--- Repeating the same decision returns the row.
+-- Repeating the same decision returns the row. An agent or OAuth client acting
+-- for the user may not decide (ACTOR_APPROVAL_FORBIDDEN).
 create or replace function "better_supabase"."decide_ai_tool_approval"(approval_id text, approved boolean, reason text default null)
 returns jsonb
 language plpgsql
@@ -12461,8 +13083,11 @@ declare
   v_row "better_supabase"."ai_tool_approvals";
 begin
   perform better_supabase.raise_actor_readonly() where not better_supabase.actor_may_write();
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."ai_tool_approvals" x where x."approval_id" = decide_ai_tool_approval.approval_id for update;
-  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or v_row."owner_id" = (select auth.uid())) then
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (select better_supabase.caller_is_principal()) and v_row."owner_id" = (select auth.uid())) then
     raise exception 'No approval %', decide_ai_tool_approval.approval_id using errcode = 'P0002', hint = 'AI_APPROVAL_NOT_FOUND';
   end if;
   return "better_supabase"."apply_ai_tool_approval"(decide_ai_tool_approval.approval_id, decide_ai_tool_approval.approved, decide_ai_tool_approval.reason);
@@ -12495,7 +13120,8 @@ revoke execute on function "better_supabase"."get_ai_tool_approvals"(uuid, text[
 grant execute on function "better_supabase"."get_ai_tool_approvals"(uuid, text[]) to authenticated, service_role;
 
 -- Sets whether a tool runs (auto), asks (ask) or never runs (deny) in a
--- tenant ('ai_chat.manage'); policy null removes the rule.
+-- tenant ('ai_chat.manage'); policy null removes the rule. Only the user sets it,
+-- so an agent can't turn its own approvals off.
 create or replace function "better_supabase"."set_ai_tool_policy"(tenant uuid, tool text, policy text)
 returns jsonb
 language plpgsql
@@ -12506,6 +13132,9 @@ as $$
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_ai_tool_policy.tenant, 'ai_chat.manage'), false)) then
     raise exception 'You may not change tool policies here' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
@@ -13135,7 +13764,8 @@ $$;
 revoke execute on function "better_supabase"."list_ai_sandboxes"(uuid, uuid) from public, anon;
 grant execute on function "better_supabase"."list_ai_sandboxes"(uuid, uuid) to authenticated, service_role;
 
--- One run, when the caller may read its chat.
+-- One run, when the caller may read its chat or owns the run (a run
+-- outlives its chat).
 create or replace function "better_supabase"."get_ai_run"(run uuid)
 returns jsonb
 language plpgsql
@@ -13147,10 +13777,14 @@ declare
   v_run "better_supabase"."ai_runs";
 begin
   select * into v_run from "better_supabase"."ai_runs" x where x."id" = get_ai_run.run;
-  if not found or not "better_supabase"."ai_chat_can_read"(v_run."chat_id") then
+  if not found or not (
+    coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
+    or v_run."owner_id" = (select auth.uid())
+    or (v_run."chat_id" is not null and "better_supabase"."ai_chat_can_read"(v_run."chat_id"))
+  ) then
     raise exception 'No run %', get_ai_run.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
   end if;
-  return jsonb_build_object('id', v_run."id", 'chat_id', v_run."chat_id", 'owner_id', v_run."owner_id", 'assistant_message_id', v_run."assistant_message_id", 'stream_id', v_run."stream_id", 'engine', v_run."engine", 'external_run_id', v_run."external_run_id", 'model', v_run."model", 'status', v_run."status", 'usage', v_run."usage", 'cost_micro_usd', v_run."cost_micro_usd", 'error', v_run."error", 'started_at', v_run."started_at", 'ended_at', v_run."ended_at");
+  return jsonb_build_object('id', v_run."id", 'chat_id', v_run."chat_id", 'owner_id', v_run."owner_id", 'assistant_message_id', v_run."assistant_message_id", 'stream_id', v_run."stream_id", 'engine', v_run."engine", 'external_run_id', v_run."external_run_id", 'organization_id', v_run."tenant_id", 'model', v_run."model", 'status', v_run."status", 'usage', v_run."usage", 'provider', v_run."provider", 'response_model', v_run."response_model", 'finish_reason', v_run."finish_reason", 'input_tokens', v_run."input_tokens", 'output_tokens', v_run."output_tokens", 'cache_read_tokens', v_run."cache_read_tokens", 'cache_write_tokens', v_run."cache_write_tokens", 'reasoning_tokens', v_run."reasoning_tokens", 'cost_micro_usd', v_run."cost_micro_usd", 'error', v_run."error", 'started_at', v_run."started_at", 'ended_at', v_run."ended_at");
 end;
 $$;
 revoke execute on function "better_supabase"."get_ai_run"(uuid) from public, anon;
@@ -13170,7 +13804,7 @@ begin
     raise exception 'No chat %', list_ai_runs.chat using errcode = 'P0002', hint = 'AI_CHAT_NOT_FOUND';
   end if;
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'chat_id', y."chat_id", 'owner_id', y."owner_id", 'assistant_message_id', y."assistant_message_id", 'stream_id', y."stream_id", 'engine', y."engine", 'external_run_id', y."external_run_id", 'model', y."model", 'status', y."status", 'usage', y."usage", 'cost_micro_usd', y."cost_micro_usd", 'error', y."error", 'started_at', y."started_at", 'ended_at', y."ended_at") order by y."started_at" desc), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'chat_id', y."chat_id", 'owner_id', y."owner_id", 'assistant_message_id', y."assistant_message_id", 'stream_id', y."stream_id", 'engine', y."engine", 'external_run_id', y."external_run_id", 'organization_id', y."tenant_id", 'model', y."model", 'status', y."status", 'usage', y."usage", 'provider', y."provider", 'response_model', y."response_model", 'finish_reason', y."finish_reason", 'input_tokens', y."input_tokens", 'output_tokens', y."output_tokens", 'cache_read_tokens', y."cache_read_tokens", 'cache_write_tokens', y."cache_write_tokens", 'reasoning_tokens', y."reasoning_tokens", 'cost_micro_usd', y."cost_micro_usd", 'error', y."error", 'started_at', y."started_at", 'ended_at', y."ended_at") order by y."started_at" desc), '[]'::jsonb)
     from (
       select * from "better_supabase"."ai_runs" x
       where (
@@ -13191,9 +13825,11 @@ revoke execute on function "better_supabase"."list_ai_runs"(uuid, boolean, integ
 grant execute on function "better_supabase"."list_ai_runs"(uuid, boolean, integer) to authenticated, service_role;
 
 -- What each user of a tenant spent on runs, most expensive first, for the
--- runs that started in since (inclusive) to until (exclusive). ai_runs is
--- readable by its owner only, so this is the one read across a tenant
--- ('ai_chat.manage'). Usage keys that are not numbers count as zero.
+-- runs that started in since (inclusive) to until (exclusive), runs of
+-- deleted chats included. ai_runs is readable by its owner only, so this is
+-- the one read across a tenant ('ai_chat.manage'). Token counts come from
+-- the typed columns, or the usage keys of a run recorded before them; a key
+-- that is not a number counts as zero.
 create or replace function "better_supabase"."ai_usage_by_user"(tenant uuid, since timestamptz default null, until timestamptz default null, size integer default 50)
 returns jsonb
 language plpgsql
@@ -13212,7 +13848,9 @@ begin
       'failed', u.failed,
       'input_tokens', u.input_tokens,
       'output_tokens', u.output_tokens,
-      'cached_input_tokens', u.cached_input_tokens,
+      'cache_read_tokens', u.cache_read_tokens,
+      'cache_write_tokens', u.cache_write_tokens,
+      'reasoning_tokens', u.reasoning_tokens,
       'cost_micro_usd', u.cost_micro_usd,
       'last_run_at', u.last_run_at
     ) order by u.cost_micro_usd desc, u.runs desc, u.user_id), '[]'::jsonb)
@@ -13221,14 +13859,15 @@ begin
         x."owner_id" as user_id,
         count(*) as runs,
         count(*) filter (where x."status" = 'failed') as failed,
-        coalesce(sum(case when jsonb_typeof(x."usage" -> 'inputTokens') = 'number' then (x."usage" ->> 'inputTokens')::numeric end), 0)::bigint as input_tokens,
-        coalesce(sum(case when jsonb_typeof(x."usage" -> 'outputTokens') = 'number' then (x."usage" ->> 'outputTokens')::numeric end), 0)::bigint as output_tokens,
-        coalesce(sum(case when jsonb_typeof(x."usage" -> 'cachedInputTokens') = 'number' then (x."usage" ->> 'cachedInputTokens')::numeric end), 0)::bigint as cached_input_tokens,
+        coalesce(sum(coalesce(x."input_tokens", case when jsonb_typeof(x."usage" -> 'inputTokens') = 'number' then greatest(round((x."usage" ->> 'inputTokens')::numeric), 0)::bigint end)), 0)::bigint as input_tokens,
+        coalesce(sum(coalesce(x."output_tokens", case when jsonb_typeof(x."usage" -> 'outputTokens') = 'number' then greatest(round((x."usage" ->> 'outputTokens')::numeric), 0)::bigint end)), 0)::bigint as output_tokens,
+        coalesce(sum(coalesce(x."cache_read_tokens", case when jsonb_typeof(x."usage" -> 'cacheReadTokens') = 'number' then greatest(round((x."usage" ->> 'cacheReadTokens')::numeric), 0)::bigint end, case when jsonb_typeof(x."usage" -> 'cachedInputTokens') = 'number' then greatest(round((x."usage" ->> 'cachedInputTokens')::numeric), 0)::bigint end)), 0)::bigint as cache_read_tokens,
+        coalesce(sum(coalesce(x."cache_write_tokens", case when jsonb_typeof(x."usage" -> 'cacheWriteTokens') = 'number' then greatest(round((x."usage" ->> 'cacheWriteTokens')::numeric), 0)::bigint end)), 0)::bigint as cache_write_tokens,
+        coalesce(sum(coalesce(x."reasoning_tokens", case when jsonb_typeof(x."usage" -> 'reasoningTokens') = 'number' then greatest(round((x."usage" ->> 'reasoningTokens')::numeric), 0)::bigint end)), 0)::bigint as reasoning_tokens,
         coalesce(sum(x."cost_micro_usd"), 0)::bigint as cost_micro_usd,
         max(x."started_at") as last_run_at
       from "better_supabase"."ai_runs" x
-      join "better_supabase"."ai_chats" c on c."id" = x."chat_id"
-      where c."tenant_id" = ai_usage_by_user.tenant
+      where x."tenant_id" = ai_usage_by_user.tenant
         and (ai_usage_by_user.since is null or x."started_at" >= ai_usage_by_user.since)
         and (ai_usage_by_user.until is null or x."started_at" < ai_usage_by_user.until)
       group by x."owner_id"
@@ -13326,7 +13965,9 @@ begin
     "detail" = "better_supabase"."ai_run_steps"."detail" || excluded."detail",
     "ended_at" = case when excluded."status" <> 'running' then coalesce("better_supabase"."ai_run_steps"."ended_at", now()) end
   returning * into v_row;
-  perform "better_supabase"."ai_chat_notify"(v_run."chat_id", null, 'run.step', jsonb_build_object('runId', v_run."id", 'key', v_row."step_key", 'status', v_row."status"), false);
+  if v_run."chat_id" is not null then
+    perform "better_supabase"."ai_chat_notify"(v_run."chat_id", null, 'run.step', jsonb_build_object('runId', v_run."id", 'key', v_row."step_key", 'status', v_row."status"), false);
+  end if;
   return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'chat_id', v_row."chat_id", 'step_key', v_row."step_key", 'label', v_row."label", 'status', v_row."status", 'detail', v_row."detail", 'started_at', v_row."started_at", 'ended_at', v_row."ended_at");
 end;
 $$;
@@ -13345,7 +13986,11 @@ declare
   v_run "better_supabase"."ai_runs";
 begin
   select * into v_run from "better_supabase"."ai_runs" x where x."id" = list_ai_run_steps.run;
-  if not found or not "better_supabase"."ai_chat_can_read"(v_run."chat_id") then
+  if not found or not (
+    coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
+    or v_run."owner_id" = (select auth.uid())
+    or (v_run."chat_id" is not null and "better_supabase"."ai_chat_can_read"(v_run."chat_id"))
+  ) then
     raise exception 'No run %', list_ai_run_steps.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
   end if;
   return (
@@ -13387,6 +14032,34 @@ as $$
 $$;
 revoke execute on function "better_supabase"."list_ai_run_steps_for"(uuid[], integer) from public, anon;
 grant execute on function "better_supabase"."list_ai_run_steps_for"(uuid[], integer) to authenticated, service_role;
+
+-- Deletes moderation events older than 180 days
+-- (options.moderationRetention), at most batch per call, and returns how many.
+create or replace function "better_supabase"."purge_ai_moderation_events"(batch integer default 1000)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_count integer;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server purges moderation events' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  with doomed as (
+    select x."id" from "better_supabase"."ai_moderation_events" x
+    where x."created_at" < now() - interval '180 days'
+      and not false
+    limit greatest(coalesce(purge_ai_moderation_events.batch, 1000), 1)
+  )
+  delete from "better_supabase"."ai_moderation_events" m using doomed where m."id" = doomed."id";
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."purge_ai_moderation_events"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."purge_ai_moderation_events"(integer) to service_role;
 
 -- A harness session's state, or null (the service role only). Experimental.
 create or replace function "better_supabase"."get_ai_harness_session"(chat uuid, harness text)
@@ -13614,6 +14287,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."ai_chats" as restric
 create policy bsb_tenant_scope_delete on "better_supabase"."ai_chats" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."ai_runs" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("owner_id" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_runs" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."ai_runs" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_runs" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."ai_tool_approvals" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("owner_id" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_tool_approvals" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."ai_tool_approvals" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_tool_approvals" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."ai_sandboxes" as restrictive
   for select to public
   using (
@@ -13634,6 +14339,25 @@ create policy bsb_tenant_scope_delete on "better_supabase"."ai_sandboxes" as res
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "ai_projects_tenant_idx" on "better_supabase"."ai_projects" ("tenant_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."ai_projects"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ai_chats"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ai_tool_policies"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ai_message_feedback"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ai_sandboxes"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ai_harness_sessions"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- blocks.ai-chat.api: entry points for the Data API.
 create schema if not exists "api";
@@ -14223,6 +14947,15 @@ as $$ select "better_supabase"."list_ai_run_steps_for"($1, $2) $$;
 revoke execute on function "api"."list_ai_run_steps_for"(uuid[], integer) from public, anon;
 grant execute on function "api"."list_ai_run_steps_for"(uuid[], integer) to authenticated, service_role;
 
+create or replace function "api"."purge_ai_moderation_events"(batch integer default 1000)
+returns integer
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."purge_ai_moderation_events"($1) $$;
+revoke execute on function "api"."purge_ai_moderation_events"(integer) from public, anon, authenticated;
+grant execute on function "api"."purge_ai_moderation_events"(integer) to service_role;
+
 create or replace function "api"."get_ai_harness_session"(chat uuid, harness text)
 returns jsonb
 language sql
@@ -14263,21 +14996,21 @@ grant execute on function "api"."unlock_ai_harness_session"(uuid, text, text) to
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
--- @bsb-hash sha256:3327d9f734c036dbbceb467ff8215e8ecf97e75a84d82950791d5d0fd5246cb5
+-- @bsb-hash sha256:ed38c7263d2a02b5ef697fb91d20bee9d8186083c32f5a2938862bf66a6b9dbb
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-chat', 6, 'managed')
+values ('ai-chat', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
--- @bsb-block ai-chat@6 managed
--- @bsb-hash sha256:53d15033909810fc834cc3f22326690efed3b5af01754525fea6bea04fed8018
+-- @bsb-block ai-chat@7 managed
+-- @bsb-hash sha256:77a0054092b18bf76adced56d822e1f420a20cbd261e2b026065e3fe2a47a87d
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14400,10 +15133,15 @@ create policy bsb_ai_messages_select on "better_supabase"."ai_messages"
   for select to authenticated
   using ("chat_id" in (select x."id" from "better_supabase"."ai_chats" x));
 
--- One generation: the stream it wrote, its usage and cost.
+-- One generation: the stream it wrote, its usage and cost. A run outlives its
+-- chat (chat_id turns null), so deleting a chat keeps the cost evidence; the
+-- tenant (copied from the chat on insert) and owner stay. The token columns follow the OpenTelemetry
+-- gen_ai.usage attributes: input includes cached tokens, output includes
+-- reasoning tokens.
 -- better_supabase.ai_runs is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."ai_runs" add column if not exists "id" uuid default gen_random_uuid();
-alter table "better_supabase"."ai_runs" add column if not exists "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete cascade;
+alter table "better_supabase"."ai_runs" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."ai_runs" add column if not exists "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete set null;
 alter table "better_supabase"."ai_runs" add column if not exists "owner_id" uuid;
 alter table "better_supabase"."ai_runs" add column if not exists "assistant_message_id" text;
 alter table "better_supabase"."ai_runs" add column if not exists "stream_id" text;
@@ -14413,12 +15151,21 @@ alter table "better_supabase"."ai_runs" add column if not exists "model" text;
 alter table "better_supabase"."ai_runs" add column if not exists "status" text not null default 'running' constraint bsb_ai_runs_status_check check ("status" in ('queued', 'running', 'cancel_requested', 'completed', 'failed', 'cancelled'));
 alter table "better_supabase"."ai_runs" add column if not exists "provider_generation_id" text;
 alter table "better_supabase"."ai_runs" add column if not exists "usage" jsonb not null default '{}' constraint bsb_ai_runs_usage_check check (jsonb_typeof("usage") = 'object');
+alter table "better_supabase"."ai_runs" add column if not exists "provider" text;
+alter table "better_supabase"."ai_runs" add column if not exists "response_model" text;
+alter table "better_supabase"."ai_runs" add column if not exists "finish_reason" text;
+alter table "better_supabase"."ai_runs" add column if not exists "input_tokens" bigint constraint bsb_ai_runs_input_tokens_check check ("input_tokens" >= 0);
+alter table "better_supabase"."ai_runs" add column if not exists "output_tokens" bigint constraint bsb_ai_runs_output_tokens_check check ("output_tokens" >= 0);
+alter table "better_supabase"."ai_runs" add column if not exists "cache_read_tokens" bigint constraint bsb_ai_runs_cache_read_tokens_check check ("cache_read_tokens" >= 0);
+alter table "better_supabase"."ai_runs" add column if not exists "cache_write_tokens" bigint constraint bsb_ai_runs_cache_write_tokens_check check ("cache_write_tokens" >= 0);
+alter table "better_supabase"."ai_runs" add column if not exists "reasoning_tokens" bigint constraint bsb_ai_runs_reasoning_tokens_check check ("reasoning_tokens" >= 0);
 alter table "better_supabase"."ai_runs" add column if not exists "cost_micro_usd" bigint constraint bsb_ai_runs_cost_micro_usd_check check ("cost_micro_usd" >= 0);
 alter table "better_supabase"."ai_runs" add column if not exists "error" text;
 alter table "better_supabase"."ai_runs" add column if not exists "started_at" timestamptz not null default now();
 alter table "better_supabase"."ai_runs" add column if not exists "ended_at" timestamptz;
 create index if not exists ai_runs_chat_idx on "better_supabase"."ai_runs" ("chat_id", "started_at" desc);
 create index if not exists ai_runs_owner_idx on "better_supabase"."ai_runs" ("owner_id");
+create index if not exists ai_runs_tenant_idx on "better_supabase"."ai_runs" ("tenant_id", "started_at" desc);
 create index if not exists ai_runs_generation_idx on "better_supabase"."ai_runs" ("provider_generation_id") where "provider_generation_id" is not null;
 create index if not exists ai_runs_external_idx on "better_supabase"."ai_runs" ("engine", "external_run_id") where "external_run_id" is not null;
 alter table "better_supabase"."ai_runs" enable row level security;
@@ -14427,11 +15174,33 @@ grant select on "better_supabase"."ai_runs" to authenticated;
 create policy bsb_ai_runs_select on "better_supabase"."ai_runs"
   for select to authenticated
   using ("owner_id" = (select auth.uid()));
+-- A run keeps the tenant of its chat, so it stays attributable (and the
+-- tenant purge reaches it) after the chat is deleted. Only the service role and
+-- the block's own functions write the table, so the trigger runs as the caller.
+create or replace function "better_supabase"."fill_ai_run_tenant"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if new."tenant_id" is null and new."chat_id" is not null then
+    select x."tenant_id" into new."tenant_id" from "better_supabase"."ai_chats" x where x."id" = new."chat_id";
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function "better_supabase"."fill_ai_run_tenant"() from public, anon, authenticated;
+create trigger "bsb_ai_runs_tenant" before insert on "better_supabase"."ai_runs"
+  for each row execute function "better_supabase"."fill_ai_run_tenant"();
 
 -- Tool calls that wait for a person: requested by the server, decided once.
+-- An approval outlives its chat (chat_id turns null) as evidence of who
+-- decided what; the tenant is copied from the chat on insert.
 -- better_supabase.ai_tool_approvals is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."ai_tool_approvals" add column if not exists "approval_id" text constraint bsb_ai_tool_approvals_approval_id_check check (length("approval_id") >= 1 and length("approval_id") <= 200);
-alter table "better_supabase"."ai_tool_approvals" add column if not exists "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete cascade;
+alter table "better_supabase"."ai_tool_approvals" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."ai_tool_approvals" add column if not exists "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete set null;
 alter table "better_supabase"."ai_tool_approvals" add column if not exists "owner_id" uuid;
 alter table "better_supabase"."ai_tool_approvals" add column if not exists "run_id" uuid references "better_supabase"."ai_runs" ("id") on delete set null;
 alter table "better_supabase"."ai_tool_approvals" add column if not exists "message_id" text;
@@ -14447,6 +15216,7 @@ alter table "better_supabase"."ai_tool_approvals" add column if not exists "crea
 create index if not exists ai_tool_approvals_chat_idx on "better_supabase"."ai_tool_approvals" ("chat_id");
 create index if not exists ai_tool_approvals_run_idx on "better_supabase"."ai_tool_approvals" ("run_id");
 create index if not exists ai_tool_approvals_owner_idx on "better_supabase"."ai_tool_approvals" ("owner_id");
+create index if not exists ai_tool_approvals_tenant_idx on "better_supabase"."ai_tool_approvals" ("tenant_id", "created_at" desc);
 create unique index if not exists "bsb_ai_tool_approvals_id_key" on "better_supabase"."ai_tool_approvals" ("approval_id");
 alter table "better_supabase"."ai_tool_approvals" enable row level security;
 grant all on "better_supabase"."ai_tool_approvals" to service_role;
@@ -14454,6 +15224,25 @@ grant select on "better_supabase"."ai_tool_approvals" to authenticated;
 create policy bsb_ai_tool_approvals_select on "better_supabase"."ai_tool_approvals"
   for select to authenticated
   using ("owner_id" = (select auth.uid()));
+-- An approval keeps the tenant of its chat, so it stays attributable (and the
+-- tenant purge reaches it) after the chat is deleted. Only the service role and
+-- the block's own functions write the table, so the trigger runs as the caller.
+create or replace function "better_supabase"."fill_ai_tool_approval_tenant"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if new."tenant_id" is null and new."chat_id" is not null then
+    select x."tenant_id" into new."tenant_id" from "better_supabase"."ai_chats" x where x."id" = new."chat_id";
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function "better_supabase"."fill_ai_tool_approval_tenant"() from public, anon, authenticated;
+create trigger "bsb_ai_tool_approvals_tenant" before insert on "better_supabase"."ai_tool_approvals"
+  for each row execute function "better_supabase"."fill_ai_tool_approval_tenant"();
 
 -- Per tenant: whether a tool runs (auto), waits for approval (ask) or never
 -- runs (deny).
@@ -14488,13 +15277,15 @@ create policy bsb_ai_pending_inputs_select on "better_supabase"."ai_pending_inpu
   for select to authenticated
   using ("owner_id" = (select auth.uid()));
 
--- The sources a reply cited, copied out of its parts when it is saved.
+-- The sources a reply cited, copied out of its parts when it is saved. Only
+-- http and https URLs are kept, so a javascript: or data: link never reaches
+-- a renderer.
 -- better_supabase.ai_message_sources is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."ai_message_sources" add column if not exists "chat_id" uuid;
 alter table "better_supabase"."ai_message_sources" add column if not exists "message_id" text;
 alter table "better_supabase"."ai_message_sources" add column if not exists "source_id" text;
 alter table "better_supabase"."ai_message_sources" add column if not exists "source_type" text not null default 'url' constraint bsb_ai_message_sources_source_type_check check ("source_type" in ('url', 'document'));
-alter table "better_supabase"."ai_message_sources" add column if not exists "url" text;
+alter table "better_supabase"."ai_message_sources" add column if not exists "url" text constraint bsb_ai_message_sources_url_check check ("url" ~* '^https?://');
 alter table "better_supabase"."ai_message_sources" add column if not exists "title" text;
 alter table "better_supabase"."ai_message_sources" add column if not exists "provider_metadata" jsonb;
 alter table "better_supabase"."ai_message_sources" enable row level security;
@@ -14585,11 +15376,12 @@ create index if not exists ai_moderation_events_user_idx on "better_supabase"."a
 alter table "better_supabase"."ai_moderation_events" enable row level security;
 grant all on "better_supabase"."ai_moderation_events" to service_role;
 
--- The progress of a long run, one row per step key, so a reload shows it.
+-- The progress of a long run, one row per step key, so a reload shows it. A
+-- step lives as long as its run, which outlives the chat.
 -- better_supabase.ai_run_steps is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."ai_run_steps" add column if not exists "id" uuid default gen_random_uuid();
 alter table "better_supabase"."ai_run_steps" add column if not exists "run_id" uuid references "better_supabase"."ai_runs" ("id") on delete cascade;
-alter table "better_supabase"."ai_run_steps" add column if not exists "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete cascade;
+alter table "better_supabase"."ai_run_steps" add column if not exists "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete set null;
 alter table "better_supabase"."ai_run_steps" add column if not exists "owner_id" uuid;
 alter table "better_supabase"."ai_run_steps" add column if not exists "step_key" text constraint bsb_ai_run_steps_step_key_check check (length("step_key") >= 1 and length("step_key") <= 200);
 alter table "better_supabase"."ai_run_steps" add column if not exists "label" text constraint bsb_ai_run_steps_label_check check (length("label") >= 1 and length("label") <= 300);
@@ -14995,7 +15787,7 @@ grant execute on function "better_supabase"."list_ai_projects"(uuid) to authenti
 -- pinned, archived (a value or a list of 'true' and 'false'; without archived
 -- the archived chats stay out), search (titles and message text), sort
 -- (lastMessageAt, createdAt, title), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }. Temporary chats never show.
+-- paged, total, totalCap }. Temporary chats never show.
 create or replace function "better_supabase"."page_ai_chats"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -15010,7 +15802,6 @@ declare
   v_project text := nullif(case when jsonb_typeof(v_filters -> 'projectId') = 'array' then v_filters #>> '{projectId,0}' else v_filters ->> 'projectId' end, '');
   v_query tsquery;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -15033,8 +15824,8 @@ begin
   if nullif(btrim(v_filters ->> 'search'), '') is not null then
     v_query := websearch_to_tsquery('simple'::regconfig, v_filters ->> 'search');
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'AI_CHAT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'AI_CHAT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('pinned', 'archived') then
@@ -15104,7 +15895,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -15129,7 +15920,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastMessageAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -15154,7 +15945,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastMessageAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -15179,7 +15970,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -15204,7 +15995,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -15229,7 +16020,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -15254,7 +16045,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (lower(coalesce(x."title", '')) >= (v_after ->> 0)::text and ((lower(coalesce(x."title", '')) > (v_after ->> 0)::text) or (lower(coalesce(x."title", '')) = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by lower(coalesce(x."title", '')) asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -15279,7 +16070,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (lower(coalesce(x."title", '')), x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(coalesce(x."title", '')) desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -15312,7 +16103,7 @@ grant execute on function "better_supabase"."page_ai_chats"(uuid, jsonb) to auth
 -- then the most recently changed. filters is { pinned, archived (a value or a
 -- list of 'true' and 'false'; without archived the archived projects stay
 -- out), search (name), sort (updatedAt, name), direction, facet, count,
--- limit, after, offset, paged, total, totalCap }.
+-- limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_ai_projects"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -15327,7 +16118,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -15344,8 +16134,8 @@ begin
   if v_uid is null then
     return case when v_paged then jsonb_build_object('items', '[]'::jsonb, 'hasMore', false, 'nextCursor', null) else '[]'::jsonb end;
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'AI_CHAT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'AI_CHAT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('pinned', 'archived') then
@@ -15406,7 +16196,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."pinned" >= (v_after ->> 0)::boolean and ((x."pinned" > (v_after ->> 0)::boolean) or (x."pinned" = (v_after ->> 0)::boolean and x."updated_at" < (v_after ->> 1)::timestamptz) or (x."pinned" = (v_after ->> 0)::boolean and x."updated_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."pinned" asc, x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -15428,7 +16218,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."pinned" <= (v_after ->> 0)::boolean and ((x."pinned" < (v_after ->> 0)::boolean) or (x."pinned" = (v_after ->> 0)::boolean and x."updated_at" < (v_after ->> 1)::timestamptz) or (x."pinned" = (v_after ->> 0)::boolean and x."updated_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."pinned" desc, x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -15450,7 +16240,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -15472,7 +16262,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -15494,7 +16284,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -15516,7 +16306,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -16143,7 +16933,8 @@ grant execute on function "better_supabase"."append_ai_user_message"(uuid, jsonb
 
 -- Stores a reply under parent_id (the service role only): an upsert by id, so
 -- the server saves once at the end and again after a resumed stream. Copies
--- source parts to "better_supabase"."ai_message_sources" and moves the leaf to the reply.
+-- source parts to "better_supabase"."ai_message_sources", leaving out a source whose URL is not http or
+-- https, and moves the leaf to the reply.
 create or replace function "better_supabase"."upsert_ai_assistant_message"(chat uuid, message jsonb, parent_id text, status text default 'complete', model text default null, format text default 'canonical', native jsonb default null, run uuid default null)
 returns jsonb
 language plpgsql
@@ -16196,6 +16987,7 @@ begin
   select distinct on (coalesce(e ->> 'id', e ->> 'sourceId')) v_chat."id", v_id, coalesce(e ->> 'id', e ->> 'sourceId'), better_supabase.as_column_type(case e ->> 'type' when 'source-url' then 'url' when 'source-document' then 'document' else coalesce(e ->> 'sourceType', 'url') end, (null::"better_supabase"."ai_message_sources")."source_type"), e ->> 'url', e ->> 'title', e -> 'providerMetadata'
   from jsonb_array_elements(upsert_ai_assistant_message.message -> 'parts') e
   where e ->> 'type' in ('source', 'source-url', 'source-document') and nullif(coalesce(e ->> 'id', e ->> 'sourceId'), '') is not null and case e ->> 'type' when 'source-url' then 'url' when 'source-document' then 'document' else coalesce(e ->> 'sourceType', 'url') end in ('url', 'document')
+    and (e ->> 'url' ~* '^https?://' or (e ->> 'url' is null and case e ->> 'type' when 'source-url' then 'url' when 'source-document' then 'document' else coalesce(e ->> 'sourceType', 'url') end = 'document'))
   order by coalesce(e ->> 'id', e ->> 'sourceId');
   update "better_supabase"."ai_chats" x set "current_leaf_id" = v_id, "last_message_at" = clock_timestamp(), "updated_at" = now() where x."id" = v_chat."id";
   if upsert_ai_assistant_message.run is not null then
@@ -16254,8 +17046,8 @@ begin
     update "better_supabase"."ai_runs" x set "status" = better_supabase.as_column_type('cancelled', (null::"better_supabase"."ai_runs")."status"), "ended_at" = now()
     where x."id" = v_chat."active_run_id" and x."ended_at" is null;
   end if;
-  insert into "better_supabase"."ai_runs" ("chat_id", "owner_id", "assistant_message_id", "stream_id", "engine", "external_run_id", "model", "status")
-  values (v_chat."id", v_chat."owner_id", claim_ai_chat_stream.message_id, claim_ai_chat_stream.stream, coalesce(claim_ai_chat_stream.engine, 'ai-sdk'), claim_ai_chat_stream.external_run_id, coalesce(claim_ai_chat_stream.model, v_chat."model"), better_supabase.as_column_type('running', (null::"better_supabase"."ai_runs")."status"))
+  insert into "better_supabase"."ai_runs" ("tenant_id", "chat_id", "owner_id", "assistant_message_id", "stream_id", "engine", "external_run_id", "model", "status")
+  values (v_chat."tenant_id", v_chat."id", v_chat."owner_id", claim_ai_chat_stream.message_id, claim_ai_chat_stream.stream, coalesce(claim_ai_chat_stream.engine, 'ai-sdk'), claim_ai_chat_stream.external_run_id, coalesce(claim_ai_chat_stream.model, v_chat."model"), better_supabase.as_column_type('running', (null::"better_supabase"."ai_runs")."status"))
   returning "id" into v_run_id;
   update "better_supabase"."ai_chats" x set "active_stream_id" = claim_ai_chat_stream.stream, "active_run_id" = v_run_id, "updated_at" = now()
   where x."id" = v_chat."id";
@@ -16267,7 +17059,9 @@ revoke execute on function "better_supabase"."claim_ai_chat_stream"(uuid, text, 
 grant execute on function "better_supabase"."claim_ai_chat_stream"(uuid, text, text, text, text, text) to service_role;
 
 -- Ends the claim when the stream finished (the service role only) and
--- records the run's status, usage, gateway generation id and cost.
+-- records the run's status, usage, gateway generation id and cost. The typed
+-- columns (provider, response_model, finish_reason and the token counts) are
+-- copied from the usage keys of the same names.
 create or replace function "better_supabase"."release_ai_chat_stream"(chat uuid, stream text, status text default 'completed', usage jsonb default null, generation_id text default null, error text default null, cost_micro_usd bigint default null)
 returns boolean
 language plpgsql
@@ -16291,6 +17085,14 @@ begin
     "provider_generation_id" = coalesce(release_ai_chat_stream.generation_id, x."provider_generation_id"),
     "error" = release_ai_chat_stream.error,
     "cost_micro_usd" = coalesce(release_ai_chat_stream.cost_micro_usd, x."cost_micro_usd"),
+    "input_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'inputTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'inputTokens')::numeric), 0)::bigint end, x."input_tokens"),
+    "output_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'outputTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'outputTokens')::numeric), 0)::bigint end, x."output_tokens"),
+    "cache_read_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'cacheReadTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'cacheReadTokens')::numeric), 0)::bigint end, x."cache_read_tokens"),
+    "cache_write_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'cacheWriteTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'cacheWriteTokens')::numeric), 0)::bigint end, x."cache_write_tokens"),
+    "reasoning_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'reasoningTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'reasoningTokens')::numeric), 0)::bigint end, x."reasoning_tokens"),
+    "provider" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'provider') = 'string' and length(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'provider') between 1 and 200 then coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'provider' end, x."provider"),
+    "response_model" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'responseModel') = 'string' and length(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'responseModel') between 1 and 200 then coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'responseModel' end, x."response_model"),
+    "finish_reason" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'finishReason') = 'string' and length(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'finishReason') between 1 and 200 then coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'finishReason' end, x."finish_reason"),
     "ended_at" = coalesce(x."ended_at", now())
   where x."chat_id" = release_ai_chat_stream.chat and x."stream_id" = release_ai_chat_stream.stream;
   update "better_supabase"."ai_chats" x set "active_stream_id" = null, "active_run_id" = null, "updated_at" = now()
@@ -16337,7 +17139,8 @@ $$;
 revoke execute on function "better_supabase"."request_ai_chat_stop"(uuid) from public, anon;
 grant execute on function "better_supabase"."request_ai_chat_stop"(uuid) to authenticated, service_role;
 
--- Records the cost the gateway reported later for a generation id.
+-- Records the cost the gateway reported later for a generation id, and copies
+-- the typed usage columns from the usage keys it carries.
 create or replace function "better_supabase"."set_ai_run_cost"(generation_id text, cost_micro_usd bigint, usage jsonb default null)
 returns boolean
 language plpgsql
@@ -16352,6 +17155,14 @@ begin
   end if;
   update "better_supabase"."ai_runs" x set
     "cost_micro_usd" = set_ai_run_cost.cost_micro_usd,
+    "input_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'inputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'inputTokens')::numeric), 0)::bigint end, x."input_tokens"),
+    "output_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'outputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'outputTokens')::numeric), 0)::bigint end, x."output_tokens"),
+    "cache_read_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheReadTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheReadTokens')::numeric), 0)::bigint end, x."cache_read_tokens"),
+    "cache_write_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheWriteTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheWriteTokens')::numeric), 0)::bigint end, x."cache_write_tokens"),
+    "reasoning_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'reasoningTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'reasoningTokens')::numeric), 0)::bigint end, x."reasoning_tokens"),
+    "provider" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'provider') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider' end, x."provider"),
+    "response_model" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'responseModel') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel' end, x."response_model"),
+    "finish_reason" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'finishReason') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason' end, x."finish_reason"),
     "usage" = x."usage" || coalesce(set_ai_run_cost.usage, '{}'::jsonb)
   where x."provider_generation_id" = set_ai_run_cost.generation_id;
   get diagnostics v_count = row_count;
@@ -16453,13 +17264,14 @@ declare
   v_row "better_supabase"."ai_tool_approvals";
 begin
   select * into v_row from "better_supabase"."ai_tool_approvals" x where x."approval_id" = ai_tool_approval_approvable.approval_id;
-  return found and v_row."decision" is null and coalesce(v_row."owner_id" = (select auth.uid()), false);
+  return found and v_row."decision" is null and coalesce((select better_supabase.caller_is_principal()) and v_row."owner_id" = (select auth.uid()), false);
 end;
 $$;
 revoke execute on function "better_supabase"."ai_tool_approval_approvable"(text) from public, anon, authenticated;
 
 -- Approves or denies a waiting tool call, once; the service role or the chat's owner.
--- Repeating the same decision returns the row.
+-- Repeating the same decision returns the row. An agent or OAuth client acting
+-- for the user may not decide (ACTOR_APPROVAL_FORBIDDEN).
 create or replace function "better_supabase"."decide_ai_tool_approval"(approval_id text, approved boolean, reason text default null)
 returns jsonb
 language plpgsql
@@ -16471,8 +17283,11 @@ declare
   v_row "better_supabase"."ai_tool_approvals";
 begin
   perform better_supabase.raise_actor_readonly() where not better_supabase.actor_may_write();
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."ai_tool_approvals" x where x."approval_id" = decide_ai_tool_approval.approval_id for update;
-  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or v_row."owner_id" = (select auth.uid())) then
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (select better_supabase.caller_is_principal()) and v_row."owner_id" = (select auth.uid())) then
     raise exception 'No approval %', decide_ai_tool_approval.approval_id using errcode = 'P0002', hint = 'AI_APPROVAL_NOT_FOUND';
   end if;
   return "better_supabase"."apply_ai_tool_approval"(decide_ai_tool_approval.approval_id, decide_ai_tool_approval.approved, decide_ai_tool_approval.reason);
@@ -16505,7 +17320,8 @@ revoke execute on function "better_supabase"."get_ai_tool_approvals"(uuid, text[
 grant execute on function "better_supabase"."get_ai_tool_approvals"(uuid, text[]) to authenticated, service_role;
 
 -- Sets whether a tool runs (auto), asks (ask) or never runs (deny) in a
--- tenant ('ai_chat.manage'); policy null removes the rule.
+-- tenant ('ai_chat.manage'); policy null removes the rule. Only the user sets it,
+-- so an agent can't turn its own approvals off.
 create or replace function "better_supabase"."set_ai_tool_policy"(tenant uuid, tool text, policy text)
 returns jsonb
 language plpgsql
@@ -16516,6 +17332,9 @@ as $$
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_ai_tool_policy.tenant, 'ai_chat.manage'), false)) then
     raise exception 'You may not change tool policies here' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
@@ -17143,7 +17962,8 @@ $$;
 revoke execute on function "better_supabase"."list_ai_sandboxes"(uuid, uuid) from public, anon;
 grant execute on function "better_supabase"."list_ai_sandboxes"(uuid, uuid) to authenticated, service_role;
 
--- One run, when the caller may read its chat.
+-- One run, when the caller may read its chat or owns the run (a run
+-- outlives its chat).
 create or replace function "better_supabase"."get_ai_run"(run uuid)
 returns jsonb
 language plpgsql
@@ -17155,10 +17975,14 @@ declare
   v_run "better_supabase"."ai_runs";
 begin
   select * into v_run from "better_supabase"."ai_runs" x where x."id" = get_ai_run.run;
-  if not found or not "better_supabase"."ai_chat_can_read"(v_run."chat_id") then
+  if not found or not (
+    coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
+    or v_run."owner_id" = (select auth.uid())
+    or (v_run."chat_id" is not null and "better_supabase"."ai_chat_can_read"(v_run."chat_id"))
+  ) then
     raise exception 'No run %', get_ai_run.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
   end if;
-  return jsonb_build_object('id', v_run."id", 'chat_id', v_run."chat_id", 'owner_id', v_run."owner_id", 'assistant_message_id', v_run."assistant_message_id", 'stream_id', v_run."stream_id", 'engine', v_run."engine", 'external_run_id', v_run."external_run_id", 'model', v_run."model", 'status', v_run."status", 'usage', v_run."usage", 'cost_micro_usd', v_run."cost_micro_usd", 'error', v_run."error", 'started_at', v_run."started_at", 'ended_at', v_run."ended_at");
+  return jsonb_build_object('id', v_run."id", 'chat_id', v_run."chat_id", 'owner_id', v_run."owner_id", 'assistant_message_id', v_run."assistant_message_id", 'stream_id', v_run."stream_id", 'engine', v_run."engine", 'external_run_id', v_run."external_run_id", 'organization_id', v_run."tenant_id", 'model', v_run."model", 'status', v_run."status", 'usage', v_run."usage", 'provider', v_run."provider", 'response_model', v_run."response_model", 'finish_reason', v_run."finish_reason", 'input_tokens', v_run."input_tokens", 'output_tokens', v_run."output_tokens", 'cache_read_tokens', v_run."cache_read_tokens", 'cache_write_tokens', v_run."cache_write_tokens", 'reasoning_tokens', v_run."reasoning_tokens", 'cost_micro_usd', v_run."cost_micro_usd", 'error', v_run."error", 'started_at', v_run."started_at", 'ended_at', v_run."ended_at");
 end;
 $$;
 revoke execute on function "better_supabase"."get_ai_run"(uuid) from public, anon;
@@ -17178,7 +18002,7 @@ begin
     raise exception 'No chat %', list_ai_runs.chat using errcode = 'P0002', hint = 'AI_CHAT_NOT_FOUND';
   end if;
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'chat_id', y."chat_id", 'owner_id', y."owner_id", 'assistant_message_id', y."assistant_message_id", 'stream_id', y."stream_id", 'engine', y."engine", 'external_run_id', y."external_run_id", 'model', y."model", 'status', y."status", 'usage', y."usage", 'cost_micro_usd', y."cost_micro_usd", 'error', y."error", 'started_at', y."started_at", 'ended_at', y."ended_at") order by y."started_at" desc), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'chat_id', y."chat_id", 'owner_id', y."owner_id", 'assistant_message_id', y."assistant_message_id", 'stream_id', y."stream_id", 'engine', y."engine", 'external_run_id', y."external_run_id", 'organization_id', y."tenant_id", 'model', y."model", 'status', y."status", 'usage', y."usage", 'provider', y."provider", 'response_model', y."response_model", 'finish_reason', y."finish_reason", 'input_tokens', y."input_tokens", 'output_tokens', y."output_tokens", 'cache_read_tokens', y."cache_read_tokens", 'cache_write_tokens', y."cache_write_tokens", 'reasoning_tokens', y."reasoning_tokens", 'cost_micro_usd', y."cost_micro_usd", 'error', y."error", 'started_at', y."started_at", 'ended_at', y."ended_at") order by y."started_at" desc), '[]'::jsonb)
     from (
       select * from "better_supabase"."ai_runs" x
       where (
@@ -17199,9 +18023,11 @@ revoke execute on function "better_supabase"."list_ai_runs"(uuid, boolean, integ
 grant execute on function "better_supabase"."list_ai_runs"(uuid, boolean, integer) to authenticated, service_role;
 
 -- What each user of a tenant spent on runs, most expensive first, for the
--- runs that started in since (inclusive) to until (exclusive). ai_runs is
--- readable by its owner only, so this is the one read across a tenant
--- ('ai_chat.manage'). Usage keys that are not numbers count as zero.
+-- runs that started in since (inclusive) to until (exclusive), runs of
+-- deleted chats included. ai_runs is readable by its owner only, so this is
+-- the one read across a tenant ('ai_chat.manage'). Token counts come from
+-- the typed columns, or the usage keys of a run recorded before them; a key
+-- that is not a number counts as zero.
 create or replace function "better_supabase"."ai_usage_by_user"(tenant uuid, since timestamptz default null, until timestamptz default null, size integer default 50)
 returns jsonb
 language plpgsql
@@ -17220,7 +18046,9 @@ begin
       'failed', u.failed,
       'input_tokens', u.input_tokens,
       'output_tokens', u.output_tokens,
-      'cached_input_tokens', u.cached_input_tokens,
+      'cache_read_tokens', u.cache_read_tokens,
+      'cache_write_tokens', u.cache_write_tokens,
+      'reasoning_tokens', u.reasoning_tokens,
       'cost_micro_usd', u.cost_micro_usd,
       'last_run_at', u.last_run_at
     ) order by u.cost_micro_usd desc, u.runs desc, u.user_id), '[]'::jsonb)
@@ -17229,14 +18057,15 @@ begin
         x."owner_id" as user_id,
         count(*) as runs,
         count(*) filter (where x."status"::text = 'failed') as failed,
-        coalesce(sum(case when jsonb_typeof(x."usage" -> 'inputTokens') = 'number' then (x."usage" ->> 'inputTokens')::numeric end), 0)::bigint as input_tokens,
-        coalesce(sum(case when jsonb_typeof(x."usage" -> 'outputTokens') = 'number' then (x."usage" ->> 'outputTokens')::numeric end), 0)::bigint as output_tokens,
-        coalesce(sum(case when jsonb_typeof(x."usage" -> 'cachedInputTokens') = 'number' then (x."usage" ->> 'cachedInputTokens')::numeric end), 0)::bigint as cached_input_tokens,
+        coalesce(sum(coalesce(x."input_tokens", case when jsonb_typeof(x."usage" -> 'inputTokens') = 'number' then greatest(round((x."usage" ->> 'inputTokens')::numeric), 0)::bigint end)), 0)::bigint as input_tokens,
+        coalesce(sum(coalesce(x."output_tokens", case when jsonb_typeof(x."usage" -> 'outputTokens') = 'number' then greatest(round((x."usage" ->> 'outputTokens')::numeric), 0)::bigint end)), 0)::bigint as output_tokens,
+        coalesce(sum(coalesce(x."cache_read_tokens", case when jsonb_typeof(x."usage" -> 'cacheReadTokens') = 'number' then greatest(round((x."usage" ->> 'cacheReadTokens')::numeric), 0)::bigint end, case when jsonb_typeof(x."usage" -> 'cachedInputTokens') = 'number' then greatest(round((x."usage" ->> 'cachedInputTokens')::numeric), 0)::bigint end)), 0)::bigint as cache_read_tokens,
+        coalesce(sum(coalesce(x."cache_write_tokens", case when jsonb_typeof(x."usage" -> 'cacheWriteTokens') = 'number' then greatest(round((x."usage" ->> 'cacheWriteTokens')::numeric), 0)::bigint end)), 0)::bigint as cache_write_tokens,
+        coalesce(sum(coalesce(x."reasoning_tokens", case when jsonb_typeof(x."usage" -> 'reasoningTokens') = 'number' then greatest(round((x."usage" ->> 'reasoningTokens')::numeric), 0)::bigint end)), 0)::bigint as reasoning_tokens,
         coalesce(sum(x."cost_micro_usd"), 0)::bigint as cost_micro_usd,
         max(x."started_at") as last_run_at
       from "better_supabase"."ai_runs" x
-      join "better_supabase"."ai_chats" c on c."id" = x."chat_id"
-      where c."tenant_id" = ai_usage_by_user.tenant
+      where x."tenant_id" = ai_usage_by_user.tenant
         and (ai_usage_by_user.since is null or x."started_at" >= ai_usage_by_user.since)
         and (ai_usage_by_user.until is null or x."started_at" < ai_usage_by_user.until)
       group by x."owner_id"
@@ -17334,7 +18163,9 @@ begin
     "detail" = "better_supabase"."ai_run_steps"."detail" || excluded."detail",
     "ended_at" = case when excluded."status"::text <> 'running' then coalesce("better_supabase"."ai_run_steps"."ended_at", now()) end
   returning * into v_row;
-  perform "better_supabase"."ai_chat_notify"(v_run."chat_id", null, 'run.step', jsonb_build_object('runId', v_run."id", 'key', v_row."step_key", 'status', v_row."status"), false);
+  if v_run."chat_id" is not null then
+    perform "better_supabase"."ai_chat_notify"(v_run."chat_id", null, 'run.step', jsonb_build_object('runId', v_run."id", 'key', v_row."step_key", 'status', v_row."status"), false);
+  end if;
   return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'chat_id', v_row."chat_id", 'step_key', v_row."step_key", 'label', v_row."label", 'status', v_row."status", 'detail', v_row."detail", 'started_at', v_row."started_at", 'ended_at', v_row."ended_at");
 end;
 $$;
@@ -17353,7 +18184,11 @@ declare
   v_run "better_supabase"."ai_runs";
 begin
   select * into v_run from "better_supabase"."ai_runs" x where x."id" = list_ai_run_steps.run;
-  if not found or not "better_supabase"."ai_chat_can_read"(v_run."chat_id") then
+  if not found or not (
+    coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
+    or v_run."owner_id" = (select auth.uid())
+    or (v_run."chat_id" is not null and "better_supabase"."ai_chat_can_read"(v_run."chat_id"))
+  ) then
     raise exception 'No run %', list_ai_run_steps.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
   end if;
   return (
@@ -17395,6 +18230,34 @@ as $$
 $$;
 revoke execute on function "better_supabase"."list_ai_run_steps_for"(uuid[], integer) from public, anon;
 grant execute on function "better_supabase"."list_ai_run_steps_for"(uuid[], integer) to authenticated, service_role;
+
+-- Deletes moderation events older than 180 days
+-- (options.moderationRetention), at most batch per call, and returns how many.
+create or replace function "better_supabase"."purge_ai_moderation_events"(batch integer default 1000)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_count integer;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server purges moderation events' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  with doomed as (
+    select x."id" from "better_supabase"."ai_moderation_events" x
+    where x."created_at" < now() - interval '180 days'
+      and not false
+    limit greatest(coalesce(purge_ai_moderation_events.batch, 1000), 1)
+  )
+  delete from "better_supabase"."ai_moderation_events" m using doomed where m."id" = doomed."id";
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."purge_ai_moderation_events"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."purge_ai_moderation_events"(integer) to service_role;
 
 -- A harness session's state, or null (the service role only). Experimental.
 create or replace function "better_supabase"."get_ai_harness_session"(chat uuid, harness text)
@@ -17622,6 +18485,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."ai_chats" as restric
 create policy bsb_tenant_scope_delete on "better_supabase"."ai_chats" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."ai_runs" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("owner_id" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_runs" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."ai_runs" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_runs" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."ai_tool_approvals" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("owner_id" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_tool_approvals" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."ai_tool_approvals" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_tool_approvals" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."ai_sandboxes" as restrictive
   for select to public
   using (
@@ -17643,24 +18538,43 @@ create policy bsb_tenant_scope_delete on "better_supabase"."ai_sandboxes" as res
 -- don't start with it.
 create index if not exists "ai_projects_tenant_idx" on "better_supabase"."ai_projects" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."ai_projects"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ai_chats"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ai_tool_policies"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ai_message_feedback"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ai_sandboxes"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ai_harness_sessions"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
--- @bsb-hash sha256:3327d9f734c036dbbceb467ff8215e8ecf97e75a84d82950791d5d0fd5246cb5
+-- @bsb-hash sha256:ed38c7263d2a02b5ef697fb91d20bee9d8186083c32f5a2938862bf66a6b9dbb
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-chat', 6, 'managed')
+values ('ai-chat', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
--- @bsb-block ai-chat@6 managed
--- @bsb-hash sha256:46ad2ae30fda71c4da6830fbea4f2b63ac6a02b41dc7a25f19eb10a258955404
+-- @bsb-block ai-chat@7 managed
+-- @bsb-hash sha256:1c117a3f012067ce7d6555fe0adb636acd2d3949b3626e5995df577f075887c7
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17802,10 +18716,15 @@ create policy bsb_ai_messages_read on "better_supabase"."ai_messages"
   for select to authenticated
   using ("chat_id" in (select x."id" from "better_supabase"."ai_chats" x));
 
--- One generation: the stream it wrote, its usage and cost.
+-- One generation: the stream it wrote, its usage and cost. A run outlives its
+-- chat (chat_id turns null), so deleting a chat keeps the cost evidence; the
+-- tenant (copied from the chat on insert) and owner stay. The token columns follow the OpenTelemetry
+-- gen_ai.usage attributes: input includes cached tokens, output includes
+-- reasoning tokens.
 create table "better_supabase"."ai_runs" (
   "id" uuid primary key default gen_random_uuid(),
-  "chat_id" uuid not null references "better_supabase"."ai_chats" ("id") on delete cascade,
+  "org_id" uuid,
+  "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete set null,
   "owner_id" uuid not null,
   "assistant_message_id" text,
   "stream_id" text,
@@ -17815,6 +18734,14 @@ create table "better_supabase"."ai_runs" (
   "status" text not null default 'running' constraint bsb_ai_runs_status_check check ("status" in ('queued', 'running', 'cancel_requested', 'completed', 'failed', 'cancelled')),
   "provider_generation_id" text,
   "usage" jsonb not null default '{}' constraint bsb_ai_runs_usage_check check (jsonb_typeof("usage") = 'object'),
+  "provider" text,
+  "response_model" text,
+  "finish_reason" text,
+  "input_tokens" bigint constraint bsb_ai_runs_input_tokens_check check ("input_tokens" >= 0),
+  "output_tokens" bigint constraint bsb_ai_runs_output_tokens_check check ("output_tokens" >= 0),
+  "cache_read_tokens" bigint constraint bsb_ai_runs_cache_read_tokens_check check ("cache_read_tokens" >= 0),
+  "cache_write_tokens" bigint constraint bsb_ai_runs_cache_write_tokens_check check ("cache_write_tokens" >= 0),
+  "reasoning_tokens" bigint constraint bsb_ai_runs_reasoning_tokens_check check ("reasoning_tokens" >= 0),
   "cost_micro_usd" bigint constraint bsb_ai_runs_cost_micro_usd_check check ("cost_micro_usd" >= 0),
   "error" text,
   "started_at" timestamptz not null default now(),
@@ -17822,6 +18749,7 @@ create table "better_supabase"."ai_runs" (
 );
 create index ai_runs_chat_idx on "better_supabase"."ai_runs" ("chat_id", "started_at" desc);
 create index ai_runs_owner_idx on "better_supabase"."ai_runs" ("owner_id");
+create index ai_runs_tenant_idx on "better_supabase"."ai_runs" ("org_id", "started_at" desc);
 create index ai_runs_generation_idx on "better_supabase"."ai_runs" ("provider_generation_id") where "provider_generation_id" is not null;
 create index ai_runs_external_idx on "better_supabase"."ai_runs" ("engine", "external_run_id") where "external_run_id" is not null;
 alter table "better_supabase"."ai_runs" enable row level security;
@@ -17831,11 +18759,33 @@ grant select on "better_supabase"."ai_runs" to authenticated;
 create policy bsb_ai_runs_owner_read on "better_supabase"."ai_runs"
   for select to authenticated
   using ("owner_id" = (select auth.uid()));
+-- A run keeps the tenant of its chat, so it stays attributable (and the
+-- tenant purge reaches it) after the chat is deleted. Only the service role and
+-- the block's own functions write the table, so the trigger runs as the caller.
+create or replace function "better_supabase"."fill_ai_run_tenant"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if new."org_id" is null and new."chat_id" is not null then
+    select x."org_id" into new."org_id" from "better_supabase"."ai_chats" x where x."id" = new."chat_id";
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function "better_supabase"."fill_ai_run_tenant"() from public, anon, authenticated;
+create trigger "bsb_ai_runs_tenant" before insert on "better_supabase"."ai_runs"
+  for each row execute function "better_supabase"."fill_ai_run_tenant"();
 
 -- Tool calls that wait for a person: requested by the server, decided once.
+-- An approval outlives its chat (chat_id turns null) as evidence of who
+-- decided what; the tenant is copied from the chat on insert.
 create table "better_supabase"."ai_tool_approvals" (
   "approval_id" text primary key constraint bsb_ai_tool_approvals_approval_id_check check (length("approval_id") >= 1 and length("approval_id") <= 200),
-  "chat_id" uuid not null references "better_supabase"."ai_chats" ("id") on delete cascade,
+  "org_id" uuid,
+  "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete set null,
   "owner_id" uuid not null,
   "run_id" uuid references "better_supabase"."ai_runs" ("id") on delete set null,
   "message_id" text,
@@ -17852,6 +18802,7 @@ create table "better_supabase"."ai_tool_approvals" (
 create index ai_tool_approvals_chat_idx on "better_supabase"."ai_tool_approvals" ("chat_id");
 create index ai_tool_approvals_run_idx on "better_supabase"."ai_tool_approvals" ("run_id");
 create index ai_tool_approvals_owner_idx on "better_supabase"."ai_tool_approvals" ("owner_id");
+create index ai_tool_approvals_tenant_idx on "better_supabase"."ai_tool_approvals" ("org_id", "created_at" desc);
 alter table "better_supabase"."ai_tool_approvals" enable row level security;
 revoke all on "better_supabase"."ai_tool_approvals" from public, anon, authenticated;
 grant all on "better_supabase"."ai_tool_approvals" to service_role;
@@ -17859,6 +18810,25 @@ grant select on "better_supabase"."ai_tool_approvals" to authenticated;
 create policy bsb_ai_tool_approvals_owner_read on "better_supabase"."ai_tool_approvals"
   for select to authenticated
   using ("owner_id" = (select auth.uid()));
+-- An approval keeps the tenant of its chat, so it stays attributable (and the
+-- tenant purge reaches it) after the chat is deleted. Only the service role and
+-- the block's own functions write the table, so the trigger runs as the caller.
+create or replace function "better_supabase"."fill_ai_tool_approval_tenant"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if new."org_id" is null and new."chat_id" is not null then
+    select x."org_id" into new."org_id" from "better_supabase"."ai_chats" x where x."id" = new."chat_id";
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function "better_supabase"."fill_ai_tool_approval_tenant"() from public, anon, authenticated;
+create trigger "bsb_ai_tool_approvals_tenant" before insert on "better_supabase"."ai_tool_approvals"
+  for each row execute function "better_supabase"."fill_ai_tool_approval_tenant"();
 
 -- Per tenant: whether a tool runs (auto), waits for approval (ask) or never
 -- runs (deny).
@@ -17897,13 +18867,15 @@ create policy bsb_ai_pending_inputs_owner_read on "better_supabase"."ai_pending_
   for select to authenticated
   using ("owner_id" = (select auth.uid()));
 
--- The sources a reply cited, copied out of its parts when it is saved.
+-- The sources a reply cited, copied out of its parts when it is saved. Only
+-- http and https URLs are kept, so a javascript: or data: link never reaches
+-- a renderer.
 create table "better_supabase"."ai_message_sources" (
   "chat_id" uuid not null,
   "message_id" text not null,
   "source_id" text not null,
   "source_type" text not null default 'url' constraint bsb_ai_message_sources_source_type_check check ("source_type" in ('url', 'document')),
-  "url" text,
+  "url" text constraint bsb_ai_message_sources_url_check check ("url" ~* '^https?://'),
   "title" text,
   "provider_metadata" jsonb,
   primary key ("chat_id", "message_id", "source_id"),
@@ -18006,11 +18978,12 @@ alter table "better_supabase"."ai_moderation_events" enable row level security;
 revoke all on "better_supabase"."ai_moderation_events" from public, anon, authenticated;
 grant all on "better_supabase"."ai_moderation_events" to service_role;
 
--- The progress of a long run, one row per step key, so a reload shows it.
+-- The progress of a long run, one row per step key, so a reload shows it. A
+-- step lives as long as its run, which outlives the chat.
 create table "better_supabase"."ai_run_steps" (
   "id" uuid primary key default gen_random_uuid(),
   "run_id" uuid not null references "better_supabase"."ai_runs" ("id") on delete cascade,
-  "chat_id" uuid not null references "better_supabase"."ai_chats" ("id") on delete cascade,
+  "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete set null,
   "owner_id" uuid not null,
   "step_key" text not null constraint bsb_ai_run_steps_step_key_check check (length("step_key") >= 1 and length("step_key") <= 200),
   "label" text not null constraint bsb_ai_run_steps_label_check check (length("label") >= 1 and length("label") <= 300),
@@ -18421,7 +19394,7 @@ grant execute on function "better_supabase"."list_ai_projects"(uuid) to authenti
 -- pinned, archived (a value or a list of 'true' and 'false'; without archived
 -- the archived chats stay out), search (titles and message text), sort
 -- (lastMessageAt, createdAt, title), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }. Temporary chats never show.
+-- paged, total, totalCap }. Temporary chats never show.
 create or replace function "better_supabase"."page_ai_chats"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -18436,7 +19409,6 @@ declare
   v_project text := nullif(case when jsonb_typeof(v_filters -> 'projectId') = 'array' then v_filters #>> '{projectId,0}' else v_filters ->> 'projectId' end, '');
   v_query tsquery;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -18459,8 +19431,8 @@ begin
   if nullif(btrim(v_filters ->> 'search'), '') is not null then
     v_query := websearch_to_tsquery('simple'::regconfig, v_filters ->> 'search');
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'AI_CHAT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'AI_CHAT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('pinned', 'archived') then
@@ -18530,7 +19502,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -18555,7 +19527,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastMessageAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -18580,7 +19552,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastMessageAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -18605,7 +19577,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -18630,7 +19602,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -18655,7 +19627,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -18680,7 +19652,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (lower(coalesce(x."title", '')) >= (v_after ->> 0)::text and ((lower(coalesce(x."title", '')) > (v_after ->> 0)::text) or (lower(coalesce(x."title", '')) = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by lower(coalesce(x."title", '')) asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -18705,7 +19677,7 @@ begin
         or exists (select 1 from "better_supabase"."ai_messages" mm where mm."chat_id" = x."id" and mm."search_tsv" @@ v_query))
         and (v_after is null or (lower(coalesce(x."title", '')), x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(coalesce(x."title", '')) desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -18738,7 +19710,7 @@ grant execute on function "better_supabase"."page_ai_chats"(uuid, jsonb) to auth
 -- then the most recently changed. filters is { pinned, archived (a value or a
 -- list of 'true' and 'false'; without archived the archived projects stay
 -- out), search (name), sort (updatedAt, name), direction, facet, count,
--- limit, after, offset, paged, total, totalCap }.
+-- limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_ai_projects"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -18753,7 +19725,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -18770,8 +19741,8 @@ begin
   if v_uid is null then
     return case when v_paged then jsonb_build_object('items', '[]'::jsonb, 'hasMore', false, 'nextCursor', null) else '[]'::jsonb end;
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'AI_CHAT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'AI_CHAT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('pinned', 'archived') then
@@ -18832,7 +19803,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."pinned" >= (v_after ->> 0)::boolean and ((x."pinned" > (v_after ->> 0)::boolean) or (x."pinned" = (v_after ->> 0)::boolean and x."updated_at" < (v_after ->> 1)::timestamptz) or (x."pinned" = (v_after ->> 0)::boolean and x."updated_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."pinned" asc, x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -18854,7 +19825,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."pinned" <= (v_after ->> 0)::boolean and ((x."pinned" < (v_after ->> 0)::boolean) or (x."pinned" = (v_after ->> 0)::boolean and x."updated_at" < (v_after ->> 1)::timestamptz) or (x."pinned" = (v_after ->> 0)::boolean and x."updated_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."pinned" desc, x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -18876,7 +19847,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -18898,7 +19869,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -18920,7 +19891,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -18942,7 +19913,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -19569,7 +20540,8 @@ grant execute on function "better_supabase"."append_ai_user_message"(uuid, jsonb
 
 -- Stores a reply under parent_id (the service role only): an upsert by id, so
 -- the server saves once at the end and again after a resumed stream. Copies
--- source parts to "better_supabase"."ai_message_sources" and moves the leaf to the reply.
+-- source parts to "better_supabase"."ai_message_sources", leaving out a source whose URL is not http or
+-- https, and moves the leaf to the reply.
 create or replace function "better_supabase"."upsert_ai_assistant_message"(chat uuid, message jsonb, parent_id text, status text default 'complete', model text default null, format text default 'canonical', native jsonb default null, run uuid default null)
 returns jsonb
 language plpgsql
@@ -19622,6 +20594,7 @@ begin
   select distinct on (coalesce(e ->> 'id', e ->> 'sourceId')) v_chat."id", v_id, coalesce(e ->> 'id', e ->> 'sourceId'), case e ->> 'type' when 'source-url' then 'url' when 'source-document' then 'document' else coalesce(e ->> 'sourceType', 'url') end, e ->> 'url', e ->> 'title', e -> 'providerMetadata'
   from jsonb_array_elements(upsert_ai_assistant_message.message -> 'parts') e
   where e ->> 'type' in ('source', 'source-url', 'source-document') and nullif(coalesce(e ->> 'id', e ->> 'sourceId'), '') is not null and case e ->> 'type' when 'source-url' then 'url' when 'source-document' then 'document' else coalesce(e ->> 'sourceType', 'url') end in ('url', 'document')
+    and (e ->> 'url' ~* '^https?://' or (e ->> 'url' is null and case e ->> 'type' when 'source-url' then 'url' when 'source-document' then 'document' else coalesce(e ->> 'sourceType', 'url') end = 'document'))
   order by coalesce(e ->> 'id', e ->> 'sourceId');
   update "better_supabase"."ai_chats" x set "current_leaf_id" = v_id, "last_message_at" = clock_timestamp(), "updated_at" = now() where x."id" = v_chat."id";
   if upsert_ai_assistant_message.run is not null then
@@ -19680,8 +20653,8 @@ begin
     update "better_supabase"."ai_runs" x set "status" = 'cancelled', "ended_at" = now()
     where x."id" = v_chat."active_run_id" and x."ended_at" is null;
   end if;
-  insert into "better_supabase"."ai_runs" ("chat_id", "owner_id", "assistant_message_id", "stream_id", "engine", "external_run_id", "model")
-  values (v_chat."id", v_chat."owner_id", claim_ai_chat_stream.message_id, claim_ai_chat_stream.stream, coalesce(claim_ai_chat_stream.engine, 'ai-sdk'), claim_ai_chat_stream.external_run_id, coalesce(claim_ai_chat_stream.model, v_chat."model"))
+  insert into "better_supabase"."ai_runs" ("org_id", "chat_id", "owner_id", "assistant_message_id", "stream_id", "engine", "external_run_id", "model")
+  values (v_chat."org_id", v_chat."id", v_chat."owner_id", claim_ai_chat_stream.message_id, claim_ai_chat_stream.stream, coalesce(claim_ai_chat_stream.engine, 'ai-sdk'), claim_ai_chat_stream.external_run_id, coalesce(claim_ai_chat_stream.model, v_chat."model"))
   returning "id" into v_run_id;
   update "better_supabase"."ai_chats" x set "active_stream_id" = claim_ai_chat_stream.stream, "active_run_id" = v_run_id, "updated_at" = now()
   where x."id" = v_chat."id";
@@ -19693,7 +20666,9 @@ revoke execute on function "better_supabase"."claim_ai_chat_stream"(uuid, text, 
 grant execute on function "better_supabase"."claim_ai_chat_stream"(uuid, text, text, text, text, text) to service_role;
 
 -- Ends the claim when the stream finished (the service role only) and
--- records the run's status, usage, gateway generation id and cost.
+-- records the run's status, usage, gateway generation id and cost. The typed
+-- columns (provider, response_model, finish_reason and the token counts) are
+-- copied from the usage keys of the same names.
 create or replace function "better_supabase"."release_ai_chat_stream"(chat uuid, stream text, status text default 'completed', usage jsonb default null, generation_id text default null, error text default null, cost_micro_usd bigint default null)
 returns boolean
 language plpgsql
@@ -19717,6 +20692,14 @@ begin
     "provider_generation_id" = coalesce(release_ai_chat_stream.generation_id, x."provider_generation_id"),
     "error" = release_ai_chat_stream.error,
     "cost_micro_usd" = coalesce(release_ai_chat_stream.cost_micro_usd, x."cost_micro_usd"),
+    "input_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'inputTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'inputTokens')::numeric), 0)::bigint end, x."input_tokens"),
+    "output_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'outputTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'outputTokens')::numeric), 0)::bigint end, x."output_tokens"),
+    "cache_read_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'cacheReadTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'cacheReadTokens')::numeric), 0)::bigint end, x."cache_read_tokens"),
+    "cache_write_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'cacheWriteTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'cacheWriteTokens')::numeric), 0)::bigint end, x."cache_write_tokens"),
+    "reasoning_tokens" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'reasoningTokens') = 'number' then greatest(round((coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'reasoningTokens')::numeric), 0)::bigint end, x."reasoning_tokens"),
+    "provider" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'provider') = 'string' and length(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'provider') between 1 and 200 then coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'provider' end, x."provider"),
+    "response_model" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'responseModel') = 'string' and length(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'responseModel') between 1 and 200 then coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'responseModel' end, x."response_model"),
+    "finish_reason" = coalesce(case when jsonb_typeof(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) -> 'finishReason') = 'string' and length(coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'finishReason') between 1 and 200 then coalesce(release_ai_chat_stream.usage, '{}'::jsonb) ->> 'finishReason' end, x."finish_reason"),
     "ended_at" = coalesce(x."ended_at", now())
   where x."chat_id" = release_ai_chat_stream.chat and x."stream_id" = release_ai_chat_stream.stream;
   update "better_supabase"."ai_chats" x set "active_stream_id" = null, "active_run_id" = null, "updated_at" = now()
@@ -19763,7 +20746,8 @@ $$;
 revoke execute on function "better_supabase"."request_ai_chat_stop"(uuid) from public, anon;
 grant execute on function "better_supabase"."request_ai_chat_stop"(uuid) to authenticated, service_role;
 
--- Records the cost the gateway reported later for a generation id.
+-- Records the cost the gateway reported later for a generation id, and copies
+-- the typed usage columns from the usage keys it carries.
 create or replace function "better_supabase"."set_ai_run_cost"(generation_id text, cost_micro_usd bigint, usage jsonb default null)
 returns boolean
 language plpgsql
@@ -19778,6 +20762,14 @@ begin
   end if;
   update "better_supabase"."ai_runs" x set
     "cost_micro_usd" = set_ai_run_cost.cost_micro_usd,
+    "input_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'inputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'inputTokens')::numeric), 0)::bigint end, x."input_tokens"),
+    "output_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'outputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'outputTokens')::numeric), 0)::bigint end, x."output_tokens"),
+    "cache_read_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheReadTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheReadTokens')::numeric), 0)::bigint end, x."cache_read_tokens"),
+    "cache_write_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheWriteTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheWriteTokens')::numeric), 0)::bigint end, x."cache_write_tokens"),
+    "reasoning_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'reasoningTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'reasoningTokens')::numeric), 0)::bigint end, x."reasoning_tokens"),
+    "provider" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'provider') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider' end, x."provider"),
+    "response_model" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'responseModel') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel' end, x."response_model"),
+    "finish_reason" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'finishReason') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason' end, x."finish_reason"),
     "usage" = x."usage" || coalesce(set_ai_run_cost.usage, '{}'::jsonb)
   where x."provider_generation_id" = set_ai_run_cost.generation_id;
   get diagnostics v_count = row_count;
@@ -19879,13 +20871,14 @@ declare
   v_row "better_supabase"."ai_tool_approvals";
 begin
   select * into v_row from "better_supabase"."ai_tool_approvals" x where x."approval_id" = ai_tool_approval_approvable.approval_id;
-  return found and v_row."decision" is null and coalesce(v_row."owner_id" = (select auth.uid()), false);
+  return found and v_row."decision" is null and coalesce((select better_supabase.caller_is_principal()) and v_row."owner_id" = (select auth.uid()), false);
 end;
 $$;
 revoke execute on function "better_supabase"."ai_tool_approval_approvable"(text) from public, anon, authenticated;
 
 -- Approves or denies a waiting tool call, once; the service role or the chat's owner.
--- Repeating the same decision returns the row.
+-- Repeating the same decision returns the row. An agent or OAuth client acting
+-- for the user may not decide (ACTOR_APPROVAL_FORBIDDEN).
 create or replace function "better_supabase"."decide_ai_tool_approval"(approval_id text, approved boolean, reason text default null)
 returns jsonb
 language plpgsql
@@ -19897,8 +20890,11 @@ declare
   v_row "better_supabase"."ai_tool_approvals";
 begin
   perform better_supabase.raise_actor_readonly() where not better_supabase.actor_may_write();
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."ai_tool_approvals" x where x."approval_id" = decide_ai_tool_approval.approval_id for update;
-  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or v_row."owner_id" = (select auth.uid())) then
+  if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (select better_supabase.caller_is_principal()) and v_row."owner_id" = (select auth.uid())) then
     raise exception 'No approval %', decide_ai_tool_approval.approval_id using errcode = 'P0002', hint = 'AI_APPROVAL_NOT_FOUND';
   end if;
   return "better_supabase"."apply_ai_tool_approval"(decide_ai_tool_approval.approval_id, decide_ai_tool_approval.approved, decide_ai_tool_approval.reason);
@@ -19931,7 +20927,8 @@ revoke execute on function "better_supabase"."get_ai_tool_approvals"(uuid, text[
 grant execute on function "better_supabase"."get_ai_tool_approvals"(uuid, text[]) to authenticated, service_role;
 
 -- Sets whether a tool runs (auto), asks (ask) or never runs (deny) in a
--- tenant ('ai_chat.manage'); policy null removes the rule.
+-- tenant ('ai_chat.manage'); policy null removes the rule. Only the user sets it,
+-- so an agent can't turn its own approvals off.
 create or replace function "better_supabase"."set_ai_tool_policy"(tenant uuid, tool text, policy text)
 returns jsonb
 language plpgsql
@@ -19942,6 +20939,9 @@ as $$
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', set_ai_tool_policy.tenant, 'ai_chat.manage'), false)) then
     raise exception 'You may not change tool policies here' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
@@ -20571,7 +21571,8 @@ $$;
 revoke execute on function "better_supabase"."list_ai_sandboxes"(uuid, uuid) from public, anon;
 grant execute on function "better_supabase"."list_ai_sandboxes"(uuid, uuid) to authenticated, service_role;
 
--- One run, when the caller may read its chat.
+-- One run, when the caller may read its chat or owns the run (a run
+-- outlives its chat).
 create or replace function "better_supabase"."get_ai_run"(run uuid)
 returns jsonb
 language plpgsql
@@ -20583,10 +21584,14 @@ declare
   v_run "better_supabase"."ai_runs";
 begin
   select * into v_run from "better_supabase"."ai_runs" x where x."id" = get_ai_run.run;
-  if not found or not "better_supabase"."ai_chat_can_read"(v_run."chat_id") then
+  if not found or not (
+    coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
+    or v_run."owner_id" = (select auth.uid())
+    or (v_run."chat_id" is not null and "better_supabase"."ai_chat_can_read"(v_run."chat_id"))
+  ) then
     raise exception 'No run %', get_ai_run.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
   end if;
-  return jsonb_build_object('id', v_run."id", 'chat_id', v_run."chat_id", 'owner_id', v_run."owner_id", 'assistant_message_id', v_run."assistant_message_id", 'stream_id', v_run."stream_id", 'engine', v_run."engine", 'external_run_id', v_run."external_run_id", 'model', v_run."model", 'status', v_run."status", 'usage', v_run."usage", 'cost_micro_usd', v_run."cost_micro_usd", 'error', v_run."error", 'started_at', v_run."started_at", 'ended_at', v_run."ended_at");
+  return jsonb_build_object('id', v_run."id", 'chat_id', v_run."chat_id", 'owner_id', v_run."owner_id", 'assistant_message_id', v_run."assistant_message_id", 'stream_id', v_run."stream_id", 'engine', v_run."engine", 'external_run_id', v_run."external_run_id", 'organization_id', v_run."org_id", 'model', v_run."model", 'status', v_run."status", 'usage', v_run."usage", 'provider', v_run."provider", 'response_model', v_run."response_model", 'finish_reason', v_run."finish_reason", 'input_tokens', v_run."input_tokens", 'output_tokens', v_run."output_tokens", 'cache_read_tokens', v_run."cache_read_tokens", 'cache_write_tokens', v_run."cache_write_tokens", 'reasoning_tokens', v_run."reasoning_tokens", 'cost_micro_usd', v_run."cost_micro_usd", 'error', v_run."error", 'started_at', v_run."started_at", 'ended_at', v_run."ended_at");
 end;
 $$;
 revoke execute on function "better_supabase"."get_ai_run"(uuid) from public, anon;
@@ -20606,7 +21611,7 @@ begin
     raise exception 'No chat %', list_ai_runs.chat using errcode = 'P0002', hint = 'AI_CHAT_NOT_FOUND';
   end if;
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'chat_id', y."chat_id", 'owner_id', y."owner_id", 'assistant_message_id', y."assistant_message_id", 'stream_id', y."stream_id", 'engine', y."engine", 'external_run_id', y."external_run_id", 'model', y."model", 'status', y."status", 'usage', y."usage", 'cost_micro_usd', y."cost_micro_usd", 'error', y."error", 'started_at', y."started_at", 'ended_at', y."ended_at") order by y."started_at" desc), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'chat_id', y."chat_id", 'owner_id', y."owner_id", 'assistant_message_id', y."assistant_message_id", 'stream_id', y."stream_id", 'engine', y."engine", 'external_run_id', y."external_run_id", 'organization_id', y."org_id", 'model', y."model", 'status', y."status", 'usage', y."usage", 'provider', y."provider", 'response_model', y."response_model", 'finish_reason', y."finish_reason", 'input_tokens', y."input_tokens", 'output_tokens', y."output_tokens", 'cache_read_tokens', y."cache_read_tokens", 'cache_write_tokens', y."cache_write_tokens", 'reasoning_tokens', y."reasoning_tokens", 'cost_micro_usd', y."cost_micro_usd", 'error', y."error", 'started_at', y."started_at", 'ended_at', y."ended_at") order by y."started_at" desc), '[]'::jsonb)
     from (
       select * from "better_supabase"."ai_runs" x
       where (
@@ -20627,9 +21632,11 @@ revoke execute on function "better_supabase"."list_ai_runs"(uuid, boolean, integ
 grant execute on function "better_supabase"."list_ai_runs"(uuid, boolean, integer) to authenticated, service_role;
 
 -- What each user of a tenant spent on runs, most expensive first, for the
--- runs that started in since (inclusive) to until (exclusive). ai_runs is
--- readable by its owner only, so this is the one read across a tenant
--- ('ai_chat.manage'). Usage keys that are not numbers count as zero.
+-- runs that started in since (inclusive) to until (exclusive), runs of
+-- deleted chats included. ai_runs is readable by its owner only, so this is
+-- the one read across a tenant ('ai_chat.manage'). Token counts come from
+-- the typed columns, or the usage keys of a run recorded before them; a key
+-- that is not a number counts as zero.
 create or replace function "better_supabase"."ai_usage_by_user"(tenant uuid, since timestamptz default null, until timestamptz default null, size integer default 50)
 returns jsonb
 language plpgsql
@@ -20648,7 +21655,9 @@ begin
       'failed', u.failed,
       'input_tokens', u.input_tokens,
       'output_tokens', u.output_tokens,
-      'cached_input_tokens', u.cached_input_tokens,
+      'cache_read_tokens', u.cache_read_tokens,
+      'cache_write_tokens', u.cache_write_tokens,
+      'reasoning_tokens', u.reasoning_tokens,
       'cost_micro_usd', u.cost_micro_usd,
       'last_run_at', u.last_run_at
     ) order by u.cost_micro_usd desc, u.runs desc, u.user_id), '[]'::jsonb)
@@ -20657,14 +21666,15 @@ begin
         x."owner_id" as user_id,
         count(*) as runs,
         count(*) filter (where x."status" = 'failed') as failed,
-        coalesce(sum(case when jsonb_typeof(x."usage" -> 'inputTokens') = 'number' then (x."usage" ->> 'inputTokens')::numeric end), 0)::bigint as input_tokens,
-        coalesce(sum(case when jsonb_typeof(x."usage" -> 'outputTokens') = 'number' then (x."usage" ->> 'outputTokens')::numeric end), 0)::bigint as output_tokens,
-        coalesce(sum(case when jsonb_typeof(x."usage" -> 'cachedInputTokens') = 'number' then (x."usage" ->> 'cachedInputTokens')::numeric end), 0)::bigint as cached_input_tokens,
+        coalesce(sum(coalesce(x."input_tokens", case when jsonb_typeof(x."usage" -> 'inputTokens') = 'number' then greatest(round((x."usage" ->> 'inputTokens')::numeric), 0)::bigint end)), 0)::bigint as input_tokens,
+        coalesce(sum(coalesce(x."output_tokens", case when jsonb_typeof(x."usage" -> 'outputTokens') = 'number' then greatest(round((x."usage" ->> 'outputTokens')::numeric), 0)::bigint end)), 0)::bigint as output_tokens,
+        coalesce(sum(coalesce(x."cache_read_tokens", case when jsonb_typeof(x."usage" -> 'cacheReadTokens') = 'number' then greatest(round((x."usage" ->> 'cacheReadTokens')::numeric), 0)::bigint end, case when jsonb_typeof(x."usage" -> 'cachedInputTokens') = 'number' then greatest(round((x."usage" ->> 'cachedInputTokens')::numeric), 0)::bigint end)), 0)::bigint as cache_read_tokens,
+        coalesce(sum(coalesce(x."cache_write_tokens", case when jsonb_typeof(x."usage" -> 'cacheWriteTokens') = 'number' then greatest(round((x."usage" ->> 'cacheWriteTokens')::numeric), 0)::bigint end)), 0)::bigint as cache_write_tokens,
+        coalesce(sum(coalesce(x."reasoning_tokens", case when jsonb_typeof(x."usage" -> 'reasoningTokens') = 'number' then greatest(round((x."usage" ->> 'reasoningTokens')::numeric), 0)::bigint end)), 0)::bigint as reasoning_tokens,
         coalesce(sum(x."cost_micro_usd"), 0)::bigint as cost_micro_usd,
         max(x."started_at") as last_run_at
       from "better_supabase"."ai_runs" x
-      join "better_supabase"."ai_chats" c on c."id" = x."chat_id"
-      where c."org_id" = ai_usage_by_user.tenant
+      where x."org_id" = ai_usage_by_user.tenant
         and (ai_usage_by_user.since is null or x."started_at" >= ai_usage_by_user.since)
         and (ai_usage_by_user.until is null or x."started_at" < ai_usage_by_user.until)
       group by x."owner_id"
@@ -20762,7 +21772,9 @@ begin
     "detail" = "better_supabase"."ai_run_steps"."detail" || excluded."detail",
     "ended_at" = case when excluded."status" <> 'running' then coalesce("better_supabase"."ai_run_steps"."ended_at", now()) end
   returning * into v_row;
-  perform "better_supabase"."ai_chat_notify"(v_run."chat_id", null, 'run.step', jsonb_build_object('runId', v_run."id", 'key', v_row."step_key", 'status', v_row."status"), false);
+  if v_run."chat_id" is not null then
+    perform "better_supabase"."ai_chat_notify"(v_run."chat_id", null, 'run.step', jsonb_build_object('runId', v_run."id", 'key', v_row."step_key", 'status', v_row."status"), false);
+  end if;
   return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'chat_id', v_row."chat_id", 'step_key', v_row."step_key", 'label', v_row."label", 'status', v_row."status", 'detail', v_row."detail", 'started_at', v_row."started_at", 'ended_at', v_row."ended_at");
 end;
 $$;
@@ -20781,7 +21793,11 @@ declare
   v_run "better_supabase"."ai_runs";
 begin
   select * into v_run from "better_supabase"."ai_runs" x where x."id" = list_ai_run_steps.run;
-  if not found or not "better_supabase"."ai_chat_can_read"(v_run."chat_id") then
+  if not found or not (
+    coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
+    or v_run."owner_id" = (select auth.uid())
+    or (v_run."chat_id" is not null and "better_supabase"."ai_chat_can_read"(v_run."chat_id"))
+  ) then
     raise exception 'No run %', list_ai_run_steps.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
   end if;
   return (
@@ -20823,6 +21839,34 @@ as $$
 $$;
 revoke execute on function "better_supabase"."list_ai_run_steps_for"(uuid[], integer) from public, anon;
 grant execute on function "better_supabase"."list_ai_run_steps_for"(uuid[], integer) to authenticated, service_role;
+
+-- Deletes moderation events older than 180 days
+-- (options.moderationRetention), at most batch per call, and returns how many.
+create or replace function "better_supabase"."purge_ai_moderation_events"(batch integer default 1000)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_count integer;
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server purges moderation events' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  with doomed as (
+    select x."id" from "better_supabase"."ai_moderation_events" x
+    where x."created_at" < now() - interval '180 days'
+      and not false
+    limit greatest(coalesce(purge_ai_moderation_events.batch, 1000), 1)
+  )
+  delete from "better_supabase"."ai_moderation_events" m using doomed where m."id" = doomed."id";
+  get diagnostics v_count = row_count;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."purge_ai_moderation_events"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."purge_ai_moderation_events"(integer) to service_role;
 
 -- A harness session's state, or null (the service role only). Experimental.
 create or replace function "better_supabase"."get_ai_harness_session"(chat uuid, harness text)
@@ -21050,6 +22094,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."ai_chats" as restric
 create policy bsb_tenant_scope_delete on "better_supabase"."ai_chats" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."ai_runs" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("owner_id" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_runs" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."ai_runs" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_runs" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."ai_tool_approvals" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("owner_id" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_tool_approvals" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."ai_tool_approvals" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_tool_approvals" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."ai_sandboxes" as restrictive
   for select to public
   using (
@@ -21071,16 +22147,35 @@ create policy bsb_tenant_scope_delete on "better_supabase"."ai_sandboxes" as res
 -- don't start with it.
 create index "ai_projects_tenant_idx" on "better_supabase"."ai_projects" ("org_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."ai_projects"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ai_chats"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ai_tool_policies"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ai_message_feedback"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ai_sandboxes"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ai_harness_sessions"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
--- @bsb-hash sha256:3327d9f734c036dbbceb467ff8215e8ecf97e75a84d82950791d5d0fd5246cb5
+-- @bsb-hash sha256:ed38c7263d2a02b5ef697fb91d20bee9d8186083c32f5a2938862bf66a6b9dbb
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('ai-chat', 6, 'managed')
+values ('ai-chat', 7, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

@@ -141,8 +141,9 @@ instance fills a missing key. See
 
 Astro loads a cache provider from a module whose default export is the
 factory, so point `entrypoint` at the subpath. The provider reads the project
-URL and the service role key from `SUPABASE_URL` and
-`SUPABASE_SERVICE_ROLE_KEY`; `urlEnv` and `keyEnv` rename them.
+URL and the secret key (`sb_secret_...`) from `SUPABASE_URL` and
+`SUPABASE_SECRET_KEY`, the variables the rest of better-supabase reads;
+`urlEnv` and `keyEnv` rename them.
 
 ```ts title="astro.config.ts"
 import { defineConfig } from "astro/config";

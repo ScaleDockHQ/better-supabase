@@ -8,13 +8,22 @@ import {
 describe("renderOpenVex", () => {
   it("fills defaults", () => {
     const doc = renderOpenVex({
+      id: "urn:uuid:p1",
+      version: 1,
       author: "Acme",
       product: { key: "my app" },
-      statements: [{ vulnId: "CVE-1", status: "affected", version: "1 2" }],
+      statements: [
+        {
+          vulnId: "CVE-1",
+          status: "affected",
+          version: "1 2",
+          actionStatement: "Upgrade.",
+        },
+      ],
     });
 
     expect(doc["@context"]).toBe(OPENVEX_CONTEXT);
-    expect(String(doc["@id"])).toMatch(/^urn:uuid:/u);
+    expect(doc["@id"]).toBe("urn:uuid:p1");
     expect(doc["version"]).toBe(1);
     expect(doc).not.toHaveProperty("role");
     expect(doc["statements"]).toEqual([
@@ -22,8 +31,37 @@ describe("renderOpenVex", () => {
         vulnerability: { name: "CVE-1" },
         products: [{ "@id": "pkg:generic/my%20app@1%202" }],
         status: "affected",
+        action_statement: "Upgrade.",
       },
     ]);
+  });
+
+  it("refuses what OpenVEX doesn't allow", () => {
+    const base = { id: "urn:uuid:p1", version: 1, author: "A" };
+
+    expect(() =>
+      renderOpenVex({
+        ...base,
+        product: { key: "app" },
+        statements: [{ vulnId: "CVE-1", status: "affected" }],
+      }),
+    ).toThrow(/CVE-1 needs an action statement/);
+    expect(() =>
+      renderOpenVex({
+        ...base,
+        version: 0,
+        product: { key: "app" },
+        statements: [],
+      }),
+    ).toThrow(TypeError);
+    expect(() =>
+      renderOpenVex({
+        ...base,
+        id: " ",
+        product: { key: "app" },
+        statements: [],
+      }),
+    ).toThrow(/@id/);
   });
 
   it("renders every optional field", () => {
@@ -66,6 +104,8 @@ describe("renderOpenVex", () => {
 
   it("keeps a purl that carries its own version", () => {
     const doc = renderOpenVex({
+      id: "urn:uuid:p1",
+      version: 1,
       author: "A",
       product: { key: "app", purl: "pkg:npm/app@1" },
       statements: [{ vulnId: "CVE-1", status: "fixed", version: "9" }],

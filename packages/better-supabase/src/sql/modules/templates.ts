@@ -536,7 +536,7 @@ ${userGrant(`${fn("templates_list")}(${id}, text, text)`)}
 -- system starters, by name (ADR 1077). Row security decides what the caller
 -- sees. filters is { type, language, scope${has("templates", "isDefault") ? ", isDefault" : ""} (each a value or a list),
 -- search, sort (name, createdAt, updatedAt), direction, facet, count, limit,
--- after, offset, paged, total, totalCap }.
+-- after, paged, total, totalCap }.
 create or replace function ${fn("page_templates")}(tenant ${id}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

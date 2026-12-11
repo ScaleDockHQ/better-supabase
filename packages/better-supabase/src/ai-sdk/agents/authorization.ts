@@ -61,16 +61,18 @@ export type AgentRunContext = {
 
 /**
  * The run context for an agent row, its caller and the tools it may call,
- * frozen. A read-only agent `actor` (the session's own agent level) makes the
- * run's `act` read-only too.
+ * frozen. The run's `act` is read-only unless `write` is `true`, and a
+ * read-only agent `actor` (the session's own agent level) keeps it read-only
+ * whatever `write` says: an agent writes only when the user delegated writes.
  */
 export function agentRunContext(
   agent: Pick<Agent, "id" | "organizationId">,
   caller?: AgentCaller,
   tools: readonly string[] = [],
   actor?: SessionActor,
+  write = false,
 ): AgentRunContext {
-  const readOnly = actor?.kind === "agent" && actor.readOnly;
+  const readOnly = !write || (actor?.kind === "agent" && actor.readOnly);
 
   return Object.freeze({
     userId: caller?.userId,
@@ -79,7 +81,7 @@ export function agentRunContext(
     act: Object.freeze({
       agent: agent.id,
       tools: Object.freeze([...tools]),
-      ...(readOnly ? { readOnly: true } : {}),
+      readOnly,
     }),
   });
 }
@@ -91,23 +93,20 @@ export interface ToolDelegation {
 }
 
 /**
- * Whether an agent level that lists tools lists `toolName`; every other actor
- * may call it.
+ * Whether an agent level lists `toolName` in its tools. An agent without
+ * `tools` was delegated none, so it may call nothing; every other actor may
+ * call the tool.
  */
 export function toolDelegated(
   actor: ToolDelegation | undefined,
   toolName: string,
 ): boolean {
-  return (
-    actor?.kind !== "agent" ||
-    actor.tools === undefined ||
-    actor.tools.includes(toolName)
-  );
+  return actor?.kind !== "agent" || (actor.tools?.includes(toolName) ?? false);
 }
 
 /**
  * Throws a forbidden `DbException` (`AGENT_TOOL_NOT_DELEGATED`) when the actor
- * is an agent whose `act.tools` lists tools and not `toolName`.
+ * is an agent whose `act.tools` does not list `toolName`.
  */
 export function assertToolDelegated(
   actor: ToolDelegation | undefined,
@@ -330,7 +329,8 @@ function withRunTenant(
  * Checks one tool call against an `Authorizer`: a tool outside `act.tools` or
  * without a declared permission is denied, a public one (`permission: false`)
  * is granted without a check, and `untrusted` sets
- * `AuthorizationContext.untrusted` on the request.
+ * `AuthorizationContext.untrusted` on the request. The subject is the user (the
+ * principal) and the agent is `context.actor`.
  */
 export async function authorizedToolOutcome(
   authorizer: AnyAuthorizer | undefined,
@@ -377,6 +377,7 @@ export async function authorizedToolOutcome(
     ...toolPurpose(operation),
     ...(runtime ? { runtime } : {}),
     ...(untrustedFlag ? { untrusted: true } : {}),
+    actor: { kind: "agent", id: context.actor.id },
   });
 
   if (result.ok) {
@@ -462,6 +463,7 @@ export async function agentPermittedTools(
       resource: { type: "ai_tool", id: name },
       purpose: toolPurpose(operation),
       ...(untrustedFlag ? { untrusted: true } : {}),
+      actor: { kind: "agent", id: options.run.actor.id },
     })),
     requestContext,
     runtimeOfContext(requestContext),

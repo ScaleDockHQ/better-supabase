@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createReviews } from "../../../src/blocks/reviews/index.ts";
+import { encodePageCursor } from "../../../src/core/cursor.ts";
 
 function transport(results: Record<string, (args: unknown) => unknown>) {
   const calls: [string, unknown][] = [];
@@ -132,6 +133,7 @@ describe("reviews client", () => {
         subject_id: "p1",
         page_size: 10,
         before: AT,
+        before_id: null,
         rating: null,
         verified: true,
       },
@@ -160,7 +162,7 @@ describe("reviews client", () => {
       .orThrow();
 
     expect(page.items[0]?.authorId).toBeUndefined();
-    expect(page.nextCursor).toEqual(["a", "b"]);
+    expect(page.nextCursor).toEqual(encodePageCursor(["a", "b"]));
     expect(fake.calls[0]).toEqual([
       "page_reviews",
       {
@@ -255,6 +257,7 @@ describe("reviews client", () => {
           status: "pending",
           page_size: null,
           before: null,
+          before_id: null,
           subject_type: null,
           subject_id: null,
         },
@@ -266,6 +269,7 @@ describe("reviews client", () => {
           status: null,
           page_size: null,
           before: null,
+          before_id: null,
           subject_type: null,
           subject_id: "p1",
         },
@@ -296,6 +300,7 @@ describe("reviews client", () => {
           statuses: ["pending", "rejected"],
           page_size: null,
           before: null,
+          before_id: null,
           subject_type: null,
           subject_id: null,
         },
@@ -308,6 +313,7 @@ describe("reviews client", () => {
           statuses: [],
           page_size: null,
           before: null,
+          before_id: null,
           subject_type: null,
           subject_id: null,
         },

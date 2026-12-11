@@ -140,7 +140,11 @@ describe("sla block", () => {
       id: "cal1",
       name: "NL",
       holidays: [{ on: "2027-01-18", name: "Test day" }],
+      time_zone: "America/New_York",
     };
+
+    const { time_zone: timeZone, ...rest } = calendar;
+    const read = { ...rest, timeZone };
 
     const t = transport({
       upsert_sla_calendar: () => calendar,
@@ -153,15 +157,15 @@ describe("sla block", () => {
 
     expect(
       await sla
-        .saveCalendar({ name: "NL", holidays: calendar.holidays })
+        .saveCalendar({ name: "NL", holidays: calendar.holidays, timeZone })
         .orThrow(),
-    ).toEqual(calendar);
+    ).toEqual(read);
     expect(t.calls[0]?.[1]).toEqual({
       tenant: "o",
       calendar: null,
-      attrs: { name: "NL", holidays: calendar.holidays },
+      attrs: { name: "NL", holidays: calendar.holidays, timeZone },
     });
-    expect(await sla.calendars().orThrow()).toEqual([calendar]);
+    expect(await sla.calendars().orThrow()).toEqual([read]);
     expect(await sla.removeCalendar("cal1").orThrow()).toBe(true);
 
     const due = await sla
@@ -170,11 +174,15 @@ describe("sla block", () => {
         minutes: 240,
         businessHours: true,
         holidays: ["2027-01-18"],
+        timeZone,
       })
       .orThrow();
 
     expect(due.toString()).toBe("2027-01-19T12:00:00Z");
-    expect(t.calls.at(-1)?.[1]).toMatchObject({ holidays: ["2027-01-18"] });
+    expect(t.calls.at(-1)?.[1]).toMatchObject({
+      holidays: ["2027-01-18"],
+      time_zone: "America/New_York",
+    });
   });
 
   it("reads the failed flag of a clock", async () => {

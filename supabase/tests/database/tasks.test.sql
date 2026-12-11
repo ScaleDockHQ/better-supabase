@@ -50,10 +50,11 @@ select is(
   'FREQ=MONTHLY;BYMONTHDAY=2',
   'the owner sets a repeat rule'
 );
+-- The rule is checked part by part, so the message names the part it refused.
 select throws_ok(
   format($$select api.set_work_item_recurrence(%L, 'every monday', 'UTC')$$, current_setting('test.item')),
   '22023',
-  'rrule must be an RRULE such as FREQ=WEEKLY;BYDAY=MO',
+  'rrule must be an RRULE such as FREQ=WEEKLY;BYDAY=MO: part "every monday" is not NAME=VALUE',
   'a rule that is not an RRULE is rejected'
 );
 select ok(

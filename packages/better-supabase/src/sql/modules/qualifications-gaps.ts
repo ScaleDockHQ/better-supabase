@@ -17,6 +17,7 @@ import {
   holdingRecord,
 } from "./qualifications-functions.ts";
 import {
+  employeeHolders,
   holderTitle,
   holderTypes,
   renewalWindow,
@@ -100,6 +101,27 @@ export function qualificationGapFunctions(ctx: BlockSqlContext): string {
     ctx.resolved.entityNaming.rename("qualification_type"),
   );
 
+  const people = employeeHolders(ctx) ? ctx.of("employees") : undefined;
+
+  const employeeUser = (id: string, tenantExpr: string): string =>
+    people === undefined
+      ? "null::uuid"
+      : `(select eu.${people.col("employees", "user")} from ${people.table("employees")} eu where eu.${people.col("employees", "tenant")} = ${tenantExpr} and eu.${people.col("employees", "id")}::text = ${id})`;
+
+  // An employee with an account hears about their own holding; one without
+  // falls back to the managers, as companies and assets do.
+  const employeeRecipient =
+    people === undefined
+      ? ""
+      : ` when v_row.${q("holderType")} = 'employee' and ${employeeUser(`v_row.${q("holderId")}`, `v_row.${q("tenant")}`)} is not null then jsonb_build_array(${employeeUser(`v_row.${q("holderId")}`, `v_row.${q("tenant")}`)})`;
+
+  // An employee may read their own gaps by their employee id.
+  const ownEmployee =
+    people === undefined
+      ? ""
+      : `
+    or (qualification_gaps.holder_type = 'employee' and v_holder is not null and ${employeeUser("v_holder", tenant)} = (select auth.uid()))`;
+
   const notify = ctx.installed("notifications")
     ? `
     ${ctx.notify(
@@ -110,7 +132,7 @@ export function qualificationGapFunctions(ctx: BlockSqlContext): string {
         'subject_type', ${subjectType},
         'subject_id', v_type.${t("id")}::text,
         'summary', v_type.${t("name")},
-        'recipients', case when v_row.${q("holderType")} = 'member' then jsonb_build_array(v_row.${q("holderId")}) else (select coalesce(jsonb_agg(mn.${m("user")}), '[]'::jsonb) from ${members.table("memberships")} mn where mn.${m("tenant")} = v_row.${q("tenant")}${activeMembership(members, "mn")} and ${ctx.scope.canUser(`mn.${m("user")}`, `v_row.${q("tenant")}`, manage)}) end,
+        'recipients', case when v_row.${q("holderType")} = 'member' then jsonb_build_array(v_row.${q("holderId")})${employeeRecipient} else (select coalesce(jsonb_agg(mn.${m("user")}), '[]'::jsonb) from ${members.table("memberships")} mn where mn.${m("tenant")} = v_row.${q("tenant")}${activeMembership(members, "mn")} and ${ctx.scope.canUser(`mn.${m("user")}`, `v_row.${q("tenant")}`, manage)}) end,
         'key', 'qualification.' || v_status || ':' || v_row.${q("id")}::text,
         'data', jsonb_build_object('qualificationId', v_row.${q("id")}, 'typeKey', v_type.${t("key")}, 'holderType', v_row.${q("holderType")}, 'holderId', v_row.${q("holderId")}, 'expiresOn', v_row.${q("expiresOn")})
       )`,
@@ -150,7 +172,7 @@ declare
   v_result jsonb;
 begin
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", tenant, read)}
-    or (qualification_gaps.holder_type = 'member' and v_holder is not null and v_holder = (select auth.uid())::text and ${isMember(tenant, "(select auth.uid())")})) then
+    or (qualification_gaps.holder_type = 'member' and v_holder is not null and v_holder = (select auth.uid())::text and ${isMember(tenant, "(select auth.uid())")})${ownEmployee}) then
     ${fail("QUALIFICATION_FORBIDDEN", "not allowed to read qualifications")}
   end if;
   if v_status is not null and v_status not in ('missing', 'expired', 'expiring') then
@@ -307,6 +329,17 @@ function holderSource(
     return `select cs.${c("id")}::text as id from ${contacts.table("companies")} cs where cs.${c("tenant")} = ${tenant} and cs.${c("archivedAt")} is null and cs.${c("mergedInto")} is null`;
   }
 
+  if (type === "employee" && ctx.installed("employees")) {
+    const people = ctx.of("employees");
+    const e = (column: string): string => people.col("employees", column);
+
+    const current = people.has("employees", "status")
+      ? ` and es.${e("status")}::text <> 'offboarded'`
+      : "";
+
+    return `select es.${e("id")}::text as id from ${people.table("employees")} es where es.${e("tenant")} = ${tenant}${current}`;
+  }
+
   if (type === "asset" && ctx.installed("assets")) {
     const assets = ctx.of("assets");
     const a = (column: string): string => assets.col("assets", column);
@@ -345,8 +378,14 @@ function targetMatches(
     const people = ctx.of("employees");
     const e = (column: string): string => people.col("employees", column);
 
+    const byEmployee = employeeHolders(ctx)
+      ? ` or (qualification_gaps.holder_type = 'employee' and exists (select 1 from ${people.table("employees")} eq where eq.${e("tenant")} = ${tenant} and eq.${e("id")}::text = h.id and lower(eq.${e("jobTitle")}) = lower(${target})))`
+      : "";
+
     branches.push(
-      `when 'job_title' then qualification_gaps.holder_type = 'member' and exists (select 1 from ${people.table("employees")} eq where eq.${e("tenant")} = ${tenant} and eq.${e("user")}::text = h.id and lower(eq.${e("jobTitle")}) = lower(${target}))`,
+      byEmployee === ""
+        ? `when 'job_title' then qualification_gaps.holder_type = 'member' and exists (select 1 from ${people.table("employees")} eq where eq.${e("tenant")} = ${tenant} and eq.${e("user")}::text = h.id and lower(eq.${e("jobTitle")}) = lower(${target}))`
+        : `when 'job_title' then (qualification_gaps.holder_type = 'member' and exists (select 1 from ${people.table("employees")} eq where eq.${e("tenant")} = ${tenant} and eq.${e("user")}::text = h.id and lower(eq.${e("jobTitle")}) = lower(${target})))${byEmployee}`,
     );
   }
 

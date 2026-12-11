@@ -22,12 +22,15 @@ export {
 
 export {
   commonFreeTime,
+  defaultWorkingHoursOf,
   freeBusyOf,
   workingHoursOf,
   type BusyRange,
   type CalendarEventKind,
   type CalendarTransparency,
   type CommonFreeTimeOptions,
+  type DefaultBreak,
+  type DefaultWorkingHours,
   type FreeBusy,
   type WeeklyHours,
   type WorkingHours,
@@ -54,9 +57,21 @@ export {
   type CalendarEventStatus,
   type IcsEvent,
   type IcsSource,
+  type IcsTodo,
+  type IcsTodoStatus,
   type ParsedIcs,
   type ToIcsOptions,
 } from "./ics.ts";
+
+export {
+  eventJsonLd,
+  reservationJsonLd,
+  type EventJsonLdInput,
+  type EventJsonLdLocation,
+  type EventJsonLdStatus,
+  type ReservationJsonLdInput,
+  type ReservationJsonLdStatus,
+} from "./json-ld.ts";
 
 export {
   expandOccurrences,
@@ -65,6 +80,7 @@ export {
   type CalendarOccurrence,
   type OccurrenceOptions,
   type OccurrenceRange,
+  type SplitRuleOptions,
   type SplitRules,
 } from "./occurrences.ts";
 

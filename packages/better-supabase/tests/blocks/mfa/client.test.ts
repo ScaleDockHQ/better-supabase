@@ -207,7 +207,7 @@ describe("MFA read failures", () => {
     );
 
     await flush();
-    expect(view().error).toMatchObject({ message: "Auth is down" });
+    expect(view().error).toMatchObject({ message: "Auth request failed" });
     view().dismiss();
     expect(view().error).toBeUndefined();
     await view().cancel();
@@ -227,7 +227,7 @@ describe("MFA read failures", () => {
     );
 
     await flush();
-    expect(view().error).toMatchObject({ message: "Auth is down" });
+    expect(view().error).toMatchObject({ message: "Auth request failed" });
     unmount();
   });
 
@@ -243,7 +243,7 @@ describe("MFA read failures", () => {
     );
 
     await flush();
-    expect(view().error).toMatchObject({ message: "Auth is down" });
+    expect(view().error).toMatchObject({ message: "Auth request failed" });
     view().dismiss();
     expect(view().error).toBeUndefined();
     mfa.getAuthenticatorAssuranceLevel.mockResolvedValueOnce({
@@ -252,7 +252,7 @@ describe("MFA read failures", () => {
     } as never);
     void view().refresh();
     await flush();
-    expect(view().error).toMatchObject({ message: "Auth is down" });
+    expect(view().error).toMatchObject({ message: "Auth request failed" });
     unmount();
   });
 });

@@ -18,6 +18,7 @@ import {
   ensureCheck,
   extraFieldsJson,
 } from "../shared.ts";
+import { keysetBefore } from "./keyset.ts";
 import { appUniqueIndex, asText, lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import { workflowsContract } from "./workflows-contract.ts";
@@ -31,6 +32,11 @@ import {
   WORKFLOW_RUN_STATUSES,
 } from "./workflows-record.ts";
 import { semaphoreSql } from "./workflows-semaphore.ts";
+import {
+  scheduleTimeZoneSql,
+  scheduleTimeZoneUpgrade,
+  TIME_ZONE_FUNCTION,
+} from "./workflows-time-zone.ts";
 
 const EVENTS: BlockSqlEvents<WorkflowsEvents> = {
   "workflow_run.completed": {
@@ -362,7 +368,7 @@ alter table ${r} add column if not exists ${cr("dispatchUntil")} timestamptz;`
   }${
     linked
       ? `${app ? "" : `\n${ensureCheck(r, "workflow_runs_subject_check", `(${cr("subjectType")} is null) = (${cr("subjectId")} is null)`)}`}
-create index if not exists workflow_runs_subject_idx on ${r} (${cr("tenant")}, ${cr("subjectType")}, ${cr("subjectId")}, ${cr("createdAt")} desc) where ${cr("subjectType")} is not null;`
+create index if not exists workflow_runs_subject_idx on ${r} (${cr("tenant")}, ${cr("subjectType")}, ${cr("subjectId")}, ${cr("createdAt")} desc, ${cr("id")} desc) where ${cr("subjectType")} is not null;`
       : ""
   }
 ${lockModuleTable(ctx, "runs", { read: true })}
@@ -408,7 +414,7 @@ ${
           : `
 create unique index if not exists ${sqlIdent(`${ctx.tableName("schedules").name}_${ctx.colName("schedules", "tenant")}_${ctx.colName("schedules", "name")}_key`.slice(0, 63))} on ${s} (${cs("tenant")}, ${cs("name")}) nulls not distinct;`
       }
-create index if not exists workflow_schedules_due_idx on ${s} (${cs("nextRunAt")}) where not ${cs("paused")};
+create index if not exists workflow_schedules_due_idx on ${s} (${cs("nextRunAt")}) where not ${cs("paused")};${scheduleTimeZoneSql(ctx)}
 create index if not exists workflow_schedules_created_by_idx on ${s} (${cs("createdBy")});
 ${lockModuleTable(ctx, "schedules", { read: true })}
 ${renderPolicy(makePolicy({ table: s, name: "workflow_schedules_read", command: "select", roles: ["authenticated"], using: ctx.scope.check(cs("tenant"), ctx.permission("read", permissions.read)) }), { target: s })}
@@ -508,19 +514,22 @@ create trigger ${statusTrigger} after insert or update of ${cr("status")} on ${r
 ${recordWorkflowRunSql(ctx, extras)}
 
 ${dispatchSql(ctx, runJson)}
--- The runs the caller may read, newest first: max rows created before before.
+-- The runs the caller may read, newest first: max rows after the cursor
+-- before and before_id (the last run's createdAt and id).
 -- subject_type and subject_id narrow to one record's runs; mode is live
 -- (the default), test, or null for both. definition_ids keeps the runs of the
 -- workflow editor's definitions with these ids (the bsb.definition attribute
 -- the editor's runs carry), where definition is the workflow function name.
 drop function if exists ${fn("workflow_runs_list")}(${id}, text, text, integer, timestamptz);
 drop function if exists ${fn("workflow_runs_list")}(${id}, text, text, integer, timestamptz, text, text, text);
+drop function if exists ${fn("workflow_runs_list")}(${id}, text, text, integer, timestamptz, text, text, text, text[]);
 create or replace function ${fn("workflow_runs_list")}(
   tenant ${id} default null,
   definition text default null,
   status text default null,
   max integer default 50,
   before timestamptz default null,
+  before_id uuid default null,
   subject_type text default null,
   subject_id text default null,
   mode text default 'live',
@@ -531,22 +540,22 @@ language sql
 stable
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(${runJson("x")} order by x.${cr("createdAt")} desc), '[]'::jsonb)
+  select coalesce(jsonb_agg(${runJson("x")} order by x.${cr("createdAt")} desc, x.${cr("id")} desc), '[]'::jsonb)
   from (
     select * from ${r} y
     where (workflow_runs_list.tenant is null or y.${cr("tenant")} = workflow_runs_list.tenant)
       and (workflow_runs_list.definition is null or y.${cr("definition")} = workflow_runs_list.definition)
       and (workflow_runs_list.status is null or ${asText(ctx, "runs", `y.${cr("status")}`)} = workflow_runs_list.status)
-      and (workflow_runs_list.before is null or y.${cr("createdAt")} < workflow_runs_list.before)
+      and ${keysetBefore(`y.${cr("createdAt")}`, `y.${cr("id")}`, "workflow_runs_list.before", "workflow_runs_list.before_id")}
       and (workflow_runs_list.definition_ids is null or cardinality(workflow_runs_list.definition_ids) = 0 or y.${cr("attributes")} ->> 'bsb.definition' = any (workflow_runs_list.definition_ids))
       and (workflow_runs_list.subject_type is null or ${linked ? `y.${cr("subjectType")} = workflow_runs_list.subject_type` : "false"})
       and (workflow_runs_list.subject_id is null or ${linked ? `y.${cr("subjectId")} = workflow_runs_list.subject_id` : "false"})
       and (workflow_runs_list.mode is null or ${moded ? asText(ctx, "runs", `y.${cr("mode")}`) : "'live'"} = workflow_runs_list.mode)
-    order by y.${cr("createdAt")} desc
+    order by y.${cr("createdAt")} desc, y.${cr("id")} desc
     limit ${pageSize("workflow_runs_list.max", 50, 500)}
   ) x;
 $$;
-${callable(`${fn("workflow_runs_list")}(${id}, text, text, integer, timestamptz, text, text, text, text[])`)}
+${callable(`${fn("workflow_runs_list")}(${id}, text, text, integer, timestamptz, uuid, text, text, text, text[])`)}
 
 -- One run by its id or its engine's id, when the caller may read it.
 create or replace function ${fn("workflow_run_get")}(run text)
@@ -961,7 +970,9 @@ export const WORKFLOWS: BlockSqlDefinition = {
   integrates: ["data-lifecycle"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 4,
+  version: 5,
+  upgrades: [scheduleTimeZoneUpgrade],
+  internal: [TIME_ZONE_FUNCTION],
   names: NAMES,
   contract: workflowsContract,
   build,

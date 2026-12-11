@@ -326,7 +326,14 @@ describe("notifications module", () => {
     expect(sql).toContain(`else $q$ and rc."dismissed_at" is null$q$ end`);
     expect(sql).toContain("'hasMore', jsonb_array_length(v_items) > v_limit");
     expect(sql).toContain("total_cap integer default 10000");
-    expect(sql).toContain("offset $13");
+    expect(sql).not.toContain("offset $");
+    expect(sql).toContain("limit $13 + 1");
+    expect(sql).toContain(
+      `when 'oldest' then '(rc."created_at", rc."id") > ($9, $10)'`,
+    );
+    expect(sql).toContain(
+      `when 'type' then '(ev."type" collate "C" > (select ce."type" from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" or`,
+    );
     expect(sql).toContain("'limit', v_limit");
     expect(sql).toContain(
       "least(greatest(coalesce(notification_page.max_items, 50), 1), 500)",
@@ -346,7 +353,9 @@ describe("notifications module", () => {
     expect(sql).toContain(
       "raise exception 'any_of is an array of filter objects'",
     );
-    expect(sql).toContain("raise exception 'before pages the newest order");
+    expect(sql).toContain(
+      "continues from the last item (its createdAt and id), not an instant",
+    );
     expect(sql).toContain(
       `v_where := v_where || $q$ and ev."type" = any($3)$q$`,
     );

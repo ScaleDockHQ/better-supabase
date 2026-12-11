@@ -56,3 +56,22 @@ describe("cancel_approval reaches the subject", () => {
     );
   });
 });
+
+describe("cancel_approvals_for", () => {
+  it("cancels a departing member's pending requests in that organization", () => {
+    const sql = sqlOf(["approvals", "audit"], {}, "approvals");
+    const body = sql.slice(sql.indexOf('"cancel_approvals_for"(member uuid'));
+
+    expect(body).toContain(
+      'and x."requested_by" = cancel_approvals_for.member',
+    );
+    expect(body).toContain("and x.\"status\" = 'pending'");
+    expect(body).toContain("'the requester left the organization'");
+    expect(sql).toMatch(
+      /grant execute on function "better_supabase"\."cancel_approvals_for"\(uuid, uuid\) to service_role/,
+    );
+    expect(sql).toMatch(
+      /create trigger "?bsb_approvals_member_removed"? after delete on "better_supabase"\."memberships"/,
+    );
+  });
+});

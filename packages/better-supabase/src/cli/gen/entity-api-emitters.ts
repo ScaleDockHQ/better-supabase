@@ -23,6 +23,20 @@ import { q } from "./shared.ts";
  * caller's token, RLS and the block's own checks decide, and an error is a
  * Problem Details response.
  */
+/**
+ * The tool's `permission` (required by `createMcp`): the block's declared key,
+ * or an explicit `null` when it declares none and its own checks and RLS
+ * decide.
+ */
+function permissionLines(key: string | undefined): readonly string[] {
+  return key === undefined
+    ? [
+        "    // The block declares no permission key: its own checks and RLS decide.",
+        "    permission: null,",
+      ]
+    : [`    permission: ${JSON.stringify(key)},`];
+}
+
 export const NEXT_ROUTES: EntityApiEmitter = {
   apiVersion: 1,
   id: "next",
@@ -268,6 +282,7 @@ export const MCP_TOOLS: EntityApiEmitter = {
           `    description: ${q(description)},`,
           input === "input" ? "    input," : `    input: ${input},`,
           `    annotations: ${annotations},`,
+          ...permissionLines(entity.permissions[operation]),
           `    run(${usesArgs ? "args" : "_args"}: InputOf<typeof ${input}>, { db${tenant ? ", tenant" : ""} }: Context) {`,
           ...(tenant
             ? [
@@ -301,7 +316,11 @@ export const MCP_TOOLS: EntityApiEmitter = {
                   ),
                 ]),
             listArgument("limit", "integer", "The most rows to return."),
-            listArgument("after", "array", "The previous page's `nextCursor`."),
+            listArgument(
+              "after",
+              "string",
+              "The previous page's `nextCursor`, passed back unchanged.",
+            ),
             ...list.filters.map((filter) =>
               listArgument(filter, "array", "Any of these values."),
             ),

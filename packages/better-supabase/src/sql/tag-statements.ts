@@ -444,7 +444,6 @@ function listBlock(
     ...filters.map((filter) => filter.column),
     "limit",
     "after",
-    "offset",
     "paged",
     "total",
     "totalCap",

@@ -344,6 +344,7 @@ describe("approval calls", () => {
         subject_id: null,
         page_size: null,
         before: null,
+        before_id: null,
       },
       {
         tenant: "o",
@@ -353,6 +354,7 @@ describe("approval calls", () => {
         subject_id: "i1",
         page_size: 5,
         before: "2026-10-01T00:00:00Z",
+        before_id: null,
       },
       expect.objectContaining({ tenant: null, status: "approved" }),
     ]);

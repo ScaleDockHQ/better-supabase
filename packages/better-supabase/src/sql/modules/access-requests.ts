@@ -449,7 +449,7 @@ ${
   records
     ? `alter table ${requests} alter column ${c("role")} drop not null;${recordColumnsDdl("\n", `alter table ${requests} add column if not exists `, ";")}
 create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_subject_idx`)} on ${requests} (${c("subjectType")}, ${c("subjectId")}, ${c("user")}) where ${c("subjectType")} is not null;
-create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_emergency_idx`)} on ${requests} (${c("tenant")}, ${c("createdAt")} desc) where ${c("emergency")};
+create index if not exists ${sqlIdent(`${ctx.tableName("requests").name}_emergency_idx`)} on ${requests} (${c("tenant")}, ${c("createdAt")} desc, ${c("id")} desc) where ${c("emergency")};
 `
     : ""
 }${lockTable(requests, { read: true })}
@@ -640,7 +640,7 @@ ${userGrant(`${fn("get_access_request")}(uuid)`)}
 
 -- Newest first. Readers of the organization see every request; others see
 -- their own. filters is { status, mine, role, before, sort, direction, facet,
--- count, limit, after, offset, paged, total, totalCap } (ADR 0749); status and
+-- count, limit, after, paged, total, totalCap } (ADR 0749); status and
 -- role take a value or a list, mine takes true, and before is a timestamp that
 -- keeps older requests.
 create or replace function ${fn("list_access_requests")}(tenant ${ctx.idType}, filters jsonb default '{}')

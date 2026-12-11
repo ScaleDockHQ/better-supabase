@@ -194,7 +194,7 @@ onBlockEvent(bsb, hiringEvents, "application.hired", async (event) => {
 
 ## Private details
 
-`savePrivateDetails(employeeId, input)` saves the national id, IBAN, birth date, personal email, phone, address and emergency contacts; the keys it leaves out keep their value. `privateDetails(employeeId)` reads them. The employee edits their own details, and offboarding stamps `offboardedAt`, so an [anonymize rule](/docs/blocks/data-lifecycle) can clear them a retention period later:
+`savePrivateDetails(employeeId, input)` saves the national id, IBAN (upper case, no spaces, with valid ISO 13616 check digits through `better_supabase.validate_iban`), birth date, personal email, phone, address and emergency contacts; the keys it leaves out keep their value. `privateDetails(employeeId)` reads them. The employee edits their own details, and offboarding stamps `offboardedAt`, so an [anonymize rule](/docs/blocks/data-lifecycle) can clear them a retention period later:
 
 ```ts title="better-supabase.config.ts"
 "data-lifecycle": {

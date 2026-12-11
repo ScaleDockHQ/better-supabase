@@ -4018,7 +4018,8 @@
       "NUMBER_",
       "BULK_TOO_MANY",
       "ORGANIZATION_ROLE_UNKNOWN",
-      "STALE_WRITE"
+      "STALE_WRITE",
+      "MISSING_CREDENTIALS"
     ],
     "allowlist": {
       "accounting": [
@@ -4103,10 +4104,16 @@
         "AI_",
         "EMBEDDING_"
       ],
+      "maintenance": [
+        "TELEMETRY_"
+      ],
       "manufacturing": [
         "INVENTORY_",
         "PRODUCTION_",
         "WORK_"
+      ],
+      "mfa": [
+        "AUTHENTICATOR_"
       ],
       "notifications": [
         "WEBHOOK_"
@@ -4114,17 +4121,17 @@
       "organizations": [
         "INVITATION_"
       ],
-      "permissions": [
-        "RECORD_SHARE_"
-      ],
       "passes": [
         "PASS_"
       ],
-      "promotions": [
-        "ORDERS_"
+      "permissions": [
+        "RECORD_SHARE_"
       ],
       "projects": [
         "INITIATIVE_"
+      ],
+      "promotions": [
+        "ORDERS_"
       ],
       "queue": [
         "IDEMPOTENCY_KEY_",
@@ -4135,8 +4142,8 @@
       "quotes": [
         "LINES_"
       ],
-      "saved-views": [
-        "MISSING_CREDENTIALS"
+      "security-events": [
+        "SSF_"
       ],
       "sso": [
         "SCIM_"
@@ -4146,9 +4153,6 @@
       ],
       "usage": [
         "QUOTA_"
-      ],
-      "vercel-marketplace": [
-        "MISSING_CREDENTIALS"
       ],
       "workflow-sdk": [
         "EVE_"

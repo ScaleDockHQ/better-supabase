@@ -1,6 +1,6 @@
 -- better-supabase module: advisories
 -- @bsb-block advisories@1 managed
--- @bsb-hash sha256:f9ffab19ab67e32fee34727b55464aaaa5ab431d568c4b13d29f678d37b0d643
+-- @bsb-hash sha256:f787111f14d086cd1ef0a19478a9b7e70d186bb15468c7f0f1ddaaf155e0d48e
 -- Security advisories for a software vendor: products and versions with CycloneDX components, vulnerabilities enriched from OSV, EPSS and the CISA KEV catalog on a schedule, OpenVEX statements per version, and CSAF 2.0 advisories with a /.well-known/csaf handler, linked to incidents and risks through relations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -17,6 +17,8 @@ create table "better_supabase"."advisory_products" (
   "name" text not null constraint bsb_advisory_products_name_check check (length("name") >= 1 and length("name") <= 200),
   "vendor" text constraint bsb_advisory_products_vendor_check check ("vendor" is null or length("vendor") <= 200),
   "description" text constraint bsb_advisory_products_description_check check ("description" is null or length("description") <= 5000),
+  -- The OpenVEX document version: one more each time a statement changes.
+  "vex_version" integer not null default 0 constraint bsb_advisory_products_vex_version_check check ("vex_version" >= 0),
   "archived_at" timestamptz,
   "created_by" uuid,
   "created_at" timestamptz not null default now(),
@@ -188,6 +190,40 @@ create policy bsb_advisory_vulnerabilities_read on "better_supabase"."advisory_v
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
 
+-- One immutable snapshot of the CSAF document per publication: the public
+-- handler serves these, so a later edit of the draft never changes what was
+-- published. A new publication adds a revision.
+create table "better_supabase"."advisory_revisions" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "advisory_id" uuid not null,
+  "revision" integer not null constraint bsb_advisory_revisions_revision_check check ("revision" >= 1),
+  "document" jsonb not null constraint bsb_advisory_revisions_document_check check (jsonb_typeof("document") = 'object'),
+  "published_by" uuid,
+  "published_at" timestamptz not null default now(),
+  unique ("advisory_id", "revision")
+);
+create index "advisory_revisions_tenant_idx" on "better_supabase"."advisory_revisions" ("tenant_id", "advisory_id", "revision" desc);
+alter table "better_supabase"."advisory_revisions" enable row level security;
+revoke all on "better_supabase"."advisory_revisions" from public, anon, authenticated;
+grant select on "better_supabase"."advisory_revisions" to authenticated;
+grant all on "better_supabase"."advisory_revisions" to service_role;
+create policy bsb_advisory_revisions_read on "better_supabase"."advisory_revisions"
+  for select to authenticated
+  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))));
+create or replace function "better_supabase"."keep_advisory_revision"()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  raise exception 'a published revision can''t change; publish a new one' using errcode = '55000', hint = 'ADVISORY_REVISION_IMMUTABLE';
+end;
+$$;
+revoke execute on function "better_supabase"."keep_advisory_revision"() from public, anon, authenticated;
+create trigger "bsb_advisory_revision_immutable" before update on "better_supabase"."advisory_revisions"
+  for each row execute function "better_supabase"."keep_advisory_revision"();
+
 
 -- The organization's products, the newest first.
 create or replace function "better_supabase"."list_advisory_products"(tenant uuid)
@@ -202,7 +238,7 @@ begin
     raise exception 'not allowed to read advisories' using errcode = '42501', hint = 'ADVISORY_FORBIDDEN';
   end if;
   return coalesce((
-    select jsonb_agg(jsonb_build_object('id', y."id", 'organizationId', y."tenant_id", 'key', y."key", 'name', y."name", 'vendor', y."vendor", 'description', y."description", 'archivedAt', y."archived_at", 'createdBy', y."created_by", 'createdAt', y."created_at", 'updatedAt', y."updated_at") order by y."created_at" desc)
+    select jsonb_agg(jsonb_build_object('id', y."id", 'organizationId', y."tenant_id", 'key', y."key", 'name', y."name", 'vendor', y."vendor", 'description', y."description", 'vexVersion', y."vex_version", 'archivedAt', y."archived_at", 'createdBy', y."created_by", 'createdAt', y."created_at", 'updatedAt', y."updated_at") order by y."created_at" desc)
     from "better_supabase"."advisory_products" y where y."tenant_id" = list_advisory_products.tenant
   ), '[]'::jsonb);
 end;
@@ -287,7 +323,7 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'key', v_row."key", 'name', v_row."name")
   );
   end if;
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'vendor', v_row."vendor", 'description', v_row."description", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'key', v_row."key", 'name', v_row."name", 'vendor', v_row."vendor", 'description', v_row."description", 'vexVersion', v_row."vex_version", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at");
 exception when unique_violation then
   raise exception 'another product of this organization has this key' using errcode = '22023', hint = 'ADVISORY_INVALID';
 end;
@@ -730,7 +766,8 @@ grant execute on function "better_supabase"."version_exposure"(uuid, uuid) to au
 
 -- Sets the product's statement for a vulnerability, for one version or, with a
 -- null version_id, for every version. not_affected needs a justification; the
--- other statuses take none. affected may carry an action_statement.
+-- other statuses take none. affected needs an action_statement, as OpenVEX
+-- requires. A change raises the product's OpenVEX document version.
 create or replace function "better_supabase"."upsert_vex_statement"(tenant uuid, product_id uuid, vulnerability_id uuid, status text, version_id uuid default null, justification text default null, impact_statement text default null, action_statement text default null)
 returns jsonb
 language plpgsql
@@ -755,6 +792,9 @@ begin
   end if;
   if upsert_vex_statement.status = 'not_affected' and (upsert_vex_statement.justification is null and nullif(trim(upsert_vex_statement.impact_statement), '') is null) then
     raise exception 'not_affected needs a justification or an impact statement' using errcode = '22023', hint = 'ADVISORY_INVALID';
+  end if;
+  if upsert_vex_statement.status = 'affected' and nullif(trim(upsert_vex_statement.action_statement), '') is null then
+    raise exception 'affected needs an action_statement: what users should do about it' using errcode = '22023', hint = 'ADVISORY_INVALID';
   end if;
   if upsert_vex_statement.justification is not null and (upsert_vex_statement.status <> 'not_affected' or upsert_vex_statement.justification not in ('component_not_present', 'vulnerable_code_not_present', 'vulnerable_code_not_in_execute_path', 'vulnerable_code_cannot_be_controlled_by_adversary', 'inline_mitigations_already_exist')) then
     raise exception 'a justification applies to not_affected and is one of the OpenVEX justifications' using errcode = '22023', hint = 'ADVISORY_INVALID';
@@ -799,6 +839,12 @@ begin
       "updated_at" = now()
     where w."id" = v_old."id"
     returning * into v_row;
+  end if;
+  if v_old."id" is null
+    or (v_old."status", v_old."justification", v_old."impact_statement", v_old."action_statement")
+      is distinct from (v_row."status", v_row."justification", v_row."impact_statement", v_row."action_statement") then
+    update "better_supabase"."advisory_products" y set "vex_version" = y."vex_version" + 1
+    where y."id" = v_row."product_id" and y."tenant_id" = v_row."tenant_id";
   end if;
   perform "better_supabase".emit_event('vex_statement.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'productId', v_row."product_id", 'versionId', v_row."version_id", 'vulnerabilityId', v_row."vulnerability_id", 'vulnId', v_vuln, 'status', v_row."status"), 'vex-statements/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/advisories');
   perform better_supabase.audit_event(
@@ -948,8 +994,9 @@ grant execute on function "better_supabase"."upsert_advisory"(uuid, text, text, 
 
 -- Publishes an advisory as interim or final, or publishes a new revision of one
 -- already published. The CSAF document version and revision history advance on
--- every call. A final advisory can't go back to interim. Needs
--- advisories.publish.
+-- every call, and the document as published is kept as an immutable revision
+-- that get_published_advisory serves. A final advisory can't go back to
+-- interim. Needs advisories.publish.
 create or replace function "better_supabase"."publish_advisory"(tenant uuid, advisory_id uuid, status text default 'final', note text default null)
 returns jsonb
 language plpgsql
@@ -1000,6 +1047,29 @@ begin
     "updated_at" = v_now
   where y."id" = v_old."id"
   returning * into v_row;
+  insert into "better_supabase"."advisory_revisions" ("tenant_id", "advisory_id", "revision", "document", "published_by", "published_at")
+  values (v_row."tenant_id", v_row."id", v_revision, jsonb_build_object(
+    'trackingId', v_row."tracking_id", 'title', v_row."title", 'summary', coalesce(v_row."summary", ''),
+    'status', v_row."status", 'version', v_row."revision",
+    'initialReleaseAt', v_row."initial_release_at", 'currentReleaseAt', v_row."current_release_at",
+    'revisionHistory', v_row."revision_history",
+    'product', (select jsonb_build_object('key', y."key", 'name', y."name",
+      'versions', (select coalesce(jsonb_agg(ver."version" order by ver."created_at", ver."version"), '[]'::jsonb)
+        from "better_supabase"."advisory_product_versions" ver where ver."tenant_id" = y."tenant_id" and ver."product_id" = y."id"))
+      from "better_supabase"."advisory_products" y where y."id" = v_row."product_id"),
+    'vulnerabilities', (select coalesce(jsonb_agg(jsonb_build_object(
+        'vulnId', z."vuln_id", 'aliases', to_jsonb(z."aliases"), 'summary', z."summary", 'details', z."details",
+        'cvssVector', z."cvss_vector", 'cvssVersion', z."cvss_version", 'cvssScore', z."cvss_score",
+        'kevAddedOn', z."kev_added_on",
+        'statements', (select coalesce(jsonb_agg(jsonb_build_object(
+            'version', ver."version", 'status', w."status", 'justification', w."justification",
+            'impactStatement', w."impact_statement", 'actionStatement', w."action_statement"
+          ) order by ver."version" nulls first), '[]'::jsonb)
+          from "better_supabase"."vex_statements" w left join "better_supabase"."advisory_product_versions" ver on ver."id" = w."version_id"
+          where w."vulnerability_id" = z."id" and w."product_id" = v_row."product_id")
+      ) order by z."vuln_id"), '[]'::jsonb)
+      from "better_supabase"."advisory_vulnerabilities" k join "better_supabase"."vulnerabilities" z on z."id" = k."vulnerability_id"
+      where k."advisory_id" = v_row."id")), (select auth.uid()), v_now);
   perform "better_supabase".emit_event('advisory.published', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'trackingId', v_row."tracking_id", 'title', v_row."title", 'status', v_row."status", 'revision', v_row."revision"), 'advisories/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/advisories');
   perform better_supabase.audit_event(
     event_type => 'advisory.published',
@@ -1067,10 +1137,13 @@ $$;
 revoke execute on function "better_supabase"."get_advisory"(uuid, uuid) from public, anon;
 grant execute on function "better_supabase"."get_advisory"(uuid, uuid) to authenticated, service_role;
 
--- A published advisory with everything a CSAF document needs: the statements,
--- the product versions and the revision history. Service role only, for the
--- public /.well-known/csaf handler.
-create or replace function "better_supabase"."get_published_advisory"(tenant uuid, tracking_id text)
+-- A published advisory as it was published: the snapshot of its latest
+-- revision, or of revision when given, with everything a CSAF document needs.
+-- Edits after publication change the draft, never this. An advisory published
+-- before revisions were kept is read live until its next publication. Service
+-- role only, for the public /.well-known/csaf handler.
+
+create or replace function "better_supabase"."get_published_advisory"(tenant uuid, tracking_id text, revision integer default null)
 returns jsonb
 language plpgsql
 security definer
@@ -1079,12 +1152,24 @@ as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."advisories";
+  v_document jsonb;
 begin
   select * into v_row from "better_supabase"."advisories" y
   where y."tenant_id" = get_published_advisory.tenant and y."tracking_id" = get_published_advisory.tracking_id
     and y."initial_release_at" is not null;
   if not found then
     raise exception 'no such published advisory in this organization' using errcode = 'P0002', hint = 'ADVISORY_NOT_FOUND';
+  end if;
+  select z."document" into v_document from "better_supabase"."advisory_revisions" z
+  where z."tenant_id" = v_row."tenant_id" and z."advisory_id" = v_row."id"
+    and (get_published_advisory.revision is null or z."revision" = get_published_advisory.revision)
+  order by z."revision" desc
+  limit 1;
+  if v_document is not null then
+    return v_document;
+  end if;
+  if get_published_advisory.revision is not null and get_published_advisory.revision <> v_row."revision" then
+    raise exception 'no such revision of this advisory in this organization' using errcode = 'P0002', hint = 'ADVISORY_NOT_FOUND';
   end if;
   return jsonb_build_object(
     'trackingId', v_row."tracking_id", 'title', v_row."title", 'summary', coalesce(v_row."summary", ''),
@@ -1110,10 +1195,11 @@ begin
       where k."advisory_id" = v_row."id"));
 end;
 $$;
-revoke execute on function "better_supabase"."get_published_advisory"(uuid, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."get_published_advisory"(uuid, text) to service_role;
+revoke execute on function "better_supabase"."get_published_advisory"(uuid, text, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."get_published_advisory"(uuid, text, integer) to service_role;
 
--- The published advisories for the CSAF index, the newest release first.
+-- The published advisories for the CSAF index, the newest release first, as
+-- their latest revision has them.
 create or replace function "better_supabase"."list_published_advisories"(tenant uuid)
 returns jsonb
 language plpgsql
@@ -1124,10 +1210,17 @@ as $$
 begin
   return coalesce((
     select jsonb_agg(jsonb_build_object(
-      'trackingId', y."tracking_id", 'title', y."title", 'status', y."status", 'version', y."revision",
-      'initialReleaseAt', y."initial_release_at", 'currentReleaseAt', y."current_release_at"
-    ) order by y."current_release_at" desc)
+      'trackingId', y."tracking_id", 'title', coalesce(z."document" ->> 'title', y."title"),
+      'status', coalesce(z."document" ->> 'status', y."status"), 'version', coalesce(z."revision", y."revision"),
+      'initialReleaseAt', y."initial_release_at", 'currentReleaseAt', coalesce(z."published_at", y."current_release_at")
+    ) order by coalesce(z."published_at", y."current_release_at") desc)
     from "better_supabase"."advisories" y
+    left join lateral (
+      select w.* from "better_supabase"."advisory_revisions" w
+      where w."tenant_id" = y."tenant_id" and w."advisory_id" = y."id"
+      order by w."revision" desc
+      limit 1
+    ) z on true
     where y."tenant_id" = list_published_advisories.tenant and y."initial_release_at" is not null
   ), '[]'::jsonb);
 end;
@@ -1135,7 +1228,7 @@ $$;
 revoke execute on function "better_supabase"."list_published_advisories"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."list_published_advisories"(uuid) to service_role;
 
--- The organization's advisories as a keyset page, newest first (ADR 1077). filters is { status, severity, productId (each a value or a list), search (title, tracking id, summary), sort (createdAt, trackingId, title), direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- The organization's advisories as a keyset page, newest first (ADR 1077). filters is { status, severity, productId (each a value or a list), search (title, tracking id, summary), sort (createdAt, trackingId, title), direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_advisories"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -1149,7 +1242,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1166,8 +1258,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (page_advisories.tenant is not null and coalesce(better_supabase.can('tenant', page_advisories.tenant, 'advisories.read'), false))) then
     raise exception 'not allowed to read advisories' using errcode = '42501', hint = 'ADVISORY_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'ADVISORY_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'ADVISORY_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'severity') then
@@ -1228,7 +1320,7 @@ begin
         and (v_search is null or y."title" ilike v_search or y."tracking_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."created_at" >= (v_after ->> 0)::timestamptz and ((y."created_at" > (v_after ->> 0)::timestamptz) or (y."created_at" = (v_after ->> 0)::timestamptz and y."id" < (v_after ->> 1)::uuid))))
       order by y."created_at" asc, y."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) y
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -1250,7 +1342,7 @@ begin
         and (v_search is null or y."title" ilike v_search or y."tracking_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."created_at", y."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by y."created_at" desc, y."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) y
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1272,7 +1364,7 @@ begin
         and (v_search is null or y."title" ilike v_search or y."tracking_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."created_at" >= (v_after ->> 0)::timestamptz and ((y."created_at" > (v_after ->> 0)::timestamptz) or (y."created_at" = (v_after ->> 0)::timestamptz and y."id" < (v_after ->> 1)::uuid))))
       order by y."created_at" asc, y."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) y
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1294,7 +1386,7 @@ begin
         and (v_search is null or y."title" ilike v_search or y."tracking_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."created_at", y."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by y."created_at" desc, y."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) y
   ) p;
   elsif v_sort = 'trackingId' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1316,7 +1408,7 @@ begin
         and (v_search is null or y."title" ilike v_search or y."tracking_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."tracking_id" >= (v_after ->> 0)::text and ((y."tracking_id" > (v_after ->> 0)::text) or (y."tracking_id" = (v_after ->> 0)::text and y."id" < (v_after ->> 1)::uuid))))
       order by y."tracking_id" asc, y."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) y
   ) p;
   elsif v_sort = 'trackingId' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1338,7 +1430,7 @@ begin
         and (v_search is null or y."title" ilike v_search or y."tracking_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."tracking_id", y."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by y."tracking_id" desc, y."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) y
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1360,7 +1452,7 @@ begin
         and (v_search is null or y."title" ilike v_search or y."tracking_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (lower(y."title") >= (v_after ->> 0)::text and ((lower(y."title") > (v_after ->> 0)::text) or (lower(y."title") = (v_after ->> 0)::text and y."id" < (v_after ->> 1)::uuid))))
       order by lower(y."title") asc, y."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) y
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1382,7 +1474,7 @@ begin
         and (v_search is null or y."title" ilike v_search or y."tracking_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (lower(y."title"), y."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(y."title") desc, y."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) y
   ) p;
   end if;
@@ -1408,7 +1500,7 @@ $$;
 revoke execute on function "better_supabase"."page_advisories"(uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."page_advisories"(uuid, jsonb) to authenticated, service_role;
 
--- The tracked vulnerabilities as a keyset page, by id (ADR 1077). filters is { severity (a value or a list), kev (true keeps exploited ones), search (id, summary), sort (vulnId, cvssScore, epssScore), direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- The tracked vulnerabilities as a keyset page, by id (ADR 1077). filters is { severity (a value or a list), kev (true keeps exploited ones), search (id, summary), sort (vulnId, cvssScore, epssScore), direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_vulnerabilities"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -1422,7 +1514,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1439,8 +1530,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (page_vulnerabilities.tenant is not null and coalesce(better_supabase.can('tenant', page_vulnerabilities.tenant, 'advisories.read'), false))) then
     raise exception 'not allowed to read advisories' using errcode = '42501', hint = 'ADVISORY_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'ADVISORY_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'ADVISORY_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('severity') then
@@ -1498,7 +1589,7 @@ begin
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id", y."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by y."vuln_id" asc, y."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) y
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -1519,7 +1610,7 @@ begin
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id" <= (v_after ->> 0)::text and ((y."vuln_id" < (v_after ->> 0)::text) or (y."vuln_id" = (v_after ->> 0)::text and y."id" > (v_after ->> 1)::uuid))))
       order by y."vuln_id" desc, y."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) y
   ) p;
   elsif v_sort = 'vulnId' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1540,7 +1631,7 @@ begin
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id", y."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by y."vuln_id" asc, y."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) y
   ) p;
   elsif v_sort = 'vulnId' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1561,7 +1652,7 @@ begin
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (y."vuln_id" <= (v_after ->> 0)::text and ((y."vuln_id" < (v_after ->> 0)::text) or (y."vuln_id" = (v_after ->> 0)::text and y."id" > (v_after ->> 1)::uuid))))
       order by y."vuln_id" desc, y."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) y
   ) p;
   elsif v_sort = 'cvssScore' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1582,7 +1673,7 @@ begin
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."cvss_score", -1), y."id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid))
       order by coalesce(y."cvss_score", -1) asc, y."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) y
   ) p;
   elsif v_sort = 'cvssScore' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1603,7 +1694,7 @@ begin
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."cvss_score", -1) <= (v_after ->> 0)::numeric and ((coalesce(y."cvss_score", -1) < (v_after ->> 0)::numeric) or (coalesce(y."cvss_score", -1) = (v_after ->> 0)::numeric and y."id" > (v_after ->> 1)::uuid))))
       order by coalesce(y."cvss_score", -1) desc, y."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) y
   ) p;
   elsif v_sort = 'epssScore' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1624,7 +1715,7 @@ begin
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."epss_score", -1), y."id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid))
       order by coalesce(y."epss_score", -1) asc, y."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) y
   ) p;
   elsif v_sort = 'epssScore' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1645,7 +1736,7 @@ begin
         and (v_search is null or y."vuln_id" ilike v_search or y."summary" ilike v_search)
         and (v_after is null or (coalesce(y."epss_score", -1) <= (v_after ->> 0)::numeric and ((coalesce(y."epss_score", -1) < (v_after ->> 0)::numeric) or (coalesce(y."epss_score", -1) = (v_after ->> 0)::numeric and y."id" > (v_after ->> 1)::uuid))))
       order by coalesce(y."epss_score", -1) desc, y."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) y
   ) p;
   end if;
@@ -1785,6 +1876,35 @@ create policy bsb_tenant_scope_update on "better_supabase"."advisory_vulnerabili
 create policy bsb_tenant_scope_delete on "better_supabase"."advisory_vulnerabilities" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."advisory_revisions" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('advisories.read'))))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."advisory_revisions" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."advisory_revisions" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."advisory_revisions" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."advisory_products"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."vulnerabilities"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."vex_statements"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."advisories"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger "bsb_search_advisory_index"
   after insert or delete on "better_supabase"."advisories"
   for each row execute function "better_supabase"."search_index_row"('advisory', 'id');
@@ -1815,6 +1935,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.vulnerabilities deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"vulnerability","event_prefix":"vulnerability"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.vex_statements deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"vex_statement","event_prefix":"vex_statement"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.advisory_vulnerabilities deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"advisory_vulnerability","event_prefix":"advisory_vulnerability"}');
+create constraint trigger bsb_audit after insert or update or delete on better_supabase.advisory_revisions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"advisory_revision","event_prefix":"advisory_revision"}');
 
 -- blocks.advisories.api: entry points for the Data API.
 create schema if not exists "api";
@@ -1973,14 +2094,14 @@ as $$ select "better_supabase"."get_advisory"($1, $2) $$;
 revoke execute on function "api"."get_advisory"(uuid, uuid) from public, anon;
 grant execute on function "api"."get_advisory"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."get_published_advisory"(tenant uuid, tracking_id text)
+create or replace function "api"."get_published_advisory"(tenant uuid, tracking_id text, revision integer default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."get_published_advisory"($1, $2) $$;
-revoke execute on function "api"."get_published_advisory"(uuid, text) from public, anon, authenticated;
-grant execute on function "api"."get_published_advisory"(uuid, text) to service_role;
+as $$ select "better_supabase"."get_published_advisory"($1, $2, $3) $$;
+revoke execute on function "api"."get_published_advisory"(uuid, text, integer) from public, anon, authenticated;
+grant execute on function "api"."get_published_advisory"(uuid, text, integer) to service_role;
 
 create or replace function "api"."list_published_advisories"(tenant uuid)
 returns jsonb

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { AnyBlocksConfig } from "../../../src/config/blocks.ts";
 
-import { moduleBody } from "../../../src/sql/render.ts";
+import { moduleBody, renderBlocks } from "../../../src/sql/render.ts";
 
 const body = (modules: AnyBlocksConfig = {}) =>
   moduleBody("prompts", { modules })!;
@@ -38,6 +38,29 @@ describe("prompts module", () => {
     );
     expect(() => body({ prompts: { options: { maxBytes: 0 } } })).toThrow(
       /maxBytes/,
+    );
+  });
+});
+
+describe("prompts config and label events", () => {
+  it("stores a config object per version", () => {
+    const sql = body();
+    expect(sql).toMatch(/"config" jsonb not null default '\{\}'::jsonb/);
+    expect(sql).toContain("config jsonb default null, actor uuid default null");
+  });
+
+  const rendered = (names: readonly string[]): string =>
+    renderBlocks(names, {
+      modules: Object.fromEntries(names.map((name) => [name, {}])),
+    }).find((file) => file.module === "prompts")?.contents ?? "";
+
+  it("records prompt_label.changed with the actor when a label moves", () => {
+    const sql = rendered(["outbox", "prompts"]);
+    expect(sql).toContain("'prompt_label.changed'");
+    expect(sql).toContain("'previousVersion', v_previous");
+    expect(sql).toContain("'actorId', set_prompt_label.actor::text");
+    expect(sql).toContain(
+      "if v_previous is distinct from v_label_version then",
     );
   });
 });

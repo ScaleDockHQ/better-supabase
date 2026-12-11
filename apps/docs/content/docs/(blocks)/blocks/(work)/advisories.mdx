@@ -34,6 +34,7 @@ events, and with `audit` every change is audited. None of these is required.
 | `vulnerabilities`                        | A tracked CVE or OSV id with its CVSS vector and score, EPSS, CISA KEV listing and packages |
 | `vex_statements`                         | The product's statement per vulnerability, for one version or all of them                   |
 | `advisories`, `advisory_vulnerabilities` | A CSAF advisory by tracking id, its revision history and the vulnerabilities it covers      |
+| `advisory_revisions`                     | The document of each publication, kept as it was published; rows can't be changed           |
 
 Members with `advisories.read` read every table. Writes go through the
 functions below and need `advisories.write`. Publishing needs
@@ -129,8 +130,14 @@ const vex = await db.advisories
 ```
 
 A status is `not_affected`, `affected`, `fixed` or `under_investigation`.
-`not_affected` needs a justification. Leave out `versionId` to cover every
-version. `openVex` renders an OpenVEX 0.2.0 document.
+`not_affected` needs a justification, and `affected` needs an
+`actionStatement` that tells users what to do about it. Leave out `versionId`
+to cover every version. `openVex` renders an OpenVEX 0.2.0 document.
+
+The document keeps one `@id` per product, `urn:uuid:<product id>` unless you
+pass `id`, and its `version` goes up by one each time a statement is added or
+changed (the product's `vexVersion`), so a consumer can tell a newer document
+from an older one. `timestamp` is when the last statement changed.
 
 ## CSAF advisories
 
@@ -150,9 +157,15 @@ await db.advisories
   .orThrow();
 ```
 
-An advisory starts as a draft. Each publication raises its revision and adds
-a revision history entry. `renderCsaf` turns a published advisory into a CSAF
-2.0 document.
+An advisory starts as a draft. Each publication raises its revision, adds a
+revision history entry and stores the published document in
+`advisory_revisions`, whose rows can't be updated
+(`ADVISORY_REVISION_IMMUTABLE`). `get_published_advisory(tenant, tracking_id,
+revision)` serves that snapshot, the latest one without `revision`, so a
+later edit to the advisory changes nothing a reader already fetched until you
+publish again. An advisory published before snapshots existed is read live
+until its next publication. `renderCsaf` turns a published advisory into a
+CSAF 2.0 document.
 
 `createCsafHandler` serves the documents the way the CSAF standard expects:
 `provider-metadata.json`, `white/index.txt`, `white/changes.csv`, each

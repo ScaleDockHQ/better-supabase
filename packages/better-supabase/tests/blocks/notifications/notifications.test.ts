@@ -501,7 +501,11 @@ describe("createNotifications reads and writes", () => {
         subjectTypes: ["task"],
         search: "ship",
         limit: 10,
-        offset: 30,
+        cursor: {
+          createdAt: Temporal.Instant.from("2026-01-01T00:00:00Z"),
+          id: "r0",
+        },
+        order: "type",
       })
       .orThrow();
 
@@ -520,16 +524,15 @@ describe("createNotifications reads and writes", () => {
         subject_types: ["task"],
         search: "ship",
         max_items: 10,
-        skip: 30,
         read: null,
         resolved: null,
         dismissed: false,
-        before: null,
-        before_id: null,
+        before: "2026-01-01T00:00:00Z",
+        before_id: "r0",
         exclude_types: null,
         subject_ids: null,
         any_of: null,
-        order_by: "newest",
+        order_by: "type",
       },
     });
     const empty = fakeTransport({ notification_page: () => null });
@@ -544,7 +547,8 @@ describe("createNotifications reads and writes", () => {
       hasMore: false,
       limit: 0,
     });
-    expect(empty.calls[0]!.args).toMatchObject({ max_items: 50, skip: 0 });
+    expect(empty.calls[0]!.args).toMatchObject({ max_items: 50 });
+    expect(empty.calls[0]!.args).not.toHaveProperty("skip");
   });
 
   it("pages in another order with exclusions, subject ids and filter groups", async () => {
@@ -898,7 +902,13 @@ describe("createNotifications reads and writes", () => {
       ],
       [
         "set_notification_preference",
-        { type: "*", channel: "email", enabled: false, tenant: null },
+        {
+          type: "*",
+          channel: "email",
+          enabled: false,
+          tenant: null,
+          member: null,
+        },
       ],
       ["purge_notifications", { older_than: "30 days", batch: 500 }],
     ]);

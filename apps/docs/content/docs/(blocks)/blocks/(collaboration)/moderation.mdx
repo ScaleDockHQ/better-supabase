@@ -211,6 +211,7 @@ const notice = await db.moderation
     notice: {
       explanation: "This post offers counterfeit goods.",
       url: post.url,
+      goodFaith: true,
     },
   })
   .orThrow();
@@ -233,6 +234,9 @@ await db.moderation
       restriction: "removal",
       facts: "The post offered branded goods that are not genuine.",
       legalGround: "Trade mark infringement",
+      category: "intellectual_property_infringements",
+      territorialScope: ["EU"],
+      noticeId: notice.id,
       automatedDetection: false,
     },
   })
@@ -240,7 +244,10 @@ await db.moderation
 ```
 
 `submitNotice` (Article 16) stores the explanation, the URL and the notifier,
-and gives the subject a moderation item when it has none. A notice from an
+and gives the subject a moderation item when it has none. The notifier must
+confirm their bona fide belief that the notice is accurate and complete
+(Article 16(2)(d)) with `goodFaith: true`; `submit_notice` refuses a notice
+without it, and the notice keeps `goodFaith`. A notice from an
 active trusted flagger (Article 22) is marked `trusted` and comes first in
 `notices()`. `setTrustedFlagger({ userId, name, awardedBy })` awards the status
 and `revokeTrustedFlagger(userId)` ends it.
@@ -256,9 +263,23 @@ the restriction (`removal`, `disabled_access`, `demotion`,
 `service_termination`, `account_suspension` or `account_termination`), the
 facts and circumstances, a legal ground, a terms ground or both, whether
 automated means detected or decided it, and the redress routes (default:
-internal complaint, out-of-court settlement and judicial redress). The
-`moderation_statement.issued` event carries the affected user. The author of
-the item reads their statements through `statements(itemId)`.
+internal complaint, out-of-court settlement and judicial redress). It also
+takes:
+
+- `category`, required: one of the DSA Transparency Database categories in
+  lower case without the `STATEMENT_CATEGORY_` prefix, such as `violence` or
+  `scams_and_fraud` (`DSA_STATEMENT_CATEGORIES` lists them).
+- `territorialScope`: ISO 3166-1 alpha-2 codes, or `EU` for the whole Union
+  (Article 17(3)(a)). Default `["EU"]`.
+- `endsAt`: when a temporary restriction ends. A removal or a termination
+  takes none.
+- `noticeId`: the notice the statement follows. Its `source` then becomes
+  `notice`, or `trusted_flagger` when a trusted flagger sent it; without a
+  notice the source is `own_initiative`.
+
+The `moderation_statement.issued` event carries the affected user. The author
+of the item reads their statements through `statements(itemId)`. Statements
+issued before version 4 of the module keep no category, source or scope.
 
 `appeal(target, reasons)` (Article 20) files an appeal against a statement, by
 the item's author, or against a rejected notice, by its notifier. A person
@@ -269,10 +290,41 @@ removed message stays removed, because the messaging block can't restore it,
 and the call returns that error.
 
 `transparencyReport({ start, end })` returns CSV with the columns `metric`,
-`dimension` and `value`: notices by status and from trusted flaggers,
-statements by restriction and by automated means, appeals by outcome,
-decisions by action and reports received (Articles 15 and 24). Export the
-rows you need for the report you publish.
+`dimension` and `value`: notices by status and from trusted flaggers, the
+median hours from notice to decision (`notices,median_hours_to_action`),
+statements by restriction, by category (`statement_categories`), by source
+(`statement_sources`) and by automated means, appeals by outcome, the median
+hours to decide an appeal (`appeals,median_hours_to_decision`), decisions by
+action and reports received (Articles 15 and 24). A median counts the notices
+and appeals decided in the period. Export the rows you need for the report
+you publish.
+
+### Submitting statements to the Transparency Database
+
+Article 24(5) asks online platforms to send their statements of reasons to the
+Commission's DSA Transparency Database. `dsaTransparencyDbStatement(statement,
+context)` maps a statement to the fields of the database's API, named as its
+documentation names them: the decision type (`decision_visibility`,
+`decision_monetary`, `decision_provision` or `decision_account`) and its end
+date, `decision_ground` with the legal or terms ground, `category`,
+`territorial_scope` (with `EU` written out as the 27 member states),
+`application_date`, `source_type`, `automated_detection`,
+`automated_decision` and `puid` (default the statement id). `context` carries
+what a statement does not hold, such as `contentType` and `contentDate`, which
+the database requires.
+
+```ts
+import { dsaTransparencyDbStatement } from "better-supabase/blocks/moderation";
+
+const [statement] = await db.moderation.statements(itemId).orThrow();
+const submission = dsaTransparencyDbStatement(statement!, {
+  contentType: ["CONTENT_TYPE_TEXT"],
+  contentDate: Temporal.PlainDate.from("2026-11-02"),
+});
+```
+
+The block does not call the database; send the submission with your platform's
+API token.
 
 This is data handling for the workflow, not legal advice: which restrictions
 and grounds apply to your service is a decision for your counsel.

@@ -8,15 +8,19 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { columnCheck, lowerCheck, lowercaseStep } from "../codes.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { lockTable, schemaPreamble } from "../shared.ts";
 import {
   moderationDsaFunctions,
   moderationDsaPolicies,
   moderationDsaTables,
+  moderationDsaUpgrade,
 } from "./moderation-dsa.ts";
 import { moderationFunctions } from "./moderation-functions.ts";
 import { moduleOperations } from "./permissions-model.ts";
+
+const NOTIFIER_EMAIL_CHECK = "bsb_moderation_notices_notifier_email_lower";
 
 const EVENTS: BlockSqlEvents<ModerationEvents> = {
   "moderation_report.created": {
@@ -194,6 +198,11 @@ const NAMES: BlockSqlNames = {
         automatedDetection: "automated_detection",
         automatedDecision: "automated_decision",
         redress: "redress",
+        category: "category",
+        source: "source",
+        notice: "notice_id",
+        territorialScope: "territorial_scope",
+        endsAt: "ends_at",
         issuedBy: "issued_by",
         createdAt: "created_at",
       },
@@ -213,6 +222,7 @@ const NAMES: BlockSqlNames = {
         notifierName: "notifier_name",
         notifierEmail: "notifier_email",
         notifier: "notifier_id",
+        goodFaith: "good_faith",
         trusted: "trusted",
         status: "status",
         outcome: "outcome",
@@ -332,8 +342,8 @@ function moderationTables(ctx: BlockSqlContext): string {
   ${i("updatedAt")} timestamptz not null default now(),
   unique (${i("tenant")}, ${i("subjectType")}, ${i("subjectId")})
 );
-create index if not exists ${name("items", "queue_idx")} on ${items} (${i("tenant")}, ${i("updatedAt")} desc) where ${i("status")} = 'pending' or ${i("openReports")} > 0;
-create index if not exists ${name("items", "status_idx")} on ${items} (${i("tenant")}, ${i("status")}, ${i("updatedAt")} desc);
+create index if not exists ${name("items", "queue_idx")} on ${items} (${i("tenant")}, ${i("updatedAt")} desc, ${i("id")} desc) where ${i("status")} = 'pending' or ${i("openReports")} > 0;
+create index if not exists ${name("items", "status_idx")} on ${items} (${i("tenant")}, ${i("status")}, ${i("updatedAt")} desc, ${i("id")} desc);
 create index if not exists ${name("items", "subject_lookup_idx")} on ${items} (${i("subjectType")}, ${i("subjectId")}) where ${i("status")} <> 'visible';
 create index if not exists ${name("items", "author_idx")} on ${items} (${i("author")});${subjectKey}
 
@@ -412,7 +422,7 @@ ${renderPolicy(makePolicy({ table: bans, name: name("bans", "read"), command: "s
 
   return `${schemaPreamble(ctx)}
 ${moderationTables(ctx)}
-${moderationDsaTables(ctx)}
+${moderationDsaTables(ctx)}${columnCheck(ctx, "notices", "notifierEmail", NOTIFIER_EMAIL_CHECK, lowerCheck)}
 ${policies}
 ${moderationDsaPolicies(ctx, read)}
 ${moderationFunctions(ctx)}
@@ -429,7 +439,7 @@ function contract(): readonly BlockSqlContractFunction[] {
     { name: "moderate", args: ["uuid", "text", "text"], returns: "jsonb" },
     {
       name: "moderation_queue",
-      args: ["{id}", "text", "text", "integer", "timestamptz"],
+      args: ["{id}", "text", "text", "integer", "timestamptz", "uuid"],
       returns: "jsonb",
     },
     {
@@ -444,7 +454,7 @@ function contract(): readonly BlockSqlContractFunction[] {
     },
     {
       name: "submit_notice",
-      args: ["{id}", "text", "text", "text", "text", "text", "text"],
+      args: ["{id}", "text", "text", "text", "text", "text", "text", "boolean"],
       returns: "jsonb",
     },
     {
@@ -464,6 +474,11 @@ function contract(): readonly BlockSqlContractFunction[] {
         "boolean",
         "boolean",
         "text[]",
+        "text",
+        "text[]",
+        "timestamptz",
+        "uuid",
+        "text",
       ],
       returns: "jsonb",
     },
@@ -494,7 +509,20 @@ export const MODERATION: BlockSqlDefinition = {
   integrates: ["messaging", "outbox", "audit"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 2,
+  version: 4,
+  upgrades: [
+    {
+      from: 2,
+      description: "Lowercases stored notifier emails, then checks them",
+      sql: (ctx) => lowercaseStep(ctx, "notices", "notifierEmail"),
+    },
+    {
+      from: 3,
+      description:
+        "Statements of reasons get a DSA category, a source, the notice they followed, a territorial scope and an end date (DSA Article 17(3) and Article 24(5)). Notices get good_faith (Article 16(2)(d)), set to true on stored notices. Stored statements keep null in the new columns.",
+      sql: moderationDsaUpgrade,
+    },
+  ],
   names: NAMES,
   contract,
   build,

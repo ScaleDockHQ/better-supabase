@@ -133,7 +133,7 @@ ${userGrant(`${fn("get_meeting")}(uuid)`)}
 -- The organization's meetings, the latest first. filters is { kind, status (each
 -- a value or a list of them), from, to (on the start time), attendeeId, archived
 -- (archived meetings are hidden unless it is true, which lists only them), search,
--- sort, direction, facet, count, limit, after, offset, paged, total, totalCap }
+-- sort, direction, facet, count, limit, after, paged, total, totalCap }
 -- (ADR 0749). Without
 -- meetings.read the caller sees only the meetings they attend.
 create or replace function ${fn("list_meetings")}(tenant ${idType}, filters jsonb default '{}'::jsonb)

@@ -799,11 +799,39 @@ function complete(ctx: BlockSqlContext, n: HookNames): string {
   end if;`
     : "";
 
+  const goneSince = n.has("endpoints", "failingSince")
+    ? `coalesce(d.${d("failingSince")}, now())`
+    : "now()";
+
+  const gone = `
+  if coalesce((complete_webhook_delivery.outcome ->> 'gone')::boolean, false) then
+    update ${n.table("endpoints")} d set ${d("enabled")} = false${n.has("endpoints", "disabledAt") ? `, ${d("disabledAt")} = now()` : ""}${n.has("endpoints", "disabledReason") ? `, ${d("disabledReason")} = 'gone'` : ""}${touched(n, "endpoints")}
+    where d.${d("id")} = v_endpoint and d.${d("enabled")}
+    returning ${goneSince}${tenantSelect} into v_since, v_tenant;
+    if found then
+      v_result := 'disabled';
+      ${ctx.record({
+        type: "webhook_endpoint.disabled",
+        payload:
+          "jsonb_build_object('endpointId', v_endpoint, 'organizationId', v_tenant::text, 'failingSince', v_since)",
+        subject: "'webhooks/' || v_endpoint::text",
+        tenant: "v_tenant::text",
+        key: "'webhook_endpoint.disabled:' || v_endpoint::text || ':' || v_since::text",
+        audit: {
+          category: "integration",
+          targetType: "webhook_endpoint",
+          recordId: "v_endpoint::text",
+        },
+      })}
+    end if;
+  end if;`;
+
   return `
 -- Records an attempt for the worker that holds the lease: outcome.attempt
 -- must be the attempt the claim returned, and a delivery claimed again in
--- the meantime returns 'stale' unchanged. 'retrying' retries at retry_at, and
--- an endpoint that keeps failing for disableAfter is disabled.
+-- the meantime returns 'stale' unchanged. 'retrying' retries at retry_at, an
+-- endpoint that keeps failing for disableAfter is disabled, and one whose
+-- receiver answered 410 Gone (outcome.gone) is disabled at once.
 create or replace function ${fn}(delivery uuid, outcome jsonb)
 returns text
 language plpgsql
@@ -836,7 +864,7 @@ begin
       return 'stale';
     end if;
     ${fail("WEBHOOK_DELIVERY_NOT_FOUND", "Webhook delivery not found", "P0002")}
-  end if;${streak}
+  end if;${streak}${gone}
   ${ctx.hook("after_webhook_delivery", [
     ["uuid", "complete_webhook_delivery.delivery"],
     ["text", "v_status"],

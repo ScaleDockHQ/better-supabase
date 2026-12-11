@@ -393,7 +393,7 @@ issued and someone approved. A job passes `approval` to `contextFor` instead.
 Apps that pick the tenant from the URL or a profile, rather than a claim,
 pass `tenant`. It returns the tenant id for a request, or `undefined`. The
 result becomes `context.tenant` for the [memberships extension](/docs/blocks/memberships),
-the `better_supabase.tenant` setting for `ctx.sql` and the `x-bsb-tenant`
+the `better_supabase.tenant` setting for `ctx.sql` and the `bsb-tenant`
 header (`TENANT_HEADER`) for `ctx.db`, which `current_tenant_id()` reads with
 `blocks.permissions.activeTenant: 'resolver'`. See
 [The active tenant](/docs/repository/permissions#the-active-tenant).

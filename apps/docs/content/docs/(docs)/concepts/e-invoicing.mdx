@@ -53,21 +53,50 @@ const document = toUbl(issued, {
 });
 ```
 
-| Option             | What it writes                                                                                          |
-| ------------------ | ------------------------------------------------------------------------------------------------------- |
-| `buyerReference`   | The buyer's reference (BT-10); defaults to the invoice number, since Peppol needs it or an order number |
-| `orderReference`   | The buyer's purchase order number (BT-13)                                                               |
-| `billingReference` | For a credit note: the number of the invoice it credits (BT-25)                                         |
-| `payment`          | The payment means (BG-16): `58` (SEPA credit transfer) with an `iban`, or your own `code`               |
-| `paymentTerms`     | The payment terms text; defaults to "Payment within N days" from the invoice's terms                    |
-| `unitCode`         | The UN/ECE Recommendation 20 unit of every line; default `C62` (one)                                    |
-| `taxCategory`      | A function from a line to its VAT category                                                              |
-| `exemptions`       | The exemption reason and VATEX code per category                                                        |
+| Option             | What it writes                                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `buyerReference`   | The buyer's reference (BT-10); defaults to the invoice's `buyerReference`                                           |
+| `orderReference`   | The buyer's purchase order number (BT-13); defaults to the invoice's `orderReference`                               |
+| `billingReference` | For a credit note: the number of the invoice it credits (BT-25)                                                     |
+| `payment`          | The payment means (BG-16): `58` (SEPA credit transfer) with an `iban`, or your own `code`                           |
+| `paymentTerms`     | The payment terms text; defaults to "Payment within N days" from the invoice's terms                                |
+| `unitCode`         | The UN/ECE Recommendation 20 unit of a line without its own `unit`; default `C62` (one)                             |
+| `taxCodes`         | Your tax codes with their type, so each line gets the VAT category of its `taxCode`                                 |
+| `taxCategory`      | A function from a line to its VAT category, before anything else; `undefined` falls through                         |
+| `exemptions`       | The exemption reason and VATEX code per category                                                                    |
+| `period`           | The invoicing period (BG-14): `start` and `end` dates                                                               |
+| `delivery`         | The delivery (BG-13): `date`, defaulting to the invoice's `suppliedOn`, a `location` address and the party's `name` |
+| `payee`            | The payee (BG-10) when someone other than the seller is paid: `name`, `id`, `legalId`                               |
+| `attachments`      | Supporting documents (BG-24): a PDF, image, CSV or spreadsheet as `content` with its `mimeCode`, or a `uri`         |
 
-A line's VAT category is its `taxCode` when that is a UNCL 5305 code (`S`,
-`Z`, `E`, `AE`, `K`, `G`, `O`, `L`, `M`), otherwise `S` for a rate above 0
-and `Z` for 0. The exempt categories need a 0 rate and get a default
-exemption reason, such as `VATEX-EU-AE` for a reverse charge.
+Peppol needs a buyer reference or an order reference (`PEPPOL-EN16931-R003`),
+so `toUbl` throws without either. Set them on the invoice through the
+[invoices block](/docs/blocks/invoices#e-invoices) or pass them here.
+
+A line's VAT category comes from, in order: `taxCategory`; the type of its
+`taxCode` in `taxCodes`, mapped by `vatCategoryOf`; its `taxCode` when that is
+a UNCL 5305 code (`S`, `Z`, `E`, `AE`, `K`, `G`, `O`, `L`, `M`); and `S` for a
+line without a code and a rate above 0. Anything else throws, so a 0% line
+without a known category is never guessed as `Z`. `S` needs a rate above 0
+and every category but `S`, `L` and `M` needs 0. Each exempt category gets a
+default exemption reason, such as `VATEX-EU-AE` for a reverse charge and
+`VATEX-EU-IC` for an intra-EU supply.
+
+```ts
+import { peppolBis3Format, vatCategoryOf } from "better-supabase/e-invoicing";
+
+vatCategoryOf("reverse_charge");
+// { code: "AE", exemption: { code: "VATEX-EU-AE", reason: "Reverse charge" } }
+
+const format = peppolBis3Format({
+  parties,
+  taxCodes: () => db.tax.codes().orThrow(),
+});
+```
+
+A line's `unit` is a UN/ECE Recommendation 20 code; `unitCodeOf` from
+`better-supabase/commerce` reads everyday names such as `hours`, and `toUbl`
+throws on a unit it can't read.
 
 The totals are the invoice's own, to the cent. The invoices block rounds
 each line's tax on its own, and the VAT breakdown sums that tax per category
@@ -79,7 +108,9 @@ amount (BT-114), and the payable amount stays the invoice's total.
 
 `toUbl` throws a `TypeError` when the invoice's prices include tax, since EN
 16931 states net prices, and when its subtotal, tax or total doesn't follow
-from the lines. It also throws when the invoice has charges added after issue,
+from the lines, when the currency has more than two decimals (EN 16931 allows
+two, BR-DEC), and when the period ends before it starts (BR-29). It also throws
+when the invoice has charges added after issue,
 such as dunning fees, since the issued document can't state them: bill a
 charge on an invoice of its own, or leave out `charges` and `chargedTotal` to
 write the invoice as it was issued.
@@ -115,10 +146,14 @@ const result = await validator.validate(document);
 `coreRulesValidator` reads the document with the optional peer
 `fast-xml-parser` (or `options.xmlParser`) and checks the rules in
 `E_INVOICE_RULES`: the EN 16931 cardinality and calculation rules (`BR-01` to
-`BR-27`, `BR-CO-10` to `BR-CO-25`), the Peppol rules for the business process,
-the specification identifier, empty elements, both electronic addresses and
-the line amounts (`PEPPOL-EN16931-R001`, `R004`, `R008`, `R010`, `R020`,
-`R120`, `R121`), and for a supplier in the Netherlands the Dutch rules both the
+`BR-27`, `BR-CO-10` to `BR-CO-25`), the VAT category rules (`BR-S`, `BR-Z`,
+`BR-E`, `BR-AE`, `BR-IC` for category `K` and `BR-G`, `-01` to `-10`, and
+`BR-IC-11`, `BR-IC-12`), the two-decimal rules (`BR-DEC`), the Peppol rules
+for the business process, the specification identifier, empty elements, both
+electronic addresses, the line amounts, the buyer or order reference, one
+currency, one tax total with subtotals and the date format
+(`PEPPOL-EN16931-R001`, `R003`, `R004`, `R008`, `R010`, `R020`, `R051`, `R053`,
+`R120`, `R121`, `F001`), and for a supplier in the Netherlands the Dutch rules both the
 BIS 3.0 and the NLCIUS (SI-UBL 2.0) artefacts apply (`NL-R-001` to `NL-R-005`,
 `NL-R-008`, `NL-R-009`). With the `nlcius` rule set it also accepts the NLCIUS
 specification identifier. Pick rule sets with `ruleSets: ["en16931"]`.

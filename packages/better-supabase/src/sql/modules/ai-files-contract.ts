@@ -17,6 +17,9 @@ export const FILE_KEYS: readonly string[] = [
   "sha256",
   "status",
   "source",
+  "ai_generated",
+  "digital_source_type",
+  "c2pa_status",
   "created_at",
   "uploaded_at",
   "expires_at",
@@ -54,6 +57,11 @@ export function contract(
         "text",
         ...extra,
       ],
+      returns: "jsonb",
+    },
+    {
+      name: "set_ai_file_provenance",
+      args: ["uuid", "boolean", "text", "text"],
       returns: "jsonb",
     },
     {

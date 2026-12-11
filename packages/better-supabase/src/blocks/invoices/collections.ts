@@ -7,6 +7,7 @@ import { amountText, moneyOf } from "../money-codec.ts";
 import { compact } from "../sales-shared.ts";
 import {
   bigintOf,
+  isRecord,
   optionalInstant,
   optionalText,
   recordOf,
@@ -101,6 +102,29 @@ export interface InvoiceDunningHistoryEntry {
   readonly note?: string;
   readonly runId?: string;
   readonly at: Temporal.Instant;
+  /** Evidence of the sent reminder, with `options.dunningEvidence`. */
+  readonly evidence?: InvoiceReminderEvidence;
+}
+
+/**
+ * What a sent reminder leaves as evidence (`options.dunningEvidence`). The
+ * service role may name `sentBy`; for a user it is the caller.
+ */
+export interface InvoiceReminderEvidence {
+  readonly recipient?: string;
+  readonly subject?: string;
+  readonly providerMessageId?: string;
+  readonly attachments?: readonly unknown[];
+  readonly metadata?: Readonly<Record<string, unknown>>;
+  readonly sentBy?: string;
+}
+
+/** The history row `recordReminder` wrote. */
+export interface InvoiceReminderRecord {
+  readonly id: string;
+  readonly invoiceId: string;
+  readonly level: number;
+  readonly balance: bigint;
 }
 
 /** A level as `setDunningLevels` takes it; levels number in order. */
@@ -203,6 +227,17 @@ export interface InvoiceCollections<I> {
       readonly note?: string;
     },
   ): AsyncResult<readonly string[]>;
+  /**
+   * Records a reminder the app sent itself, outside `runDunning`, with its
+   * evidence (`options.dunningEvidence`). `level` is the reminder level it
+   * stands for: the invoice reaches it, so the run doesn't send it again. No
+   * fee is charged. Needs `invoices.collect`.
+   */
+  recordReminder(input: {
+    invoiceId: string;
+    level?: number | undefined;
+    evidence?: InvoiceReminderEvidence | undefined;
+  }): AsyncResult<InvoiceReminderRecord>;
   /** Holds an invoice's reminders until a date; `null` resumes them. */
   pauseDunning(input: {
     invoiceId: string;
@@ -322,8 +357,38 @@ function historyOf(value: unknown): readonly InvoiceDunningHistoryEntry[] {
       note: optionalText(entry["note"]),
       runId: optionalText(entry["runId"]),
       at: optionalInstant(entry["at"]),
+      evidence: evidenceOf(entry),
     }),
   );
+}
+
+const EVIDENCE_KEYS = [
+  "recipient",
+  "subject",
+  "providerMessageId",
+  "attachments",
+  "metadata",
+  "sentBy",
+] as const;
+
+function evidenceOf(
+  entry: Readonly<Record<string, unknown>>,
+): InvoiceReminderEvidence | undefined {
+  if (!EVIDENCE_KEYS.some((key) => key in entry)) {
+    return undefined;
+  }
+
+  const attachments = entry["attachments"];
+  const metadata = entry["metadata"];
+
+  return compact<InvoiceReminderEvidence>({
+    recipient: optionalText(entry["recipient"]),
+    subject: optionalText(entry["subject"]),
+    providerMessageId: optionalText(entry["providerMessageId"]),
+    attachments: Array.isArray(attachments) ? attachments : undefined,
+    metadata: isRecord(metadata) ? metadata : undefined,
+    sentBy: optionalText(entry["sentBy"]),
+  });
 }
 
 function levelsOf(value: unknown): readonly InvoiceDunningLevel[] {
@@ -449,6 +514,25 @@ export function invoiceCollections<I>(
           recordsOf(value, "hand_over_to_collection").map((row) =>
             textOf(row["id"]),
           ),
+      ),
+    recordReminder: ({ invoiceId, level, evidence }) =>
+      call(
+        "record_invoice_reminder",
+        {
+          invoice: invoiceId,
+          level: level ?? null,
+          evidence: evidence ?? null,
+        },
+        (value) => {
+          const row = recordOf(value, "record_invoice_reminder");
+
+          return {
+            id: textOf(row["id"]),
+            invoiceId: textOf(row["invoiceId"]),
+            level: Number(row["level"]),
+            balance: bigintOf(row["balance"], "reminder balance"),
+          };
+        },
       ),
     pauseDunning: ({ invoiceId, until, reason }) =>
       invoice("pause_invoice_dunning", {

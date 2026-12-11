@@ -242,7 +242,7 @@ export function mcpToolsOf<
         destructiveHint: action.consequential === true,
         openWorldHint: action.untrustedContent === true,
       },
-      ...(action.permission === null ? {} : { permission: action.permission }),
+      permission: action.permission,
       run: (input, ctx) => action.run(input, { signal: ctx.signal }),
     }),
   );

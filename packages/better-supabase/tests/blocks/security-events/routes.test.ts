@@ -11,7 +11,7 @@ import {
 import { signingKey, store } from "./fixtures.ts";
 
 const ISSUER = "https://tx.example";
-const RECEIVER = { receiver: "rx" };
+const RECEIVER = { receiver: "rx", appWide: true };
 const STREAM = "/ssf/stream";
 
 async function setup() {
@@ -361,6 +361,7 @@ describe("security-events receiver edges", () => {
       audience: "rx",
       jwks: { keys: [] },
       maxBodyBytes: 8,
+      allowUnauthenticated: true,
     }).pushHandler();
 
     const post = (

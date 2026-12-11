@@ -28,7 +28,7 @@ function setup(codes: (args: Record<string, unknown>) => unknown) {
 
 const INPUT = {
   name: "Black Friday",
-  discount: { kind: "percentage", percent: "20" },
+  discount: { kind: "percentage", discountBps: 2000 },
 } as const;
 
 describe("promotions helpers", () => {

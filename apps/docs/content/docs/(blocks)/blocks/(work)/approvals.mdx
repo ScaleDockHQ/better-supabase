@@ -498,6 +498,15 @@ for (const request of requests) {
 }
 ```
 
+## When a member leaves
+
+Removing a membership cancels the member's pending requests in that
+organization, through a trigger on the memberships table, so every way of
+removing a member is covered. Each request records `approval.cancelled` with
+the comment "the requester left the organization".
+`cancel_approvals_for(member, tenant)` does the same on demand, for the
+service role, and returns how many requests it cancelled.
+
 ## Expiry and reminders
 
 Schedule both functions with pg_cron or the [jobs](/docs/blocks/queue) drain. `remind_approvals(after)` asks the current step's approvers again for requests pending longer than `after` (default one day), once per `after`.

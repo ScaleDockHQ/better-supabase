@@ -1,9 +1,16 @@
 import type { DbError } from "../../core/errors.ts";
+import type { BlockProblemOptions } from "../../core/problem.ts";
 import type { Result } from "../../core/result.ts";
 import type { Maintenance } from "./maintenance.ts";
 
+import { getBodyCapped } from "../../core/block-helpers.ts";
 import { dbError } from "../../core/errors.ts";
 import { isRecord } from "../../core/guards.ts";
+import {
+  methodNotAllowed,
+  problemResponse,
+  toProblem,
+} from "../../core/problem.ts";
 import { err, ok } from "../../core/result.ts";
 import { temporal } from "../../core/temporal-required.ts";
 
@@ -255,7 +262,8 @@ export async function ingestTelemetry(
   return { accepted, unmapped, updated, failures };
 }
 
-export interface TelemetryHandlerOptions extends TelemetryIngestOptions {
+export interface TelemetryHandlerOptions
+  extends TelemetryIngestOptions, BlockProblemOptions {
   /**
    * Checks the caller before the body is read, such as a device token or a
    * signature. There is no default: an ingest endpoint writes to your
@@ -266,10 +274,8 @@ export interface TelemetryHandlerOptions extends TelemetryIngestOptions {
   readonly format?: "points" | "otlp";
   /** Largest body, in bytes. Default 1,000,000. */
   readonly maxBytes?: number;
-}
-
-function json(status: number, body: unknown): Response {
-  return Response.json(body, { status });
+  /** `realm` of the Bearer challenge on a 401. Default `telemetry`. */
+  readonly realm?: string;
 }
 
 /**
@@ -284,18 +290,37 @@ export function createTelemetryHandler(
   const maxBytes = options.maxBytes ?? 1_000_000;
 
   return async (request) => {
+    const instance = new URL(request.url).pathname;
+
+    const refuse = (error: DbError): Response =>
+      problemResponse(error, {
+        instance,
+        format: options.problem,
+        realm: options.realm ?? "telemetry",
+      });
+
     if (request.method !== "POST") {
-      return json(405, { error: "method_not_allowed" });
+      return methodNotAllowed(["POST"], { instance, format: options.problem });
     }
 
     if (!(await options.authorize(request))) {
-      return json(401, { error: "unauthorized" });
+      return refuse(
+        dbError("unauthorized", "The telemetry request is not authorized", {
+          code: "TELEMETRY_UNAUTHORIZED",
+        }),
+      );
     }
 
-    const text = await request.text();
+    const text = await getBodyCapped(request, maxBytes);
 
-    if (new TextEncoder().encode(text).byteLength > maxBytes) {
-      return json(413, { error: "too_large" });
+    if (text === undefined) {
+      return refuse(
+        dbError(
+          "invalid_request",
+          `The telemetry body is larger than ${String(maxBytes)} bytes`,
+          { status: 413, code: "TELEMETRY_BODY_TOO_LARGE" },
+        ),
+      );
     }
 
     let body: unknown;
@@ -303,7 +328,11 @@ export function createTelemetryHandler(
     try {
       body = JSON.parse(text);
     } catch {
-      return json(400, { error: "invalid_json" });
+      return refuse(
+        dbError("invalid_input", "The telemetry body is not JSON", {
+          code: "TELEMETRY_INVALID_JSON",
+        }),
+      );
     }
 
     let points: readonly TelemetryPoint[];
@@ -314,7 +343,10 @@ export function createTelemetryHandler(
       const parsed = parseTelemetryPoints(body);
 
       if (!parsed.ok) {
-        return json(400, { error: parsed.error.message });
+        return refuse({
+          ...parsed.error,
+          hint: parsed.error.hint ?? "TELEMETRY_INVALID_BATCH",
+        });
       }
 
       points = parsed.data;
@@ -322,14 +354,17 @@ export function createTelemetryHandler(
 
     const summary = await ingestTelemetry(options, points);
 
-    return json(202, {
-      accepted: summary.accepted,
-      unmapped: summary.unmapped,
-      updated: summary.updated,
-      failures: summary.failures.map((failure) => ({
-        meterId: failure.meterId,
-        message: failure.error.message,
-      })),
-    });
+    return Response.json(
+      {
+        accepted: summary.accepted,
+        unmapped: summary.unmapped,
+        updated: summary.updated,
+        failures: summary.failures.map((failure) => ({
+          meterId: failure.meterId,
+          message: toProblem(failure.error).detail,
+        })),
+      },
+      { status: 202 },
+    );
   };
 }

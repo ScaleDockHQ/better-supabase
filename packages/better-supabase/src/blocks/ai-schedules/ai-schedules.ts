@@ -14,6 +14,7 @@ import type {
 } from "../../core/entity-list.ts";
 import type { DbError, ErrorMapper } from "../../core/errors.ts";
 import type { Logger } from "../../core/logger.ts";
+import type { RequestContext } from "../../core/plugin.ts";
 import type { Result } from "../../core/result.ts";
 import type { RunState } from "../../core/run-state.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
@@ -96,6 +97,13 @@ export interface AiTask {
   readonly source?: string;
   /** The task's id in its source scheduler, for a mirror. */
   readonly externalId?: string;
+  /**
+   * The delegation claims of the agent or OAuth client that scheduled or last
+   * changed the task (`act`, `client_id`, `scope`, `authorization_details`, the
+   * permission cap). Unset when the user did it alone. Run the task with
+   * `aiTaskContext(task)`, so each run is no wider than that token.
+   */
+  readonly delegation?: Readonly<Record<string, unknown>>;
   /** Only `list` sets it. */
   readonly lastRun: AiTaskRun | undefined;
   readonly createdAt: Temporal.Instant;
@@ -140,12 +148,16 @@ export interface RecordAiTaskRun extends MirroredAiTask {
 
 /**
  * Runs one occurrence of a task, as the task's user: sends the prompt to the
- * assistant and returns the chat it wrote to. A throw fails the run.
+ * assistant and returns the chat it wrote to. A throw fails the run. `context`
+ * is `aiTaskContext(task)`: pass it to `bsb.forContext`, which keeps the run
+ * inside the delegation of the agent or client that scheduled the task
+ * (`narrowCap`), instead of running with the user's full authority.
  */
 export type AiTaskRunner = ((
   task: AiTask,
   run: AiTaskRun,
   signal: AbortSignal,
+  context?: RequestContext,
 ) => Promise<{ readonly chatId?: string } | void>) & {
   /** The runner contract version. Omitted means 1. */
   readonly apiVersion?: 1;
@@ -321,6 +333,21 @@ function runOf(value: unknown): AiTaskRun {
   };
 }
 
+/**
+ * The request context a run of `task` goes through `bsb.forContext` with: the
+ * task's user in its tenant, with the stored delegation claims as the recorded
+ * claims. `forContext` keeps the agent's `act` chain, its scopes and its
+ * permission cap, so the run can do no more than the token that scheduled it; a
+ * task the user scheduled alone runs as the user.
+ */
+export function aiTaskContext(task: AiTask): RequestContext {
+  return {
+    actor: { kind: "user", id: task.userId },
+    tenant: task.organizationId,
+    claims: { sub: task.userId, role: "authenticated", ...task.delegation },
+  };
+}
+
 function taskOf(value: unknown): AiTask {
   const row = recordOf(value, "ai_scheduled_tasks");
 
@@ -341,6 +368,7 @@ function taskOf(value: unknown): AiTask {
     ...(typeof row["external_id"] === "string"
       ? { externalId: row["external_id"] }
       : {}),
+    ...(isRecord(row["delegation"]) ? { delegation: row["delegation"] } : {}),
     lastRun: isRecord(row["last_run"]) ? runOf(row["last_run"]) : undefined,
     createdAt: instantOf(row["created_at"]),
     updatedAt: instantOf(row["updated_at"]),
@@ -583,6 +611,7 @@ export function createAiSchedules<
                 task,
                 run,
                 executeOptions.signal ?? new AbortController().signal,
+                aiTaskContext(task),
               );
 
               outcome =

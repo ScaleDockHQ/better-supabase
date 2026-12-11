@@ -1,6 +1,6 @@
 -- better-supabase module: billable-time
 -- @bsb-block billable-time@1 managed
--- @bsb-hash sha256:9a3cccffff712ebda67a5c5aba02e10708b283e637c168cd5261d19b9396d854
+-- @bsb-hash sha256:f666a5bb4bd660b2c0ebb6894a2fd14d0c7974cfcc576244697357648fdeb5be
 -- A rate card for time entries, by member, record or organization with effective dates, and draft invoices from unbilled billable time with one line per record, member or entry, in bigint minor units. Billed entries lock until the invoice is voided.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -359,7 +359,7 @@ grant execute on function "better_supabase"."list_time_rates"(uuid, uuid, text, 
 -- The rate card as a keyset page, newest effective date first (ADR 1077). Needs
 -- billable_time.read. filters is { userId, subjectType, subjectId, currency
 -- (each a value or a list), search (record type and id), sort (effectiveFrom,
--- rate), direction, facet, count, limit, after, offset, paged, total,
+-- rate), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function "better_supabase"."page_time_rates"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -374,7 +374,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -391,8 +390,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_time_rates.tenant, 'billable_time.read'), false)) then
     raise exception 'not allowed to read the rate card' using errcode = '42501', hint = 'BILLABLE_TIME_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'BILLABLE_TIME_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'BILLABLE_TIME_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('currency', 'subjectType') then
@@ -456,7 +455,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
         and (v_after is null or (x."effective_from", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."effective_from" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -479,7 +478,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
         and (v_after is null or (x."effective_from" <= (v_after ->> 0)::date and ((x."effective_from" < (v_after ->> 0)::date) or (x."effective_from" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by x."effective_from" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'effectiveFrom' and coalesce(v_dir, 'desc') = 'asc' then
@@ -502,7 +501,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
         and (v_after is null or (x."effective_from", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."effective_from" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'effectiveFrom' and coalesce(v_dir, 'desc') = 'desc' then
@@ -525,7 +524,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
         and (v_after is null or (x."effective_from" <= (v_after ->> 0)::date and ((x."effective_from" < (v_after ->> 0)::date) or (x."effective_from" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by x."effective_from" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'rate' and coalesce(v_dir, 'desc') = 'asc' then
@@ -548,7 +547,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
         and (v_after is null or (x."rate", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."rate" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'rate' and coalesce(v_dir, 'desc') = 'desc' then
@@ -571,7 +570,7 @@ begin
         and (v_search is null or x."subject_id" ilike v_search or x."subject_type" ilike v_search)
         and (v_after is null or (x."rate" <= (v_after ->> 0)::bigint and ((x."rate" < (v_after ->> 0)::bigint) or (x."rate" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
       order by x."rate" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1559,6 +1558,9 @@ declare
   v_row "better_supabase"."billing_charges"%rowtype;
   v_done uuid[] := '{}';
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;

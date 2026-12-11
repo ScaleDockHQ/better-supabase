@@ -42,6 +42,8 @@ const MEMORIES = {
   deletedAt: "archived_at",
   useCount: "use_count",
   lastUsedAt: "last_used_at",
+  origin: "origin",
+  createdBy: "created_by",
   tsv: "tsv",
   createdAt: "created_at",
   updatedAt: "updated_at",
@@ -90,7 +92,14 @@ const NAMES: BlockSqlNames = {
     memories: {
       name: "memories",
       columns: MEMORIES,
-      optional: ["model", "sourceMessage", "tsv", "createdAt", ...ADDED],
+      optional: [
+        "sourceMessage",
+        "tsv",
+        "createdAt",
+        "origin",
+        "createdBy",
+        ...ADDED,
+      ],
       typed: ["scope", "kind"],
       app: {},
       lifecycle: { user: "owner", tenant: "tenant" },
@@ -98,7 +107,7 @@ const NAMES: BlockSqlNames = {
     messageEmbeddings: {
       name: "memory_message_embeddings",
       columns: MESSAGE_EMBEDDINGS,
-      optional: ["model", "createdAt"],
+      optional: ["createdAt"],
       app: {},
       lifecycle: { user: "user", tenant: "tenant" },
     },
@@ -121,6 +130,12 @@ const PATH_PATTERN = "^/memories(/[A-Za-z0-9._ -]+)*$";
 const SCOPES = "'user', 'agent', 'chat', 'project', 'organization', 'record'";
 
 /** The scopes whose memory has no owner and only admins change. */
+
+/**
+ * Where a memory's content came from. `agent` content was written by a model
+ * and is untrusted: prompts show it as data, never as instructions.
+ */
+const ORIGINS = "'user', 'agent', 'import', 'system'";
 
 /** A category: a lowercase slug. */
 const CATEGORY_PATTERN = "^[a-z0-9][a-z0-9_-]*$";
@@ -170,6 +185,8 @@ const MEMORY_JSON = [
   "expiresAt",
   "useCount",
   "lastUsedAt",
+  "origin",
+  "createdBy",
   "createdAt",
   "updatedAt",
 ] as const;
@@ -255,7 +272,38 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
     : "";
 
   const memoryJson = (row: string): string =>
-    `jsonb_build_object(${MEMORY_JSON.map((key) => `'${MEMORIES[key]}', ${memory(key) ? `${row}.${m[key]}` : key === "createdAt" ? `${row}.${m.updatedAt}` : "null"}`).join(", ")})`;
+    `jsonb_build_object(${MEMORY_JSON.map((key) => `'${MEMORIES[key]}', ${memory(key) ? `${row}.${m[key]}` : key === "createdAt" ? `${row}.${m.updatedAt}` : key === "origin" ? "'user'" : "null"}`).join(", ")})`;
+
+  // The origin of a write: one of ORIGINS, 'user' when not given. Only the
+  // service role writes system memory.
+  const checkOrigin = (name: string): string => `
+  if ${name}.origin is not null and ${name}.origin not in (${ORIGINS}) then
+    ${raise("origin % is not one of user, agent, import or system", "22023", "MEMORY_ORIGIN", `${name}.origin`)}
+  end if;
+  if ${name}.origin = 'system' and not ${SERVICE_CALLER} then
+    ${raise("only the service role writes system memory", "42501", "MEMORY_FORBIDDEN")}
+  end if;`;
+
+  const originInsert = [
+    ...(memory("origin") ? [m.origin] : []),
+    ...(memory("createdBy") ? [m.createdBy] : []),
+  ]
+    .map((name) => `, ${name}`)
+    .join("");
+
+  const originValues = (name: string): string =>
+    [
+      ...(memory("origin") ? [`coalesce(${name}.origin, 'user')`] : []),
+      ...(memory("createdBy") ? ["auth.uid()"] : []),
+    ]
+      .map((value) => `, ${value}`)
+      .join("");
+
+  // Content an agent edited stays marked as agent content.
+  const originUpdate = (name: string): string =>
+    memory("origin")
+      ? `, ${m.origin} = case when ${name}.origin = 'agent' then 'agent' else x.${m.origin} end`
+      : "";
 
   // Every command names its namespace in ns: {"scope", "agent_id",
   // "chat_id", "project_id", "private"} and, for the service role,
@@ -385,10 +433,12 @@ create table if not exists ${memories} (
   ${m.path} text check (${m.path} ~ ${sqlString(PATH_PATTERN)} and ${m.path} !~ ${sqlString(DOT_SEGMENT)}),
   ${m.content} text not null check (length(${m.content}) <= ${String(maxContent)}),
   ${m.version} integer not null default 1,
-  ${m.embedding} ${embedding.column},${line(memory("model"), `${m.model} text`)}${line(memory("sourceMessage"), `${m.sourceMessage} text`)}
-  ${m.supersededBy} uuid references ${memories} (${m.id}) on delete set null,${line(memory("subjectType"), `${m.subjectType} text`)}${line(memory("subjectId"), `${m.subjectId} text`)}${line(memory("category"), `${m.category} text check (${m.category} ~ ${sqlString(CATEGORY_PATTERN)})`)}${line(memory("confidence"), `${m.confidence} real check (${m.confidence} between 0 and 1)`)}${line(memory("expiresAt"), `${m.expiresAt} timestamptz`)}${line(memory("deletedAt"), `${m.deletedAt} timestamptz`)}${line(memory("useCount"), `${m.useCount} integer not null default 0`)}${line(memory("lastUsedAt"), `${m.lastUsedAt} timestamptz`)}${line(memory("tsv"), `${m.tsv} tsvector generated always as (to_tsvector(${config}::regconfig, ${m.content})) stored`)}${line(memory("createdAt"), `${m.createdAt} timestamptz not null default now()`)}
+  ${m.embedding} ${embedding.column},
+  ${m.model} text,${line(memory("sourceMessage"), `${m.sourceMessage} text`)}
+  ${m.supersededBy} uuid references ${memories} (${m.id}) on delete set null,${line(memory("subjectType"), `${m.subjectType} text`)}${line(memory("subjectId"), `${m.subjectId} text`)}${line(memory("category"), `${m.category} text check (${m.category} ~ ${sqlString(CATEGORY_PATTERN)})`)}${line(memory("confidence"), `${m.confidence} real check (${m.confidence} between 0 and 1)`)}${line(memory("expiresAt"), `${m.expiresAt} timestamptz`)}${line(memory("deletedAt"), `${m.deletedAt} timestamptz`)}${line(memory("useCount"), `${m.useCount} integer not null default 0`)}${line(memory("lastUsedAt"), `${m.lastUsedAt} timestamptz`)}${line(memory("origin"), `${m.origin} text not null default 'user' check (${m.origin} in (${ORIGINS}))`)}${line(memory("createdBy"), `${m.createdBy} uuid references auth.users (id) on delete set null`)}${line(memory("tsv"), `${m.tsv} tsvector generated always as (to_tsvector(${config}::regconfig, ${m.content})) stored`)}${line(memory("createdAt"), `${m.createdAt} timestamptz not null default now()`)}
   ${m.updatedAt} timestamptz not null default now(),
   check ((${m.kind} = 'core') = (${m.path} is not null)),
+  constraint ${ctx.naming.rename("memories_embedding_model_check")} check (${m.embedding} is null or ${m.model} is not null),
   constraint ${ctx.naming.rename("memories_owner_check")} check (${m.scope} in (${SHARED}) or ${m.owner} is not null)${subject ? `,\n  constraint ${ctx.naming.rename("memories_subject_check")} check ((${m.scope} = 'record') = (${m.subjectId} is not null) and (${m.subjectId} is null) = (${m.subjectType} is null))` : ""}
 );${limits.tenantless && ctx.owns("memories") ? `\nalter table ${memories} alter column ${m.tenant} drop not null;` : ""}
 create unique index if not exists ${ctx.naming.rename("memories_path_idx")} on ${memories} (${m.tenant}, ${m.owner}, ${m.scope}, ${m.agent}, ${m.chat}, ${m.project}${subjectColumns}, ${m.path}) nulls not distinct
@@ -398,7 +448,7 @@ create index if not exists ${ctx.naming.rename("memories_tenant_idx")} on ${memo
 create index if not exists ${ctx.naming.rename("memories_chat_idx")} on ${memories} (${m.chat}) where ${m.chat} is not null;
 create index if not exists ${ctx.naming.rename("memories_project_idx")} on ${memories} (${m.project}) where ${m.project} is not null;
 ${subject ? `create index if not exists ${ctx.naming.rename("memories_subject_idx")} on ${memories} (${m.subjectType}, ${m.subjectId}) where ${m.subjectId} is not null;\n` : ""}${memory("deletedAt") ? `create index if not exists ${ctx.naming.rename("memories_deleted_idx")} on ${memories} (${m.deletedAt}) where ${m.deletedAt} is not null;\n` : ""}${memory("expiresAt") ? `create index if not exists ${ctx.naming.rename("memories_expires_idx")} on ${memories} (${m.expiresAt}) where ${m.expiresAt} is not null;\n` : ""}create index if not exists ${ctx.naming.rename("memories_superseded_idx")} on ${memories} (${m.supersededBy}) where ${m.supersededBy} is not null;
-create index if not exists ${ctx.naming.rename("memories_embedding_idx")} on ${memories} using hnsw (${m.embedding} ${embedding.opclass});
+${memory("createdBy") ? `create index if not exists ${ctx.naming.rename("memories_created_by_idx")} on ${memories} (${m.createdBy}) where ${m.createdBy} is not null;\n` : ""}create index if not exists ${ctx.naming.rename("memories_embedding_idx")} on ${memories} using hnsw (${m.embedding} ${embedding.opclass});
 ${memory("tsv") ? `create index if not exists ${ctx.naming.rename("memories_tsv_idx")} on ${memories} using gin (${m.tsv});\n` : ""}create index if not exists ${ctx.naming.rename("memories_pending_embedding_idx")} on ${memories} (${m.updatedAt})
   where ${m.embedding} is null and ${m.supersededBy} is null${live("")};
 alter table ${memories} enable row level security;
@@ -414,7 +464,8 @@ create table if not exists ${messageEmbeddings} (
   ${e.message} text not null,
   ${e.user} uuid not null references auth.users (id) on delete cascade,
   ${e.tenant} ${id} not null,
-  ${e.embedding} ${embedding.column} not null,${line(message("model"), `${e.model} text`)}${line(message("createdAt"), `${e.createdAt} timestamptz not null default now()`)}
+  ${e.embedding} ${embedding.column} not null,
+  ${e.model} text not null,${line(message("createdAt"), `${e.createdAt} timestamptz not null default now()`)}
   primary key (${e.chat}, ${e.message})
 );${unique("messageEmbeddings", "message", `${e.chat}, ${e.message}`)}
 create index if not exists ${sqlIdent(`${ctx.tableName("messageEmbeddings").name}_user_idx`)} on ${messageEmbeddings} (${e.user}, ${e.tenant});
@@ -455,8 +506,10 @@ $$;
 ${userGrant(signature("memory_view", `${id}, text, jsonb`))}
 
 -- Creates or overwrites a core memory file. expected_version 0 means the
--- file must not exist yet; another number must match its version.
-create or replace function ${fn("memory_create")}(tenant ${id}, path text, content text, ns jsonb default '{}', expected_version integer default null)
+-- file must not exist yet; another number must match its version. origin
+-- says who wrote the content (user, agent, import or system).
+drop function if exists ${signature("memory_create", `${id}, text, text, jsonb, integer`)};
+create or replace function ${fn("memory_create")}(tenant ${id}, path text, content text, ns jsonb default '{}', expected_version integer default null, origin text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -464,7 +517,7 @@ set search_path = ''
 as $$
 declare${declare}
   v_row ${memories}%rowtype;
-begin${namespace("memory_create", true)}${checkPath("memory_create.path")}${checkContent("memory_create.content")}
+begin${namespace("memory_create", true)}${checkPath("memory_create.path")}${checkContent("memory_create.content")}${checkOrigin("memory_create")}
   select * into v_row from ${memories} x
   where ${inNamespace("x", "memory_create.tenant")} and x.${m.path} = memory_create.path
   for update;
@@ -472,25 +525,26 @@ begin${namespace("memory_create", true)}${checkPath("memory_create.path")}${chec
     if memory_create.expected_version is not null and memory_create.expected_version <> v_row.${m.version} then
       ${raise("% changed since version %", "40001", "MEMORY_CONFLICT", "memory_create.path", "memory_create.expected_version")}
     end if;
-    update ${memories} x set ${m.content} = memory_create.content, ${m.version} = x.${m.version} + 1, ${m.embedding} = null, ${m.updatedAt} = now()
+    update ${memories} x set ${m.content} = memory_create.content, ${m.version} = x.${m.version} + 1, ${m.embedding} = null${originUpdate("memory_create")}, ${m.updatedAt} = now()
     where x.${m.id} = v_row.${m.id}
     returning * into v_row;
   else
     if coalesce(memory_create.expected_version, 0) <> 0 then
       ${fileNotFound("memory_create.path")}
     end if;
-    insert into ${memories} (${m.tenant}, ${m.owner}, ${m.scope}, ${m.agent}, ${m.chat}, ${m.project}${subjectInsert}, ${m.kind}, ${m.path}, ${m.content})
-    values (memory_create.tenant, v_owner, ${ctx.cast("memories", "scope", "v_scope")}, v_agent, v_chat, v_project${subjectValues}, 'core', memory_create.path, memory_create.content)
+    insert into ${memories} (${m.tenant}, ${m.owner}, ${m.scope}, ${m.agent}, ${m.chat}, ${m.project}${subjectInsert}, ${m.kind}, ${m.path}, ${m.content}${originInsert})
+    values (memory_create.tenant, v_owner, ${ctx.cast("memories", "scope", "v_scope")}, v_agent, v_chat, v_project${subjectValues}, 'core', memory_create.path, memory_create.content${originValues("memory_create")})
     returning * into v_row;
   end if;
   return ${memoryJson("v_row")};
 end;
 $$;
-${userGrant(signature("memory_create", `${id}, text, text, jsonb, integer`))}
+${userGrant(signature("memory_create", `${id}, text, text, jsonb, integer, text`))}
 
 -- Replaces old_text with new_text in a core memory file; old_text has to
 -- appear exactly once.
-create or replace function ${fn("memory_str_replace")}(tenant ${id}, path text, old_text text, new_text text, ns jsonb default '{}')
+drop function if exists ${signature("memory_str_replace", `${id}, text, text, text, jsonb`)};
+create or replace function ${fn("memory_str_replace")}(tenant ${id}, path text, old_text text, new_text text, ns jsonb default '{}', origin text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -499,7 +553,7 @@ as $$
 declare${declare}
   v_row ${memories}%rowtype;
   v_matches integer;
-begin${namespace("memory_str_replace", true)}${checkPath("memory_str_replace.path")}
+begin${namespace("memory_str_replace", true)}${checkPath("memory_str_replace.path")}${checkOrigin("memory_str_replace")}
   select * into v_row from ${memories} x
   where ${inNamespace("x", "memory_str_replace.tenant")} and x.${m.path} = memory_str_replace.path
   for update;
@@ -517,16 +571,17 @@ begin${namespace("memory_str_replace", true)}${checkPath("memory_str_replace.pat
   end if;${checkContent(`replace(v_row.${m.content}, memory_str_replace.old_text, coalesce(memory_str_replace.new_text, ''))`)}
   update ${memories} x set
     ${m.content} = replace(x.${m.content}, memory_str_replace.old_text, coalesce(memory_str_replace.new_text, '')),
-    ${m.version} = x.${m.version} + 1, ${m.embedding} = null, ${m.updatedAt} = now()
+    ${m.version} = x.${m.version} + 1, ${m.embedding} = null${originUpdate("memory_str_replace")}, ${m.updatedAt} = now()
   where x.${m.id} = v_row.${m.id}
   returning * into v_row;
   return ${memoryJson("v_row")};
 end;
 $$;
-${userGrant(signature("memory_str_replace", `${id}, text, text, text, jsonb`))}
+${userGrant(signature("memory_str_replace", `${id}, text, text, text, jsonb, text`))}
 
 -- Inserts text after line insert_line (0 inserts at the top).
-create or replace function ${fn("memory_insert")}(tenant ${id}, path text, insert_line integer, insert_text text, ns jsonb default '{}')
+drop function if exists ${signature("memory_insert", `${id}, text, integer, text, jsonb`)};
+create or replace function ${fn("memory_insert")}(tenant ${id}, path text, insert_line integer, insert_text text, ns jsonb default '{}', origin text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -536,7 +591,7 @@ declare${declare}
   v_row ${memories}%rowtype;
   v_lines text[];
   v_content text;
-begin${namespace("memory_insert", true)}${checkPath("memory_insert.path")}
+begin${namespace("memory_insert", true)}${checkPath("memory_insert.path")}${checkOrigin("memory_insert")}
   select * into v_row from ${memories} x
   where ${inNamespace("x", "memory_insert.tenant")} and x.${m.path} = memory_insert.path
   for update;
@@ -548,13 +603,13 @@ begin${namespace("memory_insert", true)}${checkPath("memory_insert.path")}
     ${raise("line % is outside the file", "22023", "MEMORY_LINE", "memory_insert.insert_line")}
   end if;
   v_content := array_to_string(v_lines[1:memory_insert.insert_line] || string_to_array(coalesce(memory_insert.insert_text, ''), E'\\n') || v_lines[memory_insert.insert_line + 1:], E'\\n');${checkContent("v_content")}
-  update ${memories} x set ${m.content} = v_content, ${m.version} = x.${m.version} + 1, ${m.embedding} = null, ${m.updatedAt} = now()
+  update ${memories} x set ${m.content} = v_content, ${m.version} = x.${m.version} + 1, ${m.embedding} = null${originUpdate("memory_insert")}, ${m.updatedAt} = now()
   where x.${m.id} = v_row.${m.id}
   returning * into v_row;
   return ${memoryJson("v_row")};
 end;
 $$;
-${userGrant(signature("memory_insert", `${id}, text, integer, text, jsonb`))}
+${userGrant(signature("memory_insert", `${id}, text, integer, text, jsonb, text`))}
 
 -- Deletes a file, or a directory and everything under it, and returns the
 -- count. A deleted file stays restorable until purge_memories removes it.
@@ -638,8 +693,10 @@ ${memoryPagesSql(ctx, { m, has: (column) => ctx.has("memories", column), memorie
 
 -- Saves an archival fact, with its embedding when the caller has one, a
 -- category, a confidence from 0 to 1 that weighs it in searches, and the time
--- it expires.
+-- it expires. An embedding needs the model that made it; origin says who
+-- wrote the fact.
 drop function if exists ${signature("memory_save", `${id}, text, jsonb, ${embedding.type}, text, text`)};
+drop function if exists ${signature("memory_save", `${id}, text, jsonb, ${embedding.type}, text, text, text, real, timestamptz`)};
 create or replace function ${fn("memory_save")}(
   tenant ${id},
   content text,
@@ -649,7 +706,8 @@ create or replace function ${fn("memory_save")}(
   source_message_id text default null,
   category text default null,
   confidence real default null,
-  expires_at timestamptz default null
+  expires_at timestamptz default null,
+  origin text default null
 )
 returns jsonb
 language plpgsql
@@ -668,25 +726,35 @@ begin${namespace("memory_save", true)}
   if memory_save.category is not null and memory_save.category !~ ${sqlString(CATEGORY_PATTERN)} then
     ${raise("category % is not a lowercase slug", "22023", "MEMORY_CATEGORY", "memory_save.category")}
   end if;
-  insert into ${memories} (${m.tenant}, ${m.owner}, ${m.scope}, ${m.agent}, ${m.chat}, ${m.project}${subjectInsert}, ${m.kind}, ${m.content}, ${m.embedding}${savedColumns})
-  values (memory_save.tenant, v_owner, ${ctx.cast("memories", "scope", "v_scope")}, v_agent, v_chat, v_project${subjectValues}, 'archival', memory_save.content, memory_save.embedding${savedValues})
+  if memory_save.embedding is not null and memory_save.model is null then
+    ${raise("an embedding needs the model that made it", "22023", "MEMORY_MODEL_REQUIRED")}
+  end if;${checkOrigin("memory_save")}
+  insert into ${memories} (${m.tenant}, ${m.owner}, ${m.scope}, ${m.agent}, ${m.chat}, ${m.project}${subjectInsert}, ${m.kind}, ${m.content}, ${m.embedding}${savedColumns}${originInsert})
+  values (memory_save.tenant, v_owner, ${ctx.cast("memories", "scope", "v_scope")}, v_agent, v_chat, v_project${subjectValues}, 'archival', memory_save.content, memory_save.embedding${savedValues}${originValues("memory_save")})
   returning * into v_row;${capSql(ctx, limits, m, createdAt("y"))}
   return ${memoryJson("v_row")};
 end;
 $$;
-${userGrant(signature("memory_save", `${id}, text, jsonb, ${embedding.type}, text, text, text, real, timestamptz`))}
+${userGrant(signature("memory_save", `${id}, text, jsonb, ${embedding.type}, text, text, text, real, timestamptz, text`))}
 
 -- Archival facts of a namespace ranked by reciprocal rank fusion of vector
--- and full-text search, weighed by confidence, each with its cosine
--- similarity when it has one. Counts each fact it returns as a use.
--- Volatile because it sets hnsw.iterative_scan, which it puts back before
--- returning so the rest of the caller's transaction keeps its own setting.
+-- and full-text search, weighed by confidence, each with its rank. A query
+-- embedding needs the model that made it and is compared only with facts
+-- that model embedded. origins keeps facts from those origins. The service
+-- role also gets each fact's cosine similarity; a signed-in caller gets the
+-- rank only, so similarity scores can't be used to probe the vectors.
+-- Counts each fact it returns as a use. Volatile because it sets
+-- hnsw.iterative_scan, which it puts back before returning so the rest of
+-- the caller's transaction keeps its own setting.
+drop function if exists ${signature("memory_search", `${id}, ${embedding.type}, text, jsonb, integer`)};
 create or replace function ${fn("memory_search")}(
   tenant ${id},
   query_embedding ${embedding.type} default null,
   query_text text default null,
   ns jsonb default '{}',
-  k integer default 8
+  k integer default 8,
+  model text default null,
+  origins text[] default null
 )
 returns jsonb
 language plpgsql
@@ -699,15 +767,19 @@ declare${declare}
   v_candidates integer := least(greatest(memory_search.k, 1) * 4, 400);
   v_scan text := current_setting('hnsw.iterative_scan', true);
 begin${namespace("memory_search", false)}
+  if memory_search.query_embedding is not null and memory_search.model is null then
+    ${raise("a query embedding needs the model that made it", "22023", "MEMORY_MODEL_REQUIRED")}
+  end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
   with scoped as materialized (
     select x.${m.id} as id from ${memories} x
     where ${inNamespace("x", "memory_search.tenant")}${fresh("x")} and x.${m.kind} = 'archival'
+      and (memory_search.origins is null or ${memory("origin") ? `x.${m.origin}` : "'user'"} = any(memory_search.origins))
   ),
   vector_hits as materialized (
     select t.${m.id} as id, t.${m.embedding} ${embedding.distance} memory_search.query_embedding as distance
     from ${memories} t
-    where memory_search.query_embedding is not null and t.${m.embedding} is not null and t.${m.id} in (select scoped.id from scoped)
+    where memory_search.query_embedding is not null and t.${m.embedding} is not null and t.${m.model} = memory_search.model and t.${m.id} in (select scoped.id from scoped)
     order by t.${m.embedding} ${embedding.distance} memory_search.query_embedding
     limit v_candidates
   ),
@@ -738,14 +810,14 @@ begin${namespace("memory_search", false)}
   )`
       : ""
   }
-  select coalesce(jsonb_agg(${memoryJson("t")} || jsonb_build_object('score', f.score, 'similarity', 1 - f.distance) order by f.score desc), '[]')
+  select coalesce(jsonb_agg(${memoryJson("t")} || jsonb_build_object('score', f.score, 'rank', f.rank) || case when ${SERVICE_CALLER} then jsonb_build_object('similarity', 1 - f.distance) else '{}'::jsonb end order by f.rank), '[]')
   into v_rows
-  from fused f join ${memories} t on t.${m.id} = f.id;
+  from (select g.*, row_number() over (order by g.score desc) as rank from fused g) f join ${memories} t on t.${m.id} = f.id;
   perform set_config('hnsw.iterative_scan', coalesce(nullif(v_scan, ''), 'off'), true);
   return v_rows;
 end;
 $$;
-${userGrant(signature("memory_search", `${id}, ${embedding.type}, text, jsonb, integer`))}
+${userGrant(signature("memory_search", `${id}, ${embedding.type}, text, jsonb, integer, text, text[]`))}
 
 -- Forgets a memory: its owner, an admin for organization or record memory,
 -- or the service role. superseded_by points a replaced fact at its
@@ -783,7 +855,7 @@ language sql
 security definer
 set search_path = ''
 as $$
-  update ${memories} x set ${m.embedding} = set_memory_embedding.embedding${memory("model") ? `, ${m.model} = set_memory_embedding.model` : ""}
+  update ${memories} x set ${m.embedding} = set_memory_embedding.embedding, ${m.model} = set_memory_embedding.model
   where x.${m.id} = set_memory_embedding.memory_id
     and (set_memory_embedding.content_hash is null or md5(x.${m.content}) = set_memory_embedding.content_hash)
   returning true
@@ -803,8 +875,12 @@ declare
   v_items jsonb := case when jsonb_typeof(set_memory_embeddings.items) = 'object' then set_memory_embeddings.items -> 'items' else set_memory_embeddings.items end;
   v_count integer;
 begin
+  if set_memory_embeddings.model is null then
+    ${raise("embeddings need the model that made them", "22023", "MEMORY_MODEL_REQUIRED")}
+  end if;
   update ${memories} x set
-    ${m.embedding} = (e.value ->> 'embedding')::${embedding.column}${memory("model") ? `,\n    ${m.model} = set_memory_embeddings.model` : ""}
+    ${m.embedding} = (e.value ->> 'embedding')::${embedding.column},
+    ${m.model} = set_memory_embeddings.model
   from jsonb_array_elements(case when jsonb_typeof(v_items) = 'array' then v_items else '[]' end) e
   where x.${m.id} = (e.value ->> 'id')::uuid and md5(x.${m.content}) = e.value ->> 'hash';
   get diagnostics v_count = row_count;
@@ -831,7 +907,8 @@ as $$
 $$;
 ${serviceGrant(signature("pending_memory_embeddings", "integer"))}
 
--- Stores a message's embedding. Returns false for temporary chats.
+-- Stores a message's embedding with the model that made it. Returns false
+-- for temporary chats.
 create or replace function ${fn("set_ai_message_embedding")}(
   chat_id uuid,
   message_id text,
@@ -847,19 +924,26 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 begin${temporaryCheck}
-  insert into ${messageEmbeddings} (${e.chat}, ${e.message}, ${e.user}, ${e.tenant}, ${e.embedding}${message("model") ? `, ${e.model}` : ""})
-  values (set_ai_message_embedding.chat_id, set_ai_message_embedding.message_id, set_ai_message_embedding.user_id, set_ai_message_embedding.tenant, set_ai_message_embedding.embedding${message("model") ? ", set_ai_message_embedding.model" : ""})
-  on conflict (${e.chat}, ${e.message}) do update set ${e.embedding} = excluded.${e.embedding}${message("model") ? `, ${e.model} = excluded.${e.model}` : ""};
+  if set_ai_message_embedding.model is null then
+    ${raise("an embedding needs the model that made it", "22023", "MEMORY_MODEL_REQUIRED")}
+  end if;
+  insert into ${messageEmbeddings} (${e.chat}, ${e.message}, ${e.user}, ${e.tenant}, ${e.embedding}, ${e.model})
+  values (set_ai_message_embedding.chat_id, set_ai_message_embedding.message_id, set_ai_message_embedding.user_id, set_ai_message_embedding.tenant, set_ai_message_embedding.embedding, set_ai_message_embedding.model)
+  on conflict (${e.chat}, ${e.message}) do update set ${e.embedding} = excluded.${e.embedding}, ${e.model} = excluded.${e.model};
   return true;
 end;
 $$;
 ${serviceGrant(signature("set_ai_message_embedding", `uuid, text, uuid, ${id}, ${embedding.type}, text`))}
 
 -- The caller's earlier messages closest to a query, other than in
--- exclude_chat. Volatile and restores hnsw.iterative_scan, as memory_search.
+-- exclude_chat, among those embedded by the query's model. Each has its rank;
+-- only the service role also gets the cosine similarity. Volatile and
+-- restores hnsw.iterative_scan, as memory_search.
+drop function if exists ${signature("recall_ai_messages", `${id}, ${embedding.type}, integer, uuid, uuid`)};
 create or replace function ${fn("recall_ai_messages")}(
   tenant ${id},
   query_embedding ${embedding.type},
+  model text,
   k integer default 5,
   exclude_chat uuid default null,
   owner uuid default null
@@ -875,25 +959,32 @@ declare
   v_rows jsonb;
   v_scan text := current_setting('hnsw.iterative_scan', true);
 begin
+  if recall_ai_messages.model is null then
+    ${raise("a query embedding needs the model that made it", "22023", "MEMORY_MODEL_REQUIRED")}
+  end if;
   if v_user is null then
     return '[]';
   end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
-  select coalesce(jsonb_agg(jsonb_build_object('chat_id', r.chat_id, 'message_id', r.message_id, 'similarity', 1 - r.distance) order by r.distance), '[]')
+  select coalesce(jsonb_agg(jsonb_build_object('chat_id', r.chat_id, 'message_id', r.message_id, 'rank', r.rank) || case when ${SERVICE_CALLER} then jsonb_build_object('similarity', 1 - r.distance) else '{}'::jsonb end order by r.rank), '[]')
   into v_rows
   from (
-    select x.${e.chat} as chat_id, x.${e.message} as message_id, x.${e.embedding} ${embedding.distance} recall_ai_messages.query_embedding as distance
-    from ${messageEmbeddings} x
-    where x.${e.user} = v_user and x.${e.tenant} = recall_ai_messages.tenant
-      and x.${e.chat} is distinct from recall_ai_messages.exclude_chat
-    order by x.${e.embedding} ${embedding.distance} recall_ai_messages.query_embedding
-    limit least(greatest(recall_ai_messages.k, 1), 50)
+    select n.*, row_number() over (order by n.distance) as rank
+    from (
+      select x.${e.chat} as chat_id, x.${e.message} as message_id, x.${e.embedding} ${embedding.distance} recall_ai_messages.query_embedding as distance
+      from ${messageEmbeddings} x
+      where x.${e.user} = v_user and x.${e.tenant} = recall_ai_messages.tenant
+        and x.${e.model} = recall_ai_messages.model
+        and x.${e.chat} is distinct from recall_ai_messages.exclude_chat
+      order by x.${e.embedding} ${embedding.distance} recall_ai_messages.query_embedding
+      limit least(greatest(recall_ai_messages.k, 1), 50)
+    ) n
   ) r;
   perform set_config('hnsw.iterative_scan', coalesce(nullif(v_scan, ''), 'off'), true);
   return v_rows;
 end;
 $$;
-${userGrant(signature("recall_ai_messages", `${id}, ${embedding.type}, integer, uuid, uuid`))}
+${userGrant(signature("recall_ai_messages", `${id}, ${embedding.type}, text, integer, uuid, uuid`))}
 
 ${memoryDocumentsSql(ctx, maxContent)}`;
 }
@@ -907,7 +998,24 @@ export const MEMORY: BlockSqlDefinition = {
   requires: ["memberships", "permissions", "vector-search"],
   integrates: ["ai-chat"],
   target: "schema",
-  version: 5,
+  version: 6,
   names: NAMES,
+  upgrades: [
+    {
+      from: 5,
+      description:
+        "Embeddings are pinned to their model, and memories record their origin. memories.embedding_model and memory_message_embeddings.embedding_model are no longer optional; a memory with an embedding needs a model (memories_embedding_model_check) and a message embedding always has one. memory_search and recall_ai_messages take the query's model and compare it only with vectors of that model, and return a rank, with the cosine similarity for the service role only. memories gains origin (user, agent, import or system, default user) and created_by; memory_search filters by origins, and memory_create, memory_str_replace, memory_insert and memory_save take an origin. Memories with an embedding but no model lose the embedding, so embedPending embeds them again; message embeddings without a model are deleted, since no recall could match them.",
+      sql: (ctx) => {
+        const memories = ctx.table("memories");
+        const embedding = ctx.col("memories", "embedding");
+        const model = ctx.col("memories", "model");
+        const messages = ctx.table("messageEmbeddings");
+        const messageModel = ctx.col("messageEmbeddings", "model");
+
+        return `update ${memories} x set ${embedding} = null where x.${embedding} is not null and x.${model} is null;
+delete from ${messages} x where x.${messageModel} is null;`;
+      },
+    },
+  ],
   build,
 };

@@ -106,7 +106,7 @@ describe("createSegments", () => {
     expect(call).toHaveBeenLastCalledWith(
       "better_supabase",
       "list_segment_members",
-      { segment: "s1", after: null, max_count: null },
+      { segment: "s1", after: null, max_count: null, after_id: null },
     );
     await segments
       .members({ segmentId: "s1", after: Temporal.Instant.from(AT), limit: 10 })
@@ -114,7 +114,7 @@ describe("createSegments", () => {
     expect(call).toHaveBeenLastCalledWith(
       "better_supabase",
       "list_segment_members",
-      { segment: "s1", after: AT, max_count: 10 },
+      { segment: "s1", after: AT, max_count: 10, after_id: null },
     );
 
     expect(await segments.of({ type: "company", id: "c1" }).orThrow()).toEqual([

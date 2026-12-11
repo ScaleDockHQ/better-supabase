@@ -29,8 +29,14 @@ import {
   runtimeOfContext,
 } from "../core/authorizer.ts";
 import { dbError } from "../core/errors.ts";
+import { etagMatches, strongEtag } from "../core/etag.ts";
 import { isRecord } from "../core/guards.ts";
-import { methodNotAllowed } from "../core/problem.ts";
+import { jsonReplacer } from "../core/json.ts";
+import {
+  methodNotAllowed,
+  problemNotFound,
+  statusProblem,
+} from "../core/problem.ts";
 import { err, ok } from "../core/result.ts";
 import { validate } from "../core/standard.ts";
 import { matchAction, planResource, TABLE_VERBS } from "../spec/resource.ts";
@@ -43,6 +49,7 @@ import {
   keyValue,
   pageArgs,
   queryObject,
+  DEFAULT_MAX_BODY_BYTES,
   getBody,
   getJson,
   splitPath,
@@ -124,6 +131,7 @@ export function defineResource<
 
   const extra = options.select === undefined ? {} : { select: options.select };
   const list = options.list;
+  const maxBodyBytes = options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES;
   // SAFETY: hooks are typed per table for callers; here the table generics are erased.
   const hooks = (options.hooks ?? {}) as ResourceHooks<AnyModels, string>;
 
@@ -816,7 +824,91 @@ export function defineResource<
     ...(has("delete") ? ["DELETE"] : []),
   ];
 
-  type Routed = readonly [value: unknown, status?: number];
+  /** A handler's value, the status of its data, and headers for a success. */
+  type Routed = readonly [
+    value: unknown,
+    status?: number | undefined,
+    headers?: Headers | undefined,
+  ];
+
+  /** The strong ETag of a row, the hash of the JSON a `GET` answers with. */
+  const etagOf = (row: unknown): Promise<string> =>
+    strongEtag(JSON.stringify(row, jsonReplacer));
+
+  /** `ETag` for a row a request answered with. */
+  const tagged = async (value: Result<unknown>): Promise<Headers | undefined> =>
+    value.ok && value.data !== undefined
+      ? new Headers({ etag: await etagOf(value.data) })
+      : undefined;
+
+  /**
+   * `If-Match` on `PATCH` and `DELETE` (RFC 9110 section 13.1.1): the current
+   * row's ETag must match, by strong comparison, or the write answers `412`.
+   * The row is read as `GET` reads it, so the tags agree. The check runs before
+   * the write, not in the same statement; a block method's `expectedVersion` is
+   * the atomic form.
+   */
+  const precondition = async (
+    request: Request,
+    db: object,
+    id: unknown,
+  ): Promise<Routed | undefined> => {
+    const ifMatch = request.headers.get("if-match");
+
+    if (ifMatch === null) {
+      return undefined;
+    }
+
+    if (!has("get")) {
+      return ifMatch.trim() === "*"
+        ? undefined
+        : [statusProblem(412, { detail: "The record has no entity tag." })];
+    }
+
+    const current = await execute(db, "get", { id, request });
+
+    if (!current.ok) {
+      return [current];
+    }
+
+    return etagMatches(ifMatch, await etagOf(current.data), "strong")
+      ? undefined
+      : [
+          statusProblem(412, {
+            detail: "The record changed since the entity tag was read.",
+            instance: new URL(request.url).pathname,
+          }),
+        ];
+  };
+
+  /** `Location` of a created row: its item path below the collection. */
+  const locationOf = (
+    request: Request,
+    value: Result<unknown>,
+  ): Headers | undefined => {
+    const column = meta.primaryKey[0];
+
+    if (
+      !keyParam ||
+      column === undefined ||
+      !value.ok ||
+      !isRecord(value.data)
+    ) {
+      return undefined;
+    }
+
+    const id = value.data[column];
+
+    if (typeof id !== "string" && typeof id !== "number") {
+      return undefined;
+    }
+
+    const collection = new URL(request.url).pathname.replace(/\/+$/, "");
+
+    return new Headers({
+      location: `${collection}/${encodeURIComponent(String(id))}`,
+    });
+  };
 
   const route = async (
     request: Request,
@@ -851,7 +943,10 @@ export function defineResource<
       }
 
       if (found) {
-        const body = method === "GET" ? ok(undefined) : await getJson(request);
+        const body =
+          method === "GET"
+            ? ok(undefined)
+            : await getJson(request, maxBodyBytes);
 
         if (!body.ok) {
           return [body];
@@ -882,7 +977,7 @@ export function defineResource<
         return [methodNotAllowed(["POST"])];
       }
 
-      const body = await getJson(request);
+      const body = await getJson(request, maxBodyBytes);
 
       return [
         body.ok ? await verb(db, verbName, { data: body.data, request }) : body,
@@ -900,40 +995,65 @@ export function defineResource<
       }
 
       if (request.method === "POST" && has("create")) {
-        const body = await getBody(request);
+        const body = await getBody(request, maxBodyBytes);
 
-        return [
-          body.ok
-            ? await execute(db, "create", { data: body.data, request })
-            : body,
-          201,
-        ];
+        const created = body.ok
+          ? await execute(db, "create", { data: body.data, request })
+          : body;
+
+        return [created, 201, locationOf(request, created)];
       }
 
       return [methodNotAllowed(collectionMethods)];
     }
 
     if (segments.length > 1 || !keyParam) {
-      return [new Response(null, { status: 404 })];
+      return [problemNotFound({ instance: new URL(request.url).pathname })];
     }
 
     const id = segments[0];
 
-    if (request.method === "GET" && has("get")) {
-      return [await execute(db, "get", { id, request })];
+    if ((request.method === "GET" || request.method === "HEAD") && has("get")) {
+      const row = await execute(db, "get", { id, request });
+      const headers = await tagged(row);
+      const etag = headers?.get("etag");
+      const ifNoneMatch = request.headers.get("if-none-match");
+
+      if (
+        etag !== undefined &&
+        etag !== null &&
+        ifNoneMatch !== null &&
+        etagMatches(ifNoneMatch, etag, "weak")
+      ) {
+        return [new Response(null, { status: 304, headers: { etag } })];
+      }
+
+      return [row, undefined, headers];
     }
 
     if (request.method === "PATCH" && has("update")) {
-      const body = await getBody(request);
+      const refused = await precondition(request, db, id);
 
-      return [
-        body.ok
-          ? await execute(db, "update", { id, data: body.data, request })
-          : body,
-      ];
+      if (refused) {
+        return refused;
+      }
+
+      const body = await getBody(request, maxBodyBytes);
+
+      const updated = body.ok
+        ? await execute(db, "update", { id, data: body.data, request })
+        : body;
+
+      return [updated, undefined, await tagged(updated)];
     }
 
     if (request.method === "DELETE" && has("delete")) {
+      const refused = await precondition(request, db, id);
+
+      if (refused) {
+        return refused;
+      }
+
       return [await execute(db, "delete", { id, request })];
     }
 
@@ -944,12 +1064,22 @@ export function defineResource<
     routed: () => Promise<Routed>,
     respondOptions: RespondOptions,
   ): Promise<Response> => {
-    const [value, status] = await routed();
+    const [value, status, headers] = await routed();
 
-    return respond(
+    const response = await respond(
       () => value,
       status === undefined ? respondOptions : { ...respondOptions, status },
     );
+
+    if (headers === undefined || !response.ok) {
+      return response;
+    }
+
+    for (const [name, header] of headers) {
+      response.headers.set(name, header);
+    }
+
+    return response;
   };
 
   return {

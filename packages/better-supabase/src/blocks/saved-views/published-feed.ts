@@ -1,6 +1,7 @@
 import type { Result } from "../../core/result.ts";
 import type { PublishedPage, PublishedViews } from "./published.ts";
 
+import { decodePageCursor } from "../../core/cursor.ts";
 import { dbError } from "../../core/errors.ts";
 import { jsonResponse } from "../../core/json.ts";
 import { methodNotAllowed, problemResponse } from "../../core/problem.ts";
@@ -188,7 +189,7 @@ function pageUrl(
   request: Request,
   basePath: string,
   toolName: string,
-  cursor: readonly string[] | null,
+  cursor: string | null,
   extra: Readonly<Record<string, string>>,
 ): string | undefined {
   if (cursor === null) {
@@ -203,32 +204,21 @@ function pageUrl(
     url.searchParams.set(key, value);
   }
 
-  url.searchParams.set(
-    "$skiptoken",
-    toBase64Url(encoder.encode(JSON.stringify(cursor))),
-  );
+  url.searchParams.set("$skiptoken", cursor);
 
   return url.toString();
 }
 
-function cursorOf(value: string | null): readonly string[] | undefined | null {
+/**
+ * The `$skiptoken`, which is the page's opaque `nextCursor`, or `null` when it
+ * is not one.
+ */
+function cursorOf(value: string | null): string | undefined | null {
   if (value === null) {
     return undefined;
   }
 
-  const bytes = fromBase64Url(value);
-
-  try {
-    const parsed: unknown =
-      bytes === undefined ? undefined : JSON.parse(decoder.decode(bytes));
-
-    return Array.isArray(parsed) &&
-      parsed.every((item) => typeof item === "string")
-      ? parsed
-      : null;
-  } catch {
-    return null;
-  }
+  return decodePageCursor(value).ok ? value : null;
 }
 
 const FORMATS = ["json", "csv", "odata"] as const;

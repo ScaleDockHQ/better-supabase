@@ -27,7 +27,7 @@ async function transmitter() {
     issuer: ISSUER,
     jwksUri: `${ISSUER}/jwks`,
     signer,
-    authorize: () => ({ receiver: "rx" }),
+    authorize: () => ({ receiver: "rx", appWide: true }),
   });
 
   return { t, jwks, tx };
@@ -64,6 +64,7 @@ describe(`Push delivery (RFC 8935, ${SPEC_PINS.rfc8935})`, () => {
       issuer: ISSUER,
       audience: "rx",
       jwks,
+      allowUnauthenticated: true,
     }).pushHandler();
 
     const send = (body: string, type = "application/secevent+jwt") =>
@@ -104,7 +105,7 @@ describe(`Poll delivery (RFC 8936, ${SPEC_PINS.rfc8936})`, () => {
 
     const stream = await tx
       .createStream({
-        receiver: { receiver: "rx" },
+        receiver: { receiver: "rx", appWide: true },
         method: "poll",
         eventsRequested: [CAEP_EVENTS.credentialChange],
       })

@@ -98,7 +98,8 @@ export interface DomainsOptions extends BlockTemporalOptions {
 export interface Domains {
   /**
    * Adds a hostname (needs `domains.manage`); a custom domain comes back with
-   * its `record`.
+   * its `record`. A Unicode name is stored in A-label form
+   * (`normalizeDomain`).
    */
   add(input: {
     organizationId: string;
@@ -135,9 +136,53 @@ export interface Domains {
   resolve(host: string): AsyncResult<HostnameMatch | undefined>;
 }
 
+/** A hostname in A-label form, as the SQL module checks it. */
+const A_LABEL_HOSTNAME =
+  /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+([a-z]{2,63}|xn--[a-z0-9-]{0,58}[a-z0-9])$/u;
+
+/** A label with `--` in its third and fourth place that is not an `xn--` label. */
+const RESERVED_LABEL = /(^|[.])(?!xn)[a-z0-9]{2}--/u;
+
+/** Characters that end a host in a URL, so a domain can't hold them. */
+const NOT_A_HOST = /[\s/?#@:\\[\]]/u;
+
+/**
+ * A domain name in the form the `domains` block stores: mapped with UTS 46 by
+ * the WHATWG URL host parser (so `Bücher.Example` becomes
+ * `xn--bcher-kva.example` and an A-label compares case-insensitively),
+ * lowercase, without the trailing dot. `undefined` for anything that is not a
+ * DNS hostname: an IP address, a port or path, a label longer than 63 octets, a
+ * name longer than 253, a TLD of digits, or a label with `--` in its third and
+ * fourth place that is not an `xn--` label.
+ */
+export function normalizeDomain(input: string): string | undefined {
+  const value = input.trim();
+
+  if (value === "" || NOT_A_HOST.test(value)) {
+    return undefined;
+  }
+
+  let host: string;
+
+  try {
+    host = new URL(`http://${value}`).hostname;
+  } catch {
+    return undefined;
+  }
+
+  const name = host.endsWith(".") ? host.slice(0, -1) : host;
+
+  return name.length <= 253 &&
+    A_LABEL_HOSTNAME.test(name) &&
+    !RESERVED_LABEL.test(name)
+    ? name
+    : undefined;
+}
+
 /**
  * A `Host` header as a hostname: lowercase, without the port and the trailing
- * dot. An IPv6 literal comes back in its brackets.
+ * dot, and a Unicode name in A-label form (`normalizeDomain`). An IPv6 literal
+ * comes back in its brackets.
  */
 export function normalizeHostname(host: string): string {
   const value = host.trim().toLowerCase();
@@ -150,8 +195,9 @@ export function normalizeHostname(host: string): string {
 
   const colon = value.indexOf(":");
   const name = colon === -1 ? value : value.slice(0, colon);
+  const trimmed = name.endsWith(".") ? name.slice(0, -1) : name;
 
-  return name.endsWith(".") ? name.slice(0, -1) : name;
+  return normalizeDomain(trimmed) ?? trimmed;
 }
 
 function recordFor(value: unknown): HostnameRecord | undefined {
@@ -211,7 +257,14 @@ export function createDomains(options: DomainsOptions): Domains {
 
   const client: Domains = {
     add: ({ organizationId, hostname }) =>
-      call("create_hostname", { tenant: organizationId, hostname }, hostnameOf),
+      call(
+        "create_hostname",
+        {
+          tenant: organizationId,
+          hostname: normalizeDomain(hostname) ?? hostname,
+        },
+        hostnameOf,
+      ),
     list: (organizationId) =>
       call("list_hostnames", { tenant: organizationId }, (value) =>
         recordsOf(value, "list_hostnames").map(hostnameOf),

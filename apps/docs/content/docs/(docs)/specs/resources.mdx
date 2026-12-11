@@ -62,9 +62,22 @@ the repository), `hooks` and the action handlers.
 | `DELETE /{key}`    | `delete`  | `204`                              |
 | an action's `path` | an action | `200` with an output, else `204`   |
 
+A create answers `201` with a `Location` header that names the new row. A
+`GET` of one row carries a strong `ETag` (a SHA-256 of the row's JSON) and
+answers `304` when `If-None-Match` matches it; a `PATCH` answers with the
+new row's `ETag`. A `PATCH` or `DELETE` with `If-Match` reads the row first
+and answers `412 Precondition Failed` when the tag no longer matches. The
+read and the write are two statements, so the check does not stop a write
+that lands between them; a block method that takes `expectedVersion` checks
+in the same statement.
+
 A method a resource doesn't serve answers `405` with an `Allow` header, a
-malformed key or body answers `400`, and a cross-site form post that rides
-on the session cookie answers `403` with `code: "CROSS_SITE_REQUEST"`.
+path no route matches answers `404`, a body over `maxBodyBytes` (1 MiB by
+default) answers `413` with `code: "REQUEST_BODY_TOO_LARGE"` before it is
+parsed, a malformed key or body answers `400`, and a cross-site form post
+that rides on the session cookie answers `403` with
+`code: "CROSS_SITE_REQUEST"`. Every error is
+[Problem Details](/docs/auth/problems).
 
 ## Hooks
 

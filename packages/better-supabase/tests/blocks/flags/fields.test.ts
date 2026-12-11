@@ -11,7 +11,7 @@ const FLAG = {
   default_variant: "off",
   enabled: true,
   rules: [],
-  rollout_percentage: 0,
+  rollout_bps: 0,
   rollout_variants: [],
   overrides: [],
   fields: { owner: "ana@acme.test" },

@@ -9,7 +9,7 @@ const flag = {
   default_variant: "off",
   enabled: true,
   rules: [],
-  rollout_percentage: "0",
+  rollout_bps: 0,
   rollout_variants: [],
   overrides: [
     { organization_id: "o1", variant: "on" },

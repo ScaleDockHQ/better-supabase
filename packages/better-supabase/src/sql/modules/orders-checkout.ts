@@ -387,7 +387,7 @@ begin
   insert into ${orders} (${o("tenant")}, ${o("number")}, ${o("sequence")}, ${o("cart")}, ${o("customer")}, ${email ? `${o("email")}, ` : ""}${o("currency")},
     ${o("subtotal")}, ${o("discountTotal")}, ${o("shippingTotal")}, ${o("taxTotal")}, ${o("total")}, ${o("taxInclusive")},
     ${o("shippingAddress")}, ${billing ? `${o("billingAddress")}, ` : ""}${o("shipping")}, ${o("promotions")}, ${o("tax")})
-  values (v_cart.tenant, v_number, v_seq, place_order.cart, v_cart.owner, ${email ? "v_cart.email, " : ""}v_cart.currency,
+  values (v_cart.tenant, v_number, v_seq, place_order.cart, v_cart.owner, ${email ? "lower(v_cart.email), " : ""}v_cart.currency,
     (v_priced ->> 'subtotal')::bigint, (v_priced ->> 'discountTotal')::bigint, (v_priced ->> 'shippingTotal')::bigint,
     v_tax, v_total, v_inclusive, v_cart.shipping_address, ${billing ? "v_cart.billing_address, " : ""}v_priced -> 'shipping',
     v_priced -> 'promotions', place_order.tax)

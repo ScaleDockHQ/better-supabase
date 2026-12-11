@@ -1,20 +1,25 @@
+import type { AuthorizationActor } from "./decision.ts";
 import type { DbErrorOf } from "./errors.ts";
 import type { RequestContext } from "./plugin.ts";
 import type { Result } from "./result.ts";
 
 import { cloneValue, deepFreeze, isPlainObject } from "./clone.ts";
+import { authorizationActorOf } from "./decision.ts";
 import { dbError } from "./errors.ts";
 import { FAN_OUT_LIMIT, mapLimit } from "./map-limit.ts";
 import { err, ok } from "./result.ts";
 
 type JsonObject = Readonly<Record<string, unknown>>;
 
-/** Who asks (AuthZEN Subject). Always built from the verified request context. */
+export type { AuthorizationActor } from "./decision.ts";
+
+/**
+ * Who the request is for (AuthZEN Subject): the principal, always built from
+ * the verified request context. An agent or OAuth client acting for the user is
+ * never the subject; it is `context.actor`.
+ */
 export interface AuthorizationSubject {
-  /**
-   * `user`, `service`, `anon`, or `agent` for a delegated token with an `act`
-   * chain.
-   */
+  /** `user`, `service` or `anon`. */
   readonly type: string;
   readonly id: string;
   /**
@@ -112,6 +117,12 @@ export interface AuthorizationContext extends AuthorizationPurpose {
    * `approval-required` for a tool call that follows untrusted content.
    */
   readonly untrusted?: boolean;
+  /**
+   * Who acts for the subject: the agent or OAuth client from the token's `act`
+   * chain or `client_id`, or the agent of an AI run. Unset when the user acts
+   * alone. Grant an actor only what the user delegated to it.
+   */
+  readonly actor?: AuthorizationActor;
 }
 
 /**
@@ -406,18 +417,14 @@ function claimsProperty(claims: unknown): { readonly claims?: JsonObject } {
   return { claims: deepFreeze(cloneValue(claims) as JsonObject) };
 }
 
-/** The subject of a request, from the verified context only. */
+/** The subject of a request, the principal, from the verified context only. */
 function subjectOf(context: RequestContext | undefined): AuthorizationSubject {
   const actor = context?.actor;
   const claims = context?.claims;
-  const act = claims?.["act"];
 
   return actor
     ? {
-        type:
-          typeof act === "object" && act !== null && actor.kind === "user"
-            ? "agent"
-            : actor.kind,
+        type: actor.kind,
         id: actor.id,
         properties: {
           ...(actor.role === undefined ? {} : { role: actor.role }),
@@ -435,10 +442,11 @@ function subjectOf(context: RequestContext | undefined): AuthorizationSubject {
 function contextOf(
   context: RequestContext | undefined,
   purpose: AuthorizationPurpose,
-  extra?: { readonly untrusted?: boolean },
+  extra?: RequestExtra,
 ): AuthorizationContext & JsonObject {
   const claims = context?.claims;
   const aal = claims?.["aal"];
+  const actor = extra?.actor ?? authorizationActorOf(claims);
 
   return {
     ...(context?.tenant === undefined ? {} : { tenant: context.tenant }),
@@ -458,14 +466,25 @@ function contextOf(
       ? { approval: context.approval }
       : {}),
     ...(extra?.untrusted === true ? { untrusted: true } : {}),
+    ...(actor === undefined ? {} : { actor }),
   };
+}
+
+/** What a call site adds to the context besides its purpose. */
+export interface RequestExtra {
+  readonly untrusted?: boolean;
+  /**
+   * The actor, when the call site knows it better than the token: the agent of
+   * an AI run. Defaults to the token's `act` chain or `client_id`.
+   */
+  readonly actor?: AuthorizationActor;
 }
 
 /** The subject and context of a request, from the verified context only. */
 export function requestOf(
   context: RequestContext | undefined,
   purpose: AuthorizationPurpose = {},
-  extra?: { readonly untrusted?: boolean },
+  extra?: RequestExtra,
 ): {
   readonly subject: AuthorizationSubject;
   readonly context: AuthorizationContext & JsonObject;
@@ -540,6 +559,23 @@ export interface CheckOptions<Ref> extends AuthorizationPurpose {
   readonly runtime?: AuthorizerRuntime;
   /** `true` when the run has read content from outside the app. */
   readonly untrusted?: boolean;
+  /** The actor, over the token's own (`RequestExtra.actor`). */
+  readonly actor?: AuthorizationActor;
+}
+
+/** The `RequestExtra` of a check, or `undefined` when it adds nothing. */
+function extraOf(options: {
+  readonly untrusted?: boolean;
+  readonly actor?: AuthorizationActor;
+}): RequestExtra | undefined {
+  if (options.untrusted !== true && options.actor === undefined) {
+    return undefined;
+  }
+
+  return {
+    ...(options.untrusted === true ? { untrusted: true } : {}),
+    ...(options.actor === undefined ? {} : { actor: options.actor }),
+  };
 }
 
 function purposeOf(options: AuthorizationPurpose): AuthorizationPurpose {
@@ -586,7 +622,7 @@ export async function checkPermission<Ref>(
   const { subject, context } = requestOf(
     options.context,
     purposeOf(options),
-    options.untrusted === true ? { untrusted: true } : undefined,
+    extraOf(options),
   );
 
   try {
@@ -640,6 +676,8 @@ export interface AuthorizationCheck<Ref> {
   readonly purpose?: AuthorizationPurpose;
   /** `true` when the run has read content from outside the app. */
   readonly untrusted?: boolean;
+  /** The actor, over the token's own (`RequestExtra.actor`). */
+  readonly actor?: AuthorizationActor;
 }
 
 /**
@@ -663,18 +701,12 @@ export async function outcomesOfMany<Ref>(
   // doesn't depend on a check's purpose.
   const subject = subjectOf(context);
 
-  const requests = checks.map(
-    ({ permission, resource, purpose, untrusted }) => ({
-      subject,
-      action: permission,
-      resource,
-      context: contextOf(
-        context,
-        purposeOf(purpose ?? {}),
-        untrusted === true ? { untrusted: true } : undefined,
-      ),
-    }),
-  );
+  const requests = checks.map((check) => ({
+    subject,
+    action: check.permission,
+    resource: check.resource,
+    context: contextOf(context, purposeOf(check.purpose ?? {}), extraOf(check)),
+  }));
 
   try {
     const outcomes = authorizer.evaluations

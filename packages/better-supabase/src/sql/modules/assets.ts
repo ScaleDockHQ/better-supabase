@@ -516,6 +516,7 @@ ${[
   kinded
     ? `create index if not exists ${name("assets", "kind_idx")} on ${assets} (${s("tenant")}, ${s("kind")}, ${s("status")});`
     : `create index if not exists ${name("assets", "status_idx")} on ${assets} (${s("tenant")}, ${s("status")});`,
+  `create index if not exists ${name("assets", "created_idx")} on ${assets} (${s("tenant")}, ${s("createdAt")} desc, ${s("id")} desc);`,
 ]
   .filter((line) => line !== undefined)
   .join(
@@ -716,6 +717,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
         "text",
         "text",
         "timestamptz",
+        "uuid",
         "integer",
       ],
       returns: "jsonb",

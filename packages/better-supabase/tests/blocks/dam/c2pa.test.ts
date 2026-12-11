@@ -29,6 +29,7 @@ describe("getC2paManifest", () => {
 
     expect(result.ok && result.data).toEqual({
       status: "absent",
+      validationErrors: [],
       aiGenerated: false,
       actions: [],
     });
@@ -64,6 +65,43 @@ describe("getC2paManifest", () => {
 
     expect(result.ok && result.data.status).toBe("invalid");
     expect(result.ok && result.data.actions).toEqual([]);
+    expect(result.ok && result.data.manifest).toBeUndefined();
+    expect(result.ok && result.data.validationErrors).toEqual([
+      "assertion.dataHash.mismatch",
+    ]);
+  });
+
+  it("hides the signer and title of an invalid manifest and keeps the AI flag", async () => {
+    const result = await getC2paManifest(
+      reader({
+        title: "Press photo",
+        signer: "Trusted News",
+        valid: false,
+        validationErrors: ["claimSignature.mismatch"],
+        ingredients: [],
+        actions: [{ action: "c2pa.created", digitalSourceType: AI }],
+      }),
+      input,
+    );
+
+    expect(JSON.stringify(result)).not.toContain("Trusted News");
+    expect(JSON.stringify(result)).not.toContain("Press photo");
+    expect(result.ok && result.data.aiGenerated).toBe(true);
+  });
+
+  it("reads a valid manifest from a trusted signer as trusted", async () => {
+    const result = await getC2paManifest(
+      reader({
+        valid: true,
+        trusted: true,
+        validationErrors: [],
+        ingredients: [],
+        actions: [],
+      }),
+      input,
+    );
+
+    expect(result.ok && result.data.status).toBe("trusted");
   });
 
   it("returns an error when the reader fails", async () => {

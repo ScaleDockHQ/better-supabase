@@ -13,17 +13,22 @@ import type {
 } from "../../core/entity-list.ts";
 import type { ErrorMapper } from "../../core/errors.ts";
 import type { Logger } from "../../core/logger.ts";
-import type { AiAccess } from "../ai-access.ts";
+import type { AiAccessOption } from "../ai-access.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
 import type { PromptfooConfig } from "./promptfoo.ts";
-import type { EvalScorer, ScorerDescription } from "./scorers.ts";
+import type {
+  EvalRunConfig,
+  EvalScorer,
+  ScorerDescription,
+} from "./scorers.ts";
 
 import { pageRowsOf } from "../../core/block-helpers.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
+import { pageCursorKeys } from "../../core/cursor.ts";
 import { entityList, foundOrNotFound } from "../../core/entity-list.ts";
 import { dbError } from "../../core/errors.ts";
 import { AsyncResult, err, ok } from "../../core/result.ts";
-import { accessDenied } from "../ai-access.ts";
+import { accessDenied, accessOf } from "../ai-access.ts";
 import {
   applyTemporal,
   blockCall,
@@ -37,7 +42,7 @@ import {
 } from "../shared.ts";
 import { datasetListSurface, runListSurface } from "./lists.ts";
 import { toPromptfooConfig } from "./promptfoo.ts";
-import { describeScorer } from "./scorers.ts";
+import { describeScorer, judgeProblem } from "./scorers.ts";
 
 export type EvalRunStatus = "running" | "completed" | "failed" | "cancelled";
 
@@ -102,7 +107,14 @@ export interface EvalRun {
   readonly promptName: string;
   readonly promptVersion: number;
   readonly model: string;
+  /** The provider and sampling the run used; `{}` for a run saved without. */
+  readonly config: EvalRunConfig;
   readonly scorers: readonly ScorerDescription[];
+  /**
+   * A hash of the scorer descriptions, so a compare can tell whether two runs
+   * were graded the same way; `undefined` for a run saved before it existed.
+   */
+  readonly scorerHash: string | undefined;
   readonly status: EvalRunStatus;
   readonly summary: EvalSummary | undefined;
   readonly createdAt: Temporal.Instant;
@@ -140,6 +152,12 @@ export interface EvalComparison {
   readonly unchanged: number;
   /** Items only one of the runs has a result for. */
   readonly missing: number;
+  /**
+   * What differs between the runs besides the model and provider: any of
+   * `temperature`, `topP`, `maxOutputTokens`, `seed` and `scorers`. Empty when
+   * the runs compare like for like; non-empty only with `allowMismatch`.
+   */
+  readonly mismatches: readonly string[];
 }
 
 export interface AiEvalsOptions extends BlockTemporalOptions {
@@ -150,11 +168,13 @@ export interface AiEvalsOptions extends BlockTemporalOptions {
   /** Calls as the service role: items and outputs can hold user content. */
   readonly transport: BlockTransport;
   /**
-   * The caller these calls act for. When set, every method fails with
+   * The caller these calls act for, or `"trusted"` for server code that serves
+   * no user. Required: without it every method fails with `forbidden`
+   * (`AI_ACCESS_REQUIRED`). With an `AiAccess`, every method fails with
    * `forbidden` unless the caller has an organization and the permission, and a
    * dataset or run of another organization (or of none) reads as `not_found`.
    */
-  readonly access?: AiAccess;
+  readonly access?: AiAccessOption;
   /**
    * The module schema, or its API schema: `defineBlocks` passes it from
    * `blocks.generated.ts`. Default `better_supabase`.
@@ -168,6 +188,8 @@ export interface EvalExportOptions {
   readonly prompt: string;
   /** The promptfoo provider id, such as `openai:gpt-4.1-mini`. */
   readonly model: string;
+  /** The sampling the provider is pinned to; pass the run's `config`. */
+  readonly config?: EvalRunConfig;
   readonly scorers: readonly (EvalScorer | ScorerDescription)[];
   readonly description?: string;
 }
@@ -207,7 +229,8 @@ export interface AiEvals {
     list(options?: {
       readonly organizationId?: string;
       readonly limit?: number;
-      readonly after?: readonly string[];
+      /** The previous page's opaque `nextCursor`. */
+      readonly after?: string;
     }): AsyncResult<ListPage<EvalDatasetSummary>>;
   };
   readonly items: {
@@ -240,12 +263,17 @@ export interface AiEvals {
     ): AsyncResult<readonly EvalItem[]>;
   };
   readonly runs: {
-    /** Starts a run against a prompt version and model. */
+    /**
+     * Starts a run against a prompt version and model. `config` records the
+     * provider and sampling. An `llm_judge` scorer without a `judgeModel`, or
+     * one that judges with `model`, is an `invalid_input` error.
+     */
     create(
       input: { datasetId: string } & {
         readonly promptName: string;
         readonly promptVersion: number;
         readonly model: string;
+        readonly config?: EvalRunConfig;
         readonly scorers?: readonly (EvalScorer | ScorerDescription)[];
       },
     ): AsyncResult<EvalRun>;
@@ -300,11 +328,15 @@ export interface AiEvals {
     }): AsyncResult<EvalRun>;
     /**
      * Compares two runs of one dataset. `scoreDrop` also counts an item as
-     * regressed when its average score fell by more than that.
+     * regressed when its average score fell by more than that. Runs whose
+     * sampling or scorers differ are refused with the hint
+     * `AI_EVAL_RUN_MISMATCH` unless `allowMismatch` is true; the result's
+     * `mismatches` names the differences.
      */
     compare(
       input: { baseRunId: string; candidateRunId: string } & {
         readonly scoreDrop?: number;
+        readonly allowMismatch?: boolean;
       },
     ): AsyncResult<EvalComparison>;
   };
@@ -428,11 +460,40 @@ function describedOf(value: unknown): ScorerDescription[] {
             ...(typeof entry["threshold"] === "number"
               ? { threshold: entry["threshold"] }
               : {}),
+            ...(typeof entry["judgeModel"] === "string"
+              ? { judgeModel: entry["judgeModel"] }
+              : {}),
             ...(isRecord(schema) ? { jsonSchema: schema } : {}),
           },
         ];
       })
     : [];
+}
+
+function runConfigOf(value: unknown): EvalRunConfig {
+  if (!isRecord(value)) {
+    return {};
+  }
+
+  const number = (key: string): number | undefined => {
+    const entry = value[key];
+
+    return typeof entry === "number" ? entry : undefined;
+  };
+
+  const provider = value["provider"];
+  const temperature = number("temperature");
+  const topP = number("topP");
+  const maxOutputTokens = number("maxOutputTokens");
+  const seed = number("seed");
+
+  return {
+    ...(typeof provider === "string" ? { provider } : {}),
+    ...(temperature === undefined ? {} : { temperature }),
+    ...(topP === undefined ? {} : { topP }),
+    ...(maxOutputTokens === undefined ? {} : { maxOutputTokens }),
+    ...(seed === undefined ? {} : { seed }),
+  };
 }
 
 function runOf(value: unknown): EvalRun {
@@ -446,7 +507,9 @@ function runOf(value: unknown): EvalRun {
     promptName: textOf(row["prompt_name"]),
     promptVersion: Number(row["prompt_version"]),
     model: textOf(row["model"]),
+    config: runConfigOf(row["config"]),
     scorers: describedOf(row["scorers"]),
+    scorerHash: optionalText(row["scorer_hash"]),
     status:
       status === "completed" || status === "failed" || status === "cancelled"
         ? status
@@ -529,6 +592,11 @@ function comparisonOf(value: unknown): EvalComparison {
     improvements: comparisonItemsOf(row["improvements"], "compare_eval_runs"),
     unchanged: Number(row["unchanged"] ?? 0),
     missing: Number(row["missing"] ?? 0),
+    mismatches: Array.isArray(row["mismatches"])
+      ? row["mismatches"].filter(
+          (entry): entry is string => typeof entry === "string",
+        )
+      : [],
   };
 }
 
@@ -581,20 +649,25 @@ export function createAiEvals(options: AiEvalsOptions): AiEvals {
           },
           datasetOf,
         ),
-      list: (listOptions = {}) =>
-        call(
-          "list_eval_datasets",
-          {
-            tenant: listOptions.organizationId,
-            after: listOptions.after?.[0],
-            max_rows: listOptions.limit,
-          },
-          (value) => {
-            const page = pageRowsOf(value, "list_eval_datasets");
+      list: (listOptions = {}) => {
+        const after = pageCursorKeys(listOptions.after);
 
-            return { ...page, items: page.items.map(datasetSummaryOf) };
-          },
-        ),
+        return after.ok
+          ? call(
+              "list_eval_datasets",
+              {
+                tenant: listOptions.organizationId,
+                after: after.data?.[0],
+                max_rows: listOptions.limit,
+              },
+              (value) => {
+                const page = pageRowsOf(value, "list_eval_datasets");
+
+                return { ...page, items: page.items.map(datasetSummaryOf) };
+              },
+            )
+          : AsyncResult.err(after.error);
+      },
     },
     items: {
       add: ({ datasetId, items }) =>
@@ -634,18 +707,31 @@ export function createAiEvals(options: AiEvalsOptions): AiEvals {
         ),
     },
     runs: {
-      create: ({ datasetId, ...runOptions }) =>
-        call(
+      create: ({ datasetId, ...runOptions }) => {
+        const scorers = (runOptions.scorers ?? []).map(describe);
+        const problem = judgeProblem(runOptions.model, scorers);
+
+        if (problem !== undefined) {
+          return AsyncResult.err(
+            dbError("invalid_input", problem, {
+              hint: "AI_EVAL_JUDGE_INVALID",
+            }),
+          );
+        }
+
+        return call(
           "create_eval_run",
           {
             dataset: datasetId,
             prompt_name: runOptions.promptName,
             prompt_version: runOptions.promptVersion,
             model: runOptions.model,
-            scorers: (runOptions.scorers ?? []).map(describe),
+            scorers,
+            config: runOptions.config ?? {},
           },
           runOf,
-        ),
+        );
+      },
       page: runPages.page,
       facets: runPages.facets,
       count: runPages.count,
@@ -692,12 +778,24 @@ export function createAiEvals(options: AiEvalsOptions): AiEvals {
             base: baseRunId,
             candidate: candidateRunId,
             score_drop: compareOptions.scoreDrop,
+            allow_mismatch: compareOptions.allowMismatch ?? false,
           },
           comparisonOf,
         ),
     },
     exportPromptfoo: ({ datasetId, ...exportOptions }) =>
       AsyncResult.from(async () => {
+        const scorers = exportOptions.scorers.map(describe);
+        const problem = judgeProblem(exportOptions.model, scorers);
+
+        if (problem !== undefined) {
+          return err(
+            dbError("invalid_input", problem, {
+              hint: "AI_EVAL_JUDGE_INVALID",
+            }),
+          );
+        }
+
         const all: EvalItem[] = [];
         let after: string | undefined;
 
@@ -727,13 +825,16 @@ export function createAiEvals(options: AiEvalsOptions): AiEvals {
             description: exportOptions.description ?? `Dataset ${datasetId}`,
             prompt: exportOptions.prompt,
             model: exportOptions.model,
-            scorers: exportOptions.scorers.map(describe),
+            ...(exportOptions.config === undefined
+              ? {}
+              : { config: exportOptions.config }),
+            scorers,
           }),
         );
       }),
   };
 
-  const access = options.access;
+  const access = accessOf(options.access);
 
   /** Runs `run` when the caller may use every dataset and run named. */
   const within = <T>(
@@ -875,8 +976,12 @@ export function createAiEvals(options: AiEvalsOptions): AiEvals {
       ),
   };
 
-  return withBlockHooks(access === undefined ? client : scoped, options.hooks, {
-    block: "ai-evals",
-    ...(options.logger ? { logger: options.logger } : {}),
-  });
+  return withBlockHooks(
+    options.access === "trusted" ? client : scoped,
+    options.hooks,
+    {
+      block: "ai-evals",
+      ...(options.logger ? { logger: options.logger } : {}),
+    },
+  );
 }

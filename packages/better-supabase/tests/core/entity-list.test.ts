@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { BlockCall } from "../../src/core/block-helpers.ts";
 
+import { encodePageCursor } from "../../src/core/cursor.ts";
 import {
   entityList,
   foundOrNotFound,
@@ -96,7 +97,7 @@ describe("listFilters", () => {
       sort: { by: "title", direction: "desc" },
       filters: { status: ["open", "done"] },
       q: "pump",
-      after: ["a", "b"],
+      after: encodePageCursor(["a", "b"]),
       limit: 5,
     });
 
@@ -129,6 +130,16 @@ describe("listFilters", () => {
       expect(result.ok).toBe(false);
       expect(result.error?.kind).toBe("invalid_input");
     }
+  });
+
+  it("rejects a cursor no page returned", () => {
+    const result = listFilters(SPEC, { after: '["a","b"]' });
+
+    expect(result.ok).toBe(false);
+    expect(result.error).toMatchObject({
+      kind: "invalid_input",
+      hint: "CURSOR_INVALID",
+    });
   });
 
   it("sends the first term of a list of sorts and keeps the single form unchanged", () => {
@@ -211,7 +222,7 @@ describe("entityList sorted report", () => {
     const second = await list
       .page({
         sort: [{ by: "title" }, { by: "createdAt" }],
-        after: first.nextCursor ?? [],
+        ...(first.nextCursor === null ? {} : { after: first.nextCursor }),
       })
       .orThrow();
 

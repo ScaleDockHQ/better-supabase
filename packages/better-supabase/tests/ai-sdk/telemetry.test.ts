@@ -101,6 +101,43 @@ describe("meterTelemetry", () => {
     });
   });
 
+  it("writes the same meters as gatewayCostEntries, cost included", async () => {
+    const { usage, rows } = fakeUsage();
+    await generateText({
+      model: new MockLanguageModelV4({
+        doGenerate: async () => ({
+          content: [{ type: "text", text: "Hi" }],
+          finishReason: { unified: "stop", raw: "stop" },
+          usage: {
+            inputTokens: {
+              total: 20,
+              noCache: 12,
+              cacheRead: 8,
+              cacheWrite: 2,
+            },
+            outputTokens: { total: 5, text: 3, reasoning: 2 },
+          },
+          providerMetadata: {
+            gateway: { cost: "0.0001", marketCost: "0.0002" },
+          },
+          warnings: [],
+        }),
+      }),
+      prompt: "Hi",
+      providerOptions: gatewayOptions({ organizationId: "o1" }),
+      telemetry: { integrations: meterTelemetry({ usage }) },
+    });
+    expect(rows[0]?.entries).toEqual([
+      { meter: "ai.input_tokens", quantity: 20 },
+      { meter: "ai.output_tokens", quantity: 5 },
+      { meter: "ai.cache_read_tokens", quantity: 8 },
+      { meter: "ai.cache_write_tokens", quantity: 2 },
+      { meter: "ai.reasoning_tokens", quantity: 2 },
+      { meter: "ai.cost", quantity: 100 },
+      { meter: "ai.market_cost", quantity: 200 },
+    ]);
+  });
+
   it("defaults the source to the function id and resolves key, actor and metadata", async () => {
     const { usage, rows } = fakeUsage();
     await generateText({

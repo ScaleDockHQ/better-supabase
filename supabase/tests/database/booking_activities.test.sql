@@ -24,10 +24,11 @@ insert into better_supabase.people (id, tenant_id, name, email, lifecycle, owner
 insert into better_supabase.company_people (tenant_id, company_id, person_id, is_primary) values
   ('00000000-0000-4000-8000-000000000001', (select id from ids where name = 'company'), (select id from ids where name = 'person'), true);
 
--- A hold logs nothing.
+-- A hold logs nothing. Booking emails are stored lowercased (a check refuses
+-- upper case), so the booker's address is written in lower case.
 insert into better_supabase.bookings (id, tenant_id, resource_id, service_id, during, blocked, status, hold_expires_at, customer_name, customer_email, notes) values
   ((select id from ids where name = 'booking'), '00000000-0000-4000-8000-000000000001', (select id from ids where name = 'resource'), (select id from ids where name = 'service'),
-   tstzrange('2026-11-02 10:00+00', '2026-11-02 10:30+00'), tstzrange('2026-11-02 10:00+00', '2026-11-02 10:30+00'), 'hold', now() + interval '10 minutes', 'Peter', 'Peter@Initech.test', 'Bring the TPS reports');
+   tstzrange('2026-11-02 10:00+00', '2026-11-02 10:30+00'), tstzrange('2026-11-02 10:00+00', '2026-11-02 10:30+00'), 'hold', now() + interval '10 minutes', 'Peter', 'peter@initech.test', 'Bring the TPS reports');
 
 select is(
   (select count(*)::int from better_supabase.activities where external_ref = 'booking:' || (select id from ids where name = 'booking')),
@@ -48,7 +49,7 @@ select results_eq(
     join better_supabase.activities e on e.id = s.activity_id
     where e.external_ref = 'booking:' || (select id from ids where name = 'booking') order by s.position$$,
   $$values ('person'::text, (select id::text from ids where name = 'person'), 1), ('company'::text, (select id::text from ids where name = 'company'), 2)$$,
-  'the meeting links the booker (matched by email, any case) and their company'
+  'the meeting links the booker (matched by email) and their company'
 );
 select is(
   (select count(*)::int from better_supabase.outbox_events where type = 'activity.logged' and payload ->> 'subjectType' = 'person'),

@@ -19,16 +19,20 @@ import type {
 import type { Logger } from "../../core/logger.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { BlockOptions } from "../shared.ts";
+import type { SignatureHashAlg } from "./evidence.ts";
 
 import { blockFields } from "../../core/block-fields.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
 import { requireTenant } from "../../core/block-tenant.ts";
 import { entityList, tenantOrOption } from "../../core/entity-list.ts";
-import { AsyncResult } from "../../core/result.ts";
+import { dbError } from "../../core/errors.ts";
+import { AsyncResult, err, ok } from "../../core/result.ts";
 import {
   applyTemporal,
   blockCall,
   enumOrThrow,
+  errorText,
+  injectableOf,
   instantArg,
   isRecord,
   optionalInstant,
@@ -38,6 +42,7 @@ import {
   requiredInstant,
   textOf,
 } from "../shared.ts";
+import { signatureEvidence, signatureEvidenceHash } from "./evidence.ts";
 import { signatureRequestListSurface } from "./lists.ts";
 
 export interface SignaturesOptions<
@@ -54,6 +59,40 @@ export interface SignaturesOptions<
   readonly hooks?: NoInfer<BlockHooks<Signatures<FieldsOf<S>>>>;
   /** Receives the errors `after` hooks throw. Default: `console`. */
   readonly logger?: Logger;
+  /**
+   * Seals each new signature after `sign`: an advanced or qualified signature
+   * over its hash, an RFC 3161 timestamp token, or both. `sign` stores what it
+   * returns with `seal_signature`. Default: none, which leaves a simple
+   * electronic signature (eIDAS Article 25).
+   */
+  readonly sealer?: SignatureSealer;
+}
+
+/** What a `SignatureSealer` seals. */
+export interface SignatureSealInput {
+  readonly signature: Signature;
+  /** The hex SHA-256 over `evidence`, the same as `signature.signedHash`. */
+  readonly hash: string;
+  /** The RFC 8785 canonical JSON the hash covers. */
+  readonly evidence: string;
+}
+
+/** What a `SignatureSealer` returns. Both are stored as text, such as base64. */
+export interface SignatureSeal {
+  /** A signature or seal over the hash, such as a CAdES or JWS value. */
+  readonly seal?: string;
+  /** An RFC 3161 timestamp token over the hash. */
+  readonly timestampToken?: string;
+}
+
+/**
+ * The port an app uses to seal signatures with its trust service: a remote
+ * signing service, a qualified seal, a time-stamping authority. A sealer that
+ * throws leaves the signature unsealed and `sign` returns the error.
+ */
+export interface SignatureSealer {
+  readonly apiVersion?: 1;
+  seal(input: SignatureSealInput): Promise<SignatureSeal>;
 }
 
 export type SignatureMethod = "drawn" | "typed" | "click";
@@ -99,10 +138,24 @@ export interface Signature {
   /** The attachment that holds a drawn signature's image. */
   readonly imageAttachmentId?: string;
   /**
-   * SHA-256 over the request, the content hash, the signer, the method and the
-   * time.
+   * SHA-256 (hex) over the RFC 8785 canonical JSON of the evidence: the
+   * request, the content hash, the signer, the method, the typed name or image,
+   * the time, `aal` and `amr` (`signatureEvidence`).
    */
   readonly signedHash: string;
+  /**
+   * How `signedHash` was computed: `sha-256-jcs`, or `sha-256-concat` for a
+   * signature made before the canonical evidence.
+   */
+  readonly hashAlg: SignatureHashAlg;
+  /** The signer's authenticator assurance level when they signed. */
+  readonly aal?: string;
+  /** The signer's authentication methods when they signed, such as `password`. */
+  readonly amr?: readonly string[];
+  /** What the app's `SignatureSealer` returned. */
+  readonly seal?: string;
+  readonly timestampToken?: string;
+  readonly sealedAt?: Temporal.Instant;
   readonly ip?: string;
   readonly userAgent?: string;
   readonly signedAt: Temporal.Instant;
@@ -170,6 +223,11 @@ export interface SignatureRequestListOptions {
   readonly pageSize?: number;
   /** Requests created before this time, for the next page. */
   readonly before?: Temporal.Instant;
+  /**
+   * The previous page's last id, with `before`, so rows that share its time are
+   * neither skipped nor repeated.
+   */
+  readonly beforeId?: string;
 }
 
 export interface Signatures<F extends object = Record<never, never>> {
@@ -223,6 +281,11 @@ const STATUSES: readonly SignatureRequestStatus[] = [
 const ORDERS: readonly SignatureOrder[] = ["parallel", "sequential"];
 const METHODS: readonly SignatureMethod[] = ["drawn", "typed", "click"];
 
+const HASH_ALGS: readonly SignatureHashAlg[] = [
+  "sha-256-jcs",
+  "sha-256-concat",
+];
+
 function optional<K extends string, V>(
   key: K,
   value: V | undefined,
@@ -268,7 +331,18 @@ function signatureOf(value: unknown, fn: string): Signature {
     signer: textOf(row["signer"]),
     method: enumOrThrow(row["method"], METHODS, "signature method"),
     signedHash: textOf(row["signedHash"]),
+    hashAlg: enumOrThrow(row["hashAlg"], HASH_ALGS, "signature hash algorithm"),
     signedAt: requiredInstant(row["signedAt"], "signedAt"),
+    ...optional("aal", optionalText(row["aal"])),
+    ...optional(
+      "amr",
+      Array.isArray(row["amr"])
+        ? row["amr"].filter((item) => typeof item === "string")
+        : undefined,
+    ),
+    ...optional("seal", optionalText(row["seal"])),
+    ...optional("timestampToken", optionalText(row["timestampToken"])),
+    ...optional("sealedAt", optionalInstant(row["sealedAt"])),
     ...optional("typedName", optionalText(row["typedName"])),
     ...optional("imageAttachmentId", optionalText(row["imageAttachmentId"])),
     ...optional("ip", optionalText(row["ip"])),
@@ -316,6 +390,53 @@ export function createSignatures<
     rowOf: (row, fn) => requestOf(row, fn) as SignatureRequest<F>,
   });
 
+  const sealer = injectableOf("signature sealer", options.sealer);
+
+  // The request's content hash is part of the evidence; get returns it.
+  const sealSignature = (
+    sealWith: SignatureSealer,
+    signature: Signature,
+  ): AsyncResult<Signature> =>
+    call(
+      "get_signature_request",
+      { request_id: signature.requestId },
+      (value) =>
+        textOf(recordOf(value, "get_signature_request")["contentHash"]),
+    ).andThen((contentHash) =>
+      AsyncResult.from(async () => {
+        const input = { ...signature, contentHash };
+        let made: SignatureSeal;
+
+        try {
+          made = await sealWith.seal({
+            signature,
+            hash: await signatureEvidenceHash(input),
+            evidence: signatureEvidence(input),
+          });
+        } catch (cause) {
+          return err(
+            dbError(
+              "raised",
+              `The signature sealer failed: ${errorText(cause)}`,
+              { hint: "SIGNATURE_SEAL_FAILED" },
+            ),
+          );
+        }
+
+        return ok(made);
+      }).andThen((made) =>
+        call(
+          "seal_signature",
+          {
+            signature_id: signature.id,
+            seal: made.seal ?? null,
+            timestamp_token: made.timestampToken ?? null,
+          },
+          (value) => signatureOf(value, "seal_signature"),
+        ),
+      ),
+    );
+
   const client: Signatures<F> = {
     request: (input) =>
       fields
@@ -338,8 +459,8 @@ export function createSignatures<
             (value) => requestOf(value, "create_signature_request"),
           ).andThen(fields.row),
         ),
-    sign: ({ requestId, input }) =>
-      call(
+    sign: ({ requestId, input }) => {
+      const signed = call(
         "sign_signature",
         {
           request_id: requestId,
@@ -356,7 +477,17 @@ export function createSignatures<
             "signature request status",
           ),
         }),
-      ),
+      );
+
+      return sealer === undefined
+        ? signed
+        : signed.andThen((signature) =>
+            sealSignature(sealer, signature).map((sealed) => ({
+              ...sealed,
+              requestStatus: signature.requestStatus,
+            })),
+          );
+    },
     decline: ({ requestId, reason }) =>
       call(
         "decline_signature_request",
@@ -397,6 +528,7 @@ export function createSignatures<
             mine: list.mine ?? false,
             page_size: list.pageSize ?? null,
             before: instantArg(list.before) ?? null,
+            before_id: list.beforeId ?? null,
           },
           (value) =>
             recordsOf(value, "list_signature_requests").map((row) =>

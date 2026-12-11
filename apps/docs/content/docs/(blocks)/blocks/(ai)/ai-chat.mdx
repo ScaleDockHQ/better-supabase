@@ -15,25 +15,25 @@ here; another SDK can do the same through the same methods.
 better-supabase add ai-chat   # adds tenant, access and streams as well
 ```
 
-| Table                  | Holds                                                                                                |
-| ---------------------- | ---------------------------------------------------------------------------------------------------- |
-| `ai_projects`          | Folders of chats with shared instructions, per owner and tenant                                      |
-| `ai_chats`             | `title`, `model`, `visibility`, `pinned`, `archived_at`, `temporary`, the leaf and the active stream |
-| `ai_chat_participants` | Who a chat is shared with: users, teams, customers and external emails, as viewers or editors        |
-| `ai_chat_links`        | The live link of a chat: one salt per chat, rotatable                                                |
-| `ai_messages`          | The tree: `parent_id`, `role`, `author_id`, `parts` in the message format below, `native`, `status`  |
-| `ai_runs`              | One row per answer: model, status, token usage, the gateway's generation id and cost, the engine     |
-| `ai_run_steps`         | The progress of a long run, one row per step key                                                     |
-| `ai_harness_sessions`  | What a coding-agent harness keeps per chat: resume state, continue state and a lock (experimental)   |
-| `ai_sandboxes`         | Every sandbox or container a chat or harness started: provider, id, status, idle seconds, last use   |
-| `ai_tool_approvals`    | Approval requests for tool calls and the decision                                                    |
-| `ai_tool_policies`     | `auto`, `ask` or `deny` per tool and tenant                                                          |
-| `ai_pending_inputs`    | Questions a run asks the user, and the answer                                                        |
-| `ai_message_sources`   | Cited sources per message                                                                            |
-| `ai_message_feedback`  | Thumbs up or down per message and user                                                               |
-| `ai_chat_shares`       | Share links, stored as the SHA-256 of the token                                                      |
-| `ai_model_catalog`     | The models the app offers, with pricing and the plans that may use each                              |
-| `ai_moderation_events` | Flags, redactions and blocks with their category and score                                           |
+| Table                  | Holds                                                                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ai_projects`          | Folders of chats with shared instructions, per owner and tenant                                                                            |
+| `ai_chats`             | `title`, `model`, `visibility`, `pinned`, `archived_at`, `temporary`, the leaf and the active stream                                       |
+| `ai_chat_participants` | Who a chat is shared with: users, teams, customers and external emails, as viewers or editors                                              |
+| `ai_chat_links`        | The live link of a chat: one salt per chat, rotatable                                                                                      |
+| `ai_messages`          | The tree: `parent_id`, `role`, `author_id`, `parts` in the message format below, `native`, `status`                                        |
+| `ai_runs`              | One row per answer: tenant, model, provider, response model, finish reason, token counts, the gateway's generation id and cost, the engine |
+| `ai_run_steps`         | The progress of a long run, one row per step key                                                                                           |
+| `ai_harness_sessions`  | What a coding-agent harness keeps per chat: resume state, continue state and a lock (experimental)                                         |
+| `ai_sandboxes`         | Every sandbox or container a chat or harness started: provider, id, status, idle seconds, last use                                         |
+| `ai_tool_approvals`    | Approval requests for tool calls, the tenant and the decision                                                                              |
+| `ai_tool_policies`     | `auto`, `ask` or `deny` per tool and tenant                                                                                                |
+| `ai_pending_inputs`    | Questions a run asks the user, and the answer                                                                                              |
+| `ai_message_sources`   | Cited sources per message; only `http` and `https` URLs are kept                                                                           |
+| `ai_message_feedback`  | Thumbs up or down per message and user                                                                                                     |
+| `ai_chat_shares`       | Share links, stored as the SHA-256 of the token                                                                                            |
+| `ai_model_catalog`     | The models the app offers, with pricing and the plans that may use each                                                                    |
+| `ai_moderation_events` | Flags, redactions and blocks with their category and score, kept for `moderationRetention`                                                 |
 
 | Permission         | Lets a member                                                            | Default roles              |
 | ------------------ | ------------------------------------------------------------------------ | -------------------------- |
@@ -49,6 +49,17 @@ participating teams and anyone holding the live link). An organization member
 who is not a participant can't read a shared chat. Assistant
 messages, runs, approvals and the model catalog are written by the service
 role, so a client can't forge an answer.
+
+Runs, run steps and tool approvals outlive their chat. Deleting a chat sets
+their `chat_id` to null and keeps the tenant, the owner, the cost and who
+decided each approval, so the evidence of what the model did and spent stays.
+The data-lifecycle purge of a user or a tenant still deletes them.
+`purge_ai_moderation_events(batch)` deletes moderation events older than the
+`moderationRetention` option (`180 days` by default, the six months the EU AI
+Act asks a high-risk system to keep its logs); run it from a schedule.
+
+A source part whose URL is not `http` or `https` (a `javascript:` or `data:`
+link) is left out when the reply is saved, so a renderer never gets one.
 
 ## Server
 
@@ -328,14 +339,37 @@ const spend = await runs
     limit: 20,
   })
   .orThrow();
-// [{ userId, runs, failed, inputTokens, outputTokens, cachedInputTokens,
-//    costMicroUsd, lastRunAt }], most expensive first
+// [{ userId, runs, failed, inputTokens, outputTokens, cacheReadTokens,
+//    cacheWriteTokens, reasoningTokens, costMicroUsd, lastRunAt }],
+// most expensive first
 ```
 
 `since` counts runs that started at or after it and `until` runs that
-started before it. `limit` defaults to 50 and is at most 500. A usage key
-that is not a number counts as zero, and a run without a cost counts as 0
-micro-dollars.
+started before it. `limit` defaults to 50 and is at most 500. Runs of a
+deleted chat still count. A usage key that is not a number counts as zero,
+and a run without a cost counts as 0 micro-dollars.
+
+### Token counts
+
+A run keeps its tokens in typed columns named after the OpenTelemetry
+`gen_ai.usage.*` attributes, and `runs.get` and `runs.list` return them as
+`tokens`. `release_ai_chat_stream` and `set_ai_run_cost` copy them from the
+keys of the same names in the run's `usage` object, which `runRelease`,
+`gatewayRunRelease` and `costUsage` from `better-supabase/ai-sdk` write.
+
+| Column               | Usage key          | Attribute                               |
+| -------------------- | ------------------ | --------------------------------------- |
+| `input_tokens`       | `inputTokens`      | `gen_ai.usage.input_tokens`             |
+| `output_tokens`      | `outputTokens`     | `gen_ai.usage.output_tokens`            |
+| `cache_read_tokens`  | `cacheReadTokens`  | `gen_ai.usage.cache_read.input_tokens`  |
+| `cache_write_tokens` | `cacheWriteTokens` | `gen_ai.usage.cache_write.input_tokens` |
+| `reasoning_tokens`   | `reasoningTokens`  | `gen_ai.usage.reasoning.output_tokens`  |
+| `provider`           | `provider`         | `gen_ai.provider.name`                  |
+| `response_model`     | `responseModel`    | `gen_ai.response.model`                 |
+| `finish_reason`      | `finishReason`     | `gen_ai.response.finish_reasons`        |
+
+Input includes cached tokens and output includes reasoning tokens, as the
+attributes define them.
 
 ### Harness sessions
 

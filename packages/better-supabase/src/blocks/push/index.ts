@@ -26,6 +26,20 @@ export {
 } from "./push.ts";
 
 export {
+  vapidAuthorization,
+  webPush,
+  webPushChannel,
+  type VapidKeys,
+  type WebPush,
+  type WebPushChannelOptions,
+  type WebPushOptions,
+  type WebPushResult,
+  type WebPushSendOptions,
+  type WebPushSubscription,
+  type WebPushUrgency,
+} from "./web-push.ts";
+
+export {
   dbTransport,
   rpcTransport,
   sqlTransport,

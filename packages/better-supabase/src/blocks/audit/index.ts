@@ -29,6 +29,7 @@ export {
   exportAuditLog,
   purgeAuditLog,
   setAuditRetention,
+  ocsfClassOf,
   toOcsf,
 } from "./audit.ts";
 
@@ -39,6 +40,7 @@ export type {
   AuditRetentionSource,
   AuditSort,
   ExportAuditLogOptions,
+  OcsfClass,
   OcsfProduct,
   PurgeAuditLogOptions,
 } from "./audit.ts";

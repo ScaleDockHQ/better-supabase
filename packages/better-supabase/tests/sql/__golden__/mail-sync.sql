@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
--- @bsb-block mail-sync@2 managed
--- @bsb-hash sha256:5ae9f09b73746d0817ee5a3f92070873263a30792810e4e3fc92c1ca0491280f
+-- @bsb-block mail-sync@3 managed
+-- @bsb-hash sha256:fa5a8df87fa3b2cbfbf73f7c3378d2fe714cd975c2c044734f0cd362d349da51
 -- Gmail, Outlook and other mailboxes synced per member through their own OAuth grant: threads and messages linked to the people and companies they involve, logged as email activities, and a record of the mail members send, with opens and clicks per message and per template version.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -44,7 +44,7 @@ create table "better_supabase"."mail_threads" (
   "updated_at" timestamptz not null default now(),
   unique ("account_id", "external_id")
 );
-create index mail_threads_tenant_recent_idx on "better_supabase"."mail_threads" ("tenant_id", "last_message_at" desc);
+create index mail_threads_tenant_recent_idx on "better_supabase"."mail_threads" ("tenant_id", "last_message_at" desc, "id" desc);
 create index mail_threads_activity_idx on "better_supabase"."mail_threads" ("activity_id") where "activity_id" is not null;
 alter table "better_supabase"."mail_threads" enable row level security;
 revoke all on "better_supabase"."mail_threads" from public, anon, authenticated;
@@ -171,6 +171,13 @@ create policy bsb_mail_tracked_links_read on "better_supabase"."mail_tracked_lin
 create policy bsb_mail_tracking_events_read on "better_supabase"."mail_tracking_events"
   for select to authenticated
   using (exists (select 1 from "better_supabase"."mail_messages" y where y."id" = "message_id" and "better_supabase"."mail_thread_visible"(y."thread_id")));
+
+alter table "better_supabase"."mail_messages" add constraint "bsb_mail_sync_from_lower"
+  check ("from_address" = lower("from_address"));
+alter table "better_supabase"."mail_messages" add constraint "bsb_mail_sync_to_lower"
+  check ("to_addresses"::text = lower("to_addresses"::text));
+alter table "better_supabase"."mail_messages" add constraint "bsb_mail_sync_cc_lower"
+  check ("cc_addresses"::text = lower("cc_addresses"::text));
 
 -- Stores a message on its account: message is { externalId, threadId,
 -- messageId, direction, from: { address, name }, to, cc, subject, snippet,
@@ -626,7 +633,7 @@ grant execute on function "better_supabase"."unlink_mail_thread"(uuid, text, tex
 -- message first (ADR 1077). It runs as the caller. filters is { accountId
 -- (a value or a list), subjectType and subjectId (the records a thread is
 -- linked to), search (subject, snippet), sort (lastMessageAt, subject,
--- messageCount), direction, facet, count, limit, after, offset, paged, total,
+-- messageCount), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function "better_supabase"."page_mail_threads"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -641,7 +648,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 25), 1), 100);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -655,8 +661,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'MAIL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'MAIL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('accountId') then
@@ -714,7 +720,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -735,7 +741,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastMessageAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -756,7 +762,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastMessageAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -777,7 +783,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'subject' and coalesce(v_dir, 'asc') = 'asc' then
@@ -798,7 +804,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (lower(coalesce(x."subject", '')), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(coalesce(x."subject", '')) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'subject' and coalesce(v_dir, 'asc') = 'desc' then
@@ -819,7 +825,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (lower(coalesce(x."subject", '')) <= (v_after ->> 0)::text and ((lower(coalesce(x."subject", '')) < (v_after ->> 0)::text) or (lower(coalesce(x."subject", '')) = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(coalesce(x."subject", '')) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'messageCount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -840,7 +846,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."message_count" >= (v_after ->> 0)::integer and ((x."message_count" > (v_after ->> 0)::integer) or (x."message_count" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."message_count" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'messageCount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -861,7 +867,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."message_count", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."message_count" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -890,7 +896,7 @@ grant execute on function "better_supabase"."page_mail_threads"(uuid, jsonb) to 
 -- mail.manage, every member's (ADR 1077). It runs as the caller. filters is
 -- { status, provider, share, userId (each a value or a list), search
 -- (address), sort (address, createdAt), direction, facet, count, limit,
--- after, offset, paged, total, totalCap }.
+-- after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_mail_accounts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -904,7 +910,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -918,8 +923,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'MAIL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'MAIL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'provider', 'share') then
@@ -983,7 +988,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (lower(x."address"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."address") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -1006,7 +1011,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (lower(x."address") <= (v_after ->> 0)::text and ((lower(x."address") < (v_after ->> 0)::text) or (lower(x."address") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."address") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'address' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1029,7 +1034,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (lower(x."address"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."address") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'address' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1052,7 +1057,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (lower(x."address") <= (v_after ->> 0)::text and ((lower(x."address") < (v_after ->> 0)::text) or (lower(x."address") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."address") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1075,7 +1080,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1098,7 +1103,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1126,8 +1131,10 @@ revoke execute on function "better_supabase"."page_mail_accounts"(uuid, jsonb) f
 grant execute on function "better_supabase"."page_mail_accounts"(uuid, jsonb) to authenticated, service_role;
 
 -- A record's threads the caller can see, the latest message first. before
--- continues after the last thread of the previous page.
-create or replace function "better_supabase"."mail_threads_of"(subject_type text, subject_id text, before timestamptz, page_size integer)
+-- and before_id (the last thread's lastMessageAt and id) continue after the
+-- last thread of the previous page.
+
+create or replace function "better_supabase"."mail_threads_of"(subject_type text, subject_id text, before timestamptz, page_size integer, before_id uuid default null)
 returns jsonb
 language sql
 stable
@@ -1140,17 +1147,18 @@ as $$
     from "better_supabase"."mail_threads" x
     join "better_supabase"."mail_thread_subjects" s on s."thread_id" = x."id"
     where s."subject_type" = mail_threads_of.subject_type and s."subject_id" = mail_threads_of.subject_id
-      and (mail_threads_of.before is null or x."last_message_at" < mail_threads_of.before)
+      and (mail_threads_of.before is null or (x."last_message_at", x."id") < (mail_threads_of.before, coalesce(mail_threads_of.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by x."last_message_at" desc, x."id" desc
     limit least(greatest(coalesce(mail_threads_of.page_size, 25), 1), 100)
   ) p
 $$;
-revoke execute on function "better_supabase"."mail_threads_of"(text, text, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."mail_threads_of"(text, text, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."mail_threads_of"(text, text, timestamptz, integer, uuid) from public, anon;
+grant execute on function "better_supabase"."mail_threads_of"(text, text, timestamptz, integer, uuid) to authenticated, service_role;
 
 -- The threads the caller can see in a tenant, or in one mailbox, the
--- latest message first.
-create or replace function "better_supabase"."list_mail_threads"(tenant uuid, account uuid, before timestamptz, page_size integer)
+-- latest message first; before and before_id page back as in mail_threads_of.
+
+create or replace function "better_supabase"."list_mail_threads"(tenant uuid, account uuid, before timestamptz, page_size integer, before_id uuid default null)
 returns jsonb
 language sql
 stable
@@ -1163,13 +1171,13 @@ as $$
     from "better_supabase"."mail_threads" x
     where x."tenant_id" = list_mail_threads.tenant
       and (list_mail_threads.account is null or x."account_id" = list_mail_threads.account)
-      and (list_mail_threads.before is null or x."last_message_at" < list_mail_threads.before)
+      and (list_mail_threads.before is null or (x."last_message_at", x."id") < (list_mail_threads.before, coalesce(list_mail_threads.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by x."last_message_at" desc, x."id" desc
     limit least(greatest(coalesce(list_mail_threads.page_size, 25), 1), 100)
   ) p
 $$;
-revoke execute on function "better_supabase"."list_mail_threads"(uuid, uuid, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_mail_threads"(uuid, uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_mail_threads"(uuid, uuid, timestamptz, integer, uuid) from public, anon;
+grant execute on function "better_supabase"."list_mail_threads"(uuid, uuid, timestamptz, integer, uuid) to authenticated, service_role;
 
 -- A thread with its messages, oldest first; null when the caller can't see it.
 create or replace function "better_supabase"."get_mail_thread"(thread uuid)
@@ -1385,24 +1393,31 @@ create index "mail_tracked_links_tenant_idx" on "better_supabase"."mail_tracked_
 create index "mail_tracking_events_tenant_idx" on "better_supabase"."mail_tracking_events" ("tenant_id");
 create index "mail_thread_subjects_tenant_idx" on "better_supabase"."mail_thread_subjects" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."mail_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."mail_threads"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block-data mail-sync
--- @bsb-hash sha256:a455c51c4d5ee70107696c80dad74fd5dee24dfb085ce0167490dd90eb1ef9c4
+-- @bsb-hash sha256:aab0799680301f4c069c433816d1bf08c74a3b113b05b9e2fe6c09f0263afe71
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('mail-sync', 2, 'managed')
+values ('mail-sync', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
--- @bsb-block mail-sync@2 managed
--- @bsb-hash sha256:ccb1f25f7daab1cb2fdcc8d1e28061d7799cdfa9b8c764f07ebf029507ec5068
+-- @bsb-block mail-sync@3 managed
+-- @bsb-hash sha256:2df3da9dea105c2c0f12e23bc679c746735d8a089769a2807d4d05bbf5d42b32
 -- Gmail, Outlook and other mailboxes synced per member through their own OAuth grant: threads and messages linked to the people and companies they involve, logged as email activities, and a record of the mail members send, with opens and clicks per message and per template version.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1445,7 +1460,7 @@ create table "better_supabase"."mail_threads" (
   "updated_at" timestamptz not null default now(),
   unique ("account_id", "external_id")
 );
-create index mail_threads_tenant_recent_idx on "better_supabase"."mail_threads" ("tenant_id", "last_message_at" desc);
+create index mail_threads_tenant_recent_idx on "better_supabase"."mail_threads" ("tenant_id", "last_message_at" desc, "id" desc);
 create index mail_threads_activity_idx on "better_supabase"."mail_threads" ("activity_id") where "activity_id" is not null;
 alter table "better_supabase"."mail_threads" enable row level security;
 revoke all on "better_supabase"."mail_threads" from public, anon, authenticated;
@@ -1572,6 +1587,13 @@ create policy bsb_mail_tracked_links_read on "better_supabase"."mail_tracked_lin
 create policy bsb_mail_tracking_events_read on "better_supabase"."mail_tracking_events"
   for select to authenticated
   using (exists (select 1 from "better_supabase"."mail_messages" y where y."id" = "message_id" and "better_supabase"."mail_thread_visible"(y."thread_id")));
+
+alter table "better_supabase"."mail_messages" add constraint "bsb_mail_sync_from_lower"
+  check ("from_address" = lower("from_address"));
+alter table "better_supabase"."mail_messages" add constraint "bsb_mail_sync_to_lower"
+  check ("to_addresses"::text = lower("to_addresses"::text));
+alter table "better_supabase"."mail_messages" add constraint "bsb_mail_sync_cc_lower"
+  check ("cc_addresses"::text = lower("cc_addresses"::text));
 
 -- Stores a message on its account: message is { externalId, threadId,
 -- messageId, direction, from: { address, name }, to, cc, subject, snippet,
@@ -2133,7 +2155,7 @@ grant execute on function "better_supabase"."unlink_mail_thread"(uuid, text, tex
 -- message first (ADR 1077). It runs as the caller. filters is { accountId
 -- (a value or a list), subjectType and subjectId (the records a thread is
 -- linked to), search (subject, snippet), sort (lastMessageAt, subject,
--- messageCount), direction, facet, count, limit, after, offset, paged, total,
+-- messageCount), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function "better_supabase"."page_mail_threads"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -2148,7 +2170,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 25), 1), 100);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2162,8 +2183,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'MAIL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'MAIL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('accountId') then
@@ -2221,7 +2242,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -2242,7 +2263,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastMessageAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2263,7 +2284,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastMessageAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2284,7 +2305,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'subject' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2305,7 +2326,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (lower(coalesce(x."subject", '')), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(coalesce(x."subject", '')) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'subject' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2326,7 +2347,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (lower(coalesce(x."subject", '')) <= (v_after ->> 0)::text and ((lower(coalesce(x."subject", '')) < (v_after ->> 0)::text) or (lower(coalesce(x."subject", '')) = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(coalesce(x."subject", '')) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'messageCount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2347,7 +2368,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."message_count" >= (v_after ->> 0)::integer and ((x."message_count" > (v_after ->> 0)::integer) or (x."message_count" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."message_count" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'messageCount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2368,7 +2389,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."message_count", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."message_count" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2397,7 +2418,7 @@ grant execute on function "better_supabase"."page_mail_threads"(uuid, jsonb) to 
 -- mail.manage, every member's (ADR 1077). It runs as the caller. filters is
 -- { status, provider, share, userId (each a value or a list), search
 -- (address), sort (address, createdAt), direction, facet, count, limit,
--- after, offset, paged, total, totalCap }.
+-- after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_mail_accounts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -2411,7 +2432,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2425,8 +2445,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'MAIL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'MAIL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'provider', 'share') then
@@ -2490,7 +2510,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (lower(x."address"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."address") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -2513,7 +2533,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (lower(x."address") <= (v_after ->> 0)::text and ((lower(x."address") < (v_after ->> 0)::text) or (lower(x."address") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."address") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'address' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2536,7 +2556,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (lower(x."address"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."address") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'address' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2559,7 +2579,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (lower(x."address") <= (v_after ->> 0)::text and ((lower(x."address") < (v_after ->> 0)::text) or (lower(x."address") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."address") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2582,7 +2602,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2605,7 +2625,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2633,8 +2653,10 @@ revoke execute on function "better_supabase"."page_mail_accounts"(uuid, jsonb) f
 grant execute on function "better_supabase"."page_mail_accounts"(uuid, jsonb) to authenticated, service_role;
 
 -- A record's threads the caller can see, the latest message first. before
--- continues after the last thread of the previous page.
-create or replace function "better_supabase"."mail_threads_of"(subject_type text, subject_id text, before timestamptz, page_size integer)
+-- and before_id (the last thread's lastMessageAt and id) continue after the
+-- last thread of the previous page.
+
+create or replace function "better_supabase"."mail_threads_of"(subject_type text, subject_id text, before timestamptz, page_size integer, before_id uuid default null)
 returns jsonb
 language sql
 stable
@@ -2647,17 +2669,18 @@ as $$
     from "better_supabase"."mail_threads" x
     join "better_supabase"."mail_thread_subjects" s on s."thread_id" = x."id"
     where s."subject_type" = mail_threads_of.subject_type and s."subject_id" = mail_threads_of.subject_id
-      and (mail_threads_of.before is null or x."last_message_at" < mail_threads_of.before)
+      and (mail_threads_of.before is null or (x."last_message_at", x."id") < (mail_threads_of.before, coalesce(mail_threads_of.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by x."last_message_at" desc, x."id" desc
     limit least(greatest(coalesce(mail_threads_of.page_size, 25), 1), 100)
   ) p
 $$;
-revoke execute on function "better_supabase"."mail_threads_of"(text, text, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."mail_threads_of"(text, text, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."mail_threads_of"(text, text, timestamptz, integer, uuid) from public, anon;
+grant execute on function "better_supabase"."mail_threads_of"(text, text, timestamptz, integer, uuid) to authenticated, service_role;
 
 -- The threads the caller can see in a tenant, or in one mailbox, the
--- latest message first.
-create or replace function "better_supabase"."list_mail_threads"(tenant uuid, account uuid, before timestamptz, page_size integer)
+-- latest message first; before and before_id page back as in mail_threads_of.
+
+create or replace function "better_supabase"."list_mail_threads"(tenant uuid, account uuid, before timestamptz, page_size integer, before_id uuid default null)
 returns jsonb
 language sql
 stable
@@ -2670,13 +2693,13 @@ as $$
     from "better_supabase"."mail_threads" x
     where x."tenant_id" = list_mail_threads.tenant
       and (list_mail_threads.account is null or x."account_id" = list_mail_threads.account)
-      and (list_mail_threads.before is null or x."last_message_at" < list_mail_threads.before)
+      and (list_mail_threads.before is null or (x."last_message_at", x."id") < (list_mail_threads.before, coalesce(list_mail_threads.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by x."last_message_at" desc, x."id" desc
     limit least(greatest(coalesce(list_mail_threads.page_size, 25), 1), 100)
   ) p
 $$;
-revoke execute on function "better_supabase"."list_mail_threads"(uuid, uuid, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_mail_threads"(uuid, uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_mail_threads"(uuid, uuid, timestamptz, integer, uuid) from public, anon;
+grant execute on function "better_supabase"."list_mail_threads"(uuid, uuid, timestamptz, integer, uuid) to authenticated, service_role;
 
 -- A thread with its messages, oldest first; null when the caller can't see it.
 create or replace function "better_supabase"."get_mail_thread"(thread uuid)
@@ -2892,6 +2915,13 @@ create index "mail_tracked_links_tenant_idx" on "better_supabase"."mail_tracked_
 create index "mail_tracking_events_tenant_idx" on "better_supabase"."mail_tracking_events" ("tenant_id");
 create index "mail_thread_subjects_tenant_idx" on "better_supabase"."mail_thread_subjects" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."mail_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."mail_threads"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.mail_threads deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"mail_thread","event_prefix":"mail_thread"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.mail_accounts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"mail_account","event_prefix":"mail_account"}');
@@ -2900,21 +2930,21 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block-data mail-sync
--- @bsb-hash sha256:a455c51c4d5ee70107696c80dad74fd5dee24dfb085ce0167490dd90eb1ef9c4
+-- @bsb-hash sha256:aab0799680301f4c069c433816d1bf08c74a3b113b05b9e2fe6c09f0263afe71
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('mail-sync', 2, 'managed')
+values ('mail-sync', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
--- @bsb-block mail-sync@2 managed
--- @bsb-hash sha256:731e02d5726523db10dcb7e7f573d8293de4bb1c199f4f6624a2bcb2ffc48d81
+-- @bsb-block mail-sync@3 managed
+-- @bsb-hash sha256:37c55168ea140ee825b1e40d00e0f663512678bf29bde6d9ca11452bed4d45f5
 -- Gmail, Outlook and other mailboxes synced per member through their own OAuth grant: threads and messages linked to the people and companies they involve, logged as email activities, and a record of the mail members send, with opens and clicks per message and per template version.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2962,7 +2992,7 @@ create table "app_private"."mail_threads" (
   "updated_at" timestamptz not null default now(),
   unique ("account_id", "external_id")
 );
-create index mail_threads_tenant_recent_idx on "app_private"."mail_threads" ("tenant_id", "last_message_at" desc);
+create index mail_threads_tenant_recent_idx on "app_private"."mail_threads" ("tenant_id", "last_message_at" desc, "id" desc);
 create index mail_threads_activity_idx on "app_private"."mail_threads" ("activity_id") where "activity_id" is not null;
 alter table "app_private"."mail_threads" enable row level security;
 revoke all on "app_private"."mail_threads" from public, anon, authenticated;
@@ -3089,6 +3119,13 @@ create policy bsb_mail_tracked_links_read on "app_private"."mail_tracked_links"
 create policy bsb_mail_tracking_events_read on "app_private"."mail_tracking_events"
   for select to authenticated
   using (exists (select 1 from "app_private"."mail_messages" y where y."id" = "message_id" and "app_private"."mail_thread_visible"(y."thread_id")));
+
+alter table "app_private"."mail_messages" add constraint "bsb_mail_sync_from_lower"
+  check ("from_address" = lower("from_address"));
+alter table "app_private"."mail_messages" add constraint "bsb_mail_sync_to_lower"
+  check ("to_addresses"::text = lower("to_addresses"::text));
+alter table "app_private"."mail_messages" add constraint "bsb_mail_sync_cc_lower"
+  check ("cc_addresses"::text = lower("cc_addresses"::text));
 
 -- Stores a message on its account: message is { externalId, threadId,
 -- messageId, direction, from: { address, name }, to, cc, subject, snippet,
@@ -3544,7 +3581,7 @@ grant execute on function "app_private"."unlink_mail_thread"(uuid, text, text) t
 -- message first (ADR 1077). It runs as the caller. filters is { accountId
 -- (a value or a list), subjectType and subjectId (the records a thread is
 -- linked to), search (subject, snippet), sort (lastMessageAt, subject,
--- messageCount), direction, facet, count, limit, after, offset, paged, total,
+-- messageCount), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function "app_private"."page_mail_threads"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -3559,7 +3596,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 25), 1), 100);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -3573,8 +3609,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'MAIL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'MAIL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('accountId') then
@@ -3632,7 +3668,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -3653,7 +3689,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastMessageAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3674,7 +3710,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastMessageAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3695,7 +3731,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'subject' and coalesce(v_dir, 'asc') = 'asc' then
@@ -3716,7 +3752,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (lower(coalesce(x."subject", '')), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(coalesce(x."subject", '')) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'subject' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3737,7 +3773,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (lower(coalesce(x."subject", '')) <= (v_after ->> 0)::text and ((lower(coalesce(x."subject", '')) < (v_after ->> 0)::text) or (lower(coalesce(x."subject", '')) = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(coalesce(x."subject", '')) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'messageCount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3758,7 +3794,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."message_count" >= (v_after ->> 0)::integer and ((x."message_count" > (v_after ->> 0)::integer) or (x."message_count" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."message_count" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'messageCount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3779,7 +3815,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."message_count", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."message_count" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -3808,7 +3844,7 @@ grant execute on function "app_private"."page_mail_threads"(uuid, jsonb) to auth
 -- mail.manage, every member's (ADR 1077). It runs as the caller. filters is
 -- { status, provider, share, userId (each a value or a list), search
 -- (address), sort (address, createdAt), direction, facet, count, limit,
--- after, offset, paged, total, totalCap }.
+-- after, paged, total, totalCap }.
 create or replace function "app_private"."page_mail_accounts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -3822,7 +3858,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -3836,8 +3871,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'MAIL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'MAIL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'provider', 'share') then
@@ -3901,7 +3936,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (lower(x."address"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."address") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -3924,7 +3959,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (lower(x."address") <= (v_after ->> 0)::text and ((lower(x."address") < (v_after ->> 0)::text) or (lower(x."address") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."address") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'address' and coalesce(v_dir, 'asc') = 'asc' then
@@ -3947,7 +3982,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (lower(x."address"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."address") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'address' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3970,7 +4005,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (lower(x."address") <= (v_after ->> 0)::text and ((lower(x."address") < (v_after ->> 0)::text) or (lower(x."address") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."address") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3993,7 +4028,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4016,7 +4051,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -4044,8 +4079,10 @@ revoke execute on function "app_private"."page_mail_accounts"(uuid, jsonb) from 
 grant execute on function "app_private"."page_mail_accounts"(uuid, jsonb) to authenticated, service_role;
 
 -- A record's threads the caller can see, the latest message first. before
--- continues after the last thread of the previous page.
-create or replace function "app_private"."mail_threads_of"(subject_type text, subject_id text, before timestamptz, page_size integer)
+-- and before_id (the last thread's lastMessageAt and id) continue after the
+-- last thread of the previous page.
+
+create or replace function "app_private"."mail_threads_of"(subject_type text, subject_id text, before timestamptz, page_size integer, before_id uuid default null)
 returns jsonb
 language sql
 stable
@@ -4058,17 +4095,18 @@ as $$
     from "app_private"."mail_threads" x
     join "app_private"."mail_thread_subjects" s on s."thread_id" = x."id"
     where s."subject_type" = mail_threads_of.subject_type and s."subject_id" = mail_threads_of.subject_id
-      and (mail_threads_of.before is null or x."last_message_at" < mail_threads_of.before)
+      and (mail_threads_of.before is null or (x."last_message_at", x."id") < (mail_threads_of.before, coalesce(mail_threads_of.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by x."last_message_at" desc, x."id" desc
     limit least(greatest(coalesce(mail_threads_of.page_size, 25), 1), 100)
   ) p
 $$;
-revoke execute on function "app_private"."mail_threads_of"(text, text, timestamptz, integer) from public, anon;
-grant execute on function "app_private"."mail_threads_of"(text, text, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "app_private"."mail_threads_of"(text, text, timestamptz, integer, uuid) from public, anon;
+grant execute on function "app_private"."mail_threads_of"(text, text, timestamptz, integer, uuid) to authenticated, service_role;
 
 -- The threads the caller can see in a tenant, or in one mailbox, the
--- latest message first.
-create or replace function "app_private"."list_mail_threads"(tenant uuid, account uuid, before timestamptz, page_size integer)
+-- latest message first; before and before_id page back as in mail_threads_of.
+
+create or replace function "app_private"."list_mail_threads"(tenant uuid, account uuid, before timestamptz, page_size integer, before_id uuid default null)
 returns jsonb
 language sql
 stable
@@ -4081,13 +4119,13 @@ as $$
     from "app_private"."mail_threads" x
     where x."tenant_id" = list_mail_threads.tenant
       and (list_mail_threads.account is null or x."account_id" = list_mail_threads.account)
-      and (list_mail_threads.before is null or x."last_message_at" < list_mail_threads.before)
+      and (list_mail_threads.before is null or (x."last_message_at", x."id") < (list_mail_threads.before, coalesce(list_mail_threads.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by x."last_message_at" desc, x."id" desc
     limit least(greatest(coalesce(list_mail_threads.page_size, 25), 1), 100)
   ) p
 $$;
-revoke execute on function "app_private"."list_mail_threads"(uuid, uuid, timestamptz, integer) from public, anon;
-grant execute on function "app_private"."list_mail_threads"(uuid, uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "app_private"."list_mail_threads"(uuid, uuid, timestamptz, integer, uuid) from public, anon;
+grant execute on function "app_private"."list_mail_threads"(uuid, uuid, timestamptz, integer, uuid) to authenticated, service_role;
 
 -- A thread with its messages, oldest first; null when the caller can't see it.
 create or replace function "app_private"."get_mail_thread"(thread uuid)
@@ -4303,24 +4341,31 @@ create index "mail_tracked_links_tenant_idx" on "app_private"."mail_tracked_link
 create index "mail_tracking_events_tenant_idx" on "app_private"."mail_tracking_events" ("tenant_id");
 create index "mail_thread_subjects_tenant_idx" on "app_private"."mail_thread_subjects" ("tenant_id");
 
+create trigger bsb_updated_at before update on "app_private"."mail_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."mail_threads"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block-data mail-sync
--- @bsb-hash sha256:a455c51c4d5ee70107696c80dad74fd5dee24dfb085ce0167490dd90eb1ef9c4
+-- @bsb-hash sha256:aab0799680301f4c069c433816d1bf08c74a3b113b05b9e2fe6c09f0263afe71
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('mail-sync', 2, 'managed')
+values ('mail-sync', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
--- @bsb-block mail-sync@2 managed
--- @bsb-hash sha256:1a936a545e77149a71f58cae17b158d06a511af8596bf50d8ed536bee038bbcb
+-- @bsb-block mail-sync@3 managed
+-- @bsb-hash sha256:a0f3401a77b20914d9c69c5c7c59c2f72ea90267293b6a829b738e6fddba6200
 -- Gmail, Outlook and other mailboxes synced per member through their own OAuth grant: threads and messages linked to the people and companies they involve, logged as email activities, and a record of the mail members send, with opens and clicks per message and per template version.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4363,7 +4408,7 @@ create table "better_supabase"."mail_threads" (
   "updated_at" timestamptz not null default now(),
   unique ("account_id", "external_id")
 );
-create index mail_threads_tenant_recent_idx on "better_supabase"."mail_threads" ("tenant_id", "last_message_at" desc);
+create index mail_threads_tenant_recent_idx on "better_supabase"."mail_threads" ("tenant_id", "last_message_at" desc, "id" desc);
 create index mail_threads_activity_idx on "better_supabase"."mail_threads" ("activity_id") where "activity_id" is not null;
 alter table "better_supabase"."mail_threads" enable row level security;
 revoke all on "better_supabase"."mail_threads" from public, anon, authenticated;
@@ -4490,6 +4535,13 @@ create policy bsb_mail_tracked_links_read on "better_supabase"."mail_tracked_lin
 create policy bsb_mail_tracking_events_read on "better_supabase"."mail_tracking_events"
   for select to authenticated
   using (exists (select 1 from "better_supabase"."mail_messages" y where y."id" = "message_id" and "better_supabase"."mail_thread_visible"(y."thread_id")));
+
+alter table "better_supabase"."mail_messages" add constraint "bsb_mail_sync_from_lower"
+  check ("from_address" = lower("from_address"));
+alter table "better_supabase"."mail_messages" add constraint "bsb_mail_sync_to_lower"
+  check ("to_addresses"::text = lower("to_addresses"::text));
+alter table "better_supabase"."mail_messages" add constraint "bsb_mail_sync_cc_lower"
+  check ("cc_addresses"::text = lower("cc_addresses"::text));
 
 -- Stores a message on its account: message is { externalId, threadId,
 -- messageId, direction, from: { address, name }, to, cc, subject, snippet,
@@ -4945,7 +4997,7 @@ grant execute on function "better_supabase"."unlink_mail_thread"(uuid, text, tex
 -- message first (ADR 1077). It runs as the caller. filters is { accountId
 -- (a value or a list), subjectType and subjectId (the records a thread is
 -- linked to), search (subject, snippet), sort (lastMessageAt, subject,
--- messageCount), direction, facet, count, limit, after, offset, paged, total,
+-- messageCount), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function "better_supabase"."page_mail_threads"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -4960,7 +5012,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 25), 1), 100);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -4974,8 +5025,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'MAIL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'MAIL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('accountId') then
@@ -5033,7 +5084,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -5054,7 +5105,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastMessageAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -5075,7 +5126,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastMessageAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -5096,7 +5147,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'subject' and coalesce(v_dir, 'asc') = 'asc' then
@@ -5117,7 +5168,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (lower(coalesce(x."subject", '')), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(coalesce(x."subject", '')) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'subject' and coalesce(v_dir, 'asc') = 'desc' then
@@ -5138,7 +5189,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (lower(coalesce(x."subject", '')) <= (v_after ->> 0)::text and ((lower(coalesce(x."subject", '')) < (v_after ->> 0)::text) or (lower(coalesce(x."subject", '')) = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(coalesce(x."subject", '')) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'messageCount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -5159,7 +5210,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."message_count" >= (v_after ->> 0)::integer and ((x."message_count" > (v_after ->> 0)::integer) or (x."message_count" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."message_count" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'messageCount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -5180,7 +5231,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."message_count", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."message_count" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -5209,7 +5260,7 @@ grant execute on function "better_supabase"."page_mail_threads"(uuid, jsonb) to 
 -- mail.manage, every member's (ADR 1077). It runs as the caller. filters is
 -- { status, provider, share, userId (each a value or a list), search
 -- (address), sort (address, createdAt), direction, facet, count, limit,
--- after, offset, paged, total, totalCap }.
+-- after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_mail_accounts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -5223,7 +5274,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -5237,8 +5287,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'MAIL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'MAIL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'provider', 'share') then
@@ -5302,7 +5352,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (lower(x."address"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."address") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -5325,7 +5375,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (lower(x."address") <= (v_after ->> 0)::text and ((lower(x."address") < (v_after ->> 0)::text) or (lower(x."address") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."address") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'address' and coalesce(v_dir, 'asc') = 'asc' then
@@ -5348,7 +5398,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (lower(x."address"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."address") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'address' and coalesce(v_dir, 'asc') = 'desc' then
@@ -5371,7 +5421,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (lower(x."address") <= (v_after ->> 0)::text and ((lower(x."address") < (v_after ->> 0)::text) or (lower(x."address") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."address") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -5394,7 +5444,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -5417,7 +5467,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -5445,8 +5495,10 @@ revoke execute on function "better_supabase"."page_mail_accounts"(uuid, jsonb) f
 grant execute on function "better_supabase"."page_mail_accounts"(uuid, jsonb) to authenticated, service_role;
 
 -- A record's threads the caller can see, the latest message first. before
--- continues after the last thread of the previous page.
-create or replace function "better_supabase"."mail_threads_of"(subject_type text, subject_id text, before timestamptz, page_size integer)
+-- and before_id (the last thread's lastMessageAt and id) continue after the
+-- last thread of the previous page.
+
+create or replace function "better_supabase"."mail_threads_of"(subject_type text, subject_id text, before timestamptz, page_size integer, before_id uuid default null)
 returns jsonb
 language sql
 stable
@@ -5459,17 +5511,18 @@ as $$
     from "better_supabase"."mail_threads" x
     join "better_supabase"."mail_thread_subjects" s on s."thread_id" = x."id"
     where s."subject_type" = mail_threads_of.subject_type and s."subject_id" = mail_threads_of.subject_id
-      and (mail_threads_of.before is null or x."last_message_at" < mail_threads_of.before)
+      and (mail_threads_of.before is null or (x."last_message_at", x."id") < (mail_threads_of.before, coalesce(mail_threads_of.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by x."last_message_at" desc, x."id" desc
     limit least(greatest(coalesce(mail_threads_of.page_size, 25), 1), 100)
   ) p
 $$;
-revoke execute on function "better_supabase"."mail_threads_of"(text, text, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."mail_threads_of"(text, text, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."mail_threads_of"(text, text, timestamptz, integer, uuid) from public, anon;
+grant execute on function "better_supabase"."mail_threads_of"(text, text, timestamptz, integer, uuid) to authenticated, service_role;
 
 -- The threads the caller can see in a tenant, or in one mailbox, the
--- latest message first.
-create or replace function "better_supabase"."list_mail_threads"(tenant uuid, account uuid, before timestamptz, page_size integer)
+-- latest message first; before and before_id page back as in mail_threads_of.
+
+create or replace function "better_supabase"."list_mail_threads"(tenant uuid, account uuid, before timestamptz, page_size integer, before_id uuid default null)
 returns jsonb
 language sql
 stable
@@ -5482,13 +5535,13 @@ as $$
     from "better_supabase"."mail_threads" x
     where x."tenant_id" = list_mail_threads.tenant
       and (list_mail_threads.account is null or x."account_id" = list_mail_threads.account)
-      and (list_mail_threads.before is null or x."last_message_at" < list_mail_threads.before)
+      and (list_mail_threads.before is null or (x."last_message_at", x."id") < (list_mail_threads.before, coalesce(list_mail_threads.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by x."last_message_at" desc, x."id" desc
     limit least(greatest(coalesce(list_mail_threads.page_size, 25), 1), 100)
   ) p
 $$;
-revoke execute on function "better_supabase"."list_mail_threads"(uuid, uuid, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_mail_threads"(uuid, uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_mail_threads"(uuid, uuid, timestamptz, integer, uuid) from public, anon;
+grant execute on function "better_supabase"."list_mail_threads"(uuid, uuid, timestamptz, integer, uuid) to authenticated, service_role;
 
 -- A thread with its messages, oldest first; null when the caller can't see it.
 create or replace function "better_supabase"."get_mail_thread"(thread uuid)
@@ -5704,6 +5757,13 @@ create index "mail_tracked_links_tenant_idx" on "better_supabase"."mail_tracked_
 create index "mail_tracking_events_tenant_idx" on "better_supabase"."mail_tracking_events" ("tenant_id");
 create index "mail_thread_subjects_tenant_idx" on "better_supabase"."mail_thread_subjects" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."mail_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."mail_threads"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.mail-sync.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5840,25 +5900,25 @@ as $$ select "better_supabase"."page_mail_accounts"($1, $2) $$;
 revoke execute on function "api"."page_mail_accounts"(uuid, jsonb) from public, anon;
 grant execute on function "api"."page_mail_accounts"(uuid, jsonb) to authenticated, service_role;
 
-create or replace function "api"."mail_threads_of"(subject_type text, subject_id text, before timestamptz, page_size integer)
+create or replace function "api"."mail_threads_of"(subject_type text, subject_id text, before timestamptz, page_size integer, before_id uuid default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."mail_threads_of"($1, $2, $3, $4) $$;
-revoke execute on function "api"."mail_threads_of"(text, text, timestamptz, integer) from public, anon;
-grant execute on function "api"."mail_threads_of"(text, text, timestamptz, integer) to authenticated, service_role;
+as $$ select "better_supabase"."mail_threads_of"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."mail_threads_of"(text, text, timestamptz, integer, uuid) from public, anon;
+grant execute on function "api"."mail_threads_of"(text, text, timestamptz, integer, uuid) to authenticated, service_role;
 
-create or replace function "api"."list_mail_threads"(tenant uuid, account uuid, before timestamptz, page_size integer)
+create or replace function "api"."list_mail_threads"(tenant uuid, account uuid, before timestamptz, page_size integer, before_id uuid default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."list_mail_threads"($1, $2, $3, $4) $$;
-revoke execute on function "api"."list_mail_threads"(uuid, uuid, timestamptz, integer) from public, anon;
-grant execute on function "api"."list_mail_threads"(uuid, uuid, timestamptz, integer) to authenticated, service_role;
+as $$ select "better_supabase"."list_mail_threads"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."list_mail_threads"(uuid, uuid, timestamptz, integer, uuid) from public, anon;
+grant execute on function "api"."list_mail_threads"(uuid, uuid, timestamptz, integer, uuid) to authenticated, service_role;
 
 create or replace function "api"."get_mail_thread"(thread uuid)
 returns jsonb
@@ -5892,21 +5952,21 @@ grant execute on function "api"."mail_template_stats"(uuid, timestamptz) to auth
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block-data mail-sync
--- @bsb-hash sha256:a455c51c4d5ee70107696c80dad74fd5dee24dfb085ce0167490dd90eb1ef9c4
+-- @bsb-hash sha256:aab0799680301f4c069c433816d1bf08c74a3b113b05b9e2fe6c09f0263afe71
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('mail-sync', 2, 'managed')
+values ('mail-sync', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
--- @bsb-block mail-sync@2 managed
--- @bsb-hash sha256:f5b54c6be290926dc93f443ef0de7131d0eb671098d478ede6754a79ebb06b18
+-- @bsb-block mail-sync@3 managed
+-- @bsb-hash sha256:eb86c98f37c0ea128414e9e6e275f70a8f977ed188ddd34101b42d1eadab5485
 -- Gmail, Outlook and other mailboxes synced per member through their own OAuth grant: threads and messages linked to the people and companies they involve, logged as email activities, and a record of the mail members send, with opens and clicks per message and per template version.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5946,7 +6006,7 @@ alter table "better_supabase"."mail_threads" add column if not exists "activity_
 alter table "better_supabase"."mail_threads" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."mail_threads" add column if not exists "updated_at" timestamptz not null default now();
 create unique index if not exists "bsb_mail_threads_external_key" on "better_supabase"."mail_threads" ("account_id", "external_id");
-create index if not exists mail_threads_tenant_recent_idx on "better_supabase"."mail_threads" ("tenant_id", "last_message_at" desc);
+create index if not exists mail_threads_tenant_recent_idx on "better_supabase"."mail_threads" ("tenant_id", "last_message_at" desc, "id" desc);
 create index if not exists mail_threads_activity_idx on "better_supabase"."mail_threads" ("activity_id") where "activity_id" is not null;
 alter table "better_supabase"."mail_threads" enable row level security;
 grant select on "better_supabase"."mail_threads" to authenticated;
@@ -6062,6 +6122,7 @@ create policy bsb_mail_tracked_links_select on "better_supabase"."mail_tracked_l
 create policy bsb_mail_tracking_events_select on "better_supabase"."mail_tracking_events"
   for select to authenticated
   using (exists (select 1 from "better_supabase"."mail_messages" y where y."id" = "message_id" and "better_supabase"."mail_thread_visible"(y."thread_id")));
+
 
 -- Stores a message on its account: message is { externalId, threadId,
 -- messageId, direction, from: { address, name }, to, cc, subject, snippet,
@@ -6517,7 +6578,7 @@ grant execute on function "better_supabase"."unlink_mail_thread"(uuid, text, tex
 -- message first (ADR 1077). It runs as the caller. filters is { accountId
 -- (a value or a list), subjectType and subjectId (the records a thread is
 -- linked to), search (subject, snippet), sort (lastMessageAt, subject,
--- messageCount), direction, facet, count, limit, after, offset, paged, total,
+-- messageCount), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function "better_supabase"."page_mail_threads"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -6532,7 +6593,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 25), 1), 100);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -6546,8 +6606,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'MAIL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'MAIL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('accountId') then
@@ -6605,7 +6665,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -6626,7 +6686,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastMessageAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -6647,7 +6707,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastMessageAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -6668,7 +6728,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'subject' and coalesce(v_dir, 'asc') = 'asc' then
@@ -6689,7 +6749,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (lower(coalesce(x."subject", '')), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(coalesce(x."subject", '')) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'subject' and coalesce(v_dir, 'asc') = 'desc' then
@@ -6710,7 +6770,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (lower(coalesce(x."subject", '')) <= (v_after ->> 0)::text and ((lower(coalesce(x."subject", '')) < (v_after ->> 0)::text) or (lower(coalesce(x."subject", '')) = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(coalesce(x."subject", '')) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'messageCount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -6731,7 +6791,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."message_count" >= (v_after ->> 0)::integer and ((x."message_count" > (v_after ->> 0)::integer) or (x."message_count" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."message_count" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'messageCount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -6752,7 +6812,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."message_count", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."message_count" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -6781,7 +6841,7 @@ grant execute on function "better_supabase"."page_mail_threads"(uuid, jsonb) to 
 -- mail.manage, every member's (ADR 1077). It runs as the caller. filters is
 -- { status, provider, share, userId (each a value or a list), search
 -- (address), sort (address, createdAt), direction, facet, count, limit,
--- after, offset, paged, total, totalCap }.
+-- after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_mail_accounts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -6795,7 +6855,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -6809,8 +6868,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'MAIL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'MAIL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'provider', 'share') then
@@ -6874,7 +6933,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (lower(x."address"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."address") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -6897,7 +6956,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (lower(x."address") <= (v_after ->> 0)::text and ((lower(x."address") < (v_after ->> 0)::text) or (lower(x."address") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."address") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'address' and coalesce(v_dir, 'asc') = 'asc' then
@@ -6920,7 +6979,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (lower(x."address"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."address") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'address' and coalesce(v_dir, 'asc') = 'desc' then
@@ -6943,7 +7002,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (lower(x."address") <= (v_after ->> 0)::text and ((lower(x."address") < (v_after ->> 0)::text) or (lower(x."address") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."address") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -6966,7 +7025,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -6989,7 +7048,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -7017,8 +7076,10 @@ revoke execute on function "better_supabase"."page_mail_accounts"(uuid, jsonb) f
 grant execute on function "better_supabase"."page_mail_accounts"(uuid, jsonb) to authenticated, service_role;
 
 -- A record's threads the caller can see, the latest message first. before
--- continues after the last thread of the previous page.
-create or replace function "better_supabase"."mail_threads_of"(subject_type text, subject_id text, before timestamptz, page_size integer)
+-- and before_id (the last thread's lastMessageAt and id) continue after the
+-- last thread of the previous page.
+
+create or replace function "better_supabase"."mail_threads_of"(subject_type text, subject_id text, before timestamptz, page_size integer, before_id uuid default null)
 returns jsonb
 language sql
 stable
@@ -7031,17 +7092,18 @@ as $$
     from "better_supabase"."mail_threads" x
     join "better_supabase"."mail_thread_subjects" s on s."thread_id" = x."id"
     where s."subject_type" = mail_threads_of.subject_type and s."subject_id" = mail_threads_of.subject_id
-      and (mail_threads_of.before is null or x."last_message_at" < mail_threads_of.before)
+      and (mail_threads_of.before is null or (x."last_message_at", x."id") < (mail_threads_of.before, coalesce(mail_threads_of.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by x."last_message_at" desc, x."id" desc
     limit least(greatest(coalesce(mail_threads_of.page_size, 25), 1), 100)
   ) p
 $$;
-revoke execute on function "better_supabase"."mail_threads_of"(text, text, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."mail_threads_of"(text, text, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."mail_threads_of"(text, text, timestamptz, integer, uuid) from public, anon;
+grant execute on function "better_supabase"."mail_threads_of"(text, text, timestamptz, integer, uuid) to authenticated, service_role;
 
 -- The threads the caller can see in a tenant, or in one mailbox, the
--- latest message first.
-create or replace function "better_supabase"."list_mail_threads"(tenant uuid, account uuid, before timestamptz, page_size integer)
+-- latest message first; before and before_id page back as in mail_threads_of.
+
+create or replace function "better_supabase"."list_mail_threads"(tenant uuid, account uuid, before timestamptz, page_size integer, before_id uuid default null)
 returns jsonb
 language sql
 stable
@@ -7054,13 +7116,13 @@ as $$
     from "better_supabase"."mail_threads" x
     where x."tenant_id" = list_mail_threads.tenant
       and (list_mail_threads.account is null or x."account_id" = list_mail_threads.account)
-      and (list_mail_threads.before is null or x."last_message_at" < list_mail_threads.before)
+      and (list_mail_threads.before is null or (x."last_message_at", x."id") < (list_mail_threads.before, coalesce(list_mail_threads.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by x."last_message_at" desc, x."id" desc
     limit least(greatest(coalesce(list_mail_threads.page_size, 25), 1), 100)
   ) p
 $$;
-revoke execute on function "better_supabase"."list_mail_threads"(uuid, uuid, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_mail_threads"(uuid, uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_mail_threads"(uuid, uuid, timestamptz, integer, uuid) from public, anon;
+grant execute on function "better_supabase"."list_mail_threads"(uuid, uuid, timestamptz, integer, uuid) to authenticated, service_role;
 
 -- A thread with its messages, oldest first; null when the caller can't see it.
 create or replace function "better_supabase"."get_mail_thread"(thread uuid)
@@ -7276,24 +7338,31 @@ create index if not exists "mail_tracked_links_tenant_idx" on "better_supabase".
 create index if not exists "mail_tracking_events_tenant_idx" on "better_supabase"."mail_tracking_events" ("tenant_id");
 create index if not exists "mail_thread_subjects_tenant_idx" on "better_supabase"."mail_thread_subjects" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."mail_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."mail_threads"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block-data mail-sync
--- @bsb-hash sha256:a455c51c4d5ee70107696c80dad74fd5dee24dfb085ce0167490dd90eb1ef9c4
+-- @bsb-hash sha256:aab0799680301f4c069c433816d1bf08c74a3b113b05b9e2fe6c09f0263afe71
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('mail-sync', 2, 'managed')
+values ('mail-sync', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
--- @bsb-block mail-sync@2 managed
--- @bsb-hash sha256:232d25777577b46faff0adea899213a8fcb5ece778ac5fdace795701ec1ba6cb
+-- @bsb-block mail-sync@3 managed
+-- @bsb-hash sha256:9bd39cf7d6034ea5a0663fc581bf3b1edbe3442d7aa3ed1fee2ecd78cb22dd08
 -- Gmail, Outlook and other mailboxes synced per member through their own OAuth grant: threads and messages linked to the people and companies they involve, logged as email activities, and a record of the mail members send, with opens and clicks per message and per template version.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7336,7 +7405,7 @@ create table "better_supabase"."mail_threads" (
   "updated_at" timestamptz not null default now(),
   unique ("account_id", "external_id")
 );
-create index mail_threads_tenant_recent_idx on "better_supabase"."mail_threads" ("org_id", "last_message_at" desc);
+create index mail_threads_tenant_recent_idx on "better_supabase"."mail_threads" ("org_id", "last_message_at" desc, "id" desc);
 create index mail_threads_activity_idx on "better_supabase"."mail_threads" ("activity_id") where "activity_id" is not null;
 alter table "better_supabase"."mail_threads" enable row level security;
 revoke all on "better_supabase"."mail_threads" from public, anon, authenticated;
@@ -7463,6 +7532,13 @@ create policy bsb_mail_tracked_links_read on "better_supabase"."mail_tracked_lin
 create policy bsb_mail_tracking_events_read on "better_supabase"."mail_tracking_events"
   for select to authenticated
   using (exists (select 1 from "better_supabase"."mail_messages" y where y."id" = "message_id" and "better_supabase"."mail_thread_visible"(y."thread_id")));
+
+alter table "better_supabase"."mail_messages" add constraint "bsb_mail_sync_from_lower"
+  check ("from_address" = lower("from_address"));
+alter table "better_supabase"."mail_messages" add constraint "bsb_mail_sync_to_lower"
+  check ("to_addresses"::text = lower("to_addresses"::text));
+alter table "better_supabase"."mail_messages" add constraint "bsb_mail_sync_cc_lower"
+  check ("cc_addresses"::text = lower("cc_addresses"::text));
 
 -- Stores a message on its account: message is { externalId, threadId,
 -- messageId, direction, from: { address, name }, to, cc, subject, snippet,
@@ -7918,7 +7994,7 @@ grant execute on function "better_supabase"."unlink_mail_thread"(uuid, text, tex
 -- message first (ADR 1077). It runs as the caller. filters is { accountId
 -- (a value or a list), subjectType and subjectId (the records a thread is
 -- linked to), search (subject, snippet), sort (lastMessageAt, subject,
--- messageCount), direction, facet, count, limit, after, offset, paged, total,
+-- messageCount), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function "better_supabase"."page_mail_threads"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -7933,7 +8009,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 25), 1), 100);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -7947,8 +8022,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'MAIL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'MAIL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('accountId') then
@@ -8006,7 +8081,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -8027,7 +8102,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastMessageAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -8048,7 +8123,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastMessageAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -8069,7 +8144,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'subject' and coalesce(v_dir, 'asc') = 'asc' then
@@ -8090,7 +8165,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (lower(coalesce(x."subject", '')), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(coalesce(x."subject", '')) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'subject' and coalesce(v_dir, 'asc') = 'desc' then
@@ -8111,7 +8186,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (lower(coalesce(x."subject", '')) <= (v_after ->> 0)::text and ((lower(coalesce(x."subject", '')) < (v_after ->> 0)::text) or (lower(coalesce(x."subject", '')) = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(coalesce(x."subject", '')) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'messageCount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -8132,7 +8207,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."message_count" >= (v_after ->> 0)::integer and ((x."message_count" > (v_after ->> 0)::integer) or (x."message_count" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."message_count" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'messageCount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -8153,7 +8228,7 @@ begin
         and (v_search is null or x."subject" ilike v_search or x."snippet" ilike v_search)
         and (v_after is null or (x."message_count", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."message_count" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -8182,7 +8257,7 @@ grant execute on function "better_supabase"."page_mail_threads"(uuid, jsonb) to 
 -- mail.manage, every member's (ADR 1077). It runs as the caller. filters is
 -- { status, provider, share, userId (each a value or a list), search
 -- (address), sort (address, createdAt), direction, facet, count, limit,
--- after, offset, paged, total, totalCap }.
+-- after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_mail_accounts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -8196,7 +8271,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -8210,8 +8284,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'MAIL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'MAIL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'provider', 'share') then
@@ -8275,7 +8349,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (lower(x."address"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."address") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -8298,7 +8372,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (lower(x."address") <= (v_after ->> 0)::text and ((lower(x."address") < (v_after ->> 0)::text) or (lower(x."address") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."address") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'address' and coalesce(v_dir, 'asc') = 'asc' then
@@ -8321,7 +8395,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (lower(x."address"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."address") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'address' and coalesce(v_dir, 'asc') = 'desc' then
@@ -8344,7 +8418,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (lower(x."address") <= (v_after ->> 0)::text and ((lower(x."address") < (v_after ->> 0)::text) or (lower(x."address") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."address") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -8367,7 +8441,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -8390,7 +8464,7 @@ begin
         and (v_search is null or x."address" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -8418,8 +8492,10 @@ revoke execute on function "better_supabase"."page_mail_accounts"(uuid, jsonb) f
 grant execute on function "better_supabase"."page_mail_accounts"(uuid, jsonb) to authenticated, service_role;
 
 -- A record's threads the caller can see, the latest message first. before
--- continues after the last thread of the previous page.
-create or replace function "better_supabase"."mail_threads_of"(subject_type text, subject_id text, before timestamptz, page_size integer)
+-- and before_id (the last thread's lastMessageAt and id) continue after the
+-- last thread of the previous page.
+
+create or replace function "better_supabase"."mail_threads_of"(subject_type text, subject_id text, before timestamptz, page_size integer, before_id uuid default null)
 returns jsonb
 language sql
 stable
@@ -8432,17 +8508,18 @@ as $$
     from "better_supabase"."mail_threads" x
     join "better_supabase"."mail_thread_subjects" s on s."thread_id" = x."id"
     where s."subject_type" = mail_threads_of.subject_type and s."subject_id" = mail_threads_of.subject_id
-      and (mail_threads_of.before is null or x."last_message_at" < mail_threads_of.before)
+      and (mail_threads_of.before is null or (x."last_message_at", x."id") < (mail_threads_of.before, coalesce(mail_threads_of.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by x."last_message_at" desc, x."id" desc
     limit least(greatest(coalesce(mail_threads_of.page_size, 25), 1), 100)
   ) p
 $$;
-revoke execute on function "better_supabase"."mail_threads_of"(text, text, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."mail_threads_of"(text, text, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."mail_threads_of"(text, text, timestamptz, integer, uuid) from public, anon;
+grant execute on function "better_supabase"."mail_threads_of"(text, text, timestamptz, integer, uuid) to authenticated, service_role;
 
 -- The threads the caller can see in a tenant, or in one mailbox, the
--- latest message first.
-create or replace function "better_supabase"."list_mail_threads"(tenant uuid, account uuid, before timestamptz, page_size integer)
+-- latest message first; before and before_id page back as in mail_threads_of.
+
+create or replace function "better_supabase"."list_mail_threads"(tenant uuid, account uuid, before timestamptz, page_size integer, before_id uuid default null)
 returns jsonb
 language sql
 stable
@@ -8455,13 +8532,13 @@ as $$
     from "better_supabase"."mail_threads" x
     where x."org_id" = list_mail_threads.tenant
       and (list_mail_threads.account is null or x."account_id" = list_mail_threads.account)
-      and (list_mail_threads.before is null or x."last_message_at" < list_mail_threads.before)
+      and (list_mail_threads.before is null or (x."last_message_at", x."id") < (list_mail_threads.before, coalesce(list_mail_threads.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by x."last_message_at" desc, x."id" desc
     limit least(greatest(coalesce(list_mail_threads.page_size, 25), 1), 100)
   ) p
 $$;
-revoke execute on function "better_supabase"."list_mail_threads"(uuid, uuid, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_mail_threads"(uuid, uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_mail_threads"(uuid, uuid, timestamptz, integer, uuid) from public, anon;
+grant execute on function "better_supabase"."list_mail_threads"(uuid, uuid, timestamptz, integer, uuid) to authenticated, service_role;
 
 -- A thread with its messages, oldest first; null when the caller can't see it.
 create or replace function "better_supabase"."get_mail_thread"(thread uuid)
@@ -8677,16 +8754,23 @@ create index "mail_tracked_links_tenant_idx" on "better_supabase"."mail_tracked_
 create index "mail_tracking_events_tenant_idx" on "better_supabase"."mail_tracking_events" ("org_id");
 create index "mail_thread_subjects_tenant_idx" on "better_supabase"."mail_thread_subjects" ("org_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."mail_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."mail_threads"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_132_mail_sync.sql
 -- better-supabase module: mail-sync
 -- @bsb-block-data mail-sync
--- @bsb-hash sha256:a455c51c4d5ee70107696c80dad74fd5dee24dfb085ce0167490dd90eb1ef9c4
+-- @bsb-hash sha256:aab0799680301f4c069c433816d1bf08c74a3b113b05b9e2fe6c09f0263afe71
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('mail-sync', 2, 'managed')
+values ('mail-sync', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

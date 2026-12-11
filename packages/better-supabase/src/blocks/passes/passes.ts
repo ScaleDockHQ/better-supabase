@@ -42,6 +42,12 @@ import { passListSurface } from "./lists.ts";
 /** The `typ` header of a pass token: `vnd.pass+jwt`. */
 export const PASS_TOKEN_TYPE: string = jwtType("pass");
 
+/** The default `iss` of a pass token. Set `issuer` to the app's own URL. */
+export const PASS_TOKEN_ISSUER = "urn:better-supabase:passes";
+
+/** The default `aud` of a pass token: the check-in scanners. */
+export const PASS_TOKEN_AUDIENCE = "urn:better-supabase:passes:check-in";
+
 export type PassStatus = "active" | "revoked";
 
 /** How a pass reached the door. `manual`: staff looked the holder up. */
@@ -78,6 +84,18 @@ export interface PassesOptions
    * function that loads it. `checkIn` fails without it.
    */
   readonly jwks?: Jwks | (() => Promise<Jwks>);
+  /**
+   * The `iss` of the tokens `token` signs and `checkIn` accepts: the app that
+   * issues the passes, such as its URL. A token from another issuer fails with
+   * `PASS_TOKEN_INVALID` (RFC 8725 3.8). Default `PASS_TOKEN_ISSUER`.
+   */
+  readonly issuer?: string;
+  /**
+   * The `aud` of the tokens: the scanners that check them in. A token for
+   * another audience fails with `PASS_TOKEN_INVALID` (RFC 8725 3.9). Default
+   * `PASS_TOKEN_AUDIENCE`.
+   */
+  readonly audience?: string;
   /**
    * The longest a token stays valid; a pass that outlives it gets a new token
    * from `token`. Default: 30 days.
@@ -190,6 +208,11 @@ export interface PassListOptions {
   readonly status?: PassStatus;
   /** Pages back from a pass's `createdAt`. */
   readonly before?: Temporal.Instant;
+  /**
+   * The previous page's last id, with `before`, so rows that share its time are
+   * neither skipped nor repeated.
+   */
+  readonly beforeId?: string;
   readonly pageSize?: number;
 }
 
@@ -209,11 +232,20 @@ export interface PassManualCheckInOptions {
 
 export interface PassCheckInListOptions {
   readonly before?: Temporal.Instant;
+  /**
+   * The previous page's last id, with `before`, so rows that share its time are
+   * neither skipped nor repeated.
+   */
+  readonly beforeId?: string;
   readonly pageSize?: number;
 }
 
 /** The claims of a pass token. */
 export type PassTokenClaims = {
+  /** Who issued the token: `PassesOptions.issuer`. */
+  readonly iss: string;
+  /** Who checks it in: `PassesOptions.audience`. */
+  readonly aud: string;
   /** The pass. */
   readonly sub: string;
   /** The pass's nonce; revoking or reissuing the pass changes what it matches. */
@@ -469,6 +501,7 @@ function tokenError(hint: string, message: string): DbError {
 async function readToken(
   token: string,
   jwks: Jwks | (() => Promise<Jwks>),
+  expected: { readonly issuer: string; readonly audience: string },
 ): Promise<
   | { readonly ok: true; readonly sub: string; readonly jti: string }
   | { readonly ok: false; readonly error: DbError }
@@ -491,7 +524,7 @@ async function readToken(
   }
 
   const now = Date.now() / 1000;
-  const { sub, jti, exp, nbf } = payload;
+  const { sub, jti, exp, nbf, iss, aud } = payload;
 
   if (typeof sub !== "string" || typeof jti !== "string") {
     return {
@@ -500,7 +533,37 @@ async function readToken(
     };
   }
 
-  if (typeof exp === "number" && exp <= now) {
+  if (iss !== expected.issuer) {
+    return {
+      ok: false,
+      error: tokenError(
+        "PASS_TOKEN_INVALID",
+        "The pass token comes from another issuer",
+      ),
+    };
+  }
+
+  const audiences = Array.isArray(aud) ? aud : [aud];
+
+  if (!audiences.includes(expected.audience)) {
+    return {
+      ok: false,
+      error: tokenError(
+        "PASS_TOKEN_INVALID",
+        "The pass token is for another audience",
+      ),
+    };
+  }
+
+  // A pass token is valid for a fixed time; one without exp is refused.
+  if (typeof exp !== "number") {
+    return {
+      ok: false,
+      error: tokenError("PASS_TOKEN_INVALID", "The pass token has no expiry"),
+    };
+  }
+
+  if (exp <= now) {
     return {
       ok: false,
       error: tokenError("PASS_TOKEN_EXPIRED", "The pass token has expired"),
@@ -525,6 +588,8 @@ export function createPasses(options: PassesOptions): Passes {
   applyTemporal(options);
   const call = blockCall(options.transport, options.schema, options.mappers);
   const tenant = (): AsyncResult<string> => requireTenant(options.tenant);
+  const issuer = options.issuer ?? PASS_TOKEN_ISSUER;
+  const audience = options.audience ?? PASS_TOKEN_AUDIENCE;
 
   const checkInCall = (
     passId: string,
@@ -598,6 +663,7 @@ export function createPasses(options: PassesOptions): Passes {
             subject_id: list.subject?.id ?? null,
             status: list.status ?? null,
             before: instantArg(list.before),
+            before_id: list.beforeId,
             page_size: list.pageSize ?? null,
           },
           (value) =>
@@ -635,6 +701,8 @@ export function createPasses(options: PassesOptions): Passes {
           : latest;
 
       const claims: PassTokenClaims = {
+        iss: issuer,
+        aud: audience,
         sub: pass.id,
         jti: pass.nonce,
         org: pass.organizationId,
@@ -658,7 +726,7 @@ export function createPasses(options: PassesOptions): Passes {
       }
 
       return AsyncResult.from(async () => {
-        const read = await readToken(token, jwks);
+        const read = await readToken(token, jwks, { issuer, audience });
 
         return read.ok
           ? checkInCall(
@@ -699,6 +767,7 @@ export function createPasses(options: PassesOptions): Passes {
         {
           pass_id: passId,
           before: instantArg(list.before),
+          before_id: list.beforeId,
           page_size: list.pageSize ?? null,
         },
         (value) =>

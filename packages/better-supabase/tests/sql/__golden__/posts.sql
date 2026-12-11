@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@1 managed
--- @bsb-hash sha256:cc123ef0198b587c98a149b966350626bc6dfdc6f16bcbe1e20c5a29b85f06a4
+-- @bsb-hash sha256:21aedb88273386c7b9db76ad47c774e01fa69ffb5987700dc8df10bf9471fac4
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -508,10 +508,12 @@ revoke execute on function "better_supabase"."get_post"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_post"(uuid) to authenticated, service_role;
 
 -- Posts the caller reads. filter is { boardId?, status?, authorId?, sort?,
--- merged?, archived?, limit?, offset? }: sort active (pinned first, then the latest
--- activity; the default), new or top (most votes). Merged posts only with
--- merged true; archived posts are hidden unless archived is set (true lists
--- only the archived ones).
+-- merged?, archived?, limit?, after? }: sort active (pinned first, then the
+-- latest activity; the default), new or top (most votes). Merged posts only
+-- with merged true; archived posts are hidden unless archived is set (true
+-- lists only the archived ones). after is the id of the last post of the
+-- previous page, and the page continues strictly after it in the same sort
+-- (keyset, no offset).
 create or replace function "better_supabase"."list_posts"(tenant uuid, filter jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -523,9 +525,26 @@ as $$
 declare
   v_filter jsonb := coalesce(list_posts.filter, '{}'::jsonb);
   v_sort text := coalesce(v_filter ->> 'sort', 'active');
+  v_cursor jsonb;
 begin
   if v_sort not in ('active', 'new', 'top') then
     raise exception 'sort is active, new or top' using errcode = '22023', hint = 'POST_INVALID';
+  end if;
+  if v_filter ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the id of the last post of the previous page' using errcode = '22023', hint = 'POST_INVALID';
+  end if;
+  if v_filter ->> 'after' is not null then
+    if v_filter ->> 'after' !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+      raise exception 'after is the id of the last post of the previous page' using errcode = '22023', hint = 'POST_INVALID';
+    end if;
+    select case v_sort when 'active' then jsonb_build_array((coalesce(x."pinned_at", '-infinity'::timestamptz))::text, (x."last_activity_at")::text, (x."created_at")::text, (x."id")::text) when 'new' then jsonb_build_array((x."created_at")::text, (x."id")::text) when 'top' then jsonb_build_array((coalesce(s."score", 0))::text, (x."created_at")::text, (x."id")::text) end
+    into v_cursor
+    from "better_supabase"."posts" x
+    left join "better_supabase"."reaction_scores" s on s."tenant_id" = x."tenant_id" and s."subject_type" = 'post' and s."subject_id" = x."id"::text
+    where x."tenant_id" = list_posts.tenant and x."id" = (v_filter ->> 'after')::uuid;
+    if not found then
+      raise exception 'after is the id of a post of the organization' using errcode = '22023', hint = 'POST_INVALID';
+    end if;
   end if;
   return (
     select coalesce(jsonb_agg(e.row order by e.n), '[]'::jsonb)
@@ -549,9 +568,11 @@ begin
         and (v_filter ->> 'authorId' is null or x."author_id" = (v_filter ->> 'authorId')::uuid)
         and (coalesce((v_filter ->> 'merged')::boolean, false) or x."merged_into_id" is null)
         and (case when v_filter ? 'archived' then (x."archived_at" is not null) = (v_filter ->> 'archived')::boolean else x."archived_at" is null end)
+        and (v_sort <> 'active' or (v_cursor is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_cursor ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_cursor ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" < (v_cursor ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" < (v_cursor ->> 2)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" = (v_cursor ->> 2)::timestamptz and x."id" > (v_cursor ->> 3)::uuid)))))
+        and (v_sort <> 'new' or (v_cursor is null or (x."created_at" <= (v_cursor ->> 0)::timestamptz and ((x."created_at" < (v_cursor ->> 0)::timestamptz) or (x."created_at" = (v_cursor ->> 0)::timestamptz and x."id" > (v_cursor ->> 1)::uuid)))))
+        and (v_sort <> 'top' or (v_cursor is null or (coalesce(s."score", 0) <= (v_cursor ->> 0)::integer and ((coalesce(s."score", 0) < (v_cursor ->> 0)::integer) or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" < (v_cursor ->> 1)::timestamptz) or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" = (v_cursor ->> 1)::timestamptz and x."id" > (v_cursor ->> 2)::uuid)))))
       order by n
       limit least(greatest(coalesce((v_filter ->> 'limit')::integer, 50), 1), 200)
-      offset greatest(coalesce((v_filter ->> 'offset')::integer, 0), 0)
     ) e
   );
 end;
@@ -593,7 +614,7 @@ grant execute on function "better_supabase"."vote_on_post"(uuid, integer) to aut
 -- status, authorId (each a value or a list), merged (true includes merged
 -- posts), archived (true reads only archived posts), search (title, body),
 -- sort (active, new, top; active by default: pinned first, then the latest
--- activity), direction, facet (status, boardId), count, limit, after, offset,
+-- activity), direction, facet (status, boardId), count, limit, after,
 -- paged, total, totalCap }.
 create or replace function "better_supabase"."page_posts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -609,7 +630,6 @@ declare
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_archived boolean := coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -626,8 +646,8 @@ begin
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'boardId') = 'array' then v_filters -> 'boardId' when jsonb_typeof(v_filters -> 'boardId') in ('string', 'number') then jsonb_build_array(v_filters -> 'boardId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'authorId') = 'array' then v_filters -> 'authorId' when jsonb_typeof(v_filters -> 'authorId') in ('string', 'number') then jsonb_build_array(v_filters -> 'authorId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'boardId and authorId are uuids' using errcode = '22023', hint = 'POST_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'POST_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'POST_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'boardId') then
@@ -705,7 +725,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) asc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -736,7 +756,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) desc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'active' and coalesce(v_dir, 'desc') = 'asc' then
@@ -767,7 +787,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) asc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'active' and coalesce(v_dir, 'desc') = 'desc' then
@@ -798,7 +818,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) desc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'new' and coalesce(v_dir, 'desc') = 'asc' then
@@ -829,7 +849,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'new' and coalesce(v_dir, 'desc') = 'desc' then
@@ -860,7 +880,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'top' and coalesce(v_dir, 'desc') = 'asc' then
@@ -891,7 +911,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x.vote_score >= (v_after ->> 0)::integer and ((x.vote_score > (v_after ->> 0)::integer) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x.vote_score asc, x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'top' and coalesce(v_dir, 'desc') = 'desc' then
@@ -922,7 +942,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x.vote_score <= (v_after ->> 0)::integer and ((x.vote_score < (v_after ->> 0)::integer) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x.vote_score desc, x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -955,7 +975,7 @@ grant execute on function "better_supabase"."page_posts"(uuid, jsonb) to authent
 -- The organization's boards as a keyset page (ADR 1077), by name. filters is
 -- { archived (true also reads archived boards), kind (a value or a list),
 -- search (name, description), sort (name, createdAt), direction, facet (kind),
--- count, limit, after, offset, paged, total, totalCap }.
+-- count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_post_boards"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -969,7 +989,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -983,8 +1002,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'POST_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'POST_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('kind') then
@@ -1042,7 +1061,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -1063,7 +1082,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1084,7 +1103,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1105,7 +1124,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1126,7 +1145,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1147,7 +1166,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1313,6 +1332,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."posts" as restrictiv
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."post_boards"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."posts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block-data posts
@@ -1330,7 +1356,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@1 managed
--- @bsb-hash sha256:dc85d7bb10b632ee9b09be0eeaca0c99be98cc38cef06deeeb003811fbd79971
+-- @bsb-hash sha256:dbda892f2b06e69ba20a9eef37d4ae057ac35721391522b26d3ed56e15ce45ae
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1917,10 +1943,12 @@ revoke execute on function "better_supabase"."get_post"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_post"(uuid) to authenticated, service_role;
 
 -- Posts the caller reads. filter is { boardId?, status?, authorId?, sort?,
--- merged?, archived?, limit?, offset? }: sort active (pinned first, then the latest
--- activity; the default), new or top (most votes). Merged posts only with
--- merged true; archived posts are hidden unless archived is set (true lists
--- only the archived ones).
+-- merged?, archived?, limit?, after? }: sort active (pinned first, then the
+-- latest activity; the default), new or top (most votes). Merged posts only
+-- with merged true; archived posts are hidden unless archived is set (true
+-- lists only the archived ones). after is the id of the last post of the
+-- previous page, and the page continues strictly after it in the same sort
+-- (keyset, no offset).
 create or replace function "better_supabase"."list_posts"(tenant uuid, filter jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -1932,9 +1960,26 @@ as $$
 declare
   v_filter jsonb := coalesce(list_posts.filter, '{}'::jsonb);
   v_sort text := coalesce(v_filter ->> 'sort', 'active');
+  v_cursor jsonb;
 begin
   if v_sort not in ('active', 'new', 'top') then
     raise exception 'sort is active, new or top' using errcode = '22023', hint = 'POST_INVALID';
+  end if;
+  if v_filter ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the id of the last post of the previous page' using errcode = '22023', hint = 'POST_INVALID';
+  end if;
+  if v_filter ->> 'after' is not null then
+    if v_filter ->> 'after' !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+      raise exception 'after is the id of the last post of the previous page' using errcode = '22023', hint = 'POST_INVALID';
+    end if;
+    select case v_sort when 'active' then jsonb_build_array((coalesce(x."pinned_at", '-infinity'::timestamptz))::text, (x."last_activity_at")::text, (x."created_at")::text, (x."id")::text) when 'new' then jsonb_build_array((x."created_at")::text, (x."id")::text) when 'top' then jsonb_build_array((coalesce(s."score", 0))::text, (x."created_at")::text, (x."id")::text) end
+    into v_cursor
+    from "better_supabase"."posts" x
+    left join "better_supabase"."reaction_scores" s on s."tenant_id" = x."tenant_id" and s."subject_type" = 'post' and s."subject_id" = x."id"::text
+    where x."tenant_id" = list_posts.tenant and x."id" = (v_filter ->> 'after')::uuid;
+    if not found then
+      raise exception 'after is the id of a post of the organization' using errcode = '22023', hint = 'POST_INVALID';
+    end if;
   end if;
   return (
     select coalesce(jsonb_agg(e.row order by e.n), '[]'::jsonb)
@@ -1958,9 +2003,11 @@ begin
         and (v_filter ->> 'authorId' is null or x."author_id" = (v_filter ->> 'authorId')::uuid)
         and (coalesce((v_filter ->> 'merged')::boolean, false) or x."merged_into_id" is null)
         and (case when v_filter ? 'archived' then (x."archived_at" is not null) = (v_filter ->> 'archived')::boolean else x."archived_at" is null end)
+        and (v_sort <> 'active' or (v_cursor is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_cursor ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_cursor ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" < (v_cursor ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" < (v_cursor ->> 2)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" = (v_cursor ->> 2)::timestamptz and x."id" > (v_cursor ->> 3)::uuid)))))
+        and (v_sort <> 'new' or (v_cursor is null or (x."created_at" <= (v_cursor ->> 0)::timestamptz and ((x."created_at" < (v_cursor ->> 0)::timestamptz) or (x."created_at" = (v_cursor ->> 0)::timestamptz and x."id" > (v_cursor ->> 1)::uuid)))))
+        and (v_sort <> 'top' or (v_cursor is null or (coalesce(s."score", 0) <= (v_cursor ->> 0)::integer and ((coalesce(s."score", 0) < (v_cursor ->> 0)::integer) or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" < (v_cursor ->> 1)::timestamptz) or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" = (v_cursor ->> 1)::timestamptz and x."id" > (v_cursor ->> 2)::uuid)))))
       order by n
       limit least(greatest(coalesce((v_filter ->> 'limit')::integer, 50), 1), 200)
-      offset greatest(coalesce((v_filter ->> 'offset')::integer, 0), 0)
     ) e
   );
 end;
@@ -2002,7 +2049,7 @@ grant execute on function "better_supabase"."vote_on_post"(uuid, integer) to aut
 -- status, authorId (each a value or a list), merged (true includes merged
 -- posts), archived (true reads only archived posts), search (title, body),
 -- sort (active, new, top; active by default: pinned first, then the latest
--- activity), direction, facet (status, boardId), count, limit, after, offset,
+-- activity), direction, facet (status, boardId), count, limit, after,
 -- paged, total, totalCap }.
 create or replace function "better_supabase"."page_posts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -2018,7 +2065,6 @@ declare
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_archived boolean := coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2035,8 +2081,8 @@ begin
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'boardId') = 'array' then v_filters -> 'boardId' when jsonb_typeof(v_filters -> 'boardId') in ('string', 'number') then jsonb_build_array(v_filters -> 'boardId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'authorId') = 'array' then v_filters -> 'authorId' when jsonb_typeof(v_filters -> 'authorId') in ('string', 'number') then jsonb_build_array(v_filters -> 'authorId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'boardId and authorId are uuids' using errcode = '22023', hint = 'POST_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'POST_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'POST_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'boardId') then
@@ -2114,7 +2160,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) asc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -2145,7 +2191,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) desc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'active' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2176,7 +2222,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) asc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'active' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2207,7 +2253,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) desc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'new' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2238,7 +2284,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'new' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2269,7 +2315,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'top' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2300,7 +2346,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x.vote_score >= (v_after ->> 0)::integer and ((x.vote_score > (v_after ->> 0)::integer) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x.vote_score asc, x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'top' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2331,7 +2377,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x.vote_score <= (v_after ->> 0)::integer and ((x.vote_score < (v_after ->> 0)::integer) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x.vote_score desc, x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2364,7 +2410,7 @@ grant execute on function "better_supabase"."page_posts"(uuid, jsonb) to authent
 -- The organization's boards as a keyset page (ADR 1077), by name. filters is
 -- { archived (true also reads archived boards), kind (a value or a list),
 -- search (name, description), sort (name, createdAt), direction, facet (kind),
--- count, limit, after, offset, paged, total, totalCap }.
+-- count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_post_boards"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -2378,7 +2424,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2392,8 +2437,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'POST_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'POST_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('kind') then
@@ -2451,7 +2496,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -2472,7 +2517,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2493,7 +2538,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2514,7 +2559,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2535,7 +2580,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2556,7 +2601,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2722,6 +2767,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."posts" as restrictiv
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."post_boards"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."posts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.post_boards deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"post_board","event_prefix":"post_board","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.posts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"post","event_prefix":"post","archive_column":"archived_at"}');
@@ -2743,7 +2795,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@1 managed
--- @bsb-hash sha256:f73871bb6ddf9026a873d621301feb17f5d727b644e867f72d058d1a42617745
+-- @bsb-hash sha256:6d408c5b8e9961213521c007a340972db3f16057e250a6a9ab878eb67af023dc
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3255,10 +3307,12 @@ revoke execute on function "app_private"."get_post"(uuid) from public, anon;
 grant execute on function "app_private"."get_post"(uuid) to authenticated, service_role;
 
 -- Posts the caller reads. filter is { boardId?, status?, authorId?, sort?,
--- merged?, archived?, limit?, offset? }: sort active (pinned first, then the latest
--- activity; the default), new or top (most votes). Merged posts only with
--- merged true; archived posts are hidden unless archived is set (true lists
--- only the archived ones).
+-- merged?, archived?, limit?, after? }: sort active (pinned first, then the
+-- latest activity; the default), new or top (most votes). Merged posts only
+-- with merged true; archived posts are hidden unless archived is set (true
+-- lists only the archived ones). after is the id of the last post of the
+-- previous page, and the page continues strictly after it in the same sort
+-- (keyset, no offset).
 create or replace function "app_private"."list_posts"(tenant uuid, filter jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -3270,9 +3324,26 @@ as $$
 declare
   v_filter jsonb := coalesce(list_posts.filter, '{}'::jsonb);
   v_sort text := coalesce(v_filter ->> 'sort', 'active');
+  v_cursor jsonb;
 begin
   if v_sort not in ('active', 'new', 'top') then
     raise exception 'sort is active, new or top' using errcode = '22023', hint = 'POST_INVALID';
+  end if;
+  if v_filter ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the id of the last post of the previous page' using errcode = '22023', hint = 'POST_INVALID';
+  end if;
+  if v_filter ->> 'after' is not null then
+    if v_filter ->> 'after' !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+      raise exception 'after is the id of the last post of the previous page' using errcode = '22023', hint = 'POST_INVALID';
+    end if;
+    select case v_sort when 'active' then jsonb_build_array((coalesce(x."pinned_at", '-infinity'::timestamptz))::text, (x."last_activity_at")::text, (x."created_at")::text, (x."id")::text) when 'new' then jsonb_build_array((x."created_at")::text, (x."id")::text) when 'top' then jsonb_build_array((coalesce(s."score", 0))::text, (x."created_at")::text, (x."id")::text) end
+    into v_cursor
+    from "app_private"."posts" x
+    left join "better_supabase"."reaction_scores" s on s."tenant_id" = x."tenant_id" and s."subject_type" = 'post' and s."subject_id" = x."id"::text
+    where x."tenant_id" = list_posts.tenant and x."id" = (v_filter ->> 'after')::uuid;
+    if not found then
+      raise exception 'after is the id of a post of the organization' using errcode = '22023', hint = 'POST_INVALID';
+    end if;
   end if;
   return (
     select coalesce(jsonb_agg(e.row order by e.n), '[]'::jsonb)
@@ -3296,9 +3367,11 @@ begin
         and (v_filter ->> 'authorId' is null or x."author_id" = (v_filter ->> 'authorId')::uuid)
         and (coalesce((v_filter ->> 'merged')::boolean, false) or x."merged_into_id" is null)
         and (case when v_filter ? 'archived' then (x."archived_at" is not null) = (v_filter ->> 'archived')::boolean else x."archived_at" is null end)
+        and (v_sort <> 'active' or (v_cursor is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_cursor ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_cursor ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" < (v_cursor ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" < (v_cursor ->> 2)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" = (v_cursor ->> 2)::timestamptz and x."id" > (v_cursor ->> 3)::uuid)))))
+        and (v_sort <> 'new' or (v_cursor is null or (x."created_at" <= (v_cursor ->> 0)::timestamptz and ((x."created_at" < (v_cursor ->> 0)::timestamptz) or (x."created_at" = (v_cursor ->> 0)::timestamptz and x."id" > (v_cursor ->> 1)::uuid)))))
+        and (v_sort <> 'top' or (v_cursor is null or (coalesce(s."score", 0) <= (v_cursor ->> 0)::integer and ((coalesce(s."score", 0) < (v_cursor ->> 0)::integer) or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" < (v_cursor ->> 1)::timestamptz) or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" = (v_cursor ->> 1)::timestamptz and x."id" > (v_cursor ->> 2)::uuid)))))
       order by n
       limit least(greatest(coalesce((v_filter ->> 'limit')::integer, 50), 1), 200)
-      offset greatest(coalesce((v_filter ->> 'offset')::integer, 0), 0)
     ) e
   );
 end;
@@ -3340,7 +3413,7 @@ grant execute on function "app_private"."vote_on_post"(uuid, integer) to authent
 -- status, authorId (each a value or a list), merged (true includes merged
 -- posts), archived (true reads only archived posts), search (title, body),
 -- sort (active, new, top; active by default: pinned first, then the latest
--- activity), direction, facet (status, boardId), count, limit, after, offset,
+-- activity), direction, facet (status, boardId), count, limit, after,
 -- paged, total, totalCap }.
 create or replace function "app_private"."page_posts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -3356,7 +3429,6 @@ declare
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_archived boolean := coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -3373,8 +3445,8 @@ begin
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'boardId') = 'array' then v_filters -> 'boardId' when jsonb_typeof(v_filters -> 'boardId') in ('string', 'number') then jsonb_build_array(v_filters -> 'boardId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'authorId') = 'array' then v_filters -> 'authorId' when jsonb_typeof(v_filters -> 'authorId') in ('string', 'number') then jsonb_build_array(v_filters -> 'authorId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'boardId and authorId are uuids' using errcode = '22023', hint = 'POST_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'POST_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'POST_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'boardId') then
@@ -3452,7 +3524,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) asc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -3483,7 +3555,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) desc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'active' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3514,7 +3586,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) asc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'active' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3545,7 +3617,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) desc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'new' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3576,7 +3648,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'new' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3607,7 +3679,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'top' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3638,7 +3710,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x.vote_score >= (v_after ->> 0)::integer and ((x.vote_score > (v_after ->> 0)::integer) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x.vote_score asc, x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'top' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3669,7 +3741,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x.vote_score <= (v_after ->> 0)::integer and ((x.vote_score < (v_after ->> 0)::integer) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x.vote_score desc, x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -3702,7 +3774,7 @@ grant execute on function "app_private"."page_posts"(uuid, jsonb) to authenticat
 -- The organization's boards as a keyset page (ADR 1077), by name. filters is
 -- { archived (true also reads archived boards), kind (a value or a list),
 -- search (name, description), sort (name, createdAt), direction, facet (kind),
--- count, limit, after, offset, paged, total, totalCap }.
+-- count, limit, after, paged, total, totalCap }.
 create or replace function "app_private"."page_post_boards"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -3716,7 +3788,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -3730,8 +3801,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'POST_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'POST_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('kind') then
@@ -3789,7 +3860,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -3810,7 +3881,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -3831,7 +3902,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3852,7 +3923,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3873,7 +3944,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3894,7 +3965,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -4060,6 +4131,13 @@ create policy bsb_tenant_scope_delete on "app_private"."posts" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "app_private"."post_boards"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."posts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block-data posts
@@ -4077,7 +4155,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@1 managed
--- @bsb-hash sha256:2ba67195ea672d01a019dee88ec037eda3a983dde2c76f0ffb756e7661200161
+-- @bsb-hash sha256:cefccfbb4ba977f6c03941467b1ded1b5c0971e9e19c4383b815e1dfd20f77c4
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4584,10 +4662,12 @@ revoke execute on function "better_supabase"."get_post"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_post"(uuid) to authenticated, service_role;
 
 -- Posts the caller reads. filter is { boardId?, status?, authorId?, sort?,
--- merged?, archived?, limit?, offset? }: sort active (pinned first, then the latest
--- activity; the default), new or top (most votes). Merged posts only with
--- merged true; archived posts are hidden unless archived is set (true lists
--- only the archived ones).
+-- merged?, archived?, limit?, after? }: sort active (pinned first, then the
+-- latest activity; the default), new or top (most votes). Merged posts only
+-- with merged true; archived posts are hidden unless archived is set (true
+-- lists only the archived ones). after is the id of the last post of the
+-- previous page, and the page continues strictly after it in the same sort
+-- (keyset, no offset).
 create or replace function "better_supabase"."list_posts"(tenant uuid, filter jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -4599,9 +4679,26 @@ as $$
 declare
   v_filter jsonb := coalesce(list_posts.filter, '{}'::jsonb);
   v_sort text := coalesce(v_filter ->> 'sort', 'active');
+  v_cursor jsonb;
 begin
   if v_sort not in ('active', 'new', 'top') then
     raise exception 'sort is active, new or top' using errcode = '22023', hint = 'POST_INVALID';
+  end if;
+  if v_filter ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the id of the last post of the previous page' using errcode = '22023', hint = 'POST_INVALID';
+  end if;
+  if v_filter ->> 'after' is not null then
+    if v_filter ->> 'after' !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+      raise exception 'after is the id of the last post of the previous page' using errcode = '22023', hint = 'POST_INVALID';
+    end if;
+    select case v_sort when 'active' then jsonb_build_array((coalesce(x."pinned_at", '-infinity'::timestamptz))::text, (x."last_activity_at")::text, (x."created_at")::text, (x."id")::text) when 'new' then jsonb_build_array((x."created_at")::text, (x."id")::text) when 'top' then jsonb_build_array((coalesce(s."score", 0))::text, (x."created_at")::text, (x."id")::text) end
+    into v_cursor
+    from "better_supabase"."posts" x
+    left join "better_supabase"."reaction_scores" s on s."tenant_id" = x."tenant_id" and s."subject_type" = 'post' and s."subject_id" = x."id"::text
+    where x."tenant_id" = list_posts.tenant and x."id" = (v_filter ->> 'after')::uuid;
+    if not found then
+      raise exception 'after is the id of a post of the organization' using errcode = '22023', hint = 'POST_INVALID';
+    end if;
   end if;
   return (
     select coalesce(jsonb_agg(e.row order by e.n), '[]'::jsonb)
@@ -4625,9 +4722,11 @@ begin
         and (v_filter ->> 'authorId' is null or x."author_id" = (v_filter ->> 'authorId')::uuid)
         and (coalesce((v_filter ->> 'merged')::boolean, false) or x."merged_into_id" is null)
         and (case when v_filter ? 'archived' then (x."archived_at" is not null) = (v_filter ->> 'archived')::boolean else x."archived_at" is null end)
+        and (v_sort <> 'active' or (v_cursor is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_cursor ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_cursor ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" < (v_cursor ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" < (v_cursor ->> 2)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" = (v_cursor ->> 2)::timestamptz and x."id" > (v_cursor ->> 3)::uuid)))))
+        and (v_sort <> 'new' or (v_cursor is null or (x."created_at" <= (v_cursor ->> 0)::timestamptz and ((x."created_at" < (v_cursor ->> 0)::timestamptz) or (x."created_at" = (v_cursor ->> 0)::timestamptz and x."id" > (v_cursor ->> 1)::uuid)))))
+        and (v_sort <> 'top' or (v_cursor is null or (coalesce(s."score", 0) <= (v_cursor ->> 0)::integer and ((coalesce(s."score", 0) < (v_cursor ->> 0)::integer) or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" < (v_cursor ->> 1)::timestamptz) or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" = (v_cursor ->> 1)::timestamptz and x."id" > (v_cursor ->> 2)::uuid)))))
       order by n
       limit least(greatest(coalesce((v_filter ->> 'limit')::integer, 50), 1), 200)
-      offset greatest(coalesce((v_filter ->> 'offset')::integer, 0), 0)
     ) e
   );
 end;
@@ -4669,7 +4768,7 @@ grant execute on function "better_supabase"."vote_on_post"(uuid, integer) to aut
 -- status, authorId (each a value or a list), merged (true includes merged
 -- posts), archived (true reads only archived posts), search (title, body),
 -- sort (active, new, top; active by default: pinned first, then the latest
--- activity), direction, facet (status, boardId), count, limit, after, offset,
+-- activity), direction, facet (status, boardId), count, limit, after,
 -- paged, total, totalCap }.
 create or replace function "better_supabase"."page_posts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -4685,7 +4784,6 @@ declare
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_archived boolean := coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -4702,8 +4800,8 @@ begin
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'boardId') = 'array' then v_filters -> 'boardId' when jsonb_typeof(v_filters -> 'boardId') in ('string', 'number') then jsonb_build_array(v_filters -> 'boardId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'authorId') = 'array' then v_filters -> 'authorId' when jsonb_typeof(v_filters -> 'authorId') in ('string', 'number') then jsonb_build_array(v_filters -> 'authorId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'boardId and authorId are uuids' using errcode = '22023', hint = 'POST_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'POST_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'POST_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'boardId') then
@@ -4781,7 +4879,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) asc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -4812,7 +4910,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) desc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'active' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4843,7 +4941,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) asc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'active' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4874,7 +4972,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) desc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'new' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4905,7 +5003,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'new' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4936,7 +5034,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'top' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4967,7 +5065,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x.vote_score >= (v_after ->> 0)::integer and ((x.vote_score > (v_after ->> 0)::integer) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x.vote_score asc, x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'top' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4998,7 +5096,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x.vote_score <= (v_after ->> 0)::integer and ((x.vote_score < (v_after ->> 0)::integer) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x.vote_score desc, x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -5031,7 +5129,7 @@ grant execute on function "better_supabase"."page_posts"(uuid, jsonb) to authent
 -- The organization's boards as a keyset page (ADR 1077), by name. filters is
 -- { archived (true also reads archived boards), kind (a value or a list),
 -- search (name, description), sort (name, createdAt), direction, facet (kind),
--- count, limit, after, offset, paged, total, totalCap }.
+-- count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_post_boards"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -5045,7 +5143,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -5059,8 +5156,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'POST_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'POST_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('kind') then
@@ -5118,7 +5215,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -5139,7 +5236,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -5160,7 +5257,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -5181,7 +5278,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -5202,7 +5299,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -5223,7 +5320,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -5389,6 +5486,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."posts" as restrictiv
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."post_boards"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."posts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.posts.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5541,7 +5645,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@1 managed
--- @bsb-hash sha256:174f037c1670e7c598c22d31e97ad69540ea82515edfb24d35bdbee95766f8fe
+-- @bsb-hash sha256:9e77b14f33130efce8fed658e9374e2b21576c44fc99f779285e31820d19f68f
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6041,10 +6145,12 @@ revoke execute on function "better_supabase"."get_post"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_post"(uuid) to authenticated, service_role;
 
 -- Posts the caller reads. filter is { boardId?, status?, authorId?, sort?,
--- merged?, archived?, limit?, offset? }: sort active (pinned first, then the latest
--- activity; the default), new or top (most votes). Merged posts only with
--- merged true; archived posts are hidden unless archived is set (true lists
--- only the archived ones).
+-- merged?, archived?, limit?, after? }: sort active (pinned first, then the
+-- latest activity; the default), new or top (most votes). Merged posts only
+-- with merged true; archived posts are hidden unless archived is set (true
+-- lists only the archived ones). after is the id of the last post of the
+-- previous page, and the page continues strictly after it in the same sort
+-- (keyset, no offset).
 create or replace function "better_supabase"."list_posts"(tenant uuid, filter jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -6056,9 +6162,26 @@ as $$
 declare
   v_filter jsonb := coalesce(list_posts.filter, '{}'::jsonb);
   v_sort text := coalesce(v_filter ->> 'sort', 'active');
+  v_cursor jsonb;
 begin
   if v_sort not in ('active', 'new', 'top') then
     raise exception 'sort is active, new or top' using errcode = '22023', hint = 'POST_INVALID';
+  end if;
+  if v_filter ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the id of the last post of the previous page' using errcode = '22023', hint = 'POST_INVALID';
+  end if;
+  if v_filter ->> 'after' is not null then
+    if v_filter ->> 'after' !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+      raise exception 'after is the id of the last post of the previous page' using errcode = '22023', hint = 'POST_INVALID';
+    end if;
+    select case v_sort when 'active' then jsonb_build_array((coalesce(x."pinned_at", '-infinity'::timestamptz))::text, (x."last_activity_at")::text, (x."created_at")::text, (x."id")::text) when 'new' then jsonb_build_array((x."created_at")::text, (x."id")::text) when 'top' then jsonb_build_array((coalesce(s."score", 0))::text, (x."created_at")::text, (x."id")::text) end
+    into v_cursor
+    from "better_supabase"."posts" x
+    left join "better_supabase"."reaction_scores" s on s."tenant_id" = x."tenant_id" and s."subject_type" = 'post' and s."subject_id" = x."id"::text
+    where x."tenant_id" = list_posts.tenant and x."id" = (v_filter ->> 'after')::uuid;
+    if not found then
+      raise exception 'after is the id of a post of the organization' using errcode = '22023', hint = 'POST_INVALID';
+    end if;
   end if;
   return (
     select coalesce(jsonb_agg(e.row order by e.n), '[]'::jsonb)
@@ -6082,9 +6205,11 @@ begin
         and (v_filter ->> 'authorId' is null or x."author_id" = (v_filter ->> 'authorId')::uuid)
         and (coalesce((v_filter ->> 'merged')::boolean, false) or x."merged_into_id" is null)
         and (case when v_filter ? 'archived' then (x."archived_at" is not null) = (v_filter ->> 'archived')::boolean else x."archived_at" is null end)
+        and (v_sort <> 'active' or (v_cursor is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_cursor ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_cursor ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" < (v_cursor ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" < (v_cursor ->> 2)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" = (v_cursor ->> 2)::timestamptz and x."id" > (v_cursor ->> 3)::uuid)))))
+        and (v_sort <> 'new' or (v_cursor is null or (x."created_at" <= (v_cursor ->> 0)::timestamptz and ((x."created_at" < (v_cursor ->> 0)::timestamptz) or (x."created_at" = (v_cursor ->> 0)::timestamptz and x."id" > (v_cursor ->> 1)::uuid)))))
+        and (v_sort <> 'top' or (v_cursor is null or (coalesce(s."score", 0) <= (v_cursor ->> 0)::integer and ((coalesce(s."score", 0) < (v_cursor ->> 0)::integer) or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" < (v_cursor ->> 1)::timestamptz) or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" = (v_cursor ->> 1)::timestamptz and x."id" > (v_cursor ->> 2)::uuid)))))
       order by n
       limit least(greatest(coalesce((v_filter ->> 'limit')::integer, 50), 1), 200)
-      offset greatest(coalesce((v_filter ->> 'offset')::integer, 0), 0)
     ) e
   );
 end;
@@ -6126,7 +6251,7 @@ grant execute on function "better_supabase"."vote_on_post"(uuid, integer) to aut
 -- status, authorId (each a value or a list), merged (true includes merged
 -- posts), archived (true reads only archived posts), search (title, body),
 -- sort (active, new, top; active by default: pinned first, then the latest
--- activity), direction, facet (status, boardId), count, limit, after, offset,
+-- activity), direction, facet (status, boardId), count, limit, after,
 -- paged, total, totalCap }.
 create or replace function "better_supabase"."page_posts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -6142,7 +6267,6 @@ declare
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_archived boolean := coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -6159,8 +6283,8 @@ begin
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'boardId') = 'array' then v_filters -> 'boardId' when jsonb_typeof(v_filters -> 'boardId') in ('string', 'number') then jsonb_build_array(v_filters -> 'boardId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'authorId') = 'array' then v_filters -> 'authorId' when jsonb_typeof(v_filters -> 'authorId') in ('string', 'number') then jsonb_build_array(v_filters -> 'authorId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'boardId and authorId are uuids' using errcode = '22023', hint = 'POST_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'POST_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'POST_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'boardId') then
@@ -6238,7 +6362,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) asc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -6269,7 +6393,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) desc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'active' and coalesce(v_dir, 'desc') = 'asc' then
@@ -6300,7 +6424,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) asc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'active' and coalesce(v_dir, 'desc') = 'desc' then
@@ -6331,7 +6455,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) desc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'new' and coalesce(v_dir, 'desc') = 'asc' then
@@ -6362,7 +6486,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'new' and coalesce(v_dir, 'desc') = 'desc' then
@@ -6393,7 +6517,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'top' and coalesce(v_dir, 'desc') = 'asc' then
@@ -6424,7 +6548,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x.vote_score >= (v_after ->> 0)::integer and ((x.vote_score > (v_after ->> 0)::integer) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x.vote_score asc, x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'top' and coalesce(v_dir, 'desc') = 'desc' then
@@ -6455,7 +6579,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x.vote_score <= (v_after ->> 0)::integer and ((x.vote_score < (v_after ->> 0)::integer) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x.vote_score desc, x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -6488,7 +6612,7 @@ grant execute on function "better_supabase"."page_posts"(uuid, jsonb) to authent
 -- The organization's boards as a keyset page (ADR 1077), by name. filters is
 -- { archived (true also reads archived boards), kind (a value or a list),
 -- search (name, description), sort (name, createdAt), direction, facet (kind),
--- count, limit, after, offset, paged, total, totalCap }.
+-- count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_post_boards"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -6502,7 +6626,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -6516,8 +6639,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'POST_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'POST_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('kind') then
@@ -6575,7 +6698,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -6596,7 +6719,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -6617,7 +6740,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -6638,7 +6761,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -6659,7 +6782,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -6680,7 +6803,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -6846,6 +6969,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."posts" as restrictiv
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."post_boards"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."posts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block-data posts
@@ -6863,7 +6993,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_140_posts.sql
 -- better-supabase module: posts
 -- @bsb-block posts@1 managed
--- @bsb-hash sha256:be16f2789600e37264b045e0d78bb21c3de69bd77a1f8689d9ca3956dd64451e
+-- @bsb-hash sha256:5de1ccca8b94a01d11a43a2a347ab6fe2ad1bbfb061c550b81d4adabb3ae0e8b
 -- Forum threads and feedback posts on boards. Replies are comments on the messaging core, votes are reactions, and each post is a moderation item members can report. Feedback posts move through a status from open to done.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7370,10 +7500,12 @@ revoke execute on function "better_supabase"."get_post"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_post"(uuid) to authenticated, service_role;
 
 -- Posts the caller reads. filter is { boardId?, status?, authorId?, sort?,
--- merged?, archived?, limit?, offset? }: sort active (pinned first, then the latest
--- activity; the default), new or top (most votes). Merged posts only with
--- merged true; archived posts are hidden unless archived is set (true lists
--- only the archived ones).
+-- merged?, archived?, limit?, after? }: sort active (pinned first, then the
+-- latest activity; the default), new or top (most votes). Merged posts only
+-- with merged true; archived posts are hidden unless archived is set (true
+-- lists only the archived ones). after is the id of the last post of the
+-- previous page, and the page continues strictly after it in the same sort
+-- (keyset, no offset).
 create or replace function "better_supabase"."list_posts"(tenant uuid, filter jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -7385,9 +7517,26 @@ as $$
 declare
   v_filter jsonb := coalesce(list_posts.filter, '{}'::jsonb);
   v_sort text := coalesce(v_filter ->> 'sort', 'active');
+  v_cursor jsonb;
 begin
   if v_sort not in ('active', 'new', 'top') then
     raise exception 'sort is active, new or top' using errcode = '22023', hint = 'POST_INVALID';
+  end if;
+  if v_filter ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the id of the last post of the previous page' using errcode = '22023', hint = 'POST_INVALID';
+  end if;
+  if v_filter ->> 'after' is not null then
+    if v_filter ->> 'after' !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+      raise exception 'after is the id of the last post of the previous page' using errcode = '22023', hint = 'POST_INVALID';
+    end if;
+    select case v_sort when 'active' then jsonb_build_array((coalesce(x."pinned_at", '-infinity'::timestamptz))::text, (x."last_activity_at")::text, (x."created_at")::text, (x."id")::text) when 'new' then jsonb_build_array((x."created_at")::text, (x."id")::text) when 'top' then jsonb_build_array((coalesce(s."score", 0))::text, (x."created_at")::text, (x."id")::text) end
+    into v_cursor
+    from "better_supabase"."posts" x
+    left join "better_supabase"."reaction_scores" s on s."org_id" = x."org_id" and s."subject_type" = 'post' and s."subject_id" = x."id"::text
+    where x."org_id" = list_posts.tenant and x."id" = (v_filter ->> 'after')::uuid;
+    if not found then
+      raise exception 'after is the id of a post of the organization' using errcode = '22023', hint = 'POST_INVALID';
+    end if;
   end if;
   return (
     select coalesce(jsonb_agg(e.row order by e.n), '[]'::jsonb)
@@ -7411,9 +7560,11 @@ begin
         and (v_filter ->> 'authorId' is null or x."author_id" = (v_filter ->> 'authorId')::uuid)
         and (coalesce((v_filter ->> 'merged')::boolean, false) or x."merged_into_id" is null)
         and (case when v_filter ? 'archived' then (x."archived_at" is not null) = (v_filter ->> 'archived')::boolean else x."archived_at" is null end)
+        and (v_sort <> 'active' or (v_cursor is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_cursor ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_cursor ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" < (v_cursor ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" < (v_cursor ->> 2)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_cursor ->> 0)::timestamptz and x."last_activity_at" = (v_cursor ->> 1)::timestamptz and x."created_at" = (v_cursor ->> 2)::timestamptz and x."id" > (v_cursor ->> 3)::uuid)))))
+        and (v_sort <> 'new' or (v_cursor is null or (x."created_at" <= (v_cursor ->> 0)::timestamptz and ((x."created_at" < (v_cursor ->> 0)::timestamptz) or (x."created_at" = (v_cursor ->> 0)::timestamptz and x."id" > (v_cursor ->> 1)::uuid)))))
+        and (v_sort <> 'top' or (v_cursor is null or (coalesce(s."score", 0) <= (v_cursor ->> 0)::integer and ((coalesce(s."score", 0) < (v_cursor ->> 0)::integer) or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" < (v_cursor ->> 1)::timestamptz) or (coalesce(s."score", 0) = (v_cursor ->> 0)::integer and x."created_at" = (v_cursor ->> 1)::timestamptz and x."id" > (v_cursor ->> 2)::uuid)))))
       order by n
       limit least(greatest(coalesce((v_filter ->> 'limit')::integer, 50), 1), 200)
-      offset greatest(coalesce((v_filter ->> 'offset')::integer, 0), 0)
     ) e
   );
 end;
@@ -7455,7 +7606,7 @@ grant execute on function "better_supabase"."vote_on_post"(uuid, integer) to aut
 -- status, authorId (each a value or a list), merged (true includes merged
 -- posts), archived (true reads only archived posts), search (title, body),
 -- sort (active, new, top; active by default: pinned first, then the latest
--- activity), direction, facet (status, boardId), count, limit, after, offset,
+-- activity), direction, facet (status, boardId), count, limit, after,
 -- paged, total, totalCap }.
 create or replace function "better_supabase"."page_posts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -7471,7 +7622,6 @@ declare
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_archived boolean := coalesce(nullif(case when jsonb_typeof(v_filters -> 'archived') = 'array' then v_filters #>> '{archived,0}' else v_filters ->> 'archived' end, '') = 'true', false);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -7488,8 +7638,8 @@ begin
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'boardId') = 'array' then v_filters -> 'boardId' when jsonb_typeof(v_filters -> 'boardId') in ('string', 'number') then jsonb_build_array(v_filters -> 'boardId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'authorId') = 'array' then v_filters -> 'authorId' when jsonb_typeof(v_filters -> 'authorId') in ('string', 'number') then jsonb_build_array(v_filters -> 'authorId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'boardId and authorId are uuids' using errcode = '22023', hint = 'POST_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'POST_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'POST_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'boardId') then
@@ -7567,7 +7717,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) asc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -7598,7 +7748,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) desc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'active' and coalesce(v_dir, 'desc') = 'asc' then
@@ -7629,7 +7779,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) asc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'active' and coalesce(v_dir, 'desc') = 'desc' then
@@ -7660,7 +7810,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (coalesce(x."pinned_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."pinned_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") < (v_after ->> 1)::timestamptz) or (coalesce(x."pinned_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and coalesce(x."last_activity_at", x."created_at") = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by coalesce(x."pinned_at", '-infinity'::timestamptz) desc, coalesce(x."last_activity_at", x."created_at") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'new' and coalesce(v_dir, 'desc') = 'asc' then
@@ -7691,7 +7841,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'new' and coalesce(v_dir, 'desc') = 'desc' then
@@ -7722,7 +7872,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'top' and coalesce(v_dir, 'desc') = 'asc' then
@@ -7753,7 +7903,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x.vote_score >= (v_after ->> 0)::integer and ((x.vote_score > (v_after ->> 0)::integer) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x.vote_score asc, x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'top' and coalesce(v_dir, 'desc') = 'desc' then
@@ -7784,7 +7934,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x.vote_score <= (v_after ->> 0)::integer and ((x.vote_score < (v_after ->> 0)::integer) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz) or (x.vote_score = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x.vote_score desc, x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -7817,7 +7967,7 @@ grant execute on function "better_supabase"."page_posts"(uuid, jsonb) to authent
 -- The organization's boards as a keyset page (ADR 1077), by name. filters is
 -- { archived (true also reads archived boards), kind (a value or a list),
 -- search (name, description), sort (name, createdAt), direction, facet (kind),
--- count, limit, after, offset, paged, total, totalCap }.
+-- count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_post_boards"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -7831,7 +7981,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -7845,8 +7994,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'POST_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'POST_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('kind') then
@@ -7904,7 +8053,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -7925,7 +8074,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -7946,7 +8095,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -7967,7 +8116,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -7988,7 +8137,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -8009,7 +8158,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -8174,6 +8323,13 @@ create policy bsb_tenant_scope_update on "better_supabase"."posts" as restrictiv
 create policy bsb_tenant_scope_delete on "better_supabase"."posts" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."post_boards"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."posts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_140_posts.sql
 -- better-supabase module: posts

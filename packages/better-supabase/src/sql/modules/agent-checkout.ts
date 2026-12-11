@@ -351,8 +351,9 @@ ${lockTable(mandates, { read: true })}
 ${readPolicy("mandates", m("tenant"))}
 
 -- Starts a checkout session over a cart, or returns the one this idempotency
--- key made before (replayed true). The same key with another request_hash
--- fails with CHECKOUT_IDEMPOTENCY_CONFLICT. Needs agent_checkout.write.
+-- key made before (replayed true). Keys are the caller's own: the same key with
+-- another request_hash, or a key another caller used, fails with
+-- CHECKOUT_IDEMPOTENCY_CONFLICT. Needs agent_checkout.write.
 create or replace function ${fn("create_checkout_session")}(tenant ${id}, cart_id uuid, protocol text, idempotency_key text, request_hash text, expires_at timestamptz default null)
 returns jsonb
 language plpgsql
@@ -373,10 +374,11 @@ begin
     ${fail("CHECKOUT_IDEMPOTENCY_KEY_REQUIRED", "a checkout session needs an idempotency key", "22023")}
   end if;
   select * into v_row from ${sessions} x
-  where x.${s("tenant")} = create_checkout_session.tenant and x.${s("idempotencyKey")} = create_checkout_session.idempotency_key;
+  where x.${s("tenant")} = create_checkout_session.tenant and x.${s("idempotencyKey")} = create_checkout_session.idempotency_key
+    and x.${s("createdBy")} is not distinct from auth.uid();
   if found then
     if v_row.${s("requestHash")} <> create_checkout_session.request_hash then
-      ${fail("CHECKOUT_IDEMPOTENCY_CONFLICT", "this idempotency key was used with another request", "22023")}
+      ${fail("CHECKOUT_IDEMPOTENCY_CONFLICT", "this idempotency key was used with another request", "23514")}
     end if;
     return ${sessionJson("v_row")} || jsonb_build_object('replayed', true);
   end if;${cartCheck}
@@ -387,9 +389,10 @@ begin
     returning * into v_row;
   exception when unique_violation then
     select * into v_row from ${sessions} x
-    where x.${s("tenant")} = create_checkout_session.tenant and x.${s("idempotencyKey")} = create_checkout_session.idempotency_key;
+    where x.${s("tenant")} = create_checkout_session.tenant and x.${s("idempotencyKey")} = create_checkout_session.idempotency_key
+      and x.${s("createdBy")} is not distinct from auth.uid();
     if not found or v_row.${s("requestHash")} <> create_checkout_session.request_hash then
-      ${fail("CHECKOUT_IDEMPOTENCY_CONFLICT", "this idempotency key was used with another request", "22023")}
+      ${fail("CHECKOUT_IDEMPOTENCY_CONFLICT", "this idempotency key was used with another request", "23514")}
     end if;
     return ${sessionJson("v_row")} || jsonb_build_object('replayed', true);
   end;
@@ -468,7 +471,7 @@ $$;
 ${userGrant(`${fn("get_checkout_session")}(uuid)`)}
 
 -- Sessions, newest first. filters is { status, protocol, cartId (each a value or
--- a list of them), sort, direction, facet, count, limit, after, offset, paged,
+-- a list of them), sort, direction, facet, count, limit, after, paged,
 -- total, totalCap } (ADR 0749).
 create or replace function ${fn("list_checkout_sessions")}(tenant ${id}, filters jsonb default '{}')
 returns jsonb
@@ -674,7 +677,7 @@ $$;
 ${userGrant(`${fn("get_agent_mandate")}(uuid)`)}
 
 -- Mandates, newest first. filters is { sessionId, status, vct (each a value or a
--- list of them), sort, direction, facet, count, limit, after, offset, paged,
+-- list of them), sort, direction, facet, count, limit, after, paged,
 -- total, totalCap } (ADR 0749).
 create or replace function ${fn("list_agent_mandates")}(tenant ${id}, filters jsonb default '{}')
 returns jsonb

@@ -19,6 +19,7 @@ export {
   type ObservationsOptions,
   type ObservationSource,
   type ObservationStats,
+  type ObservationIngestStatus,
   type ObservationStatus,
   type ObservationValue,
   type ObservationValueType,

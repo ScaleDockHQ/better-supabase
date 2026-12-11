@@ -12,6 +12,7 @@ import {
   userGrant,
   writeExtraColumns,
 } from "../shared.ts";
+import { runUsageAssignments } from "./ai-chat-evidence.ts";
 import {
   appendUserMessage,
   messageKey,
@@ -222,6 +223,7 @@ export function aiChatMessages(
   ]);
 
   const [runColumns, runValues] = writtenPairs(ctx, "runs", [
+    ["tenant", `v_chat.${ch.tenant}`],
     ["chat", `v_chat.${ch.id}`],
     ["owner", `v_chat.${ch.owner}`],
     ["message", key("claim_ai_chat_stream.message_id")],
@@ -265,7 +267,8 @@ ${appendUserMessage(ctx, names, parts)}
 
 -- Stores a reply under parent_id (the service role only): an upsert by id, so
 -- the server saves once at the end and again after a resumed stream. Copies
--- source parts to ${t.sources} and moves the leaf to the reply.
+-- source parts to ${t.sources}, leaving out a source whose URL is not http or
+-- https, and moves the leaf to the reply.
 create or replace function ${fn("upsert_ai_assistant_message")}(chat uuid, message jsonb, parent_id text, status text default 'complete', model text default null, format text default 'canonical', native jsonb default null, run uuid default null)
 returns jsonb
 language plpgsql
@@ -317,6 +320,7 @@ begin
   select distinct on (${SOURCE_ID}) ${sourceValues}
   from jsonb_array_elements(upsert_ai_assistant_message.message -> 'parts') e
   where e ->> 'type' in ('source', 'source-url', 'source-document') and nullif(${SOURCE_ID}, '') is not null and ${SOURCE_KIND} in ('url', 'document')
+    and (e ->> 'url' ~* '^https?://' or (e ->> 'url' is null and ${SOURCE_KIND} = 'document'))
   order by ${SOURCE_ID};
   update ${t.chats} x set ${ch.leaf} = v_id, ${ch.lastMessageAt} = clock_timestamp(), ${ch.updatedAt} = now() where x.${ch.id} = v_chat.${ch.id};
   if upsert_ai_assistant_message.run is not null then
@@ -386,7 +390,9 @@ $$;
 ${serviceGrant(`${fn("claim_ai_chat_stream")}(uuid, text, text, text, text, text)`)}
 
 -- Ends the claim when the stream finished (the service role only) and
--- records the run's status, usage, gateway generation id and cost.
+-- records the run's status, usage, gateway generation id and cost. The typed
+-- columns (provider, response_model, finish_reason and the token counts) are
+-- copied from the usage keys of the same names.
 create or replace function ${fn("release_ai_chat_stream")}(chat uuid, stream text, status text default 'completed', usage jsonb default null, generation_id text default null, error text default null, cost_micro_usd bigint default null)
 returns boolean
 language plpgsql
@@ -428,6 +434,11 @@ begin
           "cost",
           () => `coalesce(release_ai_chat_stream.cost_micro_usd, x.${r.cost})`,
         ],
+        ...runUsageAssignments(
+          "coalesce(release_ai_chat_stream.usage, '{}'::jsonb)",
+          "x",
+          (column) => ctx.col("runs", column),
+        ),
       ],
     )}
     ${r.endedAt} = coalesce(x.${r.endedAt}, now())
@@ -472,7 +483,8 @@ end;
 $$;
 ${userGrant(`${fn("request_ai_chat_stop")}(uuid)`)}
 
--- Records the cost the gateway reported later for a generation id.
+-- Records the cost the gateway reported later for a generation id, and copies
+-- the typed usage columns from the usage keys it carries.
 create or replace function ${fn("set_ai_run_cost")}(generation_id text, cost_micro_usd bigint, usage jsonb default null)
 returns boolean
 language plpgsql
@@ -485,7 +497,14 @@ begin
   if not ${SERVICE_CALLER} then
     ${serviceOnly}
   end if;
-  update ${t.runs} x set${assignments(ctx, "runs", [["cost", () => "set_ai_run_cost.cost_micro_usd"]])}
+  update ${t.runs} x set${assignments(ctx, "runs", [
+    ["cost", () => "set_ai_run_cost.cost_micro_usd"],
+    ...runUsageAssignments(
+      "coalesce(set_ai_run_cost.usage, '{}'::jsonb)",
+      "x",
+      (column) => ctx.col("runs", column),
+    ),
+  ])}
     ${r.usage} = x.${r.usage} || coalesce(set_ai_run_cost.usage, '{}'::jsonb)
   where ${ctx.has("runs", "generation") ? `x.${r.generation} = set_ai_run_cost.generation_id` : "false"};
   get diagnostics v_count = row_count;

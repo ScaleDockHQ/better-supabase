@@ -779,3 +779,25 @@ describe("shiftsBlock", () => {
     expect(shiftsBlock.recipes).toEqual(["roster-board"]);
   });
 });
+
+describe("shifts owned by employees", () => {
+  it("assigns an employee and reads the employee back", async () => {
+    const { userId: _user, ...rest } = ASSIGNMENT;
+
+    const t = fieldsTransport({
+      assign_shift: (args) => ({ ...rest, employeeId: args["employee_id"] }),
+    });
+
+    const shifts = createShifts({ transport: t });
+
+    const assigned = await shifts
+      .assign({ shiftId: "s1", employeeId: "e1" })
+      .orThrow();
+
+    expect(assigned.employeeId).toBe("e1");
+    expect(assigned).not.toHaveProperty("userId");
+    expect(t.calls).toEqual([
+      ["assign_shift", { shift_id: "s1", user_id: null, employee_id: "e1" }],
+    ]);
+  });
+});

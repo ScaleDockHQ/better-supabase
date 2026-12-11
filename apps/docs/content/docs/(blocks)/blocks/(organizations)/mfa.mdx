@@ -44,6 +44,38 @@ without a verified factor through, so turn it on together with an enrollment
 prompt, or check `auth.jwt() ->> 'aal'` directly where every user must have
 a second factor.
 
+### Phishing resistance and verification age
+
+`mfa_satisfied(phishing_resistant, max_age)` reads the token's `amr` entries.
+With `phishing_resistant` true, only a WebAuthn verification (a passkey or a
+security key) counts, whether or not the user has other factors. Without it,
+`mfa_satisfied()` decides, and an `aal2` session must also have verified a
+second factor less than `max_age` ago. Pass `null` for no age limit.
+
+```sql
+create policy treasury_aal3 on public.payouts as restrictive
+  for all to authenticated
+  using ((select better_supabase.mfa_satisfied(true, interval '12 hours')));
+```
+
+`requireAuthenticator` is the same check in a handler. It returns
+`undefined` when the requirement holds, otherwise a `forbidden` error with
+code `AUTHENTICATOR_REQUIRED` for the client to start a challenge:
+
+```ts
+import { requireAuthenticator } from "better-supabase/blocks/mfa";
+
+const aal3 = requireAuthenticator({
+  phishingResistant: true,
+  maxAgeSeconds: 12 * 60 * 60,
+});
+
+const denied = aal3(auth);
+if (denied) {
+  return problemResponse(denied);
+}
+```
+
 ## Client
 
 `better-supabase/blocks/mfa` has two headless controllers over the Supabase
@@ -59,6 +91,13 @@ import {
   needsStepUp,
 } from "better-supabase/blocks/mfa";
 ```
+
+A failed Auth call leaves an error with Auth's `code` and the generic message
+"Auth request failed"; Auth's own message is dropped, because it can say
+whether an account exists and isn't translated. `authErrorKey(error)` maps
+the code to a stable key such as `auth.error.invalid_credentials` or
+`auth.error.mfa_failed` (`auth.error.unknown` for a code it doesn't know) for
+your translations. `better-supabase/blocks/sessions` exports it too.
 
 ## Passkeys
 

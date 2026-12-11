@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  actorApprovalForbidden,
+  CALLER_IS_PRINCIPAL,
+  CALLER_IS_PRINCIPAL_FUNCTION,
   extraColumnDefault,
   insertExtraColumns,
 } from "../../src/sql/shared.ts";
@@ -35,5 +38,27 @@ describe("insertExtraColumns", () => {
     expect(insert.values).toBe(
       `, case when f ? 'kind' then (jsonb_populate_record(null::t, jsonb_build_object('kind', f -> 'kind')))."kind" else 'line' end, case when f ? 'note' then (jsonb_populate_record(null::t, jsonb_build_object('note', f -> 'note')))."note" else better_supabase.column_default('t', 'note', (null::t)."note") end`,
     );
+  });
+});
+
+describe("caller_is_principal", () => {
+  it("is true only without an act chain and an OAuth client", () => {
+    expect(CALLER_IS_PRINCIPAL_FUNCTION).toContain(
+      "create or replace function better_supabase.caller_is_principal()",
+    );
+    expect(CALLER_IS_PRINCIPAL_FUNCTION).toContain("auth.jwt() -> 'act'");
+    expect(CALLER_IS_PRINCIPAL_FUNCTION).toContain(
+      "auth.jwt() ->> 'client_id'",
+    );
+  });
+
+  it("refuses an approval from an agent or a client unless the service decides", () => {
+    const guard = actorApprovalForbidden("v_service");
+
+    expect(guard).toContain(
+      `if not (v_service) and not ${CALLER_IS_PRINCIPAL}`,
+    );
+    expect(guard).toContain("ACTOR_APPROVAL_FORBIDDEN");
+    expect(guard).toContain("42501");
   });
 });

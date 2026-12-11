@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:2355150823bd43ae1de7f77096eb59d361d7fcf7a5fcdaf7f3f4baba05e1ea6c
+-- @bsb-hash sha256:42fa52ad16022a999d8ba8d2ecb1a9392169dbb4928273602f8b4761a43cec46
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -612,7 +612,6 @@ create or replace function "better_supabase"."notification_page"(
   subject_types text[] default null,
   search text default null,
   max_items integer default 50,
-  skip integer default 0,
   read boolean default null,
   resolved boolean default null,
   dismissed boolean default false,
@@ -632,6 +631,7 @@ set search_path = ''
 as $$
 declare
   v_where text;
+  v_total_where text;
   v_any text;
   v_limit integer := least(greatest(coalesce(notification_page.max_items, 50), 1), 500);
   v_order text;
@@ -652,8 +652,8 @@ begin
   if v_order is null then
     raise exception 'order_by is one of newest, oldest, type, type_desc, subject, subject_desc, status, status_desc, not %', notification_page.order_by using errcode = '22023';
   end if;
-  if notification_page.before is not null and coalesce(notification_page.order_by, 'newest') <> 'newest' then
-    raise exception 'before pages the newest order; page another order with skip' using errcode = '22023';
+  if notification_page.before is not null and notification_page.before_id is null and coalesce(notification_page.order_by, 'newest') not in ('newest', 'oldest') then
+    raise exception 'order % continues from the last item (its createdAt and id), not an instant', notification_page.order_by using errcode = '22023';
   end if;
   v_where := $q$rc."user_id" = $1 and (rc."snoozed_until" <= now() or rc."snoozed_until" is null)$q$;
   if coalesce(notification_page.status, 'all') = 'settled' then
@@ -691,9 +691,6 @@ begin
     when 'unresolved' then v_where := v_where || $q$ and rc."resolved_at" is null$q$;
     else null;
   end case;
-  if notification_page.before is not null then
-    v_where := v_where || $q$ and (rc."created_at", rc."id") < ($9, $10)$q$;
-  end if;
   if notification_page.exclude_types is not null then
     v_where := v_where || $q$ and ev."type" <> all($11)$q$;
   end if;
@@ -710,10 +707,25 @@ begin
     from jsonb_array_elements(notification_page.any_of) g;
     v_where := v_where || ' and (' || v_any || ')';
   end if;
+  -- The total counts every match, also the rows before the cursor.
+  v_total_where := v_where;
+  -- The page continues after the cursor row in its own order, by key, so it
+  -- never reads the rows before it.
+  if notification_page.before is not null then
+    v_where := v_where || ' and ' || case coalesce(notification_page.order_by, 'newest')
+      when 'newest' then '(rc."created_at", rc."id") < ($9, $10)'
+      when 'oldest' then '(rc."created_at", rc."id") > ($9, $10)'
+      when 'type' then '(ev."type" collate "C" > (select ce."type" from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" or (ev."type" collate "C" = (select ce."type" from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'type_desc' then '(ev."type" collate "C" < (select ce."type" from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" or (ev."type" collate "C" = (select ce."type" from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'subject' then '(lower(coalesce(ev."subject_label", '''')) collate "C" > (select lower(coalesce(ce."subject_label", '''')) from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" or (lower(coalesce(ev."subject_label", '''')) collate "C" = (select lower(coalesce(ce."subject_label", '''')) from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'subject_desc' then '(lower(coalesce(ev."subject_label", '''')) collate "C" < (select lower(coalesce(ce."subject_label", '''')) from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" or (lower(coalesce(ev."subject_label", '''')) collate "C" = (select lower(coalesce(ce."subject_label", '''')) from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'status' then '(case when rc."resolved_at" is not null then 2 when rc."read_at" is null then 0 else 1 end > (select case when cr."resolved_at" is not null then 2 when cr."read_at" is null then 0 else 1 end from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) or (case when rc."resolved_at" is not null then 2 when rc."read_at" is null then 0 else 1 end = (select case when cr."resolved_at" is not null then 2 when cr."read_at" is null then 0 else 1 end from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'status_desc' then '(case when rc."resolved_at" is not null then 2 when rc."read_at" is null then 0 else 1 end < (select case when cr."resolved_at" is not null then 2 when cr."read_at" is null then 0 else 1 end from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) or (case when rc."resolved_at" is not null then 2 when rc."read_at" is null then 0 else 1 end = (select case when cr."resolved_at" is not null then 2 when cr."read_at" is null then 0 else 1 end from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) and (rc."created_at", rc."id") < ($9, $10)))'
+    end;
+  end if;
   -- One row more than the page says whether another page exists, and the
   -- total stops counting at total_cap (null counts every row), so a large
-  -- inbox never counts all of it. Pass before and before_id to page by key
-  -- instead of skip.
+  -- inbox never counts all of it.
   execute $q$select coalesce(jsonb_agg(p.item order by p.n), '[]')
   from (
     select row_number() over () as n, q.item
@@ -723,20 +735,18 @@ begin
       join "better_supabase"."notification_events" ev on ev."id" = rc."event_id"
       where $q$ || v_where || $q$
       order by $q$ || v_order || $q$
-      offset $13
-      limit $14 + 1
+      limit $13 + 1
     ) q
   ) p$q$
   into v_items
   using auth.uid(), notification_page.tenant, notification_page.types, notification_page.subject_types,
     case when btrim(coalesce(notification_page.search, '')) = '' then null else '%' || replace(replace(replace(btrim(notification_page.search), chr(92), chr(92) || chr(92)), '%', chr(92) || '%'), '_', chr(92) || '_') || '%' end, notification_page.read, notification_page.resolved, notification_page.dismissed,
     notification_page.before, coalesce(notification_page.before_id, '00000000-0000-0000-0000-000000000000'::uuid),
-    notification_page.exclude_types, notification_page.subject_ids,
-    greatest(coalesce(notification_page.skip, 0), 0), v_limit;
+    notification_page.exclude_types, notification_page.subject_ids, v_limit;
   execute $q$select count(*) from (
     select 1 from "better_supabase"."notification_recipients" rc
     join "better_supabase"."notification_events" ev on ev."id" = rc."event_id"
-    where $q$ || v_where || case when v_args_cap is null then '' else format(' limit %s', greatest(v_args_cap, 1)) end || $q$
+    where $q$ || v_total_where || case when v_args_cap is null then '' else format(' limit %s', greatest(v_args_cap, 1)) end || $q$
   ) c$q$
   into v_total
   using auth.uid(), notification_page.tenant, notification_page.types, notification_page.subject_types,
@@ -934,8 +944,8 @@ end;
 $$;
 revoke execute on function "better_supabase".list_notifications(uuid, text, text[], timestamptz, integer, uuid, text[], text, boolean, boolean, boolean) from public, anon;
 grant execute on function "better_supabase".list_notifications(uuid, text, text[], timestamptz, integer, uuid, text[], text, boolean, boolean, boolean) to authenticated, service_role;
-revoke execute on function "better_supabase".notification_page(uuid, text, text[], text[], text, integer, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) from public, anon;
-grant execute on function "better_supabase".notification_page(uuid, text, text[], text[], text, integer, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) to authenticated, service_role;
+revoke execute on function "better_supabase".notification_page(uuid, text, text[], text[], text, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) from public, anon;
+grant execute on function "better_supabase".notification_page(uuid, text, text[], text[], text, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) to authenticated, service_role;
 revoke execute on function "better_supabase".notification_counts(uuid, text[], integer) from public, anon;
 grant execute on function "better_supabase".notification_counts(uuid, text[], integer) to authenticated, service_role;
 revoke execute on function "better_supabase".mark_notifications_unread(uuid[], uuid) from public, anon;
@@ -1001,33 +1011,40 @@ revoke execute on function "better_supabase"."set_notification_subscription"(tex
 grant execute on function "better_supabase"."set_notification_subscription"(text, text, text, uuid, uuid, boolean) to authenticated, service_role;
 
 -- Turns a type ('*' for all) on or off on a channel, for one organization or
--- everywhere (tenant null); a null enabled removes the choice.
-create or replace function "better_supabase"."set_notification_preference"(type text, channel text, enabled boolean, tenant uuid default null)
+-- everywhere (tenant null); a null enabled removes the choice. The service
+-- sets it for another member, such as a one-click unsubscribe (RFC 8058).
+
+create or replace function "better_supabase"."set_notification_preference"(type text, channel text, enabled boolean, tenant uuid default null, member uuid default null)
 returns void
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_user uuid := coalesce(set_notification_preference.member, auth.uid());
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  if auth.uid() is null then
+  if v_user is null then
     raise exception 'Sign in to change notification preferences' using errcode = '42501', hint = 'NOTIFICATION_FORBIDDEN';
   end if;
+  if v_user is distinct from auth.uid() and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service sets preferences for another member' using errcode = '42501', hint = 'NOTIFICATION_FORBIDDEN';
+  end if;
   delete from "better_supabase"."notification_preferences" p
-  where p."user_id" = auth.uid()
+  where p."user_id" = v_user
     and p."type" = set_notification_preference.type
     and p."channel" = set_notification_preference.channel
     and p."tenant_id" is not distinct from set_notification_preference.tenant;
   if set_notification_preference.enabled is not null then
     insert into "better_supabase"."notification_preferences" ("user_id", "tenant_id", "type", "channel", "enabled")
-    values (auth.uid(), set_notification_preference.tenant, set_notification_preference.type, set_notification_preference.channel, set_notification_preference.enabled);
+    values (v_user, set_notification_preference.tenant, set_notification_preference.type, set_notification_preference.channel, set_notification_preference.enabled);
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."set_notification_preference"(text, text, boolean, uuid) from public, anon;
-grant execute on function "better_supabase"."set_notification_preference"(text, text, boolean, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."set_notification_preference"(text, text, boolean, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."set_notification_preference"(text, text, boolean, uuid, uuid) to authenticated, service_role;
 
 create or replace function "better_supabase"."list_notification_subscriptions"(tenant uuid default null, subject_type text default null, subject_id text default null)
 returns jsonb
@@ -1770,7 +1787,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:0ef39dba66045b834c296b270800855ee9c4085be2b971133cb37f33e7526213
+-- @bsb-hash sha256:3f6cb719edff23d69afaf1ca8bd25b3f0dba0b77c674c1df23ba1fae0bad4c93
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2409,7 +2426,6 @@ create or replace function "better_supabase"."notification_page"(
   subject_types text[] default null,
   search text default null,
   max_items integer default 50,
-  skip integer default 0,
   read boolean default null,
   resolved boolean default null,
   dismissed boolean default false,
@@ -2429,6 +2445,7 @@ set search_path = ''
 as $$
 declare
   v_where text;
+  v_total_where text;
   v_any text;
   v_limit integer := least(greatest(coalesce(notification_page.max_items, 50), 1), 500);
   v_order text;
@@ -2449,8 +2466,8 @@ begin
   if v_order is null then
     raise exception 'order_by is one of newest, oldest, type, type_desc, subject, subject_desc, status, status_desc, not %', notification_page.order_by using errcode = '22023';
   end if;
-  if notification_page.before is not null and coalesce(notification_page.order_by, 'newest') <> 'newest' then
-    raise exception 'before pages the newest order; page another order with skip' using errcode = '22023';
+  if notification_page.before is not null and notification_page.before_id is null and coalesce(notification_page.order_by, 'newest') not in ('newest', 'oldest') then
+    raise exception 'order % continues from the last item (its createdAt and id), not an instant', notification_page.order_by using errcode = '22023';
   end if;
   v_where := $q$rc."user_id" = $1 and (rc."snoozed_until" <= now() or rc."snoozed_until" is null)$q$;
   if coalesce(notification_page.status, 'all') = 'settled' then
@@ -2488,9 +2505,6 @@ begin
     when 'unresolved' then v_where := v_where || $q$ and rc."resolved_at" is null$q$;
     else null;
   end case;
-  if notification_page.before is not null then
-    v_where := v_where || $q$ and (rc."created_at", rc."id") < ($9, $10)$q$;
-  end if;
   if notification_page.exclude_types is not null then
     v_where := v_where || $q$ and ev."type" <> all($11)$q$;
   end if;
@@ -2507,10 +2521,25 @@ begin
     from jsonb_array_elements(notification_page.any_of) g;
     v_where := v_where || ' and (' || v_any || ')';
   end if;
+  -- The total counts every match, also the rows before the cursor.
+  v_total_where := v_where;
+  -- The page continues after the cursor row in its own order, by key, so it
+  -- never reads the rows before it.
+  if notification_page.before is not null then
+    v_where := v_where || ' and ' || case coalesce(notification_page.order_by, 'newest')
+      when 'newest' then '(rc."created_at", rc."id") < ($9, $10)'
+      when 'oldest' then '(rc."created_at", rc."id") > ($9, $10)'
+      when 'type' then '(ev."type" collate "C" > (select ce."type" from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" or (ev."type" collate "C" = (select ce."type" from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'type_desc' then '(ev."type" collate "C" < (select ce."type" from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" or (ev."type" collate "C" = (select ce."type" from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'subject' then '(lower(coalesce(ev."subject_label", '''')) collate "C" > (select lower(coalesce(ce."subject_label", '''')) from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" or (lower(coalesce(ev."subject_label", '''')) collate "C" = (select lower(coalesce(ce."subject_label", '''')) from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'subject_desc' then '(lower(coalesce(ev."subject_label", '''')) collate "C" < (select lower(coalesce(ce."subject_label", '''')) from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" or (lower(coalesce(ev."subject_label", '''')) collate "C" = (select lower(coalesce(ce."subject_label", '''')) from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'status' then '(case when rc."resolved_at" is not null then 2 when rc."read_at" is null then 0 else 1 end > (select case when cr."resolved_at" is not null then 2 when cr."read_at" is null then 0 else 1 end from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) or (case when rc."resolved_at" is not null then 2 when rc."read_at" is null then 0 else 1 end = (select case when cr."resolved_at" is not null then 2 when cr."read_at" is null then 0 else 1 end from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'status_desc' then '(case when rc."resolved_at" is not null then 2 when rc."read_at" is null then 0 else 1 end < (select case when cr."resolved_at" is not null then 2 when cr."read_at" is null then 0 else 1 end from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) or (case when rc."resolved_at" is not null then 2 when rc."read_at" is null then 0 else 1 end = (select case when cr."resolved_at" is not null then 2 when cr."read_at" is null then 0 else 1 end from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) and (rc."created_at", rc."id") < ($9, $10)))'
+    end;
+  end if;
   -- One row more than the page says whether another page exists, and the
   -- total stops counting at total_cap (null counts every row), so a large
-  -- inbox never counts all of it. Pass before and before_id to page by key
-  -- instead of skip.
+  -- inbox never counts all of it.
   execute $q$select coalesce(jsonb_agg(p.item order by p.n), '[]')
   from (
     select row_number() over () as n, q.item
@@ -2520,20 +2549,18 @@ begin
       join "better_supabase"."notification_events" ev on ev."id" = rc."event_id"
       where $q$ || v_where || $q$
       order by $q$ || v_order || $q$
-      offset $13
-      limit $14 + 1
+      limit $13 + 1
     ) q
   ) p$q$
   into v_items
   using auth.uid(), notification_page.tenant, notification_page.types, notification_page.subject_types,
     case when btrim(coalesce(notification_page.search, '')) = '' then null else '%' || replace(replace(replace(btrim(notification_page.search), chr(92), chr(92) || chr(92)), '%', chr(92) || '%'), '_', chr(92) || '_') || '%' end, notification_page.read, notification_page.resolved, notification_page.dismissed,
     notification_page.before, coalesce(notification_page.before_id, '00000000-0000-0000-0000-000000000000'::uuid),
-    notification_page.exclude_types, notification_page.subject_ids,
-    greatest(coalesce(notification_page.skip, 0), 0), v_limit;
+    notification_page.exclude_types, notification_page.subject_ids, v_limit;
   execute $q$select count(*) from (
     select 1 from "better_supabase"."notification_recipients" rc
     join "better_supabase"."notification_events" ev on ev."id" = rc."event_id"
-    where $q$ || v_where || case when v_args_cap is null then '' else format(' limit %s', greatest(v_args_cap, 1)) end || $q$
+    where $q$ || v_total_where || case when v_args_cap is null then '' else format(' limit %s', greatest(v_args_cap, 1)) end || $q$
   ) c$q$
   into v_total
   using auth.uid(), notification_page.tenant, notification_page.types, notification_page.subject_types,
@@ -2751,8 +2778,8 @@ as $$
 $$;
 revoke execute on function "better_supabase".list_notifications(uuid, text, text[], timestamptz, integer, uuid, text[], text, boolean, boolean, boolean) from public, anon;
 grant execute on function "better_supabase".list_notifications(uuid, text, text[], timestamptz, integer, uuid, text[], text, boolean, boolean, boolean) to authenticated, service_role;
-revoke execute on function "better_supabase".notification_page(uuid, text, text[], text[], text, integer, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) from public, anon;
-grant execute on function "better_supabase".notification_page(uuid, text, text[], text[], text, integer, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) to authenticated, service_role;
+revoke execute on function "better_supabase".notification_page(uuid, text, text[], text[], text, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) from public, anon;
+grant execute on function "better_supabase".notification_page(uuid, text, text[], text[], text, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) to authenticated, service_role;
 revoke execute on function "better_supabase".notification_counts(uuid, text[], integer) from public, anon;
 grant execute on function "better_supabase".notification_counts(uuid, text[], integer) to authenticated, service_role;
 revoke execute on function "better_supabase".mark_notifications_unread(uuid[], uuid) from public, anon;
@@ -2828,37 +2855,44 @@ revoke execute on function "better_supabase"."set_notification_subscription"(tex
 grant execute on function "better_supabase"."set_notification_subscription"(text, text, text, uuid, uuid, boolean) to authenticated, service_role;
 
 -- Turns a type ('*' for all) on or off on a channel, for one organization or
--- everywhere (tenant null); a null enabled removes the choice.
-create or replace function "better_supabase"."set_notification_preference"(type text, channel text, enabled boolean, tenant uuid default null)
+-- everywhere (tenant null); a null enabled removes the choice. The service
+-- sets it for another member, such as a one-click unsubscribe (RFC 8058).
+
+create or replace function "better_supabase"."set_notification_preference"(type text, channel text, enabled boolean, tenant uuid default null, member uuid default null)
 returns void
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_user uuid := coalesce(set_notification_preference.member, auth.uid());
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  if auth.uid() is null then
+  if v_user is null then
     raise exception 'Sign in to change notification preferences' using errcode = '42501', hint = 'NOTIFICATION_FORBIDDEN';
+  end if;
+  if v_user is distinct from auth.uid() and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service sets preferences for another member' using errcode = '42501', hint = 'NOTIFICATION_FORBIDDEN';
   end if;
   if set_notification_preference.tenant is not null and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin'))
     and not coalesce(better_supabase.member_can(auth.uid(), set_notification_preference.tenant, 'notifications.read'), false) then
     raise exception 'Not a member of this organization' using errcode = '42501', hint = 'NOTIFICATION_FORBIDDEN';
   end if;
   delete from "better_supabase"."notification_preferences" p
-  where p."user_id" = auth.uid()
+  where p."user_id" = v_user
     and p."type" = set_notification_preference.type
     and p."channel" = set_notification_preference.channel
     and p."tenant_id" is not distinct from set_notification_preference.tenant;
   if set_notification_preference.enabled is not null then
     insert into "better_supabase"."notification_preferences" ("user_id", "tenant_id", "type", "channel", "enabled")
-    values (auth.uid(), set_notification_preference.tenant, set_notification_preference.type, set_notification_preference.channel, set_notification_preference.enabled);
+    values (v_user, set_notification_preference.tenant, set_notification_preference.type, set_notification_preference.channel, set_notification_preference.enabled);
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."set_notification_preference"(text, text, boolean, uuid) from public, anon;
-grant execute on function "better_supabase"."set_notification_preference"(text, text, boolean, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."set_notification_preference"(text, text, boolean, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."set_notification_preference"(text, text, boolean, uuid, uuid) to authenticated, service_role;
 
 create or replace function "better_supabase"."list_notification_subscriptions"(tenant uuid default null, subject_type text default null, subject_id text default null)
 returns jsonb
@@ -3617,7 +3651,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:30f695d1b134854427a805c61602a7034143cf412bacdab88bbb9feb06e1fa32
+-- @bsb-hash sha256:3153aabfd172b4458508c861c84c2001ca4add8045a5dd5e5ec0aeca8fb4e520
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4233,7 +4267,6 @@ create or replace function "app_private"."notification_page"(
   subject_types text[] default null,
   search text default null,
   max_items integer default 50,
-  skip integer default 0,
   read boolean default null,
   resolved boolean default null,
   dismissed boolean default false,
@@ -4253,6 +4286,7 @@ set search_path = ''
 as $$
 declare
   v_where text;
+  v_total_where text;
   v_any text;
   v_limit integer := least(greatest(coalesce(notification_page.max_items, 50), 1), 500);
   v_order text;
@@ -4273,8 +4307,8 @@ begin
   if v_order is null then
     raise exception 'order_by is one of newest, oldest, type, type_desc, subject, subject_desc, status, status_desc, not %', notification_page.order_by using errcode = '22023';
   end if;
-  if notification_page.before is not null and coalesce(notification_page.order_by, 'newest') <> 'newest' then
-    raise exception 'before pages the newest order; page another order with skip' using errcode = '22023';
+  if notification_page.before is not null and notification_page.before_id is null and coalesce(notification_page.order_by, 'newest') not in ('newest', 'oldest') then
+    raise exception 'order % continues from the last item (its createdAt and id), not an instant', notification_page.order_by using errcode = '22023';
   end if;
   v_where := $q$rc."user_id" = $1 and (rc."snoozed_until" <= now() or rc."snoozed_until" is null)$q$;
   if coalesce(notification_page.status, 'all') = 'settled' then
@@ -4312,9 +4346,6 @@ begin
     when 'unresolved' then v_where := v_where || $q$ and rc."resolved_at" is null$q$;
     else null;
   end case;
-  if notification_page.before is not null then
-    v_where := v_where || $q$ and (rc."created_at", rc."id") < ($9, $10)$q$;
-  end if;
   if notification_page.exclude_types is not null then
     v_where := v_where || $q$ and ev."type" <> all($11)$q$;
   end if;
@@ -4331,10 +4362,25 @@ begin
     from jsonb_array_elements(notification_page.any_of) g;
     v_where := v_where || ' and (' || v_any || ')';
   end if;
+  -- The total counts every match, also the rows before the cursor.
+  v_total_where := v_where;
+  -- The page continues after the cursor row in its own order, by key, so it
+  -- never reads the rows before it.
+  if notification_page.before is not null then
+    v_where := v_where || ' and ' || case coalesce(notification_page.order_by, 'newest')
+      when 'newest' then '(rc."created_at", rc."id") < ($9, $10)'
+      when 'oldest' then '(rc."created_at", rc."id") > ($9, $10)'
+      when 'type' then '(ev."type" collate "C" > (select ce."type" from "app_private"."notification_recipients" cr join "app_private"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" or (ev."type" collate "C" = (select ce."type" from "app_private"."notification_recipients" cr join "app_private"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'type_desc' then '(ev."type" collate "C" < (select ce."type" from "app_private"."notification_recipients" cr join "app_private"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" or (ev."type" collate "C" = (select ce."type" from "app_private"."notification_recipients" cr join "app_private"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'subject' then '(lower(coalesce(ev."subject_label", '''')) collate "C" > (select lower(coalesce(ce."subject_label", '''')) from "app_private"."notification_recipients" cr join "app_private"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" or (lower(coalesce(ev."subject_label", '''')) collate "C" = (select lower(coalesce(ce."subject_label", '''')) from "app_private"."notification_recipients" cr join "app_private"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'subject_desc' then '(lower(coalesce(ev."subject_label", '''')) collate "C" < (select lower(coalesce(ce."subject_label", '''')) from "app_private"."notification_recipients" cr join "app_private"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" or (lower(coalesce(ev."subject_label", '''')) collate "C" = (select lower(coalesce(ce."subject_label", '''')) from "app_private"."notification_recipients" cr join "app_private"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'status' then '(case when rc."resolved_at" is not null then 2 when rc."read_at" is null then 0 else 1 end > (select case when cr."resolved_at" is not null then 2 when cr."read_at" is null then 0 else 1 end from "app_private"."notification_recipients" cr join "app_private"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) or (case when rc."resolved_at" is not null then 2 when rc."read_at" is null then 0 else 1 end = (select case when cr."resolved_at" is not null then 2 when cr."read_at" is null then 0 else 1 end from "app_private"."notification_recipients" cr join "app_private"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'status_desc' then '(case when rc."resolved_at" is not null then 2 when rc."read_at" is null then 0 else 1 end < (select case when cr."resolved_at" is not null then 2 when cr."read_at" is null then 0 else 1 end from "app_private"."notification_recipients" cr join "app_private"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) or (case when rc."resolved_at" is not null then 2 when rc."read_at" is null then 0 else 1 end = (select case when cr."resolved_at" is not null then 2 when cr."read_at" is null then 0 else 1 end from "app_private"."notification_recipients" cr join "app_private"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) and (rc."created_at", rc."id") < ($9, $10)))'
+    end;
+  end if;
   -- One row more than the page says whether another page exists, and the
   -- total stops counting at total_cap (null counts every row), so a large
-  -- inbox never counts all of it. Pass before and before_id to page by key
-  -- instead of skip.
+  -- inbox never counts all of it.
   execute $q$select coalesce(jsonb_agg(p.item order by p.n), '[]')
   from (
     select row_number() over () as n, q.item
@@ -4344,20 +4390,18 @@ begin
       join "app_private"."notification_events" ev on ev."id" = rc."event_id"
       where $q$ || v_where || $q$
       order by $q$ || v_order || $q$
-      offset $13
-      limit $14 + 1
+      limit $13 + 1
     ) q
   ) p$q$
   into v_items
   using auth.uid(), notification_page.tenant, notification_page.types, notification_page.subject_types,
     case when btrim(coalesce(notification_page.search, '')) = '' then null else '%' || replace(replace(replace(btrim(notification_page.search), chr(92), chr(92) || chr(92)), '%', chr(92) || '%'), '_', chr(92) || '_') || '%' end, notification_page.read, notification_page.resolved, notification_page.dismissed,
     notification_page.before, coalesce(notification_page.before_id, '00000000-0000-0000-0000-000000000000'::uuid),
-    notification_page.exclude_types, notification_page.subject_ids,
-    greatest(coalesce(notification_page.skip, 0), 0), v_limit;
+    notification_page.exclude_types, notification_page.subject_ids, v_limit;
   execute $q$select count(*) from (
     select 1 from "app_private"."notification_recipients" rc
     join "app_private"."notification_events" ev on ev."id" = rc."event_id"
-    where $q$ || v_where || case when v_args_cap is null then '' else format(' limit %s', greatest(v_args_cap, 1)) end || $q$
+    where $q$ || v_total_where || case when v_args_cap is null then '' else format(' limit %s', greatest(v_args_cap, 1)) end || $q$
   ) c$q$
   into v_total
   using auth.uid(), notification_page.tenant, notification_page.types, notification_page.subject_types,
@@ -4555,8 +4599,8 @@ end;
 $$;
 revoke execute on function "app_private".list_notifications(uuid, text, text[], timestamptz, integer, uuid, text[], text, boolean, boolean, boolean) from public, anon;
 grant execute on function "app_private".list_notifications(uuid, text, text[], timestamptz, integer, uuid, text[], text, boolean, boolean, boolean) to authenticated, service_role;
-revoke execute on function "app_private".notification_page(uuid, text, text[], text[], text, integer, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) from public, anon;
-grant execute on function "app_private".notification_page(uuid, text, text[], text[], text, integer, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) to authenticated, service_role;
+revoke execute on function "app_private".notification_page(uuid, text, text[], text[], text, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) from public, anon;
+grant execute on function "app_private".notification_page(uuid, text, text[], text[], text, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) to authenticated, service_role;
 revoke execute on function "app_private".notification_counts(uuid, text[], integer) from public, anon;
 grant execute on function "app_private".notification_counts(uuid, text[], integer) to authenticated, service_role;
 revoke execute on function "app_private".mark_notifications_unread(uuid[], uuid) from public, anon;
@@ -4622,33 +4666,40 @@ revoke execute on function "app_private"."set_notification_subscription"(text, t
 grant execute on function "app_private"."set_notification_subscription"(text, text, text, uuid, uuid, boolean) to authenticated, service_role;
 
 -- Turns a type ('*' for all) on or off on a channel, for one organization or
--- everywhere (tenant null); a null enabled removes the choice.
-create or replace function "app_private"."set_notification_preference"(type text, channel text, enabled boolean, tenant uuid default null)
+-- everywhere (tenant null); a null enabled removes the choice. The service
+-- sets it for another member, such as a one-click unsubscribe (RFC 8058).
+
+create or replace function "app_private"."set_notification_preference"(type text, channel text, enabled boolean, tenant uuid default null, member uuid default null)
 returns void
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_user uuid := coalesce(set_notification_preference.member, auth.uid());
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  if auth.uid() is null then
+  if v_user is null then
     raise exception 'Sign in to change notification preferences' using errcode = '42501', hint = 'NOTIFICATION_FORBIDDEN';
   end if;
+  if v_user is distinct from auth.uid() and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service sets preferences for another member' using errcode = '42501', hint = 'NOTIFICATION_FORBIDDEN';
+  end if;
   delete from "app_private"."notification_preferences" p
-  where p."user_id" = auth.uid()
+  where p."user_id" = v_user
     and p."type" = set_notification_preference.type
     and p."channel" = set_notification_preference.channel
     and p."tenant_id" is not distinct from set_notification_preference.tenant;
   if set_notification_preference.enabled is not null then
     insert into "app_private"."notification_preferences" ("user_id", "tenant_id", "type", "channel", "enabled")
-    values (auth.uid(), set_notification_preference.tenant, set_notification_preference.type, set_notification_preference.channel, set_notification_preference.enabled);
+    values (v_user, set_notification_preference.tenant, set_notification_preference.type, set_notification_preference.channel, set_notification_preference.enabled);
   end if;
 end;
 $$;
-revoke execute on function "app_private"."set_notification_preference"(text, text, boolean, uuid) from public, anon;
-grant execute on function "app_private"."set_notification_preference"(text, text, boolean, uuid) to authenticated, service_role;
+revoke execute on function "app_private"."set_notification_preference"(text, text, boolean, uuid, uuid) from public, anon;
+grant execute on function "app_private"."set_notification_preference"(text, text, boolean, uuid, uuid) to authenticated, service_role;
 
 create or replace function "app_private"."list_notification_subscriptions"(tenant uuid default null, subject_type text default null, subject_id text default null)
 returns jsonb
@@ -5391,7 +5442,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:926f3bfdd94dc5769ed03a15d469c2e3594b1708b56b00a0e5b5de143d63e7dc
+-- @bsb-hash sha256:64fa7be058d2cac000f0baa98db1ba6dde5a31ac4340c1968bb97f4b76abf4be
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6002,7 +6053,6 @@ create or replace function "better_supabase"."notification_page"(
   subject_types text[] default null,
   search text default null,
   max_items integer default 50,
-  skip integer default 0,
   read boolean default null,
   resolved boolean default null,
   dismissed boolean default false,
@@ -6022,6 +6072,7 @@ set search_path = ''
 as $$
 declare
   v_where text;
+  v_total_where text;
   v_any text;
   v_limit integer := least(greatest(coalesce(notification_page.max_items, 50), 1), 500);
   v_order text;
@@ -6042,8 +6093,8 @@ begin
   if v_order is null then
     raise exception 'order_by is one of newest, oldest, type, type_desc, subject, subject_desc, status, status_desc, not %', notification_page.order_by using errcode = '22023';
   end if;
-  if notification_page.before is not null and coalesce(notification_page.order_by, 'newest') <> 'newest' then
-    raise exception 'before pages the newest order; page another order with skip' using errcode = '22023';
+  if notification_page.before is not null and notification_page.before_id is null and coalesce(notification_page.order_by, 'newest') not in ('newest', 'oldest') then
+    raise exception 'order % continues from the last item (its createdAt and id), not an instant', notification_page.order_by using errcode = '22023';
   end if;
   v_where := $q$rc."user_id" = $1 and (rc."snoozed_until" <= now() or rc."snoozed_until" is null)$q$;
   if coalesce(notification_page.status, 'all') = 'settled' then
@@ -6081,9 +6132,6 @@ begin
     when 'unresolved' then v_where := v_where || $q$ and rc."resolved_at" is null$q$;
     else null;
   end case;
-  if notification_page.before is not null then
-    v_where := v_where || $q$ and (rc."created_at", rc."id") < ($9, $10)$q$;
-  end if;
   if notification_page.exclude_types is not null then
     v_where := v_where || $q$ and ev."type" <> all($11)$q$;
   end if;
@@ -6100,10 +6148,25 @@ begin
     from jsonb_array_elements(notification_page.any_of) g;
     v_where := v_where || ' and (' || v_any || ')';
   end if;
+  -- The total counts every match, also the rows before the cursor.
+  v_total_where := v_where;
+  -- The page continues after the cursor row in its own order, by key, so it
+  -- never reads the rows before it.
+  if notification_page.before is not null then
+    v_where := v_where || ' and ' || case coalesce(notification_page.order_by, 'newest')
+      when 'newest' then '(rc."created_at", rc."id") < ($9, $10)'
+      when 'oldest' then '(rc."created_at", rc."id") > ($9, $10)'
+      when 'type' then '(ev."type" collate "C" > (select ce."type" from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" or (ev."type" collate "C" = (select ce."type" from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'type_desc' then '(ev."type" collate "C" < (select ce."type" from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" or (ev."type" collate "C" = (select ce."type" from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'subject' then '(lower(coalesce(ev."subject_label", '''')) collate "C" > (select lower(coalesce(ce."subject_label", '''')) from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" or (lower(coalesce(ev."subject_label", '''')) collate "C" = (select lower(coalesce(ce."subject_label", '''')) from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'subject_desc' then '(lower(coalesce(ev."subject_label", '''')) collate "C" < (select lower(coalesce(ce."subject_label", '''')) from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" or (lower(coalesce(ev."subject_label", '''')) collate "C" = (select lower(coalesce(ce."subject_label", '''')) from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'status' then '(case when rc."resolved_at" is not null then 2 when rc."read_at" is null then 0 else 1 end > (select case when cr."resolved_at" is not null then 2 when cr."read_at" is null then 0 else 1 end from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) or (case when rc."resolved_at" is not null then 2 when rc."read_at" is null then 0 else 1 end = (select case when cr."resolved_at" is not null then 2 when cr."read_at" is null then 0 else 1 end from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'status_desc' then '(case when rc."resolved_at" is not null then 2 when rc."read_at" is null then 0 else 1 end < (select case when cr."resolved_at" is not null then 2 when cr."read_at" is null then 0 else 1 end from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) or (case when rc."resolved_at" is not null then 2 when rc."read_at" is null then 0 else 1 end = (select case when cr."resolved_at" is not null then 2 when cr."read_at" is null then 0 else 1 end from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) and (rc."created_at", rc."id") < ($9, $10)))'
+    end;
+  end if;
   -- One row more than the page says whether another page exists, and the
   -- total stops counting at total_cap (null counts every row), so a large
-  -- inbox never counts all of it. Pass before and before_id to page by key
-  -- instead of skip.
+  -- inbox never counts all of it.
   execute $q$select coalesce(jsonb_agg(p.item order by p.n), '[]')
   from (
     select row_number() over () as n, q.item
@@ -6113,20 +6176,18 @@ begin
       join "better_supabase"."notification_events" ev on ev."id" = rc."event_id"
       where $q$ || v_where || $q$
       order by $q$ || v_order || $q$
-      offset $13
-      limit $14 + 1
+      limit $13 + 1
     ) q
   ) p$q$
   into v_items
   using auth.uid(), notification_page.tenant, notification_page.types, notification_page.subject_types,
     case when btrim(coalesce(notification_page.search, '')) = '' then null else '%' || replace(replace(replace(btrim(notification_page.search), chr(92), chr(92) || chr(92)), '%', chr(92) || '%'), '_', chr(92) || '_') || '%' end, notification_page.read, notification_page.resolved, notification_page.dismissed,
     notification_page.before, coalesce(notification_page.before_id, '00000000-0000-0000-0000-000000000000'::uuid),
-    notification_page.exclude_types, notification_page.subject_ids,
-    greatest(coalesce(notification_page.skip, 0), 0), v_limit;
+    notification_page.exclude_types, notification_page.subject_ids, v_limit;
   execute $q$select count(*) from (
     select 1 from "better_supabase"."notification_recipients" rc
     join "better_supabase"."notification_events" ev on ev."id" = rc."event_id"
-    where $q$ || v_where || case when v_args_cap is null then '' else format(' limit %s', greatest(v_args_cap, 1)) end || $q$
+    where $q$ || v_total_where || case when v_args_cap is null then '' else format(' limit %s', greatest(v_args_cap, 1)) end || $q$
   ) c$q$
   into v_total
   using auth.uid(), notification_page.tenant, notification_page.types, notification_page.subject_types,
@@ -6324,8 +6385,8 @@ end;
 $$;
 revoke execute on function "better_supabase".list_notifications(uuid, text, text[], timestamptz, integer, uuid, text[], text, boolean, boolean, boolean) from public, anon;
 grant execute on function "better_supabase".list_notifications(uuid, text, text[], timestamptz, integer, uuid, text[], text, boolean, boolean, boolean) to authenticated, service_role;
-revoke execute on function "better_supabase".notification_page(uuid, text, text[], text[], text, integer, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) from public, anon;
-grant execute on function "better_supabase".notification_page(uuid, text, text[], text[], text, integer, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) to authenticated, service_role;
+revoke execute on function "better_supabase".notification_page(uuid, text, text[], text[], text, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) from public, anon;
+grant execute on function "better_supabase".notification_page(uuid, text, text[], text[], text, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) to authenticated, service_role;
 revoke execute on function "better_supabase".notification_counts(uuid, text[], integer) from public, anon;
 grant execute on function "better_supabase".notification_counts(uuid, text[], integer) to authenticated, service_role;
 revoke execute on function "better_supabase".mark_notifications_unread(uuid[], uuid) from public, anon;
@@ -6391,33 +6452,40 @@ revoke execute on function "better_supabase"."set_notification_subscription"(tex
 grant execute on function "better_supabase"."set_notification_subscription"(text, text, text, uuid, uuid, boolean) to authenticated, service_role;
 
 -- Turns a type ('*' for all) on or off on a channel, for one organization or
--- everywhere (tenant null); a null enabled removes the choice.
-create or replace function "better_supabase"."set_notification_preference"(type text, channel text, enabled boolean, tenant uuid default null)
+-- everywhere (tenant null); a null enabled removes the choice. The service
+-- sets it for another member, such as a one-click unsubscribe (RFC 8058).
+
+create or replace function "better_supabase"."set_notification_preference"(type text, channel text, enabled boolean, tenant uuid default null, member uuid default null)
 returns void
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_user uuid := coalesce(set_notification_preference.member, auth.uid());
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  if auth.uid() is null then
+  if v_user is null then
     raise exception 'Sign in to change notification preferences' using errcode = '42501', hint = 'NOTIFICATION_FORBIDDEN';
   end if;
+  if v_user is distinct from auth.uid() and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service sets preferences for another member' using errcode = '42501', hint = 'NOTIFICATION_FORBIDDEN';
+  end if;
   delete from "better_supabase"."notification_preferences" p
-  where p."user_id" = auth.uid()
+  where p."user_id" = v_user
     and p."type" = set_notification_preference.type
     and p."channel" = set_notification_preference.channel
     and p."tenant_id" is not distinct from set_notification_preference.tenant;
   if set_notification_preference.enabled is not null then
     insert into "better_supabase"."notification_preferences" ("user_id", "tenant_id", "type", "channel", "enabled")
-    values (auth.uid(), set_notification_preference.tenant, set_notification_preference.type, set_notification_preference.channel, set_notification_preference.enabled);
+    values (v_user, set_notification_preference.tenant, set_notification_preference.type, set_notification_preference.channel, set_notification_preference.enabled);
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."set_notification_preference"(text, text, boolean, uuid) from public, anon;
-grant execute on function "better_supabase"."set_notification_preference"(text, text, boolean, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."set_notification_preference"(text, text, boolean, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."set_notification_preference"(text, text, boolean, uuid, uuid) to authenticated, service_role;
 
 create or replace function "better_supabase"."list_notification_subscriptions"(tenant uuid default null, subject_type text default null, subject_id text default null)
 returns jsonb
@@ -7216,15 +7284,15 @@ as $$ select "better_supabase"."list_notifications"($1, $2, $3, $4, $5, $6, $7, 
 revoke execute on function "api"."list_notifications"(uuid, text, text[], timestamptz, integer, uuid, text[], text, boolean, boolean, boolean) from public, anon;
 grant execute on function "api"."list_notifications"(uuid, text, text[], timestamptz, integer, uuid, text[], text, boolean, boolean, boolean) to authenticated, service_role;
 
-create or replace function "api"."notification_page"(tenant uuid default null, status text default 'all', types text[] default null, subject_types text[] default null, search text default null, max_items integer default 50, skip integer default 0, read boolean default null, resolved boolean default null, dismissed boolean default false, before timestamptz default null, before_id uuid default null, total_cap integer default 10000, exclude_types text[] default null, subject_ids text[] default null, any_of jsonb default null, order_by text default 'newest')
+create or replace function "api"."notification_page"(tenant uuid default null, status text default 'all', types text[] default null, subject_types text[] default null, search text default null, max_items integer default 50, read boolean default null, resolved boolean default null, dismissed boolean default false, before timestamptz default null, before_id uuid default null, total_cap integer default 10000, exclude_types text[] default null, subject_ids text[] default null, any_of jsonb default null, order_by text default 'newest')
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."notification_page"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17) $$;
-revoke execute on function "api"."notification_page"(uuid, text, text[], text[], text, integer, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) from public, anon;
-grant execute on function "api"."notification_page"(uuid, text, text[], text[], text, integer, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) to authenticated, service_role;
+as $$ select "better_supabase"."notification_page"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16) $$;
+revoke execute on function "api"."notification_page"(uuid, text, text[], text[], text, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) from public, anon;
+grant execute on function "api"."notification_page"(uuid, text, text[], text[], text, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) to authenticated, service_role;
 
 create or replace function "api"."notification_counts"(tenant uuid default null, actionable text[] default null, cap integer default 100)
 returns jsonb
@@ -7291,14 +7359,14 @@ as $$ select "better_supabase"."set_notification_subscription"($1, $2, $3, $4, $
 revoke execute on function "api"."set_notification_subscription"(text, text, text, uuid, uuid, boolean) from public, anon;
 grant execute on function "api"."set_notification_subscription"(text, text, text, uuid, uuid, boolean) to authenticated, service_role;
 
-create or replace function "api"."set_notification_preference"(type text, channel text, enabled boolean, tenant uuid default null)
+create or replace function "api"."set_notification_preference"(type text, channel text, enabled boolean, tenant uuid default null, member uuid default null)
 returns void
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."set_notification_preference"($1, $2, $3, $4) $$;
-revoke execute on function "api"."set_notification_preference"(text, text, boolean, uuid) from public, anon;
-grant execute on function "api"."set_notification_preference"(text, text, boolean, uuid) to authenticated, service_role;
+as $$ select "better_supabase"."set_notification_preference"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."set_notification_preference"(text, text, boolean, uuid, uuid) from public, anon;
+grant execute on function "api"."set_notification_preference"(text, text, boolean, uuid, uuid) to authenticated, service_role;
 
 create or replace function "api"."list_notification_subscriptions"(tenant uuid default null, subject_type text default null, subject_id text default null)
 returns jsonb
@@ -7457,7 +7525,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:8dda038ad2956d928248b049076ac42a0aefc056b96f35a1823b31516f3a7ad2
+-- @bsb-hash sha256:099d6b4efd55b9ac8ce439800f25efd8eb4159e6373fb2d7a6a76d2282509794
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8054,7 +8122,6 @@ create or replace function "better_supabase"."notification_page"(
   subject_types text[] default null,
   search text default null,
   max_items integer default 50,
-  skip integer default 0,
   read boolean default null,
   resolved boolean default null,
   dismissed boolean default false,
@@ -8074,6 +8141,7 @@ set search_path = ''
 as $$
 declare
   v_where text;
+  v_total_where text;
   v_any text;
   v_limit integer := least(greatest(coalesce(notification_page.max_items, 50), 1), 500);
   v_order text;
@@ -8094,8 +8162,8 @@ begin
   if v_order is null then
     raise exception 'order_by is one of newest, oldest, type, type_desc, subject, subject_desc, status, status_desc, not %', notification_page.order_by using errcode = '22023';
   end if;
-  if notification_page.before is not null and coalesce(notification_page.order_by, 'newest') <> 'newest' then
-    raise exception 'before pages the newest order; page another order with skip' using errcode = '22023';
+  if notification_page.before is not null and notification_page.before_id is null and coalesce(notification_page.order_by, 'newest') not in ('newest', 'oldest') then
+    raise exception 'order % continues from the last item (its createdAt and id), not an instant', notification_page.order_by using errcode = '22023';
   end if;
   v_where := $q$rc."user_id" = $1 and (rc."snoozed_until" <= now() or rc."snoozed_until" is null)$q$;
   if coalesce(notification_page.status, 'all') = 'settled' then
@@ -8133,9 +8201,6 @@ begin
     when 'unresolved' then v_where := v_where || $q$ and rc."resolved_at" is null$q$;
     else null;
   end case;
-  if notification_page.before is not null then
-    v_where := v_where || $q$ and (rc."created_at", rc."id") < ($9, $10)$q$;
-  end if;
   if notification_page.exclude_types is not null then
     v_where := v_where || $q$ and ev."type" <> all($11)$q$;
   end if;
@@ -8152,10 +8217,25 @@ begin
     from jsonb_array_elements(notification_page.any_of) g;
     v_where := v_where || ' and (' || v_any || ')';
   end if;
+  -- The total counts every match, also the rows before the cursor.
+  v_total_where := v_where;
+  -- The page continues after the cursor row in its own order, by key, so it
+  -- never reads the rows before it.
+  if notification_page.before is not null then
+    v_where := v_where || ' and ' || case coalesce(notification_page.order_by, 'newest')
+      when 'newest' then '(rc."created_at", rc."id") < ($9, $10)'
+      when 'oldest' then '(rc."created_at", rc."id") > ($9, $10)'
+      when 'type' then '(ev."type" collate "C" > (select ce."type" from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" or (ev."type" collate "C" = (select ce."type" from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'type_desc' then '(ev."type" collate "C" < (select ce."type" from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" or (ev."type" collate "C" = (select ce."type" from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'subject' then '(lower(coalesce(ev."subject_label", '''')) collate "C" > (select lower(coalesce(ce."subject_label", '''')) from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" or (lower(coalesce(ev."subject_label", '''')) collate "C" = (select lower(coalesce(ce."subject_label", '''')) from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'subject_desc' then '(lower(coalesce(ev."subject_label", '''')) collate "C" < (select lower(coalesce(ce."subject_label", '''')) from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" or (lower(coalesce(ev."subject_label", '''')) collate "C" = (select lower(coalesce(ce."subject_label", '''')) from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'status' then '(case when rc."resolved_at" is not null then 2 when rc."read_at" is null then 0 else 1 end > (select case when cr."resolved_at" is not null then 2 when cr."read_at" is null then 0 else 1 end from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) or (case when rc."resolved_at" is not null then 2 when rc."read_at" is null then 0 else 1 end = (select case when cr."resolved_at" is not null then 2 when cr."read_at" is null then 0 else 1 end from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'status_desc' then '(case when rc."resolved_at" is not null then 2 when rc."read_at" is null then 0 else 1 end < (select case when cr."resolved_at" is not null then 2 when cr."read_at" is null then 0 else 1 end from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) or (case when rc."resolved_at" is not null then 2 when rc."read_at" is null then 0 else 1 end = (select case when cr."resolved_at" is not null then 2 when cr."read_at" is null then 0 else 1 end from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) and (rc."created_at", rc."id") < ($9, $10)))'
+    end;
+  end if;
   -- One row more than the page says whether another page exists, and the
   -- total stops counting at total_cap (null counts every row), so a large
-  -- inbox never counts all of it. Pass before and before_id to page by key
-  -- instead of skip.
+  -- inbox never counts all of it.
   execute $q$select coalesce(jsonb_agg(p.item order by p.n), '[]')
   from (
     select row_number() over () as n, q.item
@@ -8165,20 +8245,18 @@ begin
       join "better_supabase"."notification_events" ev on ev."id" = rc."event_id"
       where $q$ || v_where || $q$
       order by $q$ || v_order || $q$
-      offset $13
-      limit $14 + 1
+      limit $13 + 1
     ) q
   ) p$q$
   into v_items
   using auth.uid(), notification_page.tenant, notification_page.types, notification_page.subject_types,
     case when btrim(coalesce(notification_page.search, '')) = '' then null else '%' || replace(replace(replace(btrim(notification_page.search), chr(92), chr(92) || chr(92)), '%', chr(92) || '%'), '_', chr(92) || '_') || '%' end, notification_page.read, notification_page.resolved, notification_page.dismissed,
     notification_page.before, coalesce(notification_page.before_id, '00000000-0000-0000-0000-000000000000'::uuid),
-    notification_page.exclude_types, notification_page.subject_ids,
-    greatest(coalesce(notification_page.skip, 0), 0), v_limit;
+    notification_page.exclude_types, notification_page.subject_ids, v_limit;
   execute $q$select count(*) from (
     select 1 from "better_supabase"."notification_recipients" rc
     join "better_supabase"."notification_events" ev on ev."id" = rc."event_id"
-    where $q$ || v_where || case when v_args_cap is null then '' else format(' limit %s', greatest(v_args_cap, 1)) end || $q$
+    where $q$ || v_total_where || case when v_args_cap is null then '' else format(' limit %s', greatest(v_args_cap, 1)) end || $q$
   ) c$q$
   into v_total
   using auth.uid(), notification_page.tenant, notification_page.types, notification_page.subject_types,
@@ -8376,8 +8454,8 @@ end;
 $$;
 revoke execute on function "better_supabase".list_notifications(uuid, text, text[], timestamptz, integer, uuid, text[], text, boolean, boolean, boolean) from public, anon;
 grant execute on function "better_supabase".list_notifications(uuid, text, text[], timestamptz, integer, uuid, text[], text, boolean, boolean, boolean) to authenticated, service_role;
-revoke execute on function "better_supabase".notification_page(uuid, text, text[], text[], text, integer, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) from public, anon;
-grant execute on function "better_supabase".notification_page(uuid, text, text[], text[], text, integer, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) to authenticated, service_role;
+revoke execute on function "better_supabase".notification_page(uuid, text, text[], text[], text, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) from public, anon;
+grant execute on function "better_supabase".notification_page(uuid, text, text[], text[], text, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) to authenticated, service_role;
 revoke execute on function "better_supabase".notification_counts(uuid, text[], integer) from public, anon;
 grant execute on function "better_supabase".notification_counts(uuid, text[], integer) to authenticated, service_role;
 revoke execute on function "better_supabase".mark_notifications_unread(uuid[], uuid) from public, anon;
@@ -8443,33 +8521,40 @@ revoke execute on function "better_supabase"."set_notification_subscription"(tex
 grant execute on function "better_supabase"."set_notification_subscription"(text, text, text, uuid, uuid, boolean) to authenticated, service_role;
 
 -- Turns a type ('*' for all) on or off on a channel, for one organization or
--- everywhere (tenant null); a null enabled removes the choice.
-create or replace function "better_supabase"."set_notification_preference"(type text, channel text, enabled boolean, tenant uuid default null)
+-- everywhere (tenant null); a null enabled removes the choice. The service
+-- sets it for another member, such as a one-click unsubscribe (RFC 8058).
+
+create or replace function "better_supabase"."set_notification_preference"(type text, channel text, enabled boolean, tenant uuid default null, member uuid default null)
 returns void
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_user uuid := coalesce(set_notification_preference.member, auth.uid());
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  if auth.uid() is null then
+  if v_user is null then
     raise exception 'Sign in to change notification preferences' using errcode = '42501', hint = 'NOTIFICATION_FORBIDDEN';
   end if;
+  if v_user is distinct from auth.uid() and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service sets preferences for another member' using errcode = '42501', hint = 'NOTIFICATION_FORBIDDEN';
+  end if;
   delete from "better_supabase"."notification_preferences" p
-  where p."user_id" = auth.uid()
+  where p."user_id" = v_user
     and p."type" = set_notification_preference.type
     and p."channel" = set_notification_preference.channel
     and p."tenant_id" is not distinct from set_notification_preference.tenant;
   if set_notification_preference.enabled is not null then
     insert into "better_supabase"."notification_preferences" ("user_id", "tenant_id", "type", "channel", "enabled")
-    values (auth.uid(), set_notification_preference.tenant, set_notification_preference.type, set_notification_preference.channel, set_notification_preference.enabled);
+    values (v_user, set_notification_preference.tenant, set_notification_preference.type, set_notification_preference.channel, set_notification_preference.enabled);
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."set_notification_preference"(text, text, boolean, uuid) from public, anon;
-grant execute on function "better_supabase"."set_notification_preference"(text, text, boolean, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."set_notification_preference"(text, text, boolean, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."set_notification_preference"(text, text, boolean, uuid, uuid) to authenticated, service_role;
 
 create or replace function "better_supabase"."list_notification_subscriptions"(tenant uuid default null, subject_type text default null, subject_id text default null)
 returns jsonb
@@ -9212,7 +9297,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_024_notifications.sql
 -- better-supabase module: notifications
 -- @bsb-block notifications@12 managed
--- @bsb-hash sha256:1f1bc726548f1bff222b744517def2de4b1cb549f3003433c08887e437a482fa
+-- @bsb-hash sha256:0265f964e1a92b400ecebf7a970adaa480fddc9721c031c85280b52bfd4f1507
 -- In-app notifications sent through a security definer notify(): one event per change, per-recipient read, dismissed and resolved state, per-channel deliveries, subject subscriptions, preferences with a tenant override, and realtime on a private topic.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9823,7 +9908,6 @@ create or replace function "better_supabase"."notification_page"(
   subject_types text[] default null,
   search text default null,
   max_items integer default 50,
-  skip integer default 0,
   read boolean default null,
   resolved boolean default null,
   dismissed boolean default false,
@@ -9843,6 +9927,7 @@ set search_path = ''
 as $$
 declare
   v_where text;
+  v_total_where text;
   v_any text;
   v_limit integer := least(greatest(coalesce(notification_page.max_items, 50), 1), 500);
   v_order text;
@@ -9863,8 +9948,8 @@ begin
   if v_order is null then
     raise exception 'order_by is one of newest, oldest, type, type_desc, subject, subject_desc, status, status_desc, not %', notification_page.order_by using errcode = '22023';
   end if;
-  if notification_page.before is not null and coalesce(notification_page.order_by, 'newest') <> 'newest' then
-    raise exception 'before pages the newest order; page another order with skip' using errcode = '22023';
+  if notification_page.before is not null and notification_page.before_id is null and coalesce(notification_page.order_by, 'newest') not in ('newest', 'oldest') then
+    raise exception 'order % continues from the last item (its createdAt and id), not an instant', notification_page.order_by using errcode = '22023';
   end if;
   v_where := $q$rc."user_id" = $1 and (rc."snoozed_until" <= now() or rc."snoozed_until" is null)$q$;
   if coalesce(notification_page.status, 'all') = 'settled' then
@@ -9902,9 +9987,6 @@ begin
     when 'unresolved' then v_where := v_where || $q$ and rc."resolved_at" is null$q$;
     else null;
   end case;
-  if notification_page.before is not null then
-    v_where := v_where || $q$ and (rc."created_at", rc."id") < ($9, $10)$q$;
-  end if;
   if notification_page.exclude_types is not null then
     v_where := v_where || $q$ and ev."type" <> all($11)$q$;
   end if;
@@ -9921,10 +10003,25 @@ begin
     from jsonb_array_elements(notification_page.any_of) g;
     v_where := v_where || ' and (' || v_any || ')';
   end if;
+  -- The total counts every match, also the rows before the cursor.
+  v_total_where := v_where;
+  -- The page continues after the cursor row in its own order, by key, so it
+  -- never reads the rows before it.
+  if notification_page.before is not null then
+    v_where := v_where || ' and ' || case coalesce(notification_page.order_by, 'newest')
+      when 'newest' then '(rc."created_at", rc."id") < ($9, $10)'
+      when 'oldest' then '(rc."created_at", rc."id") > ($9, $10)'
+      when 'type' then '(ev."type" collate "C" > (select ce."type" from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" or (ev."type" collate "C" = (select ce."type" from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'type_desc' then '(ev."type" collate "C" < (select ce."type" from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" or (ev."type" collate "C" = (select ce."type" from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'subject' then '(lower(coalesce(ev."subject_label", '''')) collate "C" > (select lower(coalesce(ce."subject_label", '''')) from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" or (lower(coalesce(ev."subject_label", '''')) collate "C" = (select lower(coalesce(ce."subject_label", '''')) from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'subject_desc' then '(lower(coalesce(ev."subject_label", '''')) collate "C" < (select lower(coalesce(ce."subject_label", '''')) from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" or (lower(coalesce(ev."subject_label", '''')) collate "C" = (select lower(coalesce(ce."subject_label", '''')) from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) collate "C" and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'status' then '(case when rc."resolved_at" is not null then 2 when rc."read_at" is null then 0 else 1 end > (select case when cr."resolved_at" is not null then 2 when cr."read_at" is null then 0 else 1 end from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) or (case when rc."resolved_at" is not null then 2 when rc."read_at" is null then 0 else 1 end = (select case when cr."resolved_at" is not null then 2 when cr."read_at" is null then 0 else 1 end from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) and (rc."created_at", rc."id") < ($9, $10)))'
+      when 'status_desc' then '(case when rc."resolved_at" is not null then 2 when rc."read_at" is null then 0 else 1 end < (select case when cr."resolved_at" is not null then 2 when cr."read_at" is null then 0 else 1 end from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) or (case when rc."resolved_at" is not null then 2 when rc."read_at" is null then 0 else 1 end = (select case when cr."resolved_at" is not null then 2 when cr."read_at" is null then 0 else 1 end from "better_supabase"."notification_recipients" cr join "better_supabase"."notification_events" ce on ce."id" = cr."event_id" where cr."id" = $10 and cr."user_id" = $1) and (rc."created_at", rc."id") < ($9, $10)))'
+    end;
+  end if;
   -- One row more than the page says whether another page exists, and the
   -- total stops counting at total_cap (null counts every row), so a large
-  -- inbox never counts all of it. Pass before and before_id to page by key
-  -- instead of skip.
+  -- inbox never counts all of it.
   execute $q$select coalesce(jsonb_agg(p.item order by p.n), '[]')
   from (
     select row_number() over () as n, q.item
@@ -9934,20 +10031,18 @@ begin
       join "better_supabase"."notification_events" ev on ev."id" = rc."event_id"
       where $q$ || v_where || $q$
       order by $q$ || v_order || $q$
-      offset $13
-      limit $14 + 1
+      limit $13 + 1
     ) q
   ) p$q$
   into v_items
   using auth.uid(), notification_page.tenant, notification_page.types, notification_page.subject_types,
     case when btrim(coalesce(notification_page.search, '')) = '' then null else '%' || replace(replace(replace(btrim(notification_page.search), chr(92), chr(92) || chr(92)), '%', chr(92) || '%'), '_', chr(92) || '_') || '%' end, notification_page.read, notification_page.resolved, notification_page.dismissed,
     notification_page.before, coalesce(notification_page.before_id, '00000000-0000-0000-0000-000000000000'::uuid),
-    notification_page.exclude_types, notification_page.subject_ids,
-    greatest(coalesce(notification_page.skip, 0), 0), v_limit;
+    notification_page.exclude_types, notification_page.subject_ids, v_limit;
   execute $q$select count(*) from (
     select 1 from "better_supabase"."notification_recipients" rc
     join "better_supabase"."notification_events" ev on ev."id" = rc."event_id"
-    where $q$ || v_where || case when v_args_cap is null then '' else format(' limit %s', greatest(v_args_cap, 1)) end || $q$
+    where $q$ || v_total_where || case when v_args_cap is null then '' else format(' limit %s', greatest(v_args_cap, 1)) end || $q$
   ) c$q$
   into v_total
   using auth.uid(), notification_page.tenant, notification_page.types, notification_page.subject_types,
@@ -10145,8 +10240,8 @@ end;
 $$;
 revoke execute on function "better_supabase".list_notifications(uuid, text, text[], timestamptz, integer, uuid, text[], text, boolean, boolean, boolean) from public, anon;
 grant execute on function "better_supabase".list_notifications(uuid, text, text[], timestamptz, integer, uuid, text[], text, boolean, boolean, boolean) to authenticated, service_role;
-revoke execute on function "better_supabase".notification_page(uuid, text, text[], text[], text, integer, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) from public, anon;
-grant execute on function "better_supabase".notification_page(uuid, text, text[], text[], text, integer, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) to authenticated, service_role;
+revoke execute on function "better_supabase".notification_page(uuid, text, text[], text[], text, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) from public, anon;
+grant execute on function "better_supabase".notification_page(uuid, text, text[], text[], text, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text) to authenticated, service_role;
 revoke execute on function "better_supabase".notification_counts(uuid, text[], integer) from public, anon;
 grant execute on function "better_supabase".notification_counts(uuid, text[], integer) to authenticated, service_role;
 revoke execute on function "better_supabase".mark_notifications_unread(uuid[], uuid) from public, anon;
@@ -10212,33 +10307,40 @@ revoke execute on function "better_supabase"."set_notification_subscription"(tex
 grant execute on function "better_supabase"."set_notification_subscription"(text, text, text, uuid, uuid, boolean) to authenticated, service_role;
 
 -- Turns a type ('*' for all) on or off on a channel, for one organization or
--- everywhere (tenant null); a null enabled removes the choice.
-create or replace function "better_supabase"."set_notification_preference"(type text, channel text, enabled boolean, tenant uuid default null)
+-- everywhere (tenant null); a null enabled removes the choice. The service
+-- sets it for another member, such as a one-click unsubscribe (RFC 8058).
+
+create or replace function "better_supabase"."set_notification_preference"(type text, channel text, enabled boolean, tenant uuid default null, member uuid default null)
 returns void
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_user uuid := coalesce(set_notification_preference.member, auth.uid());
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  if auth.uid() is null then
+  if v_user is null then
     raise exception 'Sign in to change notification preferences' using errcode = '42501', hint = 'NOTIFICATION_FORBIDDEN';
   end if;
+  if v_user is distinct from auth.uid() and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service sets preferences for another member' using errcode = '42501', hint = 'NOTIFICATION_FORBIDDEN';
+  end if;
   delete from "better_supabase"."notification_preferences" p
-  where p."user_id" = auth.uid()
+  where p."user_id" = v_user
     and p."type" = set_notification_preference.type
     and p."channel" = set_notification_preference.channel
     and p."org_id" is not distinct from set_notification_preference.tenant;
   if set_notification_preference.enabled is not null then
     insert into "better_supabase"."notification_preferences" ("user_id", "org_id", "type", "channel", "enabled")
-    values (auth.uid(), set_notification_preference.tenant, set_notification_preference.type, set_notification_preference.channel, set_notification_preference.enabled);
+    values (v_user, set_notification_preference.tenant, set_notification_preference.type, set_notification_preference.channel, set_notification_preference.enabled);
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."set_notification_preference"(text, text, boolean, uuid) from public, anon;
-grant execute on function "better_supabase"."set_notification_preference"(text, text, boolean, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."set_notification_preference"(text, text, boolean, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."set_notification_preference"(text, text, boolean, uuid, uuid) to authenticated, service_role;
 
 create or replace function "better_supabase"."list_notification_subscriptions"(tenant uuid default null, subject_type text default null, subject_id text default null)
 returns jsonb

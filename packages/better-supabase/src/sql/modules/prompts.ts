@@ -1,4 +1,9 @@
-import type { BlockSqlContext, BlockSqlNames } from "../context.ts";
+import type { PromptsEvents } from "../../blocks/prompts/events.ts";
+import type {
+  BlockSqlContext,
+  BlockSqlEvents,
+  BlockSqlNames,
+} from "../context.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent } from "../../core/template.ts";
@@ -24,6 +29,7 @@ const VERSIONS = {
   version: "version",
   template: "template",
   variables: "variables",
+  config: "config",
   createdAt: "created_at",
 } as const;
 
@@ -35,15 +41,30 @@ const LABELS = {
   updatedAt: "updated_at",
 } as const;
 
+const EVENTS: BlockSqlEvents<PromptsEvents> = {
+  "prompt_label.changed": {
+    subject: "prompts",
+    payload: [
+      "organizationId",
+      "name",
+      "label",
+      "version",
+      "previousVersion",
+      "actorId",
+    ],
+  },
+};
+
 const NAMES: BlockSqlNames = {
   options: ["maxBytes"],
+  events: EVENTS,
   tables: {
     versions: {
       name: "prompt_versions",
       columns: VERSIONS,
       lifecycle: { tenant: "tenant" },
       app: {},
-      optional: ["createdAt"],
+      optional: ["createdAt", "config"],
     },
     labels: {
       name: "prompt_labels",
@@ -76,6 +97,7 @@ function build(ctx: BlockSqlContext): string {
   }
 
   const hasCreated = ctx.has("versions", "createdAt");
+  const hasConfig = ctx.has("versions", "config");
   const hasUpdated = ctx.has("labels", "updatedAt");
 
   const versionJson = (row: string): string =>
@@ -139,6 +161,38 @@ function build(ctx: BlockSqlContext): string {
     invalid: (message: string) => fail("PROMPT_INVALID", message, "22023"),
   } as const;
 
+  // The label moved from v_previous to the version in v_label_version; actor is
+  // the user the service role acts for, or null.
+  const labelChanged = (fnName: string): string =>
+    ctx.record({
+      type: "prompt_label.changed",
+      payload: `jsonb_build_object('organizationId', ${fnName}.tenant::text, 'name', ${fnName}.name, 'label', ${fnName}.label, 'version', v_label_version, 'previousVersion', v_previous, 'actorId', ${fnName}.actor::text)`,
+      subject: `'prompts/' || ${fnName}.name`,
+      tenant: `${fnName}.tenant`,
+      audit: {
+        category: "configuration",
+        targetType: "prompt_label",
+        recordId: `${fnName}.name || ':' || ${fnName}.label`,
+        targetLabel: `${fnName}.name || '@' || ${fnName}.label`,
+        actor: `coalesce(${fnName}.actor, auth.uid())`,
+      },
+    });
+
+  const moveLabel = (
+    fnName: string,
+    versionExpr: string,
+  ): string => `select y.${l("version")} into v_previous from ${labels} y
+  where ${key("y", l("tenant"))} = coalesce(${fnName}.tenant::text, '') and y.${l("name")} = ${fnName}.name and y.${l("label")} = ${fnName}.label
+  for update;
+  v_label_version := ${versionExpr};
+  insert into ${labels} (${l("tenant")}, ${l("name")}, ${l("label")}, ${l("version")})
+  values (${fnName}.tenant, ${fnName}.name, ${fnName}.label, v_label_version)
+  on conflict ((coalesce(${l("tenant")}::text, '')), ${l("name")}, ${l("label")}) do update set
+    ${l("version")} = excluded.${l("version")}${hasUpdated ? `,\n    ${l("updatedAt")} = now()` : ""};
+  if v_previous is distinct from v_label_version then
+    ${labelChanged(fnName).replaceAll("\n", "\n    ")}
+  end if;`;
+
   return `${schemaPreamble(ctx)}
 -- Prompt templates the application versions by name, per tenant or for the
 -- whole system (tenant is null). A version never changes once saved; a label
@@ -150,7 +204,7 @@ create table if not exists ${versions} (
   ${v("name")} text not null check (${v("name")} ~ '${nameCheck}'),
   ${v("version")} integer not null check (${v("version")} >= 1),
   ${v("template")} text not null check (length(${v("template")}) between 1 and ${maxBytes}),
-  ${v("variables")} jsonb not null default '[]'::jsonb check (jsonb_typeof(${v("variables")}) = 'array')${hasCreated ? `,\n  ${v("createdAt")} timestamptz not null default now()` : ""}
+  ${v("variables")} jsonb not null default '[]'::jsonb check (jsonb_typeof(${v("variables")}) = 'array')${hasConfig ? `,\n  ${v("config")} jsonb not null default '{}'::jsonb check (jsonb_typeof(${v("config")}) = 'object')` : ""}${hasCreated ? `,\n  ${v("createdAt")} timestamptz not null default now()` : ""}
 );
 create unique index if not exists ${sqlIdent(`bsb_${versionsName}_key`)} on ${versions} ((coalesce(${v("tenant")}::text, '')), ${v("name")}, ${v("version")});
 create index if not exists ${sqlIdent(`${versionsName}_tenant_idx`)} on ${versions} (${v("tenant")});
@@ -166,9 +220,12 @@ create unique index if not exists ${sqlIdent(`bsb_${labelsName}_key`)} on ${labe
 create index if not exists ${sqlIdent(`${labelsName}_tenant_idx`)} on ${labels} (${l("tenant")});
 ${lockTable(labels)}
 
--- Creates template as the next version of name and returns it. A label moves to
--- the new version in the same call.
-create or replace function ${fn("create_prompt_version")}(name text, template text, tenant ${id} default null, variables jsonb default '[]'::jsonb, label text default null)
+-- Creates template as the next version of name and returns it. config holds
+-- the model and sampling settings the version was written for. A label moves
+-- to the new version in the same call; actor is the user the call acts for and
+-- goes on the prompt_label.changed event.
+drop function if exists ${fn("create_prompt_version")}(text, text, ${id}, jsonb, text);
+create or replace function ${fn("create_prompt_version")}(name text, template text, tenant ${id} default null, variables jsonb default '[]'::jsonb, label text default null, config jsonb default null, actor uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -178,23 +235,25 @@ as $$
 declare
   v_row ${versions}%rowtype;
   v_next integer;
+  v_previous integer;
+  v_label_version integer;
 begin
+  if create_prompt_version.config is not null and jsonb_typeof(create_prompt_version.config) <> 'object' then
+    ${raise("config must be a JSON object", "22023", "PROMPT_INVALID")}
+  end if;
   perform pg_advisory_xact_lock(hashtextextended(coalesce(create_prompt_version.tenant::text, '') || ':' || create_prompt_version.name, 0));
   select coalesce(max(x.${v("version")}), 0) + 1 into v_next from ${versions} x
   where ${key("x", v("tenant"))} = coalesce(create_prompt_version.tenant::text, '') and x.${v("name")} = create_prompt_version.name;
-  insert into ${versions} (${v("tenant")}, ${v("name")}, ${v("version")}, ${v("template")}, ${v("variables")})
-  values (create_prompt_version.tenant, create_prompt_version.name, v_next, create_prompt_version.template, coalesce(create_prompt_version.variables, '[]'::jsonb))
+  insert into ${versions} (${v("tenant")}, ${v("name")}, ${v("version")}, ${v("template")}, ${v("variables")}${hasConfig ? `, ${v("config")}` : ""})
+  values (create_prompt_version.tenant, create_prompt_version.name, v_next, create_prompt_version.template, coalesce(create_prompt_version.variables, '[]'::jsonb)${hasConfig ? ", coalesce(create_prompt_version.config, '{}'::jsonb)" : ""})
   returning * into v_row;
   if create_prompt_version.label is not null then
-    insert into ${labels} (${l("tenant")}, ${l("name")}, ${l("label")}, ${l("version")})
-    values (create_prompt_version.tenant, create_prompt_version.name, create_prompt_version.label, v_next)
-    on conflict ((coalesce(${l("tenant")}::text, '')), ${l("name")}, ${l("label")}) do update set
-      ${l("version")} = excluded.${l("version")}${hasUpdated ? `,\n      ${l("updatedAt")} = now()` : ""};
+    ${moveLabel("create_prompt_version", "v_next").replaceAll("\n", "\n    ")}
   end if;
   return ${versionJson("v_row")};
 end;
 $$;
-${serviceGrant(`${fn("create_prompt_version")}(text, text, ${id}, jsonb, text)`)}
+${serviceGrant(`${fn("create_prompt_version")}(text, text, ${id}, jsonb, text, jsonb, uuid)`)}
 
 -- The version of name that label (default production) points at, or the
 -- exact version when one is given. A tenant's own prompt wins over the
@@ -233,8 +292,11 @@ end;
 $$;
 ${serviceGrant(`${fn("get_prompt")}(text, text, integer, ${id})`)}
 
--- Points label at an existing version of name and returns the version.
-create or replace function ${fn("set_prompt_label")}(name text, label text, version integer, tenant ${id} default null)
+-- Points label at an existing version of name and returns the version. When
+-- the label moves, it records prompt_label.changed with the previous version
+-- and actor, the user the call acts for.
+drop function if exists ${fn("set_prompt_label")}(text, text, integer, ${id});
+create or replace function ${fn("set_prompt_label")}(name text, label text, version integer, tenant ${id} default null, actor uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -243,6 +305,8 @@ as $$
 #variable_conflict use_column
 declare
   v_row ${versions}%rowtype;
+  v_previous integer;
+  v_label_version integer;
 begin
   select x.* into v_row from ${versions} x
   where x.${v("name")} = set_prompt_label.name
@@ -251,14 +315,11 @@ begin
   if not found then
     ${raise("No version % of prompt %", "P0002", "PROMPT_NOT_FOUND", "set_prompt_label.version, set_prompt_label.name")}
   end if;
-  insert into ${labels} (${l("tenant")}, ${l("name")}, ${l("label")}, ${l("version")})
-  values (set_prompt_label.tenant, set_prompt_label.name, set_prompt_label.label, set_prompt_label.version)
-  on conflict ((coalesce(${l("tenant")}::text, '')), ${l("name")}, ${l("label")}) do update set
-    ${l("version")} = excluded.${l("version")}${hasUpdated ? `,\n    ${l("updatedAt")} = now()` : ""};
+  ${moveLabel("set_prompt_label", "set_prompt_label.version")}
   return ${versionJson("v_row")};
 end;
 $$;
-${serviceGrant(`${fn("set_prompt_label")}(text, text, integer, ${id})`)}
+${serviceGrant(`${fn("set_prompt_label")}(text, text, integer, ${id}, uuid)`)}
 
 -- Every version of name for a tenant (or the system when tenant is null),
 -- newest first, each with the labels that point at it.
@@ -339,7 +400,7 @@ ${serviceGrant(`${fn("list_prompts")}(${id}, text, integer)`)}
 -- The prompt names of a tenant (the system when tenant is null) as a keyset
 -- page (ADR 1077), with the same items as list_prompts. filters is { name,
 -- label (each a value or a list), search (name), sort (name, updatedAt,
--- versionCount), direction, count, limit, after, offset, paged, total,
+-- versionCount), direction, count, limit, after, paged, total,
 -- totalCap }. Service role only, and it reads no template.
 create or replace function ${fn("page_prompts")}(tenant ${id} default null, filters jsonb default '{}')
 returns jsonb
@@ -366,8 +427,20 @@ export const PROMPTS: BlockSqlDefinition = {
   description:
     "Versioned prompt templates by name, per tenant or for the whole system, with labels such as production that point at one version; only the service role reads and writes them.",
   requires: [],
+  integrates: ["outbox", "audit"],
   target: "schema",
-  version: 1,
+  version: 2,
   names: NAMES,
+  upgrades: [
+    {
+      from: 1,
+      description:
+        "prompt_versions gains config (jsonb, default {}): the model and sampling settings a version was written for. create_prompt_version takes config and actor, set_prompt_label takes actor, and a label that moves records prompt_label.changed with the previous version and the actor.",
+      sql: (ctx) =>
+        ctx.has("versions", "config")
+          ? `alter table ${ctx.table("versions")} add column if not exists ${ctx.col("versions", "config")} jsonb not null default '{}'::jsonb check (jsonb_typeof(${ctx.col("versions", "config")}) = 'object');`
+          : "",
+    },
+  ],
   build,
 };

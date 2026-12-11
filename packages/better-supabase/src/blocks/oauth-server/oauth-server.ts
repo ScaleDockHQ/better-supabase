@@ -59,7 +59,11 @@ export interface OauthServerOptions extends BlockOptions {
 /** The client metadata a registration sets (RFC 7591 section 2). */
 export interface OauthClientMetadata {
   readonly name?: string;
-  /** Absolute `https` URIs, or `http` on a loopback host; no fragment. */
+  /**
+   * Absolute `https` URIs, or `http` on a loopback host; no fragment. On
+   * `127.0.0.1` and `[::1]` the authorization request may use any port (RFC
+   * 8252 section 7.3).
+   */
   readonly redirectUris?: readonly string[];
   /** Default: `["authorization_code"]`. */
   readonly grantTypes?: readonly OauthGrantType[];

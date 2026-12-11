@@ -22,6 +22,9 @@ const UNDECLARED = [
   "imports.refs",
   "imports.issues",
   "calendar.defaultAlarms",
+  // Created only with `workingHours.defaults`, and hasTable cannot tell that yet:
+  // a lifecycle would make data-lifecycle purge a table that is not there.
+  "calendar.defaultHours",
   "calendar.grants",
   "calendar.rules",
   "calendar.recurrenceDates",

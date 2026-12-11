@@ -9,6 +9,25 @@ description: Import runs with an external record map. A rerun inserts new keys, 
 better-supabase add imports
 ```
 
+`parseCsv(text, { strict, delimiter })` drops a leading byte order mark and
+takes another one-character `delimiter`, such as `;` for a spreadsheet saved in
+a European locale. A quoted field that never closes throws a `CsvParseError`
+with `code`, `row` and `column` (both from 1). With `strict: true` it also
+refuses a quote inside an unquoted field or after a closing quote
+(`stray_quote`), and a row with another number of fields than the first
+(`ragged_row`), instead of reading them as text. Show the row and column to the
+person who uploaded the file.
+
+```ts
+import { parseCsv } from "better-supabase/blocks/imports";
+
+try {
+  const table = parseCsv(upload, { strict: true, delimiter: ";" });
+} catch (error) {
+  // error.code, error.row, error.column on a CsvParseError
+}
+```
+
 ```ts
 import { defineImport, runImport } from "better-supabase/blocks/imports";
 ```
@@ -173,7 +192,7 @@ returns `unchanged: true` with the subject: the item counts as unchanged and
 its import record still takes the new hash, so the next run does not compare
 it again. A conflict, an error and a warning are stored on `import_run_issues`. A later run that
 applies the key sets `resolved_at`. `list_import_issues` pages them by keyset: pass the `next_cursor` of the
-previous page as `after`. `row_offset` still works while `after` is null. The
+previous page as `after`; there is no offset. The
 total is capped at 10,000 and is null on a keyset page. `resolve_import_conflict` takes `keep` (the database
 value becomes the baseline) or `overwrite` (the next batch may write the
 source). `rebase_import_records(tenant, source, entities, keys)` copies the

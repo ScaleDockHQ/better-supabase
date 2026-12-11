@@ -142,6 +142,16 @@ Every module that reads a subject through a link (calendar feeds, booking pages,
 - Call the module's own function (`calendar_feed(token)`, `get_public_form(token)`, `get_shared_version(token)`). It is `security definer`, returns only what the link grants and needs no session.
 - Exchange the token for a short-lived anonymous session whose claims name the link, then query under row-level security. An authorization provider can do this from the row `resolve` returns; see [Authorization providers](/docs/extending/authorization-providers#share-links-as-guests). Keep the token's lifetime capped by the row's `expiresAt`, and revoke the row to end every session minted from it.
 
+Serve every guest page and file with `shareLinkHeaders()`: `Referrer-Policy: no-referrer` keeps the token in the URL out of the `Referer` of the page's requests, `Cache-Control: private, no-store` keeps caches from serving the page after the link is revoked or expires, and `X-Robots-Tag: noindex, nofollow` keeps it out of search results. `withShareLinkHeaders(response)` returns a copy of a `Response` with them set.
+
+```ts title="app/s/[token]/route.ts"
+import { withShareLinkHeaders } from "better-supabase/blocks/share-links";
+
+return withShareLinkHeaders(
+  new Response(file, { headers: { "Content-Type": type } }),
+);
+```
+
 ## AI chat
 
 AI chat sharing uses this block. `share_ai_chat`, `revoke_ai_chat_share`, `list_ai_chat_shares` and `get_shared_ai_chat` stay callable and read or write `share_links`. Existing `ai_chat_shares` rows are copied, including `leaf_id`.
@@ -149,6 +159,38 @@ AI chat sharing uses this block. `share_ai_chat`, `revoke_ai_chat_share`, `list_
 ## Over your own tables
 
 To run over tables you already have, map `tables.links`, `tables.views` and `tables.state`. The block stores a SHA-256 hash of each token, so a table that keeps plaintext tokens needs `update ... set token = encode(sha256(convert_to(token, 'utf8')), 'hex')` once. Your own view and per-user state tables map onto `views` and `state` when their columns fit. `views` and `state` are optional: map either to `null`, over your tables or the block's own, and the block creates no such table, `record_view` counts no views and `set_user_state` keeps no state.
+
+### A state table of one record type
+
+A per-user state table that holds one record type has no subject type column,
+such as a `file_node_user_state` keyed by node and user. Name the type in
+`stateSubjectType` and map the subject type column to `null`:
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  {
+    block: "share-links",
+    options: { stateSubjectType: "file_node" },
+    tables: { state: "public.file_node_user_state" },
+    columns: {
+      state: {
+        subjectType: null,
+        subjectId: "node_id",
+        recordTenant: "organization_id",
+      },
+    },
+  },
+],
+```
+
+`set_user_state`, the [drive](/docs/blocks/drive) block's stars and opens and
+the [search](/docs/blocks/search) block's recents and favorites then write and
+read that table, and a call for another type stores nothing. The subject id
+column may be a `uuid`. When the table has a tenant column, map
+`columns.state.recordTenant`: the block fills it from the record's tenant column in
+`config.recordTypes`, so the type needs one there. The block leaves the
+table's own checks, indexes and policies alone. The option needs your own
+table; over the block's table it fails at render time.
 
 ## Your own columns
 

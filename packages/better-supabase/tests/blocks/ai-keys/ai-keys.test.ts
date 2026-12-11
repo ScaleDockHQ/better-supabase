@@ -182,6 +182,100 @@ describe("createAiKeys keys", () => {
     expect(revoked).toEqual([OLD_REF]);
   });
 
+  it("refuses settings named like a secret before the call", async () => {
+    const { transport, calls } = fakeTransport({
+      upsert_ai_provider_key: () => ({ key: keyRow(), replaced: null }),
+    });
+
+    const keys = createAiKeys({ transport }).keys;
+
+    for (const settings of [
+      { apiKey: "sk-1" },
+      { headers: { Authorization: "Bearer x" } },
+      { auth: [{ client_secret: "x" }] },
+      { PASSWORD: "x" },
+    ]) {
+      const result = await keys.upsert({
+        organizationId: "o1",
+        key: { provider: "anthropic", credentialRef: REF, settings },
+      });
+
+      expect(result.ok ? undefined : result.error.hint).toBe(
+        "AI_PROVIDER_KEY_SETTINGS_SECRET",
+      );
+    }
+
+    expect(calls).toEqual([]);
+  });
+
+  it("checks settings.baseURL with the URL policy", async () => {
+    const { transport, calls } = fakeTransport({
+      upsert_ai_provider_key: () => ({ key: keyRow(), replaced: null }),
+    });
+
+    const seen: string[] = [];
+
+    const keys = createAiKeys({
+      transport,
+      allowBaseUrl: (url) => {
+        seen.push(url.href);
+
+        return url.hostname === "llm.example.com";
+      },
+    }).keys;
+
+    const save = (baseURL: unknown) =>
+      keys.upsert({
+        organizationId: "o1",
+        key: {
+          provider: "openai",
+          credentialRef: REF,
+          settings: { baseURL, region: "eu" },
+        },
+      });
+
+    const refused = await save("https://169.254.169.254/latest");
+    expect(refused.ok ? undefined : refused.error.hint).toBe(
+      "AI_PROVIDER_KEY_BASE_URL_UNSAFE",
+    );
+    expect((await save("not a url")).ok).toBe(false);
+    expect((await save(42)).ok).toBe(false);
+    await save("https://llm.example.com/v1").orThrow();
+    expect(calls).toHaveLength(1);
+    expect(seen).toEqual([
+      "https://169.254.169.254/latest",
+      "https://llm.example.com/v1",
+    ]);
+  });
+
+  it("refuses a private baseURL with the default policy", async () => {
+    const { transport, calls } = fakeTransport({});
+
+    const result = await createAiKeys({ transport }).keys.upsert({
+      organizationId: "o1",
+      key: {
+        provider: "openai",
+        credentialRef: REF,
+        settings: { baseURL: "http://127.0.0.1:8080" },
+      },
+    });
+
+    expect(result.ok ? undefined : result.error.hint).toBe(
+      "AI_PROVIDER_KEY_BASE_URL_UNSAFE",
+    );
+    expect(calls).toEqual([]);
+  });
+
+  it("reads last_used_at", async () => {
+    const { transport } = fakeTransport({
+      get_ai_provider_key: () => keyRow({ last_used_at: AT }),
+    });
+
+    const key = await createAiKeys({ transport }).keys.get("k1").orThrow();
+
+    expect(key.lastUsedAt?.toString()).toBe(AT);
+  });
+
   it("revokes on remove and on removeAll", async () => {
     const { credentials, revoked } = fakeCredentials();
 

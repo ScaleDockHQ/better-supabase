@@ -514,6 +514,11 @@ describe("inventory block", () => {
         true,
         (i) => i.cancelPurchaseOrder("po1").orThrow(),
       ],
+      [
+        "close_purchase_order",
+        true,
+        (i) => i.closePurchaseOrder("po1").orThrow(),
+      ],
     ];
 
     for (const [fn, result, run] of cases) {

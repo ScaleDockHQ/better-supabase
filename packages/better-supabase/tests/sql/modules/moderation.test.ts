@@ -137,7 +137,7 @@ describe("moderation module", () => {
     it("renders the transparency report as CSV and bumps the version", () => {
       expect(dsa()).toContain("transparency_report");
       expect(dsa()).toContain("metric,dimension,value");
-      expect(MODERATION.version).toBe(2);
+      expect(MODERATION.version).toBe(4);
     });
   });
 });

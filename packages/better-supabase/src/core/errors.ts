@@ -9,7 +9,12 @@ export { DbException };
  */
 export interface DbErrorKinds {
   not_found: Record<never, never>;
-  unauthorized: Record<never, never>;
+  /**
+   * `challenge`: the `WWW-Authenticate` value of the 401, for a scheme other
+   * than Bearer. An empty string sends none, as a webhook signature check does:
+   * Standard Webhooks defines no HTTP authentication scheme.
+   */
+  unauthorized: { challenge?: string };
   /**
    * `required`: the assurance level the route needs, when a second factor is
    * missing. `scopes`: the OAuth scopes the route needs, when a delegated token
@@ -69,14 +74,32 @@ export interface DbErrorKinds {
    * known.
    */
   max_affected: { maxAffected?: number };
-  /** `retryAfter`: seconds until the window resets (the `Retry-After` header). */
-  rate_limited: { retryAfter?: number };
+  /**
+   * `retryAfter`: seconds until the window resets (the `Retry-After` header).
+   * `policy`, `quota` and `window`: the quota policy that refused the request,
+   * its limit and its window in seconds, which `problemResponse` sends as the
+   * `RateLimit` and `RateLimit-Policy` fields and `violated-policies`.
+   */
+  rate_limited: {
+    retryAfter?: number;
+    policy?: string;
+    quota?: number;
+    window?: number;
+  };
   /**
    * A usage quota is used up (`consume_quota`, SQLSTATE `BSQ29`). `meter`: what
    * was metered, `limit`: the quota, `retryAfter`: seconds until the period
-   * resets.
+   * resets. `policy` (default the meter) and `window` feed the RateLimit
+   * fields, as on `rate_limited`.
    */
-  quota_exceeded: { meter?: string; limit?: number; retryAfter?: number };
+  quota_exceeded: {
+    meter?: string;
+    limit?: number;
+    retryAfter?: number;
+    policy?: string;
+    quota?: number;
+    window?: number;
+  };
   configuration: Record<never, never>;
   /**
    * An unbounded read returned `maxRows` rows and a further row exists.

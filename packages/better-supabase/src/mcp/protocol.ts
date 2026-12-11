@@ -5,9 +5,12 @@
  * imports nothing from Node.
  */
 
+import type { DbError } from "../core/errors.ts";
+import type { ProblemOptions } from "../core/problem.ts";
 import type { Json, JsonRpcRequest } from "./json-rpc.ts";
 
 import { jsonReplacer } from "../core/json.ts";
+import { toProblem } from "../core/problem.ts";
 import { SPEC_PINS } from "../core/spec-pins.ts";
 import {
   INVALID_PARAMS,
@@ -95,6 +98,18 @@ export function textResult(value: unknown, isError = false): ToolResult {
     ...(structured ? { structuredContent: structured } : {}),
     ...(isError ? { isError: true } : {}),
   };
+}
+
+/**
+ * A tool error result: `error` as RFC 9457 problem details in the text and
+ * `structuredContent`, with `isError: true`. MCP tools reuse the API's error
+ * codes this way. `expose` includes internal messages, as in `toProblem`.
+ */
+export function problemResult(
+  error: DbError,
+  options: ProblemOptions = {},
+): ToolResult {
+  return textResult(toProblem(error, options), true);
 }
 
 /** A message on 2026-07-28 or later, which carries its version in `_meta`. */

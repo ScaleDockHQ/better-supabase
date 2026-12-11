@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_052_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block connectors@1 managed
--- @bsb-hash sha256:75f29b9d384088050db1933f31e2c6c70286f9a31b8759bb37510e43bb69d194
+-- @bsb-hash sha256:444ae6805bb421d20045d30c8e70055a18676a31bce3d63875a30d2b9a4a163f
 -- MCP servers per tenant with no, per-user OAuth or header auth; per-user grants that hold only a credential_ref; MCP sessions per chat; and tool list fingerprints that hold a changed list until an admin approves it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -428,6 +428,9 @@ as $$
 declare
   v_server "better_supabase"."connector_servers"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -507,6 +510,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."connector_grants" as
 -- don't start with it.
 create index "connector_grants_tenant_idx" on "better_supabase"."connector_grants" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."connector_servers"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_052_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block-data connectors
@@ -524,7 +531,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_052_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block connectors@1 managed
--- @bsb-hash sha256:059af7064ea63c154fcb640e2164ac58ec307154f2ed73c3c51b92faaeafee70
+-- @bsb-hash sha256:79fe98534e42c562d8673ad4ef7edda4c964cfc12727411b87269c572efc3f82
 -- MCP servers per tenant with no, per-user OAuth or header auth; per-user grants that hold only a credential_ref; MCP sessions per chat; and tool list fingerprints that hold a changed list until an admin approves it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -994,6 +1001,9 @@ as $$
 declare
   v_server "better_supabase"."connector_servers"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1082,6 +1092,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."connector_grants" as
 -- don't start with it.
 create index "connector_grants_tenant_idx" on "better_supabase"."connector_grants" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."connector_servers"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.connector_servers deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"connector_server","event_prefix":"connector_server"}');
 
@@ -1102,7 +1116,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_052_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block connectors@1 managed
--- @bsb-hash sha256:ac1e7bf00eac10bf1adc5bbd01b090a17d5ffbc8f99c7b5c2bbe96a57778ade3
+-- @bsb-hash sha256:ba62ad4170a4bb92ca7e992b0722d08cd4a08e834bd253ca788f071effd2b107
 -- MCP servers per tenant with no, per-user OAuth or header auth; per-user grants that hold only a credential_ref; MCP sessions per chat; and tool list fingerprints that hold a changed list until an admin approves it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1534,6 +1548,9 @@ as $$
 declare
   v_server "app_private"."connector_servers"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1613,6 +1630,10 @@ create policy bsb_tenant_scope_delete on "app_private"."connector_grants" as res
 -- don't start with it.
 create index "connector_grants_tenant_idx" on "app_private"."connector_grants" ("tenant_id");
 
+create trigger bsb_updated_at before update on "app_private"."connector_servers"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_052_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block-data connectors
@@ -1630,7 +1651,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_052_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block connectors@1 managed
--- @bsb-hash sha256:5cc9fd219771b60d083f6b857cabd5a6c3f3df8d310f2e3aabc2dff007152f0c
+-- @bsb-hash sha256:5fddeacd95e4401cc78e519d8dc957e3b227adb5b8c956dbce1919504984601e
 -- MCP servers per tenant with no, per-user OAuth or header auth; per-user grants that hold only a credential_ref; MCP sessions per chat; and tool list fingerprints that hold a changed list until an admin approves it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2057,6 +2078,9 @@ as $$
 declare
   v_server "better_supabase"."connector_servers"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2135,6 +2159,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."connector_grants" as
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "connector_grants_tenant_idx" on "better_supabase"."connector_grants" ("tenant_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."connector_servers"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- blocks.connectors.api: entry points for the Data API.
 create schema if not exists "api";
@@ -2278,7 +2306,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_052_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block connectors@1 managed
--- @bsb-hash sha256:d5a7d6a29a2f81fa567f04f488a2118dc409043b7e37c9279271943a1d796c79
+-- @bsb-hash sha256:ddef928c1746a99e73f5f9ace31190f06435499e159ae0b6667bc84b76aac3ff
 -- MCP servers per tenant with no, per-user OAuth or header auth; per-user grants that hold only a credential_ref; MCP sessions per chat; and tool list fingerprints that hold a changed list until an admin approves it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2696,6 +2724,9 @@ as $$
 declare
   v_server "better_supabase"."connector_servers"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2775,6 +2806,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."connector_grants" as
 -- don't start with it.
 create index if not exists "connector_grants_tenant_idx" on "better_supabase"."connector_grants" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."connector_servers"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_052_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block-data connectors
@@ -2792,7 +2827,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_052_connectors.sql
 -- better-supabase module: connectors
 -- @bsb-block connectors@1 managed
--- @bsb-hash sha256:322884b0b551a098d9dc3c8fc1177fca73cdf0a881aa1eb06bb063c13c290e1f
+-- @bsb-hash sha256:4e23915ca07432c255cac493415b0dc87be2c531a9bd208508ed6e06af6ba415
 -- MCP servers per tenant with no, per-user OAuth or header auth; per-user grants that hold only a credential_ref; MCP sessions per chat; and tool list fingerprints that hold a changed list until an admin approves it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3219,6 +3254,9 @@ as $$
 declare
   v_server "better_supabase"."connector_servers"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -3297,6 +3335,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."connector_grants" as
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "connector_grants_tenant_idx" on "better_supabase"."connector_grants" ("org_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."connector_servers"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_052_connectors.sql
 -- better-supabase module: connectors

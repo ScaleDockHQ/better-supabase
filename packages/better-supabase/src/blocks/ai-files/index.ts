@@ -9,6 +9,7 @@ export {
   type AiDocumentWithContent,
   type AiFile,
   type AiFileBucket,
+  type AiFileC2paStatus,
   type AiFiles,
   type AiFileSource,
   type AiFilesOptions,
@@ -31,3 +32,5 @@ export {
 export type { BlockTransport } from "../../core/block-transport.ts";
 
 export { aiFilesBlock } from "./manifest.ts";
+
+export { TRAINED_ALGORITHMIC_MEDIA } from "./provenance.ts";

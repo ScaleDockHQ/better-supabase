@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:af41c70605054eb4b7c53bf3884d8cedc913f41ce561e49b16e244e45818c45c
+-- @bsb-hash sha256:6a653d1b0b80bad4b2830d19898e37a67bfb8954d7f98f1b2cc9edbbbb0cfb4b
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -953,7 +953,7 @@ grant execute on function "better_supabase"."list_care_plans"(text, text, boolea
 -- filters is { subjectType, subjectId, status (each a value or a list),
 -- archived (true adds archived plans), search (title), sort (createdAt,
 -- title, version, startsOn, reviewOn), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function "better_supabase"."page_care_plans"(filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -967,7 +967,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -981,8 +980,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CARE_PLAN_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CARE_PLAN_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -1046,7 +1045,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -1069,7 +1068,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1092,7 +1091,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1115,7 +1114,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1138,7 +1137,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title") >= (v_after ->> 0)::text and ((lower(x."title") > (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by lower(x."title") asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1161,7 +1160,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'version' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1184,7 +1183,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."version" >= (v_after ->> 0)::integer and ((x."version" > (v_after ->> 0)::integer) or (x."version" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."version" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'version' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1207,7 +1206,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."version", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."version" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1230,7 +1229,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1253,7 +1252,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'reviewOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1276,7 +1275,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'reviewOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1299,7 +1298,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1954,6 +1953,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."care_plan_evaluation
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."care_plans"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."care_plan_problems"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."care_plan_goals"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."care_plan_actions"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block-data care-plans
@@ -1971,7 +1983,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:06c2870a2bfd5fd27f87eb9353f49157d1d6cc006d8f9418f086bca7125a7b98
+-- @bsb-hash sha256:2020529230adb01d851ea6c7c11d2329d007cf942df1786087e983de8bc4c8a3
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2953,7 +2965,7 @@ grant execute on function "better_supabase"."list_care_plans"(text, text, boolea
 -- filters is { subjectType, subjectId, status (each a value or a list),
 -- archived (true adds archived plans), search (title), sort (createdAt,
 -- title, version, startsOn, reviewOn), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function "better_supabase"."page_care_plans"(filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -2967,7 +2979,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2981,8 +2992,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CARE_PLAN_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CARE_PLAN_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -3046,7 +3057,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -3069,7 +3080,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3092,7 +3103,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3115,7 +3126,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -3138,7 +3149,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title") >= (v_after ->> 0)::text and ((lower(x."title") > (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by lower(x."title") asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3161,7 +3172,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'version' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3184,7 +3195,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."version" >= (v_after ->> 0)::integer and ((x."version" > (v_after ->> 0)::integer) or (x."version" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."version" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'version' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3207,7 +3218,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."version", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."version" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -3230,7 +3241,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3253,7 +3264,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'reviewOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -3276,7 +3287,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'reviewOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3299,7 +3310,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -4228,6 +4239,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."care_plan_evaluation
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."care_plans"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."care_plan_problems"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."care_plan_goals"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."care_plan_actions"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.care_plans deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"care_plan","event_prefix":"care_plan","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.care_plan_problems deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"care_plan_problem","event_prefix":"care_plan_problem"}');
@@ -4252,7 +4276,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:aba79814e1d9c5756284d44f102515f557b0296b7073685a074cf6d06d5af017
+-- @bsb-hash sha256:e43b44aa16530fc298beb963801b1d0a8232bbdbe77f899238c46d6e8ff05d83
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5209,7 +5233,7 @@ grant execute on function "app_private"."list_care_plans"(text, text, boolean) t
 -- filters is { subjectType, subjectId, status (each a value or a list),
 -- archived (true adds archived plans), search (title), sort (createdAt,
 -- title, version, startsOn, reviewOn), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function "app_private"."page_care_plans"(filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -5223,7 +5247,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -5237,8 +5260,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CARE_PLAN_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CARE_PLAN_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -5302,7 +5325,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -5325,7 +5348,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -5348,7 +5371,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -5371,7 +5394,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -5394,7 +5417,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title") >= (v_after ->> 0)::text and ((lower(x."title") > (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by lower(x."title") asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -5417,7 +5440,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'version' and coalesce(v_dir, 'desc') = 'asc' then
@@ -5440,7 +5463,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."version" >= (v_after ->> 0)::integer and ((x."version" > (v_after ->> 0)::integer) or (x."version" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."version" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'version' and coalesce(v_dir, 'desc') = 'desc' then
@@ -5463,7 +5486,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."version", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."version" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -5486,7 +5509,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -5509,7 +5532,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'reviewOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -5532,7 +5555,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'reviewOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -5555,7 +5578,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -6210,6 +6233,19 @@ create policy bsb_tenant_scope_delete on "app_private"."care_plan_evaluations" a
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "app_private"."care_plans"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."care_plan_problems"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."care_plan_goals"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."care_plan_actions"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block-data care-plans
@@ -6227,7 +6263,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:f29af4ccf17e15f5b6b4358f962208432c1b8775c5242b5ef567e3831e487b36
+-- @bsb-hash sha256:433dbd2284d7b0116413289cb89915ba49edce257ce570645d5f7823b8d74103
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7179,7 +7215,7 @@ grant execute on function "better_supabase"."list_care_plans"(text, text, boolea
 -- filters is { subjectType, subjectId, status (each a value or a list),
 -- archived (true adds archived plans), search (title), sort (createdAt,
 -- title, version, startsOn, reviewOn), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function "better_supabase"."page_care_plans"(filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -7193,7 +7229,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -7207,8 +7242,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CARE_PLAN_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CARE_PLAN_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -7272,7 +7307,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -7295,7 +7330,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -7318,7 +7353,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -7341,7 +7376,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -7364,7 +7399,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title") >= (v_after ->> 0)::text and ((lower(x."title") > (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by lower(x."title") asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -7387,7 +7422,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'version' and coalesce(v_dir, 'desc') = 'asc' then
@@ -7410,7 +7445,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."version" >= (v_after ->> 0)::integer and ((x."version" > (v_after ->> 0)::integer) or (x."version" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."version" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'version' and coalesce(v_dir, 'desc') = 'desc' then
@@ -7433,7 +7468,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."version", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."version" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -7456,7 +7491,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -7479,7 +7514,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'reviewOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -7502,7 +7537,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'reviewOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -7525,7 +7560,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -8180,6 +8215,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."care_plan_evaluation
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."care_plans"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."care_plan_problems"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."care_plan_goals"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."care_plan_actions"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.care-plans.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -8432,7 +8480,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:2e2514fe513b67f6e0ea713b10fe816321297d0b799f158489f7f2d1d868f4da
+-- @bsb-hash sha256:7c1e49c8d444778daff158b12c0e586f8dc2b7be7a5ba227cd5d6a4d9f489004
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9351,7 +9399,7 @@ grant execute on function "better_supabase"."list_care_plans"(text, text, boolea
 -- filters is { subjectType, subjectId, status (each a value or a list),
 -- archived (true adds archived plans), search (title), sort (createdAt,
 -- title, version, startsOn, reviewOn), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function "better_supabase"."page_care_plans"(filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -9365,7 +9413,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -9379,8 +9426,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CARE_PLAN_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CARE_PLAN_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -9444,7 +9491,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -9467,7 +9514,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -9490,7 +9537,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -9513,7 +9560,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -9536,7 +9583,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title") >= (v_after ->> 0)::text and ((lower(x."title") > (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by lower(x."title") asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -9559,7 +9606,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'version' and coalesce(v_dir, 'desc') = 'asc' then
@@ -9582,7 +9629,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."version" >= (v_after ->> 0)::integer and ((x."version" > (v_after ->> 0)::integer) or (x."version" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."version" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'version' and coalesce(v_dir, 'desc') = 'desc' then
@@ -9605,7 +9652,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."version", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."version" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -9628,7 +9675,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -9651,7 +9698,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'reviewOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -9674,7 +9721,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'reviewOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -9697,7 +9744,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -10352,6 +10399,19 @@ create policy bsb_tenant_scope_delete on "better_supabase"."care_plan_evaluation
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."care_plans"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."care_plan_problems"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."care_plan_goals"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."care_plan_actions"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block-data care-plans
@@ -10369,7 +10429,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans
 -- @bsb-block care-plans@1 managed
--- @bsb-hash sha256:8a18a952adb85478a99e0138e764819cd346a977c7d722fe538e5923b378912d
+-- @bsb-hash sha256:aaee64301235ac20c7a37e45d3360b5105b93cbab5c03d10a965e87b2bfa226f
 -- Care plans per client: problems with codes from your code systems, goals and the actions that reach them, evaluations over time, one active plan per client published as a version, agreement through a signature, and restrictive measures that start only once approved.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11321,7 +11381,7 @@ grant execute on function "better_supabase"."list_care_plans"(text, text, boolea
 -- filters is { subjectType, subjectId, status (each a value or a list),
 -- archived (true adds archived plans), search (title), sort (createdAt,
 -- title, version, startsOn, reviewOn), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function "better_supabase"."page_care_plans"(filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -11335,7 +11395,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -11349,8 +11408,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CARE_PLAN_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CARE_PLAN_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -11414,7 +11473,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -11437,7 +11496,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -11460,7 +11519,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -11483,7 +11542,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -11506,7 +11565,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title") >= (v_after ->> 0)::text and ((lower(x."title") > (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by lower(x."title") asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -11529,7 +11588,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'version' and coalesce(v_dir, 'desc') = 'asc' then
@@ -11552,7 +11611,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."version" >= (v_after ->> 0)::integer and ((x."version" > (v_after ->> 0)::integer) or (x."version" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."version" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'version' and coalesce(v_dir, 'desc') = 'desc' then
@@ -11575,7 +11634,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."version", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."version" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -11598,7 +11657,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -11621,7 +11680,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."starts_on"::timestamptz, 'infinity'::timestamptz) desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'reviewOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -11644,7 +11703,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'reviewOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -11667,7 +11726,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."review_on"::timestamptz, 'infinity'::timestamptz) desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -12321,6 +12380,19 @@ create policy bsb_tenant_scope_update on "better_supabase"."care_plan_evaluation
 create policy bsb_tenant_scope_delete on "better_supabase"."care_plan_evaluations" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."care_plans"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."care_plan_problems"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."care_plan_goals"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."care_plan_actions"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_151_care_plans.sql
 -- better-supabase module: care-plans

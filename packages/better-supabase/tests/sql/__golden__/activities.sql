@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
--- @bsb-block activities@4 managed
--- @bsb-hash sha256:c805e110ae8ae7ec58e797996fee60b17e5d022bd4577064d8237f61f625ce7d
+-- @bsb-block activities@6 managed
+-- @bsb-hash sha256:aba177c0aa7cf8c812e858e6606a1925bfcbc7bdd9afb22a0559206239714296
 -- Calls, emails, meetings, notes and tasks logged on one or more registered records, with an owner, a due time and an outcome, a record's timeline, its next step and a member's open tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -419,11 +419,11 @@ revoke execute on function "better_supabase"."purge_activity"(uuid) from public,
 grant execute on function "better_supabase"."purge_activity"(uuid) to authenticated, service_role;
 
 -- A record's activities the caller can see, newest first: done ones by
--- when they happened, open ones by when they are due. before continues
--- after the last row of the previous page.
+-- when they happened, open ones by when they are due. before and before_id
+-- (the last row's time and id) continue after the last row of the previous
+-- page. archived: false hides archived activities, true lists only them.
 
--- archived: false hides archived activities, true lists only them.
-create or replace function "better_supabase"."activities_of"(subject_type text, subject_id text, types text[], before timestamptz, page_size integer, archived boolean default false)
+create or replace function "better_supabase"."activities_of"(subject_type text, subject_id text, types text[], before timestamptz, page_size integer, archived boolean default false, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -440,7 +440,7 @@ begin
     join "better_supabase"."activity_subjects" k on k."activity_id" = x."id"
     where k."subject_type" = activities_of.subject_type and k."subject_id" = activities_of.subject_id
       and (activities_of.types is null or x."type" = any (activities_of.types))
-      and (activities_of.before is null or coalesce(x."done_at", x."due_at", x."created_at") < activities_of.before)
+      and (activities_of.before is null or (coalesce(x."done_at", x."due_at", x."created_at"), x."id") < (activities_of.before, coalesce(activities_of.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and ((x."archived_at" is not null) = coalesce(activities_of.archived, false))
     order by at desc, id desc
     limit least(greatest(coalesce(activities_of.page_size, 50), 1), 200)
@@ -448,8 +448,8 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."activities_of"(text, text, text[], timestamptz, integer, boolean) from public, anon;
-grant execute on function "better_supabase"."activities_of"(text, text, text[], timestamptz, integer, boolean) to authenticated, service_role;
+revoke execute on function "better_supabase"."activities_of"(text, text, text[], timestamptz, integer, boolean, uuid) from public, anon;
+grant execute on function "better_supabase"."activities_of"(text, text, text[], timestamptz, integer, boolean, uuid) to authenticated, service_role;
 
 -- The next open activity with a due time on a record, earliest first,
 -- for a "next step" and an overdue flag; null when none is planned.
@@ -631,24 +631,28 @@ create policy bsb_tenant_scope_delete on "better_supabase"."activity_subjects" a
 -- don't start with it.
 create index "activity_subjects_tenant_idx" on "better_supabase"."activity_subjects" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."activities"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block-data activities
--- @bsb-hash sha256:54603535a3ea5c52d46bd8813285bc20005672ef10d2ca005ee49b694b639d5e
+-- @bsb-hash sha256:79aabd3a8ca662ba171a30e38d369ba1867b09b8ad289845995fc6f1c6c26276
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('activities', 4, 'managed')
+values ('activities', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
--- @bsb-block activities@4 managed
--- @bsb-hash sha256:a6fb82ceba26f6bb98d57fdd5861bbae9d0781ccf227ceaebc1d47032cc96693
+-- @bsb-block activities@6 managed
+-- @bsb-hash sha256:7288bd39132319dc4fc708014406ccb68161efe6af8e74292ab17fe1b1cc172a
 -- Calls, emails, meetings, notes and tasks logged on one or more registered records, with an owner, a due time and an outcome, a record's timeline, its next step and a member's open tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1123,11 +1127,11 @@ revoke execute on function "better_supabase"."purge_activity"(uuid) from public,
 grant execute on function "better_supabase"."purge_activity"(uuid) to authenticated, service_role;
 
 -- A record's activities the caller can see, newest first: done ones by
--- when they happened, open ones by when they are due. before continues
--- after the last row of the previous page.
+-- when they happened, open ones by when they are due. before and before_id
+-- (the last row's time and id) continue after the last row of the previous
+-- page. archived: false hides archived activities, true lists only them.
 
--- archived: false hides archived activities, true lists only them.
-create or replace function "better_supabase"."activities_of"(subject_type text, subject_id text, types text[], before timestamptz, page_size integer, archived boolean default false)
+create or replace function "better_supabase"."activities_of"(subject_type text, subject_id text, types text[], before timestamptz, page_size integer, archived boolean default false, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -1144,7 +1148,7 @@ begin
     join "better_supabase"."activity_subjects" k on k."activity_id" = x."id"
     where k."subject_type" = activities_of.subject_type and k."subject_id" = activities_of.subject_id
       and (activities_of.types is null or x."type" = any (activities_of.types))
-      and (activities_of.before is null or coalesce(x."done_at", x."due_at", x."created_at") < activities_of.before)
+      and (activities_of.before is null or (coalesce(x."done_at", x."due_at", x."created_at"), x."id") < (activities_of.before, coalesce(activities_of.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and ((x."archived_at" is not null) = coalesce(activities_of.archived, false))
     order by at desc, id desc
     limit least(greatest(coalesce(activities_of.page_size, 50), 1), 200)
@@ -1152,8 +1156,8 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."activities_of"(text, text, text[], timestamptz, integer, boolean) from public, anon;
-grant execute on function "better_supabase"."activities_of"(text, text, text[], timestamptz, integer, boolean) to authenticated, service_role;
+revoke execute on function "better_supabase"."activities_of"(text, text, text[], timestamptz, integer, boolean, uuid) from public, anon;
+grant execute on function "better_supabase"."activities_of"(text, text, text[], timestamptz, integer, boolean, uuid) to authenticated, service_role;
 
 -- The next open activity with a due time on a record, earliest first,
 -- for a "next step" and an overdue flag; null when none is planned.
@@ -1335,27 +1339,31 @@ create policy bsb_tenant_scope_delete on "better_supabase"."activity_subjects" a
 -- don't start with it.
 create index "activity_subjects_tenant_idx" on "better_supabase"."activity_subjects" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."activities"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.activities deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"activity","event_prefix":"activity","archive_column":"archived_at"}');
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block-data activities
--- @bsb-hash sha256:54603535a3ea5c52d46bd8813285bc20005672ef10d2ca005ee49b694b639d5e
+-- @bsb-hash sha256:79aabd3a8ca662ba171a30e38d369ba1867b09b8ad289845995fc6f1c6c26276
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('activities', 4, 'managed')
+values ('activities', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
--- @bsb-block activities@4 managed
--- @bsb-hash sha256:e91addf95ae4021d1dd26e9c3c11cb221856d41cc16bdb21942745174bb38c22
+-- @bsb-block activities@6 managed
+-- @bsb-hash sha256:c2c49bd35255b6222bd0e7718c36882b42cf2bcf9650d0aa25a471fc1d963694
 -- Calls, emails, meetings, notes and tasks logged on one or more registered records, with an owner, a due time and an outcome, a record's timeline, its next step and a member's open tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1778,11 +1786,11 @@ revoke execute on function "app_private"."purge_activity"(uuid) from public, ano
 grant execute on function "app_private"."purge_activity"(uuid) to authenticated, service_role;
 
 -- A record's activities the caller can see, newest first: done ones by
--- when they happened, open ones by when they are due. before continues
--- after the last row of the previous page.
+-- when they happened, open ones by when they are due. before and before_id
+-- (the last row's time and id) continue after the last row of the previous
+-- page. archived: false hides archived activities, true lists only them.
 
--- archived: false hides archived activities, true lists only them.
-create or replace function "app_private"."activities_of"(subject_type text, subject_id text, types text[], before timestamptz, page_size integer, archived boolean default false)
+create or replace function "app_private"."activities_of"(subject_type text, subject_id text, types text[], before timestamptz, page_size integer, archived boolean default false, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -1799,7 +1807,7 @@ begin
     join "app_private"."activity_subjects" k on k."activity_id" = x."id"
     where k."subject_type" = activities_of.subject_type and k."subject_id" = activities_of.subject_id
       and (activities_of.types is null or x."type" = any (activities_of.types))
-      and (activities_of.before is null or coalesce(x."done_at", x."due_at", x."created_at") < activities_of.before)
+      and (activities_of.before is null or (coalesce(x."done_at", x."due_at", x."created_at"), x."id") < (activities_of.before, coalesce(activities_of.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and ((x."archived_at" is not null) = coalesce(activities_of.archived, false))
     order by at desc, id desc
     limit least(greatest(coalesce(activities_of.page_size, 50), 1), 200)
@@ -1807,8 +1815,8 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "app_private"."activities_of"(text, text, text[], timestamptz, integer, boolean) from public, anon;
-grant execute on function "app_private"."activities_of"(text, text, text[], timestamptz, integer, boolean) to authenticated, service_role;
+revoke execute on function "app_private"."activities_of"(text, text, text[], timestamptz, integer, boolean, uuid) from public, anon;
+grant execute on function "app_private"."activities_of"(text, text, text[], timestamptz, integer, boolean, uuid) to authenticated, service_role;
 
 -- The next open activity with a due time on a record, earliest first,
 -- for a "next step" and an overdue flag; null when none is planned.
@@ -1990,24 +1998,28 @@ create policy bsb_tenant_scope_delete on "app_private"."activity_subjects" as re
 -- don't start with it.
 create index "activity_subjects_tenant_idx" on "app_private"."activity_subjects" ("tenant_id");
 
+create trigger bsb_updated_at before update on "app_private"."activities"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block-data activities
--- @bsb-hash sha256:54603535a3ea5c52d46bd8813285bc20005672ef10d2ca005ee49b694b639d5e
+-- @bsb-hash sha256:79aabd3a8ca662ba171a30e38d369ba1867b09b8ad289845995fc6f1c6c26276
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('activities', 4, 'managed')
+values ('activities', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
--- @bsb-block activities@4 managed
--- @bsb-hash sha256:07bbc466401edba8ce93ce739ee18a0c938dcdf13484a38f2ec9f5c1d3c3a84d
+-- @bsb-block activities@6 managed
+-- @bsb-hash sha256:c004eb25cd3500d5e33dae7840ff70b7c244ebee7898fe4eea343fcce5cadd32
 -- Calls, emails, meetings, notes and tasks logged on one or more registered records, with an owner, a due time and an outcome, a record's timeline, its next step and a member's open tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2425,11 +2437,11 @@ revoke execute on function "better_supabase"."purge_activity"(uuid) from public,
 grant execute on function "better_supabase"."purge_activity"(uuid) to authenticated, service_role;
 
 -- A record's activities the caller can see, newest first: done ones by
--- when they happened, open ones by when they are due. before continues
--- after the last row of the previous page.
+-- when they happened, open ones by when they are due. before and before_id
+-- (the last row's time and id) continue after the last row of the previous
+-- page. archived: false hides archived activities, true lists only them.
 
--- archived: false hides archived activities, true lists only them.
-create or replace function "better_supabase"."activities_of"(subject_type text, subject_id text, types text[], before timestamptz, page_size integer, archived boolean default false)
+create or replace function "better_supabase"."activities_of"(subject_type text, subject_id text, types text[], before timestamptz, page_size integer, archived boolean default false, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -2446,7 +2458,7 @@ begin
     join "better_supabase"."activity_subjects" k on k."activity_id" = x."id"
     where k."subject_type" = activities_of.subject_type and k."subject_id" = activities_of.subject_id
       and (activities_of.types is null or x."type" = any (activities_of.types))
-      and (activities_of.before is null or coalesce(x."done_at", x."due_at", x."created_at") < activities_of.before)
+      and (activities_of.before is null or (coalesce(x."done_at", x."due_at", x."created_at"), x."id") < (activities_of.before, coalesce(activities_of.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and ((x."archived_at" is not null) = coalesce(activities_of.archived, false))
     order by at desc, id desc
     limit least(greatest(coalesce(activities_of.page_size, 50), 1), 200)
@@ -2454,8 +2466,8 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."activities_of"(text, text, text[], timestamptz, integer, boolean) from public, anon;
-grant execute on function "better_supabase"."activities_of"(text, text, text[], timestamptz, integer, boolean) to authenticated, service_role;
+revoke execute on function "better_supabase"."activities_of"(text, text, text[], timestamptz, integer, boolean, uuid) from public, anon;
+grant execute on function "better_supabase"."activities_of"(text, text, text[], timestamptz, integer, boolean, uuid) to authenticated, service_role;
 
 -- The next open activity with a due time on a record, earliest first,
 -- for a "next step" and an overdue flag; null when none is planned.
@@ -2637,6 +2649,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."activity_subjects" a
 -- don't start with it.
 create index "activity_subjects_tenant_idx" on "better_supabase"."activity_subjects" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."activities"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.activities.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -2695,15 +2711,15 @@ as $$ select "better_supabase"."purge_activity"($1) $$;
 revoke execute on function "api"."purge_activity"(uuid) from public, anon;
 grant execute on function "api"."purge_activity"(uuid) to authenticated, service_role;
 
-create or replace function "api"."activities_of"(subject_type text, subject_id text, types text[], before timestamptz, page_size integer, archived boolean default false)
+create or replace function "api"."activities_of"(subject_type text, subject_id text, types text[], before timestamptz, page_size integer, archived boolean default false, before_id uuid default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."activities_of"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."activities_of"(text, text, text[], timestamptz, integer, boolean) from public, anon;
-grant execute on function "api"."activities_of"(text, text, text[], timestamptz, integer, boolean) to authenticated, service_role;
+as $$ select "better_supabase"."activities_of"($1, $2, $3, $4, $5, $6, $7) $$;
+revoke execute on function "api"."activities_of"(text, text, text[], timestamptz, integer, boolean, uuid) from public, anon;
+grant execute on function "api"."activities_of"(text, text, text[], timestamptz, integer, boolean, uuid) to authenticated, service_role;
 
 create or replace function "api"."next_activity"(subject_type text, subject_id text)
 returns jsonb
@@ -2746,21 +2762,21 @@ grant execute on function "api"."mark_activity_error"(uuid, text) to authenticat
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block-data activities
--- @bsb-hash sha256:54603535a3ea5c52d46bd8813285bc20005672ef10d2ca005ee49b694b639d5e
+-- @bsb-hash sha256:79aabd3a8ca662ba171a30e38d369ba1867b09b8ad289845995fc6f1c6c26276
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('activities', 4, 'managed')
+values ('activities', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
--- @bsb-block activities@4 managed
--- @bsb-hash sha256:36400049d320aad74cb6621b223de02a8de2df56845f7bf0b4b1306533bce36b
+-- @bsb-block activities@6 managed
+-- @bsb-hash sha256:db3782b0a433478cd55730a05d197593ea08e4555901c17dbca2495974bcce6c
 -- Calls, emails, meetings, notes and tasks logged on one or more registered records, with an owner, a due time and an outcome, a record's timeline, its next step and a member's open tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3174,11 +3190,11 @@ revoke execute on function "better_supabase"."purge_activity"(uuid) from public,
 grant execute on function "better_supabase"."purge_activity"(uuid) to authenticated, service_role;
 
 -- A record's activities the caller can see, newest first: done ones by
--- when they happened, open ones by when they are due. before continues
--- after the last row of the previous page.
+-- when they happened, open ones by when they are due. before and before_id
+-- (the last row's time and id) continue after the last row of the previous
+-- page. archived: false hides archived activities, true lists only them.
 
--- archived: false hides archived activities, true lists only them.
-create or replace function "better_supabase"."activities_of"(subject_type text, subject_id text, types text[], before timestamptz, page_size integer, archived boolean default false)
+create or replace function "better_supabase"."activities_of"(subject_type text, subject_id text, types text[], before timestamptz, page_size integer, archived boolean default false, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -3195,7 +3211,7 @@ begin
     join "better_supabase"."activity_subjects" k on k."activity_id" = x."id"
     where k."subject_type" = activities_of.subject_type and k."subject_id" = activities_of.subject_id
       and (activities_of.types is null or x."type"::text = any (activities_of.types))
-      and (activities_of.before is null or coalesce(x."done_at", x."due_at", x."created_at") < activities_of.before)
+      and (activities_of.before is null or (coalesce(x."done_at", x."due_at", x."created_at"), x."id") < (activities_of.before, coalesce(activities_of.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and ((x."archived_at" is not null) = coalesce(activities_of.archived, false))
     order by at desc, id desc
     limit least(greatest(coalesce(activities_of.page_size, 50), 1), 200)
@@ -3203,8 +3219,8 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."activities_of"(text, text, text[], timestamptz, integer, boolean) from public, anon;
-grant execute on function "better_supabase"."activities_of"(text, text, text[], timestamptz, integer, boolean) to authenticated, service_role;
+revoke execute on function "better_supabase"."activities_of"(text, text, text[], timestamptz, integer, boolean, uuid) from public, anon;
+grant execute on function "better_supabase"."activities_of"(text, text, text[], timestamptz, integer, boolean, uuid) to authenticated, service_role;
 
 -- The next open activity with a due time on a record, earliest first,
 -- for a "next step" and an overdue flag; null when none is planned.
@@ -3386,24 +3402,28 @@ create policy bsb_tenant_scope_delete on "better_supabase"."activity_subjects" a
 -- don't start with it.
 create index if not exists "activity_subjects_tenant_idx" on "better_supabase"."activity_subjects" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."activities"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block-data activities
--- @bsb-hash sha256:54603535a3ea5c52d46bd8813285bc20005672ef10d2ca005ee49b694b639d5e
+-- @bsb-hash sha256:79aabd3a8ca662ba171a30e38d369ba1867b09b8ad289845995fc6f1c6c26276
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('activities', 4, 'managed')
+values ('activities', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
--- @bsb-block activities@4 managed
--- @bsb-hash sha256:bc17a5c1d36dcd933724f1efeba8871c20d11159474735fc2971908dd0429a85
+-- @bsb-block activities@6 managed
+-- @bsb-hash sha256:02fd05592f0259fd164e4011893a68f168ddbfb4d789a7d7d771b5bb94d002d7
 -- Calls, emails, meetings, notes and tasks logged on one or more registered records, with an owner, a due time and an outcome, a record's timeline, its next step and a member's open tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3821,11 +3841,11 @@ revoke execute on function "better_supabase"."purge_activity"(uuid) from public,
 grant execute on function "better_supabase"."purge_activity"(uuid) to authenticated, service_role;
 
 -- A record's activities the caller can see, newest first: done ones by
--- when they happened, open ones by when they are due. before continues
--- after the last row of the previous page.
+-- when they happened, open ones by when they are due. before and before_id
+-- (the last row's time and id) continue after the last row of the previous
+-- page. archived: false hides archived activities, true lists only them.
 
--- archived: false hides archived activities, true lists only them.
-create or replace function "better_supabase"."activities_of"(subject_type text, subject_id text, types text[], before timestamptz, page_size integer, archived boolean default false)
+create or replace function "better_supabase"."activities_of"(subject_type text, subject_id text, types text[], before timestamptz, page_size integer, archived boolean default false, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -3842,7 +3862,7 @@ begin
     join "better_supabase"."activity_subjects" k on k."activity_id" = x."id"
     where k."subject_type" = activities_of.subject_type and k."subject_id" = activities_of.subject_id
       and (activities_of.types is null or x."type" = any (activities_of.types))
-      and (activities_of.before is null or coalesce(x."done_at", x."due_at", x."created_at") < activities_of.before)
+      and (activities_of.before is null or (coalesce(x."done_at", x."due_at", x."created_at"), x."id") < (activities_of.before, coalesce(activities_of.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and ((x."archived_at" is not null) = coalesce(activities_of.archived, false))
     order by at desc, id desc
     limit least(greatest(coalesce(activities_of.page_size, 50), 1), 200)
@@ -3850,8 +3870,8 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."activities_of"(text, text, text[], timestamptz, integer, boolean) from public, anon;
-grant execute on function "better_supabase"."activities_of"(text, text, text[], timestamptz, integer, boolean) to authenticated, service_role;
+revoke execute on function "better_supabase"."activities_of"(text, text, text[], timestamptz, integer, boolean, uuid) from public, anon;
+grant execute on function "better_supabase"."activities_of"(text, text, text[], timestamptz, integer, boolean, uuid) to authenticated, service_role;
 
 -- The next open activity with a due time on a record, earliest first,
 -- for a "next step" and an overdue flag; null when none is planned.
@@ -4033,16 +4053,20 @@ create policy bsb_tenant_scope_delete on "better_supabase"."activity_subjects" a
 -- don't start with it.
 create index "activity_subjects_tenant_idx" on "better_supabase"."activity_subjects" ("org_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."activities"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_094_activities.sql
 -- better-supabase module: activities
 -- @bsb-block-data activities
--- @bsb-hash sha256:54603535a3ea5c52d46bd8813285bc20005672ef10d2ca005ee49b694b639d5e
+-- @bsb-hash sha256:79aabd3a8ca662ba171a30e38d369ba1867b09b8ad289845995fc6f1c6c26276
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('activities', 4, 'managed')
+values ('activities', 6, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

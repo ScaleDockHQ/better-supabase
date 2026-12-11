@@ -7,6 +7,7 @@ import type {
 } from "../context.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 
+import { sqlString } from "../../core/template.ts";
 import {
   filterAny,
   listBody,
@@ -95,6 +96,17 @@ function build(ctx: BlockSqlContext): string {
   const mt = tenant.col("memberships", "tenant");
   const mu = tenant.col("memberships", "user");
   const mr = tenant.col("memberships", "role");
+
+  // A principal is never an owner: it can't be held to account, and an owner
+  // can't be removed by the other members.
+  const owner = ctx.installed("organizations")
+    ? ctx.of("organizations").text("ownerRole", "owner")
+    : "owner";
+
+  const notOwner = (role: string): string => `
+  if ${role} = ${sqlString(owner)} then
+    ${fail("SERVICE_PRINCIPAL_OWNER", "A service principal cannot hold the owner role", "22023")}
+  end if;`;
 
   const tables = ctx.manages
     ? `create table if not exists ${t} (
@@ -220,7 +232,7 @@ begin
       and u.banned_until > now() + interval '50 years'
   ) then
     ${fail("SERVICE_PRINCIPAL_USER", "The user is not a service principal: create it with createServiceAccounts().create", "22023")}
-  end if;${checkRole(ctx, "register_service_principal.role", "register_service_principal.tenant")}
+  end if;${notOwner("register_service_principal.role")}${checkRole(ctx, "register_service_principal.role", "register_service_principal.tenant")}
   if register_service_principal.is_default then
     update ${t} set ${c("isDefault")} = false
     where ${c("tenant")} = register_service_principal.tenant and ${c("isDefault")};
@@ -272,7 +284,7 @@ begin
   if not found then
     ${fail("SERVICE_PRINCIPAL_NOT_FOUND", "No such service principal", "P0002")}
   end if;
-  ${mayManage("set_service_principal_role", `v_row.${c("tenant")}`, "set_service_principal_role.role")}${checkRole(ctx, "set_service_principal_role.role", `v_row.${c("tenant")}`)}
+  ${mayManage("set_service_principal_role", `v_row.${c("tenant")}`, "set_service_principal_role.role")}${notOwner("set_service_principal_role.role")}${checkRole(ctx, "set_service_principal_role.role", `v_row.${c("tenant")}`)}
   update ${t} set ${c("role")} = set_service_principal_role.role where ${c("id")} = v_row.${c("id")};${setMembership}
   ${ctx.record({
     type: "service_principal.role_changed",
@@ -360,7 +372,7 @@ as $$
 $$;
 ${userGrant(`${fn("service_principals_list")}(${id})`)}
 
--- The tenant's principals the caller may read, as a keyset page, by name (ADR 1077). filters is { role, isDefault, disabled (each a value or a list), search, sort (name, createdAt), direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- The tenant's principals the caller may read, as a keyset page, by name (ADR 1077). filters is { role, isDefault, disabled (each a value or a list), search, sort (name, createdAt), direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_service_principals")}(tenant ${id}, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -424,7 +436,7 @@ export const SERVICE_PRINCIPALS: BlockSqlDefinition = {
   description:
     "Non-human tenant members backed by auth.users rows that can't sign in, with roles through memberships. Organization-owned workflow versions and service webhook endpoints run as the tenant's default principal.",
   requires: ["memberships", "permissions"],
-  integrates: ["audit"],
+  integrates: ["audit", "organizations"],
   target: "schema",
   version: 1,
   modes: ["managed", "custom"],

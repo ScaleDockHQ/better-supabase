@@ -391,7 +391,7 @@ begin
   end if;`
   }
   insert into ${carts} as x (${c("tenant")}, ${c("user")}, ${c("currency")}, ${c("priceList")}${email ? `, ${c("email")}` : ""})
-  values (create_cart.tenant, auth.uid(), create_cart.currency, create_cart.price_list${email ? ", create_cart.email" : ""})
+  values (create_cart.tenant, auth.uid(), create_cart.currency, create_cart.price_list${email ? ", lower(nullif(trim(create_cart.email), ''))" : ""})
   on conflict (${c("tenant")}, ${c("user")}, ${c("currency")}) where ${ctx.is("carts", "status", c("status"), ["open"])} do update
     set ${c("priceList")} = coalesce(excluded.${c("priceList")}, x.${c("priceList")}),${
       email
@@ -503,7 +503,7 @@ begin
   update ${carts} x set${
     email
       ? `
-    ${c("email")} = coalesce(set_cart_details.email, x.${c("email")}),`
+    ${c("email")} = coalesce(lower(nullif(trim(set_cart_details.email), '')), x.${c("email")}),`
       : ""
   }
     ${c("shippingAddress")} = coalesce(set_cart_details.shipping_address, x.${c("shippingAddress")}),${

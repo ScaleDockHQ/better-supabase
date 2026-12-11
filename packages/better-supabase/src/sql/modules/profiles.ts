@@ -3,9 +3,16 @@ import type {
   BlockSqlContext,
   BlockSqlNames,
 } from "../context.ts";
-import type { BlockSqlDefinition } from "../module-types.ts";
+import type { BlockSqlDefinition, BlockSqlUpgrade } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import {
+  codeStep,
+  columnCheck,
+  localeCheck,
+  normalizedLocale,
+  validLocale,
+} from "../codes.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   schemaPreamble,
@@ -119,6 +126,34 @@ export function hasAvatarPath(ctx: BlockSqlContext): boolean {
 function hasLocale(ctx: BlockSqlContext): boolean {
   return added(ctx, "locale") && !extraNamed(ctx, "locale");
 }
+
+/** The check on the locale column the module adds. */
+function localeCheckSql(ctx: BlockSqlContext): string {
+  return hasLocale(ctx)
+    ? columnCheck(ctx, "profiles", "locale", "bsb_profiles_locale", localeCheck)
+    : "";
+}
+
+/**
+ * Version 3 to 4: rewrites stored locales as BCP 47 tags, clears one that still
+ * isn't, then adds the check.
+ */
+const localeUpgrade: BlockSqlUpgrade = {
+  from: 3,
+  description:
+    "Normalizes stored profile locales to BCP 47 tags, clearing invalid ones, then adds their check",
+  sql: (ctx) =>
+    hasLocale(ctx)
+      ? codeStep(ctx, {
+          table: "profiles",
+          column: "locale",
+          name: "bsb_profiles_locale",
+          nullable: true,
+          normalize: normalizedLocale,
+          check: localeCheck,
+        })
+      : "",
+};
 
 /** The quoted profiles column that holds the locale, or `null`. */
 export function localeColumn(ctx: BlockSqlContext): string | null {
@@ -303,7 +338,12 @@ function syncValues(ctx: BlockSqlContext): Map<string, string> {
   if (fromLocale !== undefined) {
     values.set(
       col("locale"),
-      ctx.cast("profiles", "locale", fromLocale, "null"),
+      ctx.cast(
+        "profiles",
+        "locale",
+        ctx.owns("profiles") ? validLocale(fromLocale) : fromLocale,
+        "null",
+      ),
     );
   }
 
@@ -1135,7 +1175,7 @@ function build(ctx: BlockSqlContext): string {
   readPolicy(ctx);
 
   return [
-    `${schemaPreamble(ctx)}${peers(ctx)}${table(ctx)}${platformRead(ctx)}`,
+    `${schemaPreamble(ctx)}${peers(ctx)}${table(ctx)}${localeCheckSql(ctx)}${platformRead(ctx)}`,
     grants(ctx),
     guard(ctx),
     `${functions(ctx)}${memberEmails(ctx, readPolicy(ctx).platform)}`,
@@ -1163,7 +1203,8 @@ export const PROFILES: BlockSqlDefinition = {
   },
   target: "schema",
   modes: ["managed", "custom"],
-  version: 3,
+  version: 4,
+  upgrades: [localeUpgrade],
   names: NAMES,
   contract: (ctx) => [
     { name: "sync_profile", args: ["uuid"], returns: "boolean" },

@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
+import type { FormField } from "../../../src/core/contracts/form-definition.ts";
+
 import {
   conditionSchema,
+  FORM_AUTOCOMPLETE_PATTERN,
+  FORM_DEFINITION_SCHEMA,
   FORM_FIELD_TYPES,
   FORM_FORMAT_PATTERNS,
   FORM_SCHEMA_DIALECT,
@@ -70,11 +74,12 @@ describe("fieldSchema", () => {
 
   it("gives a required field a floor so an empty answer fails", () => {
     expect(
-      fieldSchema({ key: "k", type: "text", required: true }),
+      fieldSchema({ key: "k", label: "K", type: "text", required: true }),
     ).toMatchObject({ minLength: 1 });
     expect(
       fieldSchema({
         key: "k",
+        label: "K",
         type: "text",
         required: true,
         minLength: 3,
@@ -82,7 +87,13 @@ describe("fieldSchema", () => {
       }),
     ).toMatchObject({ minLength: 3, maxLength: 9 });
     expect(
-      fieldSchema({ key: "k", type: "multi", required: true, options: [] }),
+      fieldSchema({
+        key: "k",
+        label: "K",
+        type: "multi",
+        required: true,
+        options: [],
+      }),
     ).toMatchObject({ minItems: 1 });
   });
 
@@ -188,7 +199,8 @@ describe("definition checks", () => {
           {
             key: "a",
             showIf: { field: "later", filled: true },
-            fields: [{ key: "x" }],
+            // SAFETY: a stored definition can lack the label the type requires.
+            fields: [{ key: "x" } as unknown as FormField],
           },
           {
             key: "a",
@@ -319,5 +331,34 @@ describe("FORM_FORMAT_PATTERNS", () => {
     expect(matches("date", "2026-04-31")).toBe(false);
     expect(matches("uri", "https://example.com")).toBe(true);
     expect(matches("uri", "example.com")).toBe(false);
+  });
+});
+
+describe("form field labels and autocomplete", () => {
+  const validates = (field: Record<string, unknown>): boolean => {
+    const pattern = new RegExp(FORM_AUTOCOMPLETE_PATTERN);
+
+    return typeof field["autocomplete"] === "string"
+      ? pattern.test(field["autocomplete"])
+      : true;
+  };
+
+  it("takes HTML autofill tokens and refuses others", () => {
+    expect(validates({ autocomplete: "email" })).toBe(true);
+    expect(validates({ autocomplete: "section-a shipping postal-code" })).toBe(
+      true,
+    );
+    expect(validates({ autocomplete: "work tel webauthn" })).toBe(true);
+    expect(validates({ autocomplete: "off" })).toBe(true);
+    expect(validates({ autocomplete: "e-mail" })).toBe(false);
+    expect(validates({ autocomplete: "shipping" })).toBe(false);
+  });
+
+  it("requires a label or a custom field in the definition schema", () => {
+    const steps = FORM_DEFINITION_SCHEMA["properties"];
+
+    expect(JSON.stringify(steps)).toContain(
+      '"anyOf":[{"required":["label"]},{"required":["customField"]}]',
+    );
   });
 });

@@ -15,12 +15,13 @@ import {
   paymentRequired,
   withPayment,
   x402Requirement,
+  isCaip2,
 } from "../../../src/blocks/agent-checkout/x402.ts";
 import { money } from "../../../src/commerce/money.ts";
 
 const base = { network: "eip155:8453", asset: "0xusdc", payTo: "0xmerchant" };
 
-const requirement = x402Requirement({ ...base, price: money(1000n, "USD") });
+const requirement = x402Requirement({ ...base, atomicAmount: 1000n });
 const resource = { url: "https://shop.test/api" };
 
 function signed(accepted: unknown, extra: Record<string, unknown> = {}) {
@@ -60,7 +61,7 @@ describe("x402Requirement", () => {
     expect(
       x402Requirement({
         ...base,
-        price: money(5n, "USD"),
+        atomicAmount: 5n,
         scheme: "upto",
         maxTimeoutSeconds: 5,
         extra: { name: "USDC" },
@@ -73,9 +74,35 @@ describe("x402Requirement", () => {
   });
 
   it("refuses a price of zero", () => {
-    expect(() => x402Requirement({ ...base, price: money(0n, "USD") })).toThrow(
+    expect(() => x402Requirement({ ...base, atomicAmount: 0n })).toThrow(
       RangeError,
     );
+  });
+
+  it("scales Money to the asset's decimals", () => {
+    expect(
+      x402Requirement({ ...base, price: money(100n, "USD"), decimals: 6 })
+        .amount,
+    ).toBe("1000000");
+    expect(
+      x402Requirement({ ...base, price: money(100n, "USD"), decimals: 2 })
+        .amount,
+    ).toBe("100");
+    expect(
+      x402Requirement({ ...base, price: money(150n, "USD"), decimals: 1 })
+        .amount,
+    ).toBe("15");
+    expect(() =>
+      x402Requirement({ ...base, price: money(155n, "USD"), decimals: 1 }),
+    ).toThrow(/finer than the asset/u);
+  });
+
+  it("refuses a network that is not a CAIP-2 chain id", () => {
+    expect(() =>
+      x402Requirement({ ...base, network: "base", atomicAmount: 1n }),
+    ).toThrow(/CAIP-2/u);
+    expect(isCaip2("eip155:8453")).toBe(true);
+    expect(isCaip2("solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp")).toBe(true);
   });
 });
 

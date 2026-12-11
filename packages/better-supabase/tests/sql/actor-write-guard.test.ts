@@ -78,6 +78,43 @@ function unguardedWrites(sql: string): string[] {
   return [...new Set(missing)].toSorted();
 }
 
+/** User-callable approval functions that a delegated caller could still call. */
+function unguardedApprovals(sql: string): string[] {
+  const missing: string[] = [];
+
+  for (const match of sql.matchAll(
+    /create\s+(?:or\s+replace\s+)?function\s+(?:[a-z_"][\w$"]*\s*\.\s*)?"?((?:decide|approve|reject|sign_off|countersign)_[a-z_]*)"?\s*\(/gi,
+  )) {
+    const name = match[1] ?? "";
+    const at = match.index;
+    const tagged = /as\s+(\$[a-zA-Z0-9_]*\$)/i.exec(sql.slice(at));
+
+    if (
+      tagged === null ||
+      !/\bsecurity\s+definer\b/i.test(sql.slice(at, at + tagged.index)) ||
+      !new RegExp(
+        `grant\\s+execute\\s+on\\s+function\\s+[^;]*\\b"?${name}"?\\s*\\([^;]*\\)\\s+to\\s+[^;]*\\bauthenticated\\b`,
+        "i",
+      ).test(sql)
+    ) {
+      continue;
+    }
+
+    const bodyStart = at + tagged.index + tagged[0].length;
+
+    const body = sql.slice(
+      bodyStart,
+      sql.indexOf(tagged[1] ?? "$$", bodyStart),
+    );
+
+    if (/\bbegin\b/i.test(body) && !body.includes("ACTOR_APPROVAL_FORBIDDEN")) {
+      missing.push(name);
+    }
+  }
+
+  return [...new Set(missing)].toSorted();
+}
+
 describe("actor write guard", () => {
   const sql = renderBlocks([
     "profiles",
@@ -111,6 +148,11 @@ describe("actor write guard", () => {
 
   it("guards every authenticated write except the session allowlist", () => {
     expect(unguardedWrites(schemaSql)).toEqual([]);
+  });
+
+  it("refuses an agent or client acting for the user in every approval decision", () => {
+    expect(schemaSql).toContain("ACTOR_APPROVAL_FORBIDDEN");
+    expect(unguardedApprovals(schemaSql)).toEqual([]);
   });
 
   it("gives authenticated no permissive for-all policy, which would skip the guard", () => {

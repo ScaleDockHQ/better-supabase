@@ -33,13 +33,13 @@ describe("loadedPager", () => {
       "Bravo",
     ]);
 
-    expect(first.ok && first.data.nextCursor).toEqual(["1"]);
+    expect(first.ok && first.data.nextCursor).toBe("1");
 
     const next = await pager().page({
       sort: { by: "name", direction: "desc" },
       filters: { kind: ["a"] },
       limit: 1,
-      after: ["1"],
+      after: "1",
     });
 
     expect(next.ok && next.data.items.map((row) => row.name)).toEqual([

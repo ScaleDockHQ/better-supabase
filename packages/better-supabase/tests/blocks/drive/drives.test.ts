@@ -100,7 +100,7 @@ describe("drive drives and connections", () => {
     const drive = createDrive({ transport: fake });
 
     const [listed] = await drive
-      .drives({ organizationId: "o", options: { pageSize: 5, skip: 5 } })
+      .drives({ organizationId: "o", options: { pageSize: 5, after: "d0" } })
       .orThrow();
 
     expect(listed).toMatchObject({ id: "d1", role: "owner", readOnly: false });
@@ -164,7 +164,7 @@ describe("drive drives and connections", () => {
     expect(fake.calls.map(([, fn, args]) => [fn, args])).toEqual([
       [
         "drive_list_drives",
-        { tenant: "o", page_size: 5, skip: 5, include_archived: false },
+        { tenant: "o", page_size: 5, after: "d0", include_archived: false },
       ],
       ["drive_get_drive", { drive: "d1" }],
       [

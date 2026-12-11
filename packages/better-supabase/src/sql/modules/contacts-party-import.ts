@@ -338,7 +338,7 @@ function companyFields(ctx: BlockSqlContext, names: PartyNames): Field[] {
     },
     {
       logical: "phone",
-      expr: "better_supabase.normalize_phone(v_data ->> 'phone', v_data ->> 'region')",
+      expr: "nullif(better_supabase.normalize_phone(v_data ->> 'phone', v_data ->> 'region'), '')",
     },
     {
       logical: "billingEmail",
@@ -379,7 +379,7 @@ function personFields(ctx: BlockSqlContext, names: PartyNames): Field[] {
     { logical: "email", expr: "nullif(lower(btrim(v_data ->> 'email')), '')" },
     {
       logical: "phone",
-      expr: "better_supabase.normalize_phone(v_data ->> 'phone', v_data ->> 'region')",
+      expr: "nullif(better_supabase.normalize_phone(v_data ->> 'phone', v_data ->> 'region'), '')",
     },
     {
       logical: "lifecycle",
@@ -575,7 +575,10 @@ function locationTarget(ctx: BlockSqlContext, names: PartyNames): string {
       expr: "nullif(btrim(v_data ->> 'postalCode'), '')",
     },
     { logical: "city", expr: "nullif(btrim(v_data ->> 'city'), '')" },
-    { logical: "country", expr: "nullif(btrim(v_data ->> 'country'), '')" },
+    {
+      logical: "country",
+      expr: "nullif(upper(btrim(v_data ->> 'country')), '')",
+    },
     {
       logical: "latitude",
       expr: "nullif(v_data ->> 'latitude', '')::double precision",

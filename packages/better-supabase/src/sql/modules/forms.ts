@@ -31,6 +31,7 @@ import {
   formSchemaFunctions,
   formScoringFunctions,
 } from "./forms-schema.ts";
+import { keysetBefore } from "./keyset.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 import { liveShareLink, shareLinkRow } from "./share-links.ts";
 
@@ -479,7 +480,7 @@ create table if not exists ${submissions} (
   ${s("updatedAt")} timestamptz not null default now(),
   check ((${s("subjectType")} is null) = (${s("subjectId")} is null))
 );
-create index if not exists ${sqlIdent(ctx.naming.rename(`${ctx.tableName("submissions").name}_form_idx`))} on ${submissions} (${s("form")}, ${s("createdAt")} desc);
+create index if not exists ${sqlIdent(ctx.naming.rename(`${ctx.tableName("submissions").name}_form_idx`))} on ${submissions} (${s("form")}, ${s("createdAt")} desc, ${s("id")} desc);
 create index if not exists ${sqlIdent(ctx.naming.rename(`${ctx.tableName("submissions").name}_tenant_idx`))} on ${submissions} (${s("tenant")}, ${s("createdAt")} desc);
 create index if not exists ${sqlIdent(`${ctx.tableName("submissions").name}_version_idx`)} on ${submissions} (${s("version")});
 create index if not exists ${sqlIdent(`${ctx.tableName("submissions").name}_respondent_idx`)} on ${submissions} (${s("respondent")}) where ${s("respondent")} is not null;
@@ -908,14 +909,12 @@ end;
 $$;
 ${userGrant(`${fn("get_form_submission")}(uuid)`)}
 
--- Newest first. Reviewers see every submission; others see their own.
--- Archived submissions stay out unless include_archived is true.${
-    archivable
-      ? `
-drop function if exists ${fn("list_form_submissions")}(uuid, text, integer, timestamptz);`
-      : ""
-  }
-create or replace function ${fn("list_form_submissions")}(form_id uuid, status text default null, page_size integer default 50, before timestamptz default null${archivable ? ", include_archived boolean default false" : ""})
+-- Newest first; before and before_id (the last row's createdAt and id) page
+-- back. Reviewers see every submission; others see their own.
+-- Archived submissions stay out unless include_archived is true.
+drop function if exists ${fn("list_form_submissions")}(uuid, text, integer, timestamptz);
+drop function if exists ${fn("list_form_submissions")}(uuid, text, integer, timestamptz, boolean);
+create or replace function ${fn("list_form_submissions")}(form_id uuid, status text default null, page_size integer default 50, before timestamptz default null${archivable ? ", include_archived boolean default false" : ""}, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -932,25 +931,25 @@ begin
     ${notFound}
   end if;
   v_all := ${SERVICE_CALLER} or ${ctx.can("tenant", "v_tenant", review)};
-  select coalesce(jsonb_agg(${submissionJson("r")} order by r.${s("createdAt")} desc), '[]'::jsonb) into v_rows
+  select coalesce(jsonb_agg(${submissionJson("r")} order by r.${s("createdAt")} desc, r.${s("id")} desc), '[]'::jsonb) into v_rows
   from (
     select * from ${submissions} x
     where x.${s("form")} = list_form_submissions.form_id
       and (v_all or x.${s("respondent")} = auth.uid())
       and (list_form_submissions.status is null or x.${s("status")}::text = list_form_submissions.status)
-      and (list_form_submissions.before is null or x.${s("createdAt")} < list_form_submissions.before)${
+      and ${keysetBefore(`x.${s("createdAt")}`, `x.${s("id")}`, "list_form_submissions.before", "list_form_submissions.before_id")}${
         archivable
           ? `
       and (coalesce(list_form_submissions.include_archived, false) or x.${s("archivedAt")} is null)`
           : ""
       }
-    order by x.${s("createdAt")} desc
+    order by x.${s("createdAt")} desc, x.${s("id")} desc
     limit ${pageSize("list_form_submissions.page_size", 50, 200)}
   ) r;
   return v_rows;
 end;
 $$;
-${userGrant(`${fn("list_form_submissions")}(uuid, text, integer, timestamptz${archivable ? ", boolean" : ""})`)}
+${userGrant(`${fn("list_form_submissions")}(uuid, text, integer, timestamptz${archivable ? ", boolean" : ""}, uuid)`)}
 
 ${formNpsFunction(ctx)}
 

@@ -77,13 +77,20 @@ describe("trash client", () => {
           subject_type: "project",
           page_size: 10,
           before: "2026-10-02T00:00:00Z",
+          before_id: null,
         },
       ],
       ["restore_trash", { item_id: "t1" }],
       ["purge_trash", { item_id: "t1" }],
       [
         "list_trash",
-        { tenant: "o", subject_type: null, page_size: null, before: null },
+        {
+          tenant: "o",
+          subject_type: null,
+          page_size: null,
+          before: null,
+          before_id: null,
+        },
       ],
     ]);
   });

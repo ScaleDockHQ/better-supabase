@@ -45,8 +45,11 @@ export type PromotionScope = (typeof PROMOTION_SCOPES)[number];
 export type PromotionDiscount =
   | {
       readonly kind: "percentage";
-      /** Above 0 and at most 100, with up to two decimals, such as `"12.5"`. */
-      readonly percent: string;
+      /**
+       * Basis points off: a whole number above 0 and at most 10000 (100
+       * percent), such as `1250` for 12.5 percent.
+       */
+      readonly discountBps: number;
     }
   | { readonly kind: "fixed"; readonly amount: Money }
   | { readonly kind: "free_shipping" };
@@ -198,6 +201,15 @@ function promotionData(
       : minSubtotal?.currency;
 
   if (
+    discount.kind === "percentage" &&
+    (!Number.isInteger(discount.discountBps) ||
+      discount.discountBps <= 0 ||
+      discount.discountBps > 10_000)
+  ) {
+    return "discountBps is a whole number above 0 and at most 10000";
+  }
+
+  if (
     discount.kind === "fixed" &&
     minSubtotal !== undefined &&
     minSubtotal.currency !== discount.amount.currency
@@ -209,7 +221,7 @@ function promotionData(
     name: input.name,
     description: input.description ?? null,
     kind: discount.kind,
-    percent: discount.kind === "percentage" ? discount.percent : null,
+    discountBps: discount.kind === "percentage" ? discount.discountBps : null,
     amount:
       discount.kind === "fixed" ? discount.amount.amount.toString() : null,
     currency: currency ?? null,

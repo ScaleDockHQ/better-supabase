@@ -222,11 +222,21 @@ const activities = createActivities({
 });
 
 const recording = await activities
-  .attachRecording(activityId, fileId, { language: "en" })
+  .attachRecording({
+    activityId,
+    fileId,
+    language: "en",
+    consentBasis: "consent",
+    notifiedAt: Temporal.Now.instant(),
+  })
   .orThrow();
 ```
 
-`attachRecording(activityId, fileId)` links a ready ai-files file of the same organization: the author, the owner and `activities.manage` may attach one, and the file must be the caller's unless they hold `activities.manage`. The recording starts `pending`. With the [jobs](/docs/blocks/queue) block installed it queues a transcription on `activities.transcribe`; register `transcribeJob()` as that queue's handler, and its last attempt marks the recording `failed` with the error. Without jobs, call `transcribe(recordingId)` yourself or run `drainRecordings()` on a schedule as the service role.
+`attachRecording({ activityId, fileId, consentBasis, notifiedAt })` links a ready ai-files file of the same organization: the author, the owner and `activities.manage` may attach one, and the file must be the caller's unless they hold `activities.manage`. The recording starts `pending`.
+
+A recording is transcribed only once it has a GDPR lawful basis (`consentBasis`: `consent`, `contract`, `legal_obligation`, `vital_interest`, `public_task` or `legitimate_interest`, the values the consents block uses) and the time the people recorded were told (`notifiedAt`). Pass both when you attach, or later with `setRecordingConsent({ recordingId, consentBasis, notifiedAt })`. Until both are set, the recording waits: no job is queued, `drainRecordings()` skips it, `transcribe` returns `ACTIVITY_RECORDING_CONSENT_MISSING` before it calls the transcriber, and `saveTranscript` is refused with the same code. Recordings attached before version 6 of the module keep no basis, so they wait too until you set one.
+
+Once both are set, with the [jobs](/docs/blocks/queue) block installed it queues a transcription on `activities.transcribe`; register `transcribeJob()` as that queue's handler, and its last attempt marks the recording `failed` with the error. Without jobs, call `transcribe(recordingId)` yourself or run `drainRecordings()` on a schedule as the service role.
 
 `transcribe` signs the file's URL and reads its bytes through `files`, calls the transcriber and saves its speaker turns. `saveTranscript(recordingId, transcript)` stores a transcript you already have, such as one a meeting tool exports; saving again replaces it. Each segment has a `speaker` label, an optional `speakerUserId`, `startMs` and `endMs` from the start of the recording, its `text` and an optional `confidence`.
 
@@ -277,6 +287,8 @@ The ReUI CRM Activity Timeline reads `of(subject)` and groups the rows into day 
 | `AI_FILE_NOT_FOUND`                                                      | no ready file of the organization the caller may attach    |
 | `ACTIVITY_RECORDING_EXISTS`                                              | the file is already a recording of the activity            |
 | `ACTIVITY_RECORDING_NOT_FOUND`                                           | no such recording                                          |
+| `ACTIVITY_RECORDING_INVALID`                                             | an unknown lawful basis or a notice time in the future     |
+| `ACTIVITY_RECORDING_CONSENT_MISSING`                                     | the recording has no lawful basis or notice time yet       |
 | `ACTIVITY_TRANSCRIPT_INVALID`                                            | a segment lacks its text or ends before it starts          |
 | `ACTIVITY_NOTES_INVALID`                                                 | an empty summary or an action item without text            |
 | `ACTIVITY_NO_TRANSCRIBER`, `ACTIVITY_NO_FILES`, `ACTIVITY_NO_NOTE_TAKER` | `createActivities` lacks the option the method needs       |

@@ -1,6 +1,6 @@
 -- better-supabase module: tax
 -- @bsb-block tax@2 managed
--- @bsb-hash sha256:79ec7678c7792dc2062e664220c591e44b6724697a080d004911c9399021253e
+-- @bsb-hash sha256:579ab2a9144392db399f13843593b726e00527be3f51d9635a7e75bda06d40e0
 -- Tax codes per organization and legal entity with a rate history, the tax of a document per code on its date (margin scheme and credit restriction included), invoice tax lines written when an invoice is issued, tax returns with box totals, and the EU sales list per customer VAT number.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1077,6 +1077,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."eu_sales_list_lines"
 -- don't start with it.
 create index "tax_rates_tenant_idx" on "better_supabase"."tax_rates" ("tenant_id");
 create index "eu_sales_list_lines_tenant_idx" on "better_supabase"."eu_sales_list_lines" ("tenant_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."tax_codes"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."tax_returns"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger "bsb_search_tax_code_index"
   after insert or delete on "better_supabase"."tax_codes"
   for each row execute function "better_supabase"."search_index_row"('tax_code', 'id');

@@ -1,8 +1,48 @@
+import type { Result } from "../../core/result.ts";
 import type { CalendarEventInput } from "./calendar.ts";
 import type { IcsEvent } from "./ics.ts";
 import type { CalendarEvent } from "./occurrences.ts";
 
+import { dbError } from "../../core/errors.ts";
+import { normalizeRrule, validateRrule } from "../../core/recurrence.ts";
+import { err, ok } from "../../core/result.ts";
 import { alarmItem } from "./alarms.ts";
+
+/**
+ * The input with its `rrule` normalized (FREQ first, upper case, UNTIL a date
+ * for an all-day series), or an `invalid_input` error (hint
+ * `CALENDAR_RULE_INVALID`) naming the first problem `validateRrule` finds, so a
+ * series is never stored with a rule the expanders would read differently.
+ */
+export function withNormalRule<
+  T extends {
+    readonly rrule?: string | null;
+    readonly allDay?: boolean;
+    readonly tz?: string;
+  },
+>(input: T): Result<T> {
+  if (typeof input.rrule !== "string") {
+    return ok(input);
+  }
+
+  try {
+    return ok({
+      ...input,
+      rrule: normalizeRrule(input.rrule, {
+        ...(input.allDay === undefined ? {} : { allDay: input.allDay }),
+        ...(input.tz === undefined ? {} : { tz: input.tz }),
+      }),
+    });
+  } catch (cause) {
+    return err(
+      dbError(
+        "invalid_input",
+        cause instanceof Error ? cause.message : String(cause),
+        { hint: "CALENDAR_RULE_INVALID" },
+      ),
+    );
+  }
+}
 
 /** The jsonb `upsert_calendar_event` takes. */
 export function itemOf(
@@ -37,8 +77,19 @@ export function itemOf(
   return item;
 }
 
-/** An imported event as the jsonb `import_calendar_events` takes. */
+/**
+ * An imported event as the jsonb `import_calendar_events` takes. A rule
+ * `validateRrule` accepts is normalized; one it refuses is kept as written, so
+ * an import loses nothing, and it expands as the first occurrence only.
+ */
 export function importItem(event: IcsEvent): Record<string, unknown> {
+  const rrule =
+    event.rrule === undefined
+      ? null
+      : validateRrule(event.rrule).length === 0
+        ? normalizeRrule(event.rrule, { allDay: event.allDay, tz: event.tz })
+        : event.rrule;
+
   return itemOf({
     uid: event.uid,
     title: event.title,
@@ -49,7 +100,7 @@ export function importItem(event: IcsEvent): Record<string, unknown> {
     allDay: event.allDay,
     tz: event.tz,
     status: event.status,
-    rrule: event.rrule ?? null,
+    rrule,
     exdates: event.exdates,
     ...(event.rdates === undefined ? {} : { rdates: event.rdates }),
     ...(event.originalStart === undefined

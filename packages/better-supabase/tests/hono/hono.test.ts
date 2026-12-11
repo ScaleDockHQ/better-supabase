@@ -66,6 +66,7 @@ describe("createHono", () => {
 
   const app = new Hono<Env>()
     .onError(bsb.onError)
+    .notFound(bsb.notFound)
     .use("/public/*", bsb.middleware({ allow: ["user", "none"] }))
     .use("/api/*", bsb.middleware())
     .get("/public/who", (c) => c.json({ kind: c.var.auth.kind }))
@@ -128,7 +129,18 @@ describe("createHono", () => {
     expect(JSON.stringify(await crash.json())).not.toContain("secret detail");
     const teapot = await call("/api/teapot", token);
     expect(teapot.status).toBe(418);
-    expect(await teapot.text()).toBe("Short and stout");
+    expect(teapot.headers.get("content-type")).toBe("application/problem+json");
+    expect(await teapot.json()).toMatchObject({
+      type: "about:blank",
+      status: 418,
+      detail: "Short and stout",
+    });
+    const unmatched = await call("/nowhere", token);
+    expect(unmatched.status).toBe(404);
+    expect(await unmatched.json()).toMatchObject({
+      type: "about:blank",
+      title: "Not Found",
+    });
   });
 
   it("explains a missing middleware", async () => {

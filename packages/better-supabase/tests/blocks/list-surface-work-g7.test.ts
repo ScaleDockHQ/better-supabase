@@ -7,6 +7,7 @@ import { createDeadlines } from "../../src/blocks/deadlines/deadlines.ts";
 import { createDispatch } from "../../src/blocks/dispatch/dispatch.ts";
 import { createGuests } from "../../src/blocks/guests/guests.ts";
 import { createIncidents } from "../../src/blocks/incidents/incidents.ts";
+import { encodePageCursor } from "../../src/core/cursor.ts";
 import { fieldsTransport } from "./fields-transport.ts";
 
 const AT = "2026-10-29T10:00:00Z";
@@ -140,7 +141,7 @@ describe("guests get, page, facets and count", () => {
       .orThrow();
 
     expect(page.items.map((row) => row.id)).toEqual(["g1"]);
-    expect(page.nextCursor).toEqual(["c", "1"]);
+    expect(page.nextCursor).toEqual(encodePageCursor(["c", "1"]));
     await expect(
       guests.facets({ facets: ["status"] }).orThrow(),
     ).resolves.toEqual([FACET]);

@@ -1,13 +1,18 @@
 export {
   expandRule,
+  normalizeRrule,
+  validateRrule,
   weekdayName,
   type ExpandInput,
+  type NormalizeRruleOptions,
 } from "../../core/recurrence.ts";
 
 export {
   deliverReminder,
   planReminderDeliveries,
   type DeliveryPayload,
+  type InvalidReminderRule,
+  type PlanReminderOptions,
   type PlannedDelivery,
   type ReminderPlanInput,
 } from "./schedule.ts";

@@ -13,6 +13,13 @@ export const legalEntityInputSchema: EntitySchema<LegalEntityInput> =
       address: { kind: "json", optional: true },
       vatNumber: { kind: "string", optional: true, nullable: true },
       cocNumber: { kind: "string", optional: true, nullable: true },
+      registrationScheme: {
+        kind: "string",
+        optional: true,
+        nullable: true,
+        description:
+          "The ISO/IEC 6523 ICD of `cocNumber`'s register: four digits.",
+      },
       iban: { kind: "string", optional: true, nullable: true },
       bic: { kind: "string", optional: true, nullable: true },
       logoAttachmentId: { kind: "uuid", optional: true, nullable: true },

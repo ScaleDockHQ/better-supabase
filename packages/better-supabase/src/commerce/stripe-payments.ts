@@ -183,7 +183,7 @@ export interface StripePaymentsOptions {
   readonly name?: string;
   /**
    * Extra PaymentIntent parameters, such as `{ automatic_payment_methods: {
-   * enabled: true } }` (the default) or `payment_method_types`.
+   * enabled: true } }` (the default) or `allowed_payment_method_types`.
    */
   readonly paymentIntent?: Params;
   /** Seconds a webhook timestamp may be off. Defaults to 300. */
@@ -766,7 +766,7 @@ export function stripePayments(
             customer: input.customer,
             confirm: true,
             usage: "off_session",
-            payment_method_types: ["sepa_debit"],
+            allowed_payment_method_types: ["sepa_debit"],
             ...(input.paymentMethod === undefined
               ? {
                   payment_method_data: {

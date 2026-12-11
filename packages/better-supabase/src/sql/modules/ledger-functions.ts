@@ -9,6 +9,7 @@ import {
   userGrant,
   conflict,
 } from "../shared.ts";
+import { keysetBefore } from "./keyset.ts";
 import { asText } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -702,8 +703,9 @@ $$;
 ${userGrant(`${fn("list_ledger_accounts")}(${idType}, text, text, text, integer)`)}
 
 -- An account's entries, newest first, with the transaction each belongs to.
--- before pages back from an entry's created_at.
-create or replace function ${fn("ledger_account_entries")}(account_id uuid, before timestamptz default null, page_size integer default 50)
+-- before and before_id (the last entry's created_at and id) page back.
+drop function if exists ${fn("ledger_account_entries")}(uuid, timestamptz, integer);
+create or replace function ${fn("ledger_account_entries")}(account_id uuid, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -728,14 +730,14 @@ begin
     from ${entries} y
     join ${transactions} r on r.${t("id")} = y.${e("transaction")}
     where y.${e("account")} = v_account.${a("id")}
-      and (ledger_account_entries.before is null or y.${e("createdAt")} < ledger_account_entries.before)
+      and ${keysetBefore(`y.${e("createdAt")}`, `y.${e("id")}`, "ledger_account_entries.before", "ledger_account_entries.before_id")}
     order by y.${e("createdAt")} desc, y.${e("id")} desc
     limit ${pageSize("ledger_account_entries.page_size", 50, 500)}
   ) z;
   return v_rows;
 end;
 $$;
-${userGrant(`${fn("ledger_account_entries")}(uuid, timestamptz, integer)`)}
+${userGrant(`${fn("ledger_account_entries")}(uuid, timestamptz, uuid, integer)`)}
 
 -- One transaction with its entries, for a caller who can read one of its
 -- accounts.

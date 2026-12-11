@@ -294,6 +294,36 @@ Without the option, `locationsAt` fails with `ASSETS_POSTGIS_REQUIRED`.
 blocks: [{ block: "assets", options: { postgis: true } }],
 ```
 
+Writes check the GeoJSON (RFC 7946) before they reach the database: a
+latitude from -90 to 90, a longitude from -180 to 180, and an area that is a
+Polygon or MultiPolygon of closed rings with at least four positions.
+Anything else fails with `ASSETS_GEOMETRY_INVALID`, and so does an area
+PostGIS finds invalid (`ST_IsValid`), such as a ring that crosses itself. An
+area is stored and read back with its exterior rings counterclockwise and its
+holes clockwise, as RFC 7946 asks; the client turns the rings before it sends
+them and the SQL forces the same orientation (`ST_ForcePolygonCCW`).
+
+`toGeoJson(places)` writes locations, assets or anything else with a `point`
+or an `area` as a GeoJSON FeatureCollection, for a map or a GIS export.
+Positions are `[longitude, latitude]`, and the area wins over the point when a
+place has both. `checkGeoPoint`, `checkGeoArea` and `orientGeoArea` are
+exported too.
+
+```ts
+import { toGeoJson } from "better-supabase/blocks/assets";
+
+const locations = await db.assets.locations().orThrow();
+const map = toGeoJson(
+  locations.map((location) => ({
+    id: location.id,
+    name: location.name,
+    kind: location.kind,
+    point: location.point,
+    area: location.area,
+  })),
+);
+```
+
 ## Bookings and work items
 
 With [bookings](/docs/blocks/bookings) installed, booking resources get an
@@ -365,45 +395,47 @@ against the cost on `fixed_asset`, and the difference to `disposal_gain` or
 
 ## Errors
 
-| Hint                                 | Cause                                                                     |
-| ------------------------------------ | ------------------------------------------------------------------------- |
-| `ASSETS_FORBIDDEN`                   | the caller lacks the permission for this                                  |
-| `ASSETS_LOCATION_NOT_FOUND`          | no location with this id in the organization                              |
-| `ASSETS_NOT_FOUND`                   | no asset with this id in the organization                                 |
-| `ASSETS_CODE_TAKEN`                  | a location with this code already exists                                  |
-| `ASSETS_TAG_TAKEN`                   | an asset with this tag already exists                                     |
-| `ASSETS_LOCATION_CYCLE`              | the parent is one of the location's own sublocations                      |
-| `ASSETS_PARENT_NOT_FOUND`            | no parent asset with this id in the organization                          |
-| `ASSETS_PARENT_CYCLE`                | the parent is the asset itself or one of its own parts                    |
-| `ASSETS_OWNERSHIP_INVALID`           | the ownership isn't known, or stock was given an owner                    |
-| `ASSETS_TRANSFER_DATE_INVALID`       | `effectiveAt` is in the future or before the current owner's start        |
-| `ASSETS_MERGE_SAME`                  | the kept and the dropped asset are the same                               |
-| `ASSETS_MERGE_CONFLICT`              | both assets hold the same unique value in a table that points at assets   |
-| `ASSETS_LOCATION_IN_USE`             | the location still holds open sublocations or assets                      |
-| `ASSETS_RETIRED`                     | the asset is retired                                                      |
-| `ASSETS_ASSIGNEE_INVALID`            | the assignee isn't valid, or the member can't read assets                 |
-| `ASSETS_POINT_INVALID`               | a latitude or longitude is missing or out of range                        |
-| `ASSETS_RADIUS_INVALID`              | the radius isn't a positive number of meters                              |
-| `ASSETS_PATCH_INVALID`               | the patch names a key that can't be changed                               |
-| `ASSETS_POSTGIS_REQUIRED`            | `locationsAt` needs the `postgis` option                                  |
-| `ASSETS_LINK_UNSUPPORTED`            | the link target's module isn't installed                                  |
-| `ASSETS_LINK_TARGET_NOT_FOUND`       | no record of the link target's type with this id                          |
-| `ASSETS_DEPRECIATION_INVALID`        | the book value fields don't fit together, such as a method without a cost |
-| `ASSETS_DEPRECIATION_STARTED`        | the cost, currency or acquisition date changed after a month was booked   |
-| `ASSETS_DEPRECIATION_UNSUPPORTED`    | the assets table has no book value columns                                |
-| `ASSETS_DISPOSED`                    | the asset is disposed                                                     |
-| `ASSETS_DISPOSAL_INVALID`            | the disposal date or proceeds aren't valid                                |
-| `ASSETS_OWNER_INVALID`               | the owner type isn't the configured one, or a customer has no owner       |
-| `ASSETS_OWNER_NOT_FOUND`             | no owner with this id in the organization                                 |
-| `ASSETS_OWNERSHIP_UNSUPPORTED`       | the assets table has no ownership column                                  |
-| `ASSETS_NOT_ASSIGNED`                | the asset has no open assignment to acknowledge                           |
-| `ASSETS_LOCATION_UNSUPPORTED`        | the block has no location table                                           |
-| `ASSETS_PARENT_UNSUPPORTED`          | the location table has no parent column                                   |
-| `ASSETS_ARCHIVE_UNSUPPORTED`         | the location table has no archive column                                  |
-| `ASSETS_KIND_UNSUPPORTED`            | the assets table has no kind column                                       |
-| `ASSETS_RETURN_DATE_UNSUPPORTED`     | the assignments table has no return date column                           |
-| `ASSETS_CONDITION_UNSUPPORTED`       | the assignments table has no condition column                             |
-| `ASSETS_ACKNOWLEDGEMENT_UNSUPPORTED` | the assignments table has no acknowledgement column                       |
+| Hint                                 | Cause                                                                        |
+| ------------------------------------ | ---------------------------------------------------------------------------- |
+| `ASSETS_FORBIDDEN`                   | the caller lacks the permission for this                                     |
+| `ASSETS_LOCATION_NOT_FOUND`          | no location with this id in the organization                                 |
+| `ASSETS_NOT_FOUND`                   | no asset with this id in the organization                                    |
+| `ASSETS_CODE_TAKEN`                  | a location with this code already exists                                     |
+| `ASSETS_TAG_TAKEN`                   | an asset with this tag already exists                                        |
+| `ASSETS_LOCATION_CYCLE`              | the parent is one of the location's own sublocations                         |
+| `ASSETS_PARENT_NOT_FOUND`            | no parent asset with this id in the organization                             |
+| `ASSETS_PARENT_CYCLE`                | the parent is the asset itself or one of its own parts                       |
+| `ASSETS_OWNERSHIP_INVALID`           | the ownership isn't known, or stock was given an owner                       |
+| `ASSETS_TRANSFER_DATE_INVALID`       | `effectiveAt` is in the future or before the current owner's start           |
+| `ASSETS_MERGE_SAME`                  | the kept and the dropped asset are the same                                  |
+| `ASSETS_MERGE_CONFLICT`              | both assets hold the same unique value in a table that points at assets      |
+| `ASSETS_LOCATION_IN_USE`             | the location still holds open sublocations or assets                         |
+| `ASSETS_RETIRED`                     | the asset is retired                                                         |
+| `ASSETS_ASSIGNEE_INVALID`            | the assignee isn't valid, or the member can't read assets                    |
+| `ASSETS_POINT_INVALID`               | a latitude or longitude is missing or out of range                           |
+| `ASSETS_RADIUS_INVALID`              | the radius isn't a positive number of meters                                 |
+| `ASSETS_PATCH_INVALID`               | the patch names a key that can't be changed                                  |
+| `ASSETS_POSTGIS_REQUIRED`            | `locationsAt` needs the `postgis` option                                     |
+| `ASSETS_GEOMETRY_INVALID`            | a point is outside WGS 84, or an area is not a valid Polygon or MultiPolygon |
+| `ASSETS_LINK_UNSUPPORTED`            | the link target's module isn't installed                                     |
+| `ASSETS_LINK_TARGET_NOT_FOUND`       | no record of the link target's type with this id                             |
+| `ASSETS_DEPRECIATION_INVALID`        | the book value fields don't fit together, such as a method without a cost    |
+| `ASSETS_DEPRECIATION_STARTED`        | the cost, currency or acquisition date changed after a month was booked      |
+| `ASSETS_DEPRECIATION_UNSUPPORTED`    | the assets table has no book value columns                                   |
+| `ASSETS_DISPOSED`                    | the asset is disposed                                                        |
+| `ASSETS_DISPOSAL_INVALID`            | the disposal date or proceeds aren't valid                                   |
+| ------------------------------------ | -------------------------------------------------------------------------    |
+| `ASSETS_OWNER_INVALID`               | the owner type isn't the configured one, or a customer has no owner          |
+| `ASSETS_OWNER_NOT_FOUND`             | no owner with this id in the organization                                    |
+| `ASSETS_OWNERSHIP_UNSUPPORTED`       | the assets table has no ownership column                                     |
+| `ASSETS_NOT_ASSIGNED`                | the asset has no open assignment to acknowledge                              |
+| `ASSETS_LOCATION_UNSUPPORTED`        | the block has no location table                                              |
+| `ASSETS_PARENT_UNSUPPORTED`          | the location table has no parent column                                      |
+| `ASSETS_ARCHIVE_UNSUPPORTED`         | the location table has no archive column                                     |
+| `ASSETS_KIND_UNSUPPORTED`            | the assets table has no kind column                                          |
+| `ASSETS_RETURN_DATE_UNSUPPORTED`     | the assignments table has no return date column                              |
+| `ASSETS_CONDITION_UNSUPPORTED`       | the assignments table has no condition column                                |
+| `ASSETS_ACKNOWLEDGEMENT_UNSUPPORTED` | the assignments table has no acknowledgement column                          |
 
 ## Events
 

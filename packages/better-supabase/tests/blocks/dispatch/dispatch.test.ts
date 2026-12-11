@@ -331,6 +331,7 @@ describe("createDispatch", () => {
       from_at: AT,
       until_at: END,
       before: END,
+      before_id: null,
       page_size: 10,
     });
     expect(fake.calls[1]?.[1]).toMatchObject({ status: null, page_size: 50 });

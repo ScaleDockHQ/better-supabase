@@ -523,7 +523,7 @@ ${userGrant(`${fn("list_conversations")}(${id}, text[], integer)`)}
 -- The caller's conversations as a keyset page (ADR 1077), latest message
 -- first. filters is { kind (a value or a list; every kind but inbox when
 -- left out), search (title), sort (lastMessageAt, createdAt, title),
--- direction, facet (kind), count, limit, after, offset, paged, total,
+-- direction, facet (kind), count, limit, after, paged, total,
 -- totalCap }. Each row carries unread and mentions as list_conversations does.
 create or replace function ${fn("page_conversations")}(tenant ${id}, filters jsonb default '{}')
 returns jsonb

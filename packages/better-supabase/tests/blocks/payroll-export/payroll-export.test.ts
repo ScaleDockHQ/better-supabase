@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { csvCell } from "../../../src/blocks/payroll-export/format.ts";
 import {
   createPayrollExport,
   csvPayrollFormat,
@@ -276,5 +277,25 @@ describe("payroll-export block", () => {
     expect(
       validate(payrollRunInputSchema, { from: "nope" }).issues,
     ).toBeDefined();
+  });
+});
+
+describe("csvCell", () => {
+  it("defuses every formula start OWASP lists and keeps plain numbers", () => {
+    for (const value of [
+      "=1+1",
+      "+cmd",
+      "-cmd",
+      "@SUM(A1)",
+      "\tcmd",
+      "\rcmd",
+    ]) {
+      expect(csvCell(value, ";").replace(/^"/u, "")).toMatch(/^'/u);
+    }
+
+    expect(csvCell("-1,50", ";")).toBe("-1,50");
+    expect(csvCell("-2.00", ",")).toBe("-2.00");
+    expect(csvCell("\rcmd", ";")).toBe('"\'\rcmd"');
+    expect(csvCell("Ann", ";")).toBe("Ann");
   });
 });

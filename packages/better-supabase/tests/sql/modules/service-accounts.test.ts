@@ -73,4 +73,11 @@ describe("service-accounts module", () => {
       'better_supabase.can_user("better_supabase"."default_service_principal"(d."tenant_id")',
     );
   });
+
+  it("refuses the owner role for a principal", () => {
+    const sql = sqlOf("service-accounts", BASE);
+    expect(sql).toContain("if register_service_principal.role = 'owner' then");
+    expect(sql).toContain("if set_service_principal_role.role = 'owner' then");
+    expect(sql).toContain("hint = 'SERVICE_PRINCIPAL_OWNER'");
+  });
 });

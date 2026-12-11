@@ -24,9 +24,6 @@ import {
   sessionList,
 } from "./checkout-sessions-list";
 
-/** The block's keyset cursor, carried through the URL as a JSON array. */
-const Cursor = v.pipe(v.string(), v.parseJson(), v.array(v.string()));
-
 type Db = Awaited<ReturnType<typeof bsb.cached>>["db"];
 
 const isStatus = (value: string): value is SessionRow["status"] =>
@@ -80,9 +77,6 @@ export async function getSessionPage(
   const statuses = (query.facets["status"] ?? []).filter(isStatus);
   const protocols = (query.facets["protocol"] ?? []).filter(isProtocol);
 
-  const cursor =
-    query.after === undefined ? undefined : v.safeParse(Cursor, query.after);
-
   const filters: Record<string, readonly string[]> = {};
 
   if (statuses.length > 0) {
@@ -96,7 +90,9 @@ export async function getSessionPage(
   const options: PageOptions = { limit: SESSION_PAGE_SIZE, filters };
 
   const result = await db.agentCheckout.sessionPage(
-    cursor?.success ? { ...options, after: cursor.output } : options,
+    query.after === undefined || query.after === ""
+      ? options
+      : { ...options, after: query.after },
   );
 
   if (!result.ok) {
@@ -105,10 +101,7 @@ export async function getSessionPage(
 
   return ok({
     items: result.data.items.map(toRow),
-    nextCursor:
-      result.data.nextCursor === null
-        ? null
-        : JSON.stringify(result.data.nextCursor),
+    nextCursor: result.data.nextCursor,
   });
 }
 

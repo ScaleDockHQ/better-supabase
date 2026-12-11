@@ -103,7 +103,8 @@ describe("eveContext", () => {
       sub: USER,
       tenant_id: ORG,
       scope: ["tasks.*"],
-      act: { kind: "agent", sub: "planner" },
+      // agentClaims writes no tools and read-only unless the options say so.
+      act: { kind: "agent", sub: "planner", tools: [], read_only: true },
     });
   });
 

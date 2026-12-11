@@ -1,6 +1,7 @@
 export {
   createDomains,
   createDomainsAdmin,
+  normalizeDomain,
   normalizeHostname,
   type Domains,
   type DomainsAdmin,

@@ -182,6 +182,8 @@ export type {
 
 export { MAX_PAGE_SORTS, sortsOf } from "./shared.ts";
 
+export { decodePageCursor, encodePageCursor } from "../core/cursor.ts";
+
 export {
   BULK_LIMIT,
   bulk,

@@ -83,6 +83,28 @@ export type InventorySqlOptions = {
    * validated once no row breaks them. Default `false`.
    */
   readonly reorderChecks?: boolean;
+  /**
+   * `true` adds the `closed` purchase order status and `close_purchase_order`:
+   * a placed order the supplier will not complete is closed short, and what is
+   * still on backorder stops counting as incoming. It records
+   * `purchase_order.closed`. Over your own table, map the label in
+   * `values.purchaseOrders.status` when the app stores another value. Default
+   * `false`.
+   */
+  readonly closedStatus?: boolean;
+  /**
+   * Lets a purchase order line receive more than it still owes: `true` for any
+   * amount, or a tolerance in percent of the line's open quantity, such as
+   * `10`. The extra units go into stock but never lower incoming stock below
+   * what the order still owes. Default `false`: `INVENTORY_OVER_RECEIPT`.
+   */
+  readonly overReceipt?: boolean | number;
+  /**
+   * `"percent"` when your own purchase order lines table keeps the tax rate as
+   * a percentage, such as `vat_rate numeric(5, 2)`: the block writes the
+   * `taxRateBps` of each line divided by 100. Default `"bps"`.
+   */
+  readonly lineRates?: "bps" | "percent";
 };
 
 export const inventorySqlOptions: BlockOptionsSchema<InventorySqlOptions> =
@@ -103,4 +125,7 @@ export const inventorySqlOptions: BlockOptionsSchema<InventorySqlOptions> =
     transferBackorders: option.boolean({ default: true }),
     mergeTransfers: option.boolean({ default: false }),
     reorderChecks: option.boolean({ default: false }),
+    closedStatus: option.boolean({ default: false }),
+    overReceipt: option.unknown<boolean | number>(),
+    lineRates: option.string<"bps" | "percent">({ default: "bps" }),
   });

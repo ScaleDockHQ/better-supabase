@@ -1,6 +1,10 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import {
+  GUARDRAIL_OUTCOMES,
+  GUARDRAIL_STAGES,
+} from "../../blocks/ai-guardrails/vocabulary.ts";
+import {
   filterAny,
   filterHasInvalid,
   listBody,
@@ -148,9 +152,9 @@ ${serviceGrant(`${fn(name)}(${id}, jsonb)`)}`;
     `-- The policies a tenant has saved (the system's when tenant is null) as a
 -- keyset page (ADR 1077), by agent and stage. filters is { agent, stage,
 -- enabled (a value or a list), search (agent), sort (agent, updatedAt),
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.`,
+-- direction, facet, count, limit, after, paged, total, totalCap }.`,
     policyPage,
-    stageCheck("stage", ["input", "output"]),
+    stageCheck("stage", GUARDRAIL_STAGES),
   )}
 
 ${page(
@@ -158,10 +162,10 @@ ${page(
   `-- The decision log as a keyset page (ADR 1077), newest first. A tenant reads
 -- its own decisions; null reads every tenant's. filters is { agent, decision,
 -- stage (a value or a list), search (agent), sort (createdAt, agent),
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.`,
+-- direction, facet, count, limit, after, paged, total, totalCap }.`,
   decisionPage,
-  `${stageCheck("stage", ["input", "output"])}
-  ${stageCheck("decision", ["allow", "redact", "block"])}`,
+  `${stageCheck("stage", GUARDRAIL_STAGES)}
+  ${stageCheck("decision", GUARDRAIL_OUTCOMES)}`,
 )}
 
 -- One saved policy by id, or null.

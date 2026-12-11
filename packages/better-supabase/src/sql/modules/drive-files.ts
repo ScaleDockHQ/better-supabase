@@ -57,6 +57,7 @@ export function driveFilesSql(kit: DriveKit): string {
     ti,
     state,
     st,
+    fixedState,
     live,
     canRead,
     canWrite,
@@ -136,7 +137,9 @@ export function driveFilesSql(kit: DriveKit): string {
       : `delete from ${versions.table("versions")} pv where pv.${v("subjectType")} = ${typeLit} and pv.${v("subjectId")} = old.${n("id")}::text;`,
     state === undefined
       ? ""
-      : `delete from ${state.table("state")} ps where ps.${st("subjectType")} = ${typeLit} and ps.${st("subjectId")} = old.${n("id")}::text;`,
+      : fixedState === undefined
+        ? `delete from ${state.table("state")} ps where ps.${st("subjectType")} = ${typeLit} and ps.${st("subjectId")} = old.${n("id")}::text;`
+        : `delete from ${fixedState.table} ps where ${fixedState.is("ps", typeLit, `old.${n("id")}::text`)};`,
     tags === undefined
       ? ""
       : `delete from ${tags.table("taggings")} pt where ${taggedNode("pt", `old.${n("id")}`)};`,
@@ -688,7 +691,7 @@ begin
     ${forbidden("read this organization's drive")}
   end if;
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', b.item_id, 'batchId', b.batch_id, 'count', b.n, 'trashedBy', b.trashed_by, 'trashedAt', b.trashed_at, 'purgeAfter', b.purge_at, 'node', b.node) order by b.trashed_at desc, b.item_id), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', b.item_id, 'batchId', b.batch_id, 'count', b.n, 'trashedBy', b.trashed_by, 'trashedAt', b.trashed_at, 'purgeAfter', b.purge_at, 'node', b.node) order by b.trashed_at desc, b.item_id desc), '[]'::jsonb)
     from (
       select i.${ti("id")} as item_id, i.${ti("batch")} as batch_id, i.${ti("trashedBy")} as trashed_by, i.${ti("trashedAt")} as trashed_at, i.${ti("purgeAfter")} as purge_at,
         (select count(*) from ${trash.table("items")} c where c.${ti("batch")} = i.${ti("batch")})::integer as n,
@@ -700,11 +703,11 @@ begin
           drive_bin.before is null
           or (i.${ti("trashedAt")}, i.${ti("id")}) < (
             drive_bin.before,
-            coalesce(drive_bin.before_id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)
+            coalesce(drive_bin.before_id, '00000000-0000-0000-0000-000000000000'::uuid)
           )
         )
         and (${SERVICE_CALLER} or ${canWrite(`x.${n("id")}`)})
-      order by i.${ti("trashedAt")} desc, i.${ti("id")}
+      order by i.${ti("trashedAt")} desc, i.${ti("id")} desc
       limit ${pageSize("drive_bin.page_size", 50, 200)}
     ) b
   );
@@ -753,10 +756,19 @@ begin
   if auth.uid() is null or not ${canRead("drive_star.node")} then
     ${notFound}
   end if;
-  insert into ${state.table("state")} (${st("subjectType")}, ${st("subjectId")}, ${st("user")}, ${st("starredAt")})
+  ${
+    fixedState === undefined
+      ? `insert into ${state.table("state")} (${st("subjectType")}, ${st("subjectId")}, ${st("user")}, ${st("starredAt")})
   values (${typeLit}, drive_star.node::text, auth.uid(), case when drive_star.starred then now() end)
   on conflict (${st("subjectType")}, ${st("subjectId")}, ${st("user")})
-  do update set ${st("starredAt")} = case when drive_star.starred then coalesce(${state.table("state")}.${st("starredAt")}, now()) end;
+  do update set ${st("starredAt")} = case when drive_star.starred then coalesce(${state.table("state")}.${st("starredAt")}, now()) end;`
+      : fixedState.upsert({
+          type: typeLit,
+          id: "drive_star.node::text",
+          values: { starredAt: "case when drive_star.starred then now() end" },
+          update: `${st("starredAt")} = case when drive_star.starred then coalesce(st.${st("starredAt")}, now()) end`,
+        })
+  }
   return drive_star.starred;
 end;
 $$;
@@ -776,10 +788,19 @@ begin
   if not found or auth.uid() is null or not ${canRead(`v_node.${n("id")}`)} then
     ${notFound}
   end if;
-  insert into ${state.table("state")} (${st("subjectType")}, ${st("subjectId")}, ${st("user")}, ${st("lastOpenedAt")})
+  ${
+    fixedState === undefined
+      ? `insert into ${state.table("state")} (${st("subjectType")}, ${st("subjectId")}, ${st("user")}, ${st("lastOpenedAt")})
   values (${typeLit}, v_node.${n("id")}::text, auth.uid(), now())
   on conflict (${st("subjectType")}, ${st("subjectId")}, ${st("user")})
-  do update set ${st("lastOpenedAt")} = now();
+  do update set ${st("lastOpenedAt")} = now();`
+      : fixedState.upsert({
+          type: typeLit,
+          id: `v_node.${n("id")}::text`,
+          values: { lastOpenedAt: "now()" },
+          update: `${st("lastOpenedAt")} = now()`,
+        })
+  }
   return ${withRole("v_node")};
 end;
 $$;
@@ -797,8 +818,8 @@ as $$
     select ${withRole("x")} || jsonb_build_object('starredAt', s.${st("starredAt")}, 'openedAt', s.${st("lastOpenedAt")}) as node,
       case when drive_marked.recent then s.${st("lastOpenedAt")} else s.${st("starredAt")} end as marked_at
     from ${state.table("state")} s
-    join ${T} x on x.${n("id")} = better_supabase.try_column_type(s.${st("subjectId")}, (null::${T}).${n("id")})
-    where s.${st("subjectType")} = ${typeLit} and s.${st("user")} = auth.uid()
+    join ${T} x on x.${n("id")} = better_supabase.try_column_type(${fixedState === undefined ? `s.${st("subjectId")}` : fixedState.idOf("s")}, (null::${T}).${n("id")})
+    where ${fixedState === undefined ? `s.${st("subjectType")}` : fixedState.typeOf("s")} = ${typeLit} and s.${st("user")} = auth.uid()
       and x.${n("tenant")} = drive_marked.tenant${live("x")}
       and case when drive_marked.recent then s.${st("lastOpenedAt")} else s.${st("starredAt")} end is not null
       and ${canRead(`x.${n("id")}`)}

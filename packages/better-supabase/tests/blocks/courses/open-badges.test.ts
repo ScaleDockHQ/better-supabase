@@ -47,6 +47,20 @@ describe("openBadgeCredential", () => {
     expect(JSON.stringify(credential)).not.toContain("ada@example.com");
   });
 
+  it("hashes the email in lower case", async () => {
+    const upper = await openBadgeCredential({
+      ...base,
+      recipient: { email: " Ada@Example.COM " },
+      salt: "s",
+    });
+
+    const lower = await openBadgeCredential({ ...base, salt: "s" });
+
+    expect(JSON.stringify(upper.credentialSubject)).toBe(
+      JSON.stringify(lower.credentialSubject),
+    );
+  });
+
   it("keeps the email only when hashing is off", async () => {
     const credential = await openBadgeCredential({
       ...base,

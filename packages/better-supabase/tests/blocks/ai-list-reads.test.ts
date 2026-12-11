@@ -5,6 +5,7 @@ import type { BlockTransport } from "../../src/core/block-transport.ts";
 import { createAiEvals } from "../../src/blocks/ai-evals/index.ts";
 import { createAiGuardrails } from "../../src/blocks/ai-guardrails/index.ts";
 import { createPrompts } from "../../src/blocks/prompts/index.ts";
+import { encodePageCursor } from "../../src/core/cursor.ts";
 
 const ORG = "00000000-0000-4000-8000-000000000001";
 const AT = "2026-01-01T00:00:00Z";
@@ -47,12 +48,12 @@ describe("prompts.list", () => {
       list_prompts: () => page([summary], ["alpha"]),
     });
 
-    const result = await createPrompts({ transport })
-      .list({ organizationId: ORG, limit: 5, after: ["aaa"] })
+    const result = await createPrompts({ access: "trusted", transport })
+      .list({ organizationId: ORG, limit: 5, after: encodePageCursor(["aaa"]) })
       .orThrow();
 
     expect(calls[0]?.args).toEqual({ tenant: ORG, after: "aaa", max_rows: 5 });
-    expect(result.nextCursor).toEqual(["alpha"]);
+    expect(result.nextCursor).toEqual(encodePageCursor(["alpha"]));
     expect(result.items[0]).toMatchObject({
       organizationId: ORG,
       name: "alpha",
@@ -68,7 +69,9 @@ describe("prompts.list", () => {
       list_prompts: () => page([{ ...summary, updated_at: null }]),
     });
 
-    const result = await createPrompts({ transport }).list().orThrow();
+    const result = await createPrompts({ access: "trusted", transport })
+      .list()
+      .orThrow();
 
     expect(result.items[0]?.updatedAt).toBeUndefined();
   });
@@ -116,7 +119,7 @@ describe("datasets.list", () => {
         ]),
     });
 
-    const result = await createAiEvals({ transport })
+    const result = await createAiEvals({ access: "trusted", transport })
       .datasets.list({ organizationId: ORG })
       .orThrow();
 
@@ -157,11 +160,11 @@ describe("policies.list", () => {
       list_guardrail_policies: () => page([policy], ["sales", "input"]),
     });
 
-    const result = await createAiGuardrails({ transport })
+    const result = await createAiGuardrails({ access: "trusted", transport })
       .policies.list({
         organizationId: ORG,
         agent: "sales",
-        after: ["a", "output"],
+        after: encodePageCursor(["a", "output"]),
       })
       .orThrow();
 
@@ -173,7 +176,7 @@ describe("policies.list", () => {
       max_rows: undefined,
     });
     expect(result.items[0]).toMatchObject({ agent: "sales", stage: "input" });
-    expect(result.nextCursor).toEqual(["sales", "input"]);
+    expect(result.nextCursor).toEqual(encodePageCursor(["sales", "input"]));
   });
 
   it("refuses a missing organization under access", async () => {

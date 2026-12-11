@@ -66,8 +66,9 @@ describe("consent signals (GPC, TCF v2.2, GPP)", () => {
 describe("data subject requests (GDPR)", () => {
   const sql = sqlOf("data-lifecycle");
 
-  it("gives a 30 day due date and one extension to three months", () => {
-    expect(sql).toContain("now() + interval '30 days'");
+  // Art. 12(3): one month from receipt, not 30 days.
+  it("gives a one month due date and one extension to three months", () => {
+    expect(sql).toContain("now() + interval '1 month'");
     expect(sql).toContain(`"received_at" + interval '3 months'`);
   });
 });

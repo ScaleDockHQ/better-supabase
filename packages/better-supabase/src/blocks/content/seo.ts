@@ -3,6 +3,12 @@ import type { PublishedContentEntry } from "./content.ts";
 /** The most URLs a sitemap file may list (sitemaps.org protocol 0.9). */
 export const SITEMAP_MAX_URLS = 50_000;
 
+/** The most bytes an uncompressed sitemap file may hold: 50 MiB. */
+export const SITEMAP_MAX_BYTES = 52_428_800;
+
+/** A sitemap URL is shorter than this many characters. */
+export const SITEMAP_MAX_URL_LENGTH = 2048;
+
 export interface SitemapOptions {
   /** The absolute URL of an entry's page in its own locale. */
   readonly urlFor: (entry: PublishedContentEntry) => string;
@@ -14,6 +20,16 @@ export interface SitemapOptions {
     entry: PublishedContentEntry,
     translation: { readonly locale: string; readonly slug: string },
   ) => string;
+  /**
+   * The page for a reader whose language none of the translations matches,
+   * listed as the `x-default` alternate. Needs `translationUrlFor`.
+   */
+  readonly xDefaultUrlFor?: (entry: PublishedContentEntry) => string;
+  /**
+   * The origin every `loc` must have, such as `https://example.com`: a sitemap
+   * lists the URLs of the host it is served from. Default the first entry's.
+   */
+  readonly origin?: string;
   /** The `changefreq` hint. Search engines mostly ignore it; default none. */
   readonly changeFrequency?:
     | "always"
@@ -37,7 +53,8 @@ function xml(text: string): string {
   return text.replaceAll(/[&<>"']/g, (char) => XML_ENTITIES[char] ?? char);
 }
 
-function absolute(url: string): string {
+/** An absolute http or https URL, or a `TypeError`. */
+export function absolute(url: string): string {
   const parsed = new URL(url);
 
   if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
@@ -47,11 +64,47 @@ function absolute(url: string): string {
   return parsed.toString();
 }
 
+/** An absolute URL under 2,048 characters on the sitemap's one origin. */
+function locOf(url: string, origin: { value?: string }): string {
+  const loc = absolute(url);
+
+  if (loc.length >= SITEMAP_MAX_URL_LENGTH) {
+    throw new RangeError(
+      `A sitemap URL is shorter than ${SITEMAP_MAX_URL_LENGTH} characters: ${loc.slice(0, 80)}...`,
+    );
+  }
+
+  const own = new URL(loc).origin;
+
+  origin.value ??= own;
+
+  if (own !== origin.value) {
+    throw new RangeError(
+      `A sitemap lists URLs of one host (${origin.value}), not ${own}`,
+    );
+  }
+
+  return loc;
+}
+
+/** The document, refusing one above `SITEMAP_MAX_BYTES`. */
+function sized(document: string): string {
+  if (new TextEncoder().encode(document).byteLength > SITEMAP_MAX_BYTES) {
+    throw new RangeError(
+      `A sitemap file holds at most ${SITEMAP_MAX_BYTES} bytes; split the entries with sitemapChunks`,
+    );
+  }
+
+  return document;
+}
+
 /**
  * A sitemap (sitemaps.org 0.9) of published entries, with `lastmod` from the
- * entry's update time and `hreflang` alternates from its translations. More
- * than 50,000 entries throws: split them with `sitemapChunks` and list the
- * files in `sitemapIndexXml`. URLs are escaped and must be absolute.
+ * entry's update time and `hreflang` alternates from its translations, plus
+ * `x-default` with `xDefaultUrlFor`. More than 50,000 entries or 50 MiB throws:
+ * split them with `sitemapChunks` and list the files in `sitemapIndexXml`. URLs
+ * are escaped, absolute, shorter than 2,048 characters, and every `loc` is on
+ * one origin. Alternates may point at other hosts.
  */
 export function sitemapXml(
   entries: readonly PublishedContentEntry[],
@@ -63,25 +116,48 @@ export function sitemapXml(
     );
   }
 
+  const origin: { value?: string } =
+    options.origin === undefined
+      ? {}
+      : { value: new URL(options.origin).origin };
+
+  const link = (hreflang: string, url: string): string => {
+    const href = absolute(url);
+
+    if (href.length >= SITEMAP_MAX_URL_LENGTH) {
+      throw new RangeError(
+        `A sitemap URL is shorter than ${SITEMAP_MAX_URL_LENGTH} characters`,
+      );
+    }
+
+    return `<xhtml:link rel="alternate" hreflang="${xml(hreflang)}" href="${xml(href)}"/>`;
+  };
+
   const urls = entries.map((entry) => {
-    const alternates = (entry.translations ?? []).flatMap((translation) =>
+    const translated = (entry.translations ?? []).flatMap((translation) =>
       options.translationUrlFor === undefined
         ? []
         : [
-            `<xhtml:link rel="alternate" hreflang="${xml(translation.locale)}" href="${xml(absolute(options.translationUrlFor(entry, translation)))}"/>`,
+            link(
+              translation.locale,
+              options.translationUrlFor(entry, translation),
+            ),
           ],
     );
+
+    const alternates =
+      translated.length === 0 || options.xDefaultUrlFor === undefined
+        ? translated
+        : [...translated, link("x-default", options.xDefaultUrlFor(entry))];
 
     const own =
       alternates.length === 0
         ? []
-        : [
-            `<xhtml:link rel="alternate" hreflang="${xml(entry.locale)}" href="${xml(absolute(options.urlFor(entry)))}"/>`,
-          ];
+        : [link(entry.locale, options.urlFor(entry))];
 
     return [
       "<url>",
-      `<loc>${xml(absolute(options.urlFor(entry)))}</loc>`,
+      `<loc>${xml(locOf(options.urlFor(entry), origin))}</loc>`,
       `<lastmod>${entry.updatedAt.toString()}</lastmod>`,
       ...(options.changeFrequency === undefined
         ? []
@@ -92,7 +168,9 @@ export function sitemapXml(
     ].join("");
   });
 
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls.join("")}</urlset>\n`;
+  return sized(
+    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls.join("")}</urlset>\n`,
+  );
 }
 
 /** Splits entries into groups a single sitemap file can hold. */
@@ -113,47 +191,32 @@ export function sitemapChunks<T>(
   return chunks;
 }
 
-/** A sitemap index that lists sitemap files by absolute URL. */
+/**
+ * A sitemap index that lists sitemap files by absolute URL, all on one origin,
+ * at most 50,000 files and 50 MiB.
+ */
 export function sitemapIndexXml(
   files: readonly {
     readonly url: string;
     readonly lastModified?: Temporal.Instant;
   }[],
 ): string {
-  const items = files.map(
-    (file) =>
-      `<sitemap><loc>${xml(absolute(file.url))}</loc>${file.lastModified === undefined ? "" : `<lastmod>${file.lastModified.toString()}</lastmod>`}</sitemap>`,
-  );
-
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${items.join("")}</sitemapindex>\n`;
-}
-
-export interface RobotsOptions {
-  /** Absolute sitemap URLs. */
-  readonly sitemaps?: readonly string[];
-  /** Paths crawlers may not fetch for every agent. Default none. */
-  readonly disallow?: readonly string[];
-  readonly allow?: readonly string[];
-}
-
-/** A `robots.txt` (RFC 9309) for all user agents. */
-export function robotsTxt(options: RobotsOptions = {}): string {
-  const lines = [
-    "User-agent: *",
-    ...(options.allow ?? []).map((path) => `Allow: ${path}`),
-    ...((options.disallow ?? []).length === 0
-      ? ["Disallow:"]
-      : (options.disallow ?? []).map((path) => `Disallow: ${path}`)),
-    ...(options.sitemaps ?? []).map((url) => `Sitemap: ${absolute(url)}`),
-  ];
-
-  for (const line of lines) {
-    if (line.includes("\n") || line.includes("\r")) {
-      throw new TypeError("A robots.txt line cannot contain a line break");
-    }
+  if (files.length > SITEMAP_MAX_URLS) {
+    throw new RangeError(
+      `A sitemap index lists at most ${SITEMAP_MAX_URLS} sitemaps`,
+    );
   }
 
-  return `${lines.join("\n")}\n`;
+  const origin: { value?: string } = {};
+
+  const items = files.map(
+    (file) =>
+      `<sitemap><loc>${xml(locOf(file.url, origin))}</loc>${file.lastModified === undefined ? "" : `<lastmod>${file.lastModified.toString()}</lastmod>`}</sitemap>`,
+  );
+
+  return sized(
+    `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${items.join("")}</sitemapindex>\n`,
+  );
 }
 
 /** A JSON-LD object (schema.org vocabulary). */

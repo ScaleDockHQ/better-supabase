@@ -109,6 +109,27 @@ describe("incidents module", () => {
       expect(sql).toContain("interval '4 hours'");
     });
 
+    it("plans NIS2 only for a significant incident and DORA only for a major one", () => {
+      const sql = sqlOf();
+
+      expect(sql).toMatch(
+        /'nis2' = any\(v_p\."regimes"\) and v_p\."significant"/u,
+      );
+      expect(sql).toMatch(
+        /'dora' = any\(v_p\."regimes"\) and v_p\."classification" = 'major'/u,
+      );
+    });
+
+    it("dates the CRA final report by what is reported", () => {
+      const sql = sqlOf();
+
+      expect(sql).toContain('if not v_p."actively_exploited" then');
+      expect(sql).toMatch(
+        /coalesce\(v_cra_notice_sub, v_p\."aware_at" \+ interval '72 hours'\) \+ interval '1 month'/u,
+      );
+      expect(sql).toMatch(/"measure_available_at" \+ interval '14 days'/u);
+    });
+
     it("keeps the planner internal to the service role", () => {
       const grants = sqlOf()
         .split("\n")

@@ -500,7 +500,10 @@ export const createPromotionCode = bsb.action(
       organizationId: tenant,
       input: {
         name: `${code} (${percent}% off)`,
-        discount: { kind: "percentage", percent },
+        discount: {
+          kind: "percentage",
+          discountBps: Math.round(Number(percent) * 100),
+        },
       },
     });
 

@@ -125,6 +125,15 @@ model didn't change keeps its embedding, so editing one paragraph re-embeds
 one chunk. `reembed({ model })` marks documents embedded by another model
 `pending` again after you change models.
 
+Every embedding is pinned to the model that made it, because vectors of two
+models live in different spaces and comparing them gives meaningless results.
+`set_knowledge_embeddings` refuses embeddings without a model
+(`KNOWLEDGE_MODEL_REQUIRED`) and a second model on a document that still holds
+vectors of the first (`KNOWLEDGE_MODEL_MISMATCH`), and
+`knowledge_documents.embedding_model` is no longer optional on an adopted
+table. Upgrading to module version 8 sets documents that have embeddings but
+no model back to `pending`, so the next drain or embed job embeds them again.
+
 `ingest.file(organizationId, fileId)` reads a ready AI files upload. It
 extracts text, JSON, XML and YAML; pass `extract` to `createKnowledge` for
 PDFs and other formats.
@@ -211,6 +220,50 @@ and multicast addresses. It cannot see what a name resolves to, so set
 `allowedHosts` when a user supplies the URL. HTML becomes text with `#`
 headings; other types go through `extract`.
 
+#### AI usage preferences
+
+The source reads the page's AI usage preferences, the IETF aipref
+`Content-Usage` header (draft-ietf-aipref-vocab-08 and
+draft-ietf-aipref-attach-05), and stores them on the document as
+`metadata.contentUsage`, with `train-ai`, `ai-use` and `search` each
+`allowed`, `disallowed` or `unknown`. A page that states `ai-use=n` is refused
+with the hint `KNOWLEDGE_URL_AI_USE_REFUSED`, on `ingest` and on `resync`. An
+unknown preference is ingested and recorded as unknown; a malformed statement
+or a legacy label such as `tdm` is unknown, never allowed. Set
+`respectContentUsage: false` to ingest such pages anyway, for content you have
+a separate agreement for.
+
+Pass `robotsTxt: { productToken }` to also read the site's robots.txt
+`Content-Usage` rules for your crawler: the source fetches `/robots.txt` of the
+page's origin, selects the group for the product token (or `*`), takes the
+longest matching rule and combines it with the header, so the more
+restrictive outcome wins. A path the robots.txt disallows carries no
+preferences.
+
+```ts
+const urls = createUrlSource({
+  knowledge,
+  allowedHosts: ["docs.example.com"],
+  headers: { "user-agent": "ExampleBot/1.0" },
+  robotsTxt: { productToken: "ExampleBot" },
+});
+```
+
+`contentUsageOf(headers, robotsTxt?)` is the parser on its own, for code that
+fetches pages itself:
+
+```ts
+import { contentUsageOf } from "better-supabase/blocks/knowledge";
+
+const usage = contentUsageOf(response.headers);
+
+if (usage["ai-use"] === "disallowed") {
+  // Skip the page.
+}
+```
+
+Preferences are a statement of the publisher's wishes, not access control.
+
 ### Chunk positions
 
 Every chunk written by `chunk()` records where it sits in the document text:
@@ -235,8 +288,12 @@ const hits = await knowledge
 Each hit has the `documentId`, the chunk `index`, its `content`, the
 document `title`, a fused `score`, the `chunkId` and the `organizationId`
 (`undefined` for a system document). Without an embedder the search is
-full text only; pass `{ text, embedding }` to reuse an embedding you
-already have. `filter` matches documents whose `metadata` contains an
+full text only; pass `{ text, embedding, model }` to reuse an embedding you
+already have. The vector half of the search compares the query only with
+chunks of documents the same model embedded: `knowledge_search` takes a
+`model` argument, and a query embedding without one fails with
+`KNOWLEDGE_MODEL_REQUIRED`. The client passes the embedder's model unless the
+query names one. `filter` matches documents whose `metadata` contains an
 object.
 
 Set `dimensions` on `createKnowledge` to fail with the hint
@@ -279,6 +336,44 @@ without a collection.
 An adopted `knowledge_collections` table may declare `visibility` as an
 enum: the module writes and compares it through the column's type, and
 `blocks.knowledge.values.collections.visibility` maps its labels.
+
+### Priority direction, chunk ids and drive nodes
+
+Three SQL options, off by default, fit tables an app already has:
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  {
+    block: "knowledge",
+    options: {
+      priorityDirection: "asc",
+      chunkIds: "uuid",
+      driveNodes: true,
+    },
+    columns: {
+      collections: { priority: "retrieval_priority" },
+      chunks: { id: "id", document: "file_id", index: "position" },
+      documents: { driveNode: "file_node_id" },
+    },
+  },
+],
+```
+
+- `priorityDirection: "asc"` ranks a collection with a lower priority first, for
+  a priority where 1 comes before 100. Search, `list_knowledge_collections` and
+  the collections page follow it, and a document without a collection ranks
+  last. The default `"desc"` ranks a higher priority first.
+- `chunkIds: "uuid"` gives each chunk a uuid in the chunks table's `id` column,
+  and search returns it as `chunkId`. The block adds the column, with a unique
+  index, to its own chunks table; over yours, map `columns.chunks.id`. The
+  default `"key"` joins the document id and idx with `#`.
+- `driveNodes: true` lets a document name the drive node it was made from, in
+  the `driveNode` column (`drive_node_id` on the block's own table).
+  `documents.create` and `ingest.text` take `driveNodeId`
+  (`drive_node_id` in `create_knowledge_document`), and the document returns it. With the
+  [drive](/docs/blocks/drive) block installed, the node must be one of the
+  tenant's (`KNOWLEDGE_DRIVE_NODE_NOT_FOUND`); the caller's access to the node
+  stays the app's to check.
 
 ## Record knowledge
 

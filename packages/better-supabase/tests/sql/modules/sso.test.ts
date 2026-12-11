@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { SSO } from "../../../src/sql/modules/sso.ts";
 import { renderBlocks } from "../../../src/sql/render.ts";
 import { unnamedChecks } from "../unnamed-checks.ts";
 
@@ -32,9 +33,8 @@ describe("sso module", () => {
     expect(sql).toContain("'_better-supabase.' || ");
     expect(sql).toContain("'member') into v_role");
     expect(sql).toContain("if v_current = 'owner' then");
-    expect(sql).toContain(
-      "after insert or update of email, email_confirmed_at on auth.users",
-    );
+    expect(sql).toContain("after insert on auth.identities");
+    expect(sql).not.toContain("after insert or update of email");
     expect(sql).toContain(
       "select null::text as name, null::text as role where false",
     );
@@ -114,5 +114,68 @@ describe("sso module", () => {
     expect(sql).toContain(
       'better_supabase.can_assign(v_row."tenant_id", update_organization_domain.auto_join_role)',
     );
+  });
+
+  it("links and auto-joins only through the organization's SAML providers", () => {
+    const sql = sqlOf(["sso"]);
+
+    const link = sql.slice(
+      sql.indexOf(
+        'create or replace function "better_supabase"."sso_on_auth_user"',
+      ),
+    );
+
+    expect(link).toContain("if tg_table_name <> 'identities' then");
+    expect(link).toContain("v_provider := substr(new.provider, 5)::uuid;");
+    expect(link).toContain('"external_id" = new.provider_id');
+    expect(link).not.toContain("email_confirmed_at");
+    expect(sql).toContain("where i.provider in (select 'sso:' || sp.");
+    expect(sql).not.toContain("au.email_confirmed_at is not null");
+  });
+
+  it("enforces SSO only for the domain organization's providers", () => {
+    const sql = sqlOf(["sso"]);
+
+    const check = sql.slice(
+      sql.indexOf('"sso_access_token_check"(event jsonb)'),
+    );
+
+    expect(check).toContain(
+      "and ('sso:' || (a.entry ->> 'provider')) in (select 'sso:' || sp.",
+    );
+    expect(check).toContain("i.user_id = v_user and i.provider in");
+    expect(check).not.toContain(
+      "event ->> 'authentication_method' = 'sso/saml'\n    or",
+    );
+  });
+
+  it("refuses to deprovision the only owner and deprovisions everyone else", () => {
+    const sql = sqlOf(["sso"]);
+
+    expect(sql).toContain("hint = 'SCIM_SOLE_OWNER'");
+    expect(sql).toContain("errcode = 'PT409'");
+    expect(sql).toContain(
+      'perform "better_supabase"."deprovision_member"(v_tenant, v_user);',
+    );
+    expect(sql).not.toContain("end_sessions(v_user)");
+
+    const withSessions = sqlOf(["sso", "sessions"]);
+    expect(withSessions).toContain(
+      "perform better_supabase.end_sessions(v_user);",
+    );
+  });
+
+  it("drops the auth.users trigger when upgrading from version 2", () => {
+    const step = SSO.upgrades?.find((each) => each.from === 2);
+
+    expect(step?.description).toContain("auth.identities");
+  });
+
+  it("accepts IDNA labels and refuses other reserved hyphen labels", () => {
+    const sql = sqlOf(["sso"]);
+
+    expect(sql).toContain("|xn--[a-z0-9]([a-z0-9-]{0,57}[a-z0-9])?)$'");
+    expect(sql).toContain("!~ '(^|[.])(?!xn--)[a-z0-9]{2}--'");
+    expect(sql).toContain("if not (length(v_domain) <= 253 and v_domain ~");
   });
 });

@@ -287,6 +287,31 @@ describe("createKnowledge", () => {
     });
   });
 
+  it("passes a drive node only when the document names one", async () => {
+    const { transport, calls } = fakeTransport({
+      create_knowledge_document: (args) =>
+        documentRow({ drive_node_id: args["drive_node_id"] ?? null }),
+    });
+
+    const knowledge = createKnowledge({ transport });
+
+    const linked = await knowledge.documents
+      .create({
+        organizationId: "o1",
+        document: { title: "Handbook", driveNodeId: "n1" },
+      })
+      .orThrow();
+
+    const plain = await knowledge.documents
+      .create({ organizationId: "o1", document: { title: "Notes" } })
+      .orThrow();
+
+    expect(linked.driveNodeId).toBe("n1");
+    expect(plain).not.toHaveProperty("driveNodeId");
+    expect(calls[0]?.args).toMatchObject({ drive_node_id: "n1" });
+    expect(calls[1]?.args).not.toHaveProperty("drive_node_id");
+  });
+
   it("ingests a file through ai-files and the extractor", async () => {
     const { transport, calls } = fakeTransport({
       create_knowledge_document: (args) =>
@@ -683,6 +708,7 @@ describe("createKnowledge", () => {
       filter: { topic: "a" },
       collections: undefined,
       priority_order: true,
+      model: "m1",
     });
     await knowledge
       .search({ organizationId: "o1", query: { embedding: [1, 2] } })
@@ -690,6 +716,7 @@ describe("createKnowledge", () => {
     expect(calls[1]?.args).toMatchObject({
       query_embedding: "[1,2]",
       query_text: undefined,
+      model: "m1",
     });
     await knowledge.search({ organizationId: "o1", query: "" }).orThrow();
     expect(calls[2]?.args).toMatchObject({
@@ -702,7 +729,25 @@ describe("createKnowledge", () => {
     expect(calls[3]?.args).toMatchObject({
       query_embedding: undefined,
       query_text: "hi",
+      model: undefined,
     });
+
+    // A given embedding names its model, or the embedder's is used.
+    const unpinned = await createKnowledge({ transport }).search({
+      organizationId: "o1",
+      query: { embedding: [1, 2] },
+    });
+
+    expect(unpinned.ok ? undefined : unpinned.error.hint).toBe(
+      "KNOWLEDGE_MODEL_REQUIRED",
+    );
+    await createKnowledge({ transport })
+      .search({
+        organizationId: "o1",
+        query: { embedding: [1, 2], model: "m9" },
+      })
+      .orThrow();
+    expect(calls.at(-1)?.args).toMatchObject({ model: "m9" });
     expect(model.batches).toEqual([["hello"]]);
 
     expect(

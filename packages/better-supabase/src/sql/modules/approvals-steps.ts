@@ -1,7 +1,13 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { ApprovalPolicy } from "./approvals-policies.ts";
 
-import { fail, SERVICE_CALLER, serviceGrant, userGrant } from "../shared.ts";
+import {
+  actorApprovalForbidden,
+  fail,
+  SERVICE_CALLER,
+  serviceGrant,
+  userGrant,
+} from "../shared.ts";
 
 /** What the step functions share with the rest of the approvals module. */
 export interface ApprovalSqlKit {
@@ -91,7 +97,8 @@ export function decideSql(ctx: BlockSqlContext, k: ApprovalSqlKit): string {
 -- all needs an approval from each named approver or their delegate until it
 -- escalates. The service
 -- role decides for the user in decided_by, who is recorded as the approver;
--- it skips the approver check, never the requester's.
+-- it skips the approver check, never the requester's. An agent or OAuth client
+-- holding the user's delegated token may not decide (ACTOR_APPROVAL_FORBIDDEN).
 drop function if exists ${fn("decide_approval")}(uuid, text, text);
 create or replace function ${fn("decide_approval")}(request_id uuid, decision text, comment text default null, decided_by uuid default null)
 returns jsonb
@@ -106,6 +113,7 @@ declare
   v_service boolean := ${SERVICE_CALLER};
   v_actor uuid := coalesce(decide_approval.decided_by, auth.uid());
 begin
+  ${actorApprovalForbidden("v_service")}
   if decide_approval.decision not in ('approved', 'rejected') then
     ${fail("APPROVAL_DECISION_INVALID", "decision must be approved or rejected", "22023")}
   end if;${commentRefusal("decide_approval.comment")}

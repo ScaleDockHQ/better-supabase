@@ -129,6 +129,7 @@ function fields(
     },
     { field: "endAt", column: "endAt", set: cast("endAt", "timestamptz") },
     { field: "dueAt", column: "dueAt", set: cast("dueAt", "timestamptz") },
+    { field: "dueOn", column: "dueOn", set: cast("dueOn", "date") },
     { field: "stageId", column: "stage", set: cast("stage", "uuid") },
     {
       field: "closeReason",
@@ -765,7 +766,7 @@ ${userGrant(`${fn("remove_iteration")}(uuid)`)}
   return `${claimRead}
 -- Creates a work item. attrs: title (required), body, parentId, teamId,
 -- projectId, iterationId, priority (0 none, 1 low, 2 medium, 3 high, 4 urgent), estimate,
--- progress, startAt, endAt, dueAt, pipelineId, stageId, and fields (the
+-- progress, startAt, endAt, dueAt, dueOn, pipelineId, stageId, and fields (the
 -- extra columns, by name). assignees: user ids.
 create or replace function ${fn("create_task")}(tenant ${ctx.idType}, attrs jsonb, assignees uuid[])
 returns jsonb
@@ -848,6 +849,7 @@ begin
         column("startAt"),
         column("endAt"),
         w("dueAt"),
+        column("dueOn"),
         w("pipeline"),
         w("stage"),
         column("createdBy"),
@@ -909,6 +911,7 @@ begin
           "(create_task.attrs ->> 'endAt')::timestamptz",
         ),
         "(create_task.attrs ->> 'dueAt')::timestamptz",
+        present("items", "dueOn", "(create_task.attrs ->> 'dueOn')::date"),
       ],
       [
         "(create_task.attrs ->> 'pipelineId')::uuid",
@@ -1262,7 +1265,7 @@ as $$
   )
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', tree.${w("id")}, 'parentId', tree.${w("parent")}, 'identifier', tree.${w("identifier")}, 'title', tree.${w("title")},
-    'state', ${ctx.label("items", "state", `tree.${w("state")}`)}, 'startAt', ${or("tree", "startAt")}, 'endAt', ${or("tree", "endAt")}, 'dueAt', tree.${w("dueAt")},
+    'state', ${ctx.label("items", "state", `tree.${w("state")}`)}, 'startAt', ${or("tree", "startAt")}, 'endAt', ${or("tree", "endAt")}, 'dueAt', tree.${w("dueAt")}, 'dueOn', ${or("tree", "dueOn")},
     'locked', ${or("tree", "locked")}, 'depth', tree.depth,
     'progress', coalesce(${or("tree", "progress")}, (
       select case when count(*) filter (where ${state(`ch.${w("state")}`, ["canceled"], true)}) = 0 then
@@ -1392,6 +1395,7 @@ begin
     'startAt', ${ctx.has("items", "startAt") ? `v_src.${w("startAt")}` : "null"},
     'endAt', ${ctx.has("items", "endAt") ? `v_src.${w("endAt")}` : "null"},
     'dueAt', v_src.${w("dueAt")},
+    'dueOn', ${ctx.has("items", "dueOn") ? `v_src.${w("dueOn")}` : "null"},
     'priority', v_src.${w("priority")},
     'templateId', ${template},
     'sourceTemplateId', ${source}

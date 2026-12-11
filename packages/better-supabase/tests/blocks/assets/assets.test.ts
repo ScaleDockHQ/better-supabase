@@ -10,6 +10,15 @@ import {
 } from "../../../src/blocks/assets/index.ts";
 import { money } from "../../../src/commerce/money.ts";
 
+// A unit square, clockwise: writes send it counterclockwise (RFC 7946).
+const CLOCKWISE = [
+  [0, 0],
+  [0, 1],
+  [1, 1],
+  [1, 0],
+  [0, 0],
+];
+
 const AT = "2026-10-22T10:00:00Z";
 
 const LOCATION = {
@@ -153,7 +162,7 @@ describe("createAssets", () => {
         code: "B1",
         address: { city: "Amsterdam" },
         point: { latitude: 52.37, longitude: 4.89 },
-        area: { type: "Polygon", coordinates: [] },
+        area: { type: "Polygon", coordinates: [CLOCKWISE] },
         metadata: { floors: 3 },
       })
       .orThrow();
@@ -222,7 +231,7 @@ describe("createAssets", () => {
           address: { city: "Amsterdam" },
           latitude: 52.37,
           longitude: 4.89,
-          area: { type: "Polygon", coordinates: [] },
+          area: { type: "Polygon", coordinates: [CLOCKWISE.toReversed()] },
           metadata: { floors: 3 },
         },
       ],
@@ -595,6 +604,49 @@ describe("createAssets", () => {
       ["asset_assignment_history", { asset_id: "a1", page_size: null }],
       ["asset_assignment_history", { asset_id: "a1", page_size: 3 }],
     ]);
+  });
+
+  it("refuses a point or an area that is not valid GeoJSON", async () => {
+    const fake = fakeTransport({});
+    const assets = createAssets({ transport: fake.transport, tenant: "org-1" });
+
+    const hint = async (
+      result: PromiseLike<
+        { ok: true } | { ok: false; error: { hint?: string } }
+      >,
+    ) => {
+      const settled = await result;
+
+      return settled.ok ? undefined : settled.error.hint;
+    };
+
+    expect(
+      await hint(
+        assets.createLocation({
+          kind: "site",
+          name: "Open ring",
+          area: { type: "Polygon", coordinates: [CLOCKWISE.slice(0, 4)] },
+        }),
+      ),
+    ).toBe("ASSETS_GEOMETRY_INVALID");
+    expect(
+      await hint(
+        assets.createAsset({
+          kind: "van",
+          name: "Van 1",
+          point: { latitude: 95, longitude: 4 },
+        }),
+      ),
+    ).toBe("ASSETS_GEOMETRY_INVALID");
+    expect(
+      await hint(
+        assets.updateLocation({
+          locationId: "l1",
+          patch: { area: { type: "Point", coordinates: [0, 0] } },
+        }),
+      ),
+    ).toBe("ASSETS_GEOMETRY_INVALID");
+    expect(fake.calls).toEqual([]);
   });
 
   it("finds assets and locations near a point and inside areas", async () => {

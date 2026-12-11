@@ -141,7 +141,6 @@ export interface PickListOptions {
   readonly mine?: boolean;
   /** 1 to 200. Default 50. */
   readonly limit?: number;
-  readonly offset?: number;
 }
 
 /** A schedule that opens stock counts. */
@@ -153,8 +152,8 @@ export interface CountPlan {
   readonly everyDays: number;
   /** The variants to count; all of them when empty. */
   readonly variantIds: readonly string[];
-  /** A decimal string, in percent. */
-  readonly varianceLimitPct: string;
+  /** Basis points of what the books held, 10000 is 100 percent. */
+  readonly varianceLimitBps: number;
   /** A date, `YYYY-MM-DD`. */
   readonly nextRunOn: string;
   readonly lastRunAt?: Temporal.Instant;
@@ -171,8 +170,11 @@ export interface CountPlanInput {
   readonly locationId: string;
   readonly everyDays: number;
   readonly variantIds?: readonly string[];
-  /** Default 5. */
-  readonly varianceLimitPct?: number;
+  /**
+   * Basis points (10000 is 100 percent), a whole number from 0 to 999900.
+   * Default 500, 5 percent.
+   */
+  readonly varianceLimitBps?: number;
   /** A date, `YYYY-MM-DD`. Default today. */
   readonly startsOn?: string;
 }
@@ -184,15 +186,17 @@ export interface CycleCountVarianceLine {
   readonly expected: string;
   readonly counted: string;
   readonly variance: string;
-  readonly variancePct: string;
+  /** Basis points of the expected quantity. */
+  readonly varianceBps: number;
 }
 
 /** How far a count is from the books, against the limit that applies. */
 export interface CycleCountVariance {
   readonly countId: string;
   readonly planId?: string;
-  readonly limitPct: string;
-  readonly maxVariancePct: string;
+  /** Basis points, 10000 is 100 percent. */
+  readonly limitBps: number;
+  readonly maxVarianceBps: number;
   readonly overLimit: boolean;
   readonly lines: readonly CycleCountVarianceLine[];
 }
@@ -648,7 +652,7 @@ function planOf(value: unknown, fn: string): CountPlan {
     locationId: textOf(row["locationId"]),
     everyDays: Number(row["everyDays"]),
     variantIds: textsOf(row["variantIds"]) ?? [],
-    varianceLimitPct: textOf(row["varianceLimitPct"]),
+    varianceLimitBps: Number(row["varianceLimitBps"]),
     nextRunOn: textOf(row["nextRunOn"]),
     active: row["active"] === true,
     createdAt: requiredInstant(row["createdAt"], "createdAt"),
@@ -663,8 +667,8 @@ function varianceOf(value: unknown, fn: string): CycleCountVariance {
 
   return {
     countId: textOf(row["countId"]),
-    limitPct: textOf(row["limitPct"]),
-    maxVariancePct: textOf(row["maxVariancePct"]),
+    limitBps: Number(row["limitBps"]),
+    maxVarianceBps: Number(row["maxVarianceBps"]),
     overLimit: row["overLimit"] === true,
     lines: recordsOf(row["lines"] ?? [], fn).map((item) => {
       const line = recordOf(item, fn);
@@ -675,7 +679,7 @@ function varianceOf(value: unknown, fn: string): CycleCountVariance {
         expected: textOf(line["expected"]),
         counted: textOf(line["counted"]),
         variance: textOf(line["variance"]),
-        variancePct: textOf(line["variancePct"]),
+        varianceBps: Number(line["varianceBps"]),
       };
     }),
     ...optional("planId", optionalText(row["planId"])),

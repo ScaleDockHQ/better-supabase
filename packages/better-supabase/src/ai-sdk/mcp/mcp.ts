@@ -79,11 +79,11 @@ export interface ConnectToolsOptions {
    */
   readonly maxRetries?: number;
   /**
-   * `true` fills `toolApproval` with every tool the server doesn't mark
-   * `readOnlyHint: true`. A tool without the annotation asks. Pass it as the
-   * agent's `toolApproval` (or `agentToolApproval` to merge it). The
-   * annotations are the server's claim, so this only reduces prompts for a
-   * server you trust.
+   * Fills `toolApproval` with every tool the server doesn't mark `readOnlyHint:
+   * true`, so a third-party tool waits for the user. A tool without the
+   * annotation asks. Defaults to true; pass `false` only for a server you trust
+   * to run every tool unasked. Pass `toolApproval` as the agent's
+   * `toolApproval` (or `agentToolApproval` to merge it).
    */
   readonly askUnlessReadOnly?: boolean;
 }
@@ -94,9 +94,9 @@ export type McpToolApproval = Readonly<Record<string, "user-approval">>;
 export interface ConnectedTools {
   readonly tools: ToolSet;
   /**
-   * The tools that wait for the user, by prefixed name; empty unless
-   * `askUnlessReadOnly`. It is the per-agent `toolApproval` the AI SDK now
-   * reads, not `needsApproval` on each tool.
+   * The tools that wait for the user, by prefixed name: every tool not marked
+   * read-only, empty with `askUnlessReadOnly: false`. It is the per-agent
+   * `toolApproval` the AI SDK now reads, not `needsApproval` on each tool.
    */
   readonly toolApproval: McpToolApproval;
   /** Tools only an MCP App may call; empty unless `apps`. */
@@ -469,9 +469,9 @@ export function connectTools(
             });
 
       const toolApproval =
-        options.askUnlessReadOnly === true
-          ? approvalUnlessReadOnly(modelTools, split.modelVisible)
-          : {};
+        options.askUnlessReadOnly === false
+          ? {}
+          : approvalUnlessReadOnly(modelTools, split.modelVisible);
 
       const fingerprints = await fingerprintTools(listed);
       const fingerprint = await digestOf(fingerprints);

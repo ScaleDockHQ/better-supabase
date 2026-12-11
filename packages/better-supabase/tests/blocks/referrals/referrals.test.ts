@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createReferrals } from "../../../src/blocks/referrals/index.ts";
+import { encodePageCursor } from "../../../src/core/cursor.ts";
 import { fieldsTransport } from "../fields-transport.ts";
 
 const CODE = {
@@ -142,7 +143,10 @@ describe("createReferrals", () => {
     const count = await block.referralCount().orThrow();
 
     expect(page.items).toHaveLength(1);
-    expect(page).toMatchObject({ hasMore: true, nextCursor: ["a", "b"] });
+    expect(page).toMatchObject({
+      hasMore: true,
+      nextCursor: encodePageCursor(["a", "b"]),
+    });
     expect(t.calls[0]?.[1]).toMatchObject({
       tenant: "org-1",
       filters: { limit: 1, sort: "createdAt", direction: "asc", paged: true },
@@ -196,7 +200,10 @@ describe("createReferrals", () => {
     const count = await block.codeCount().orThrow();
 
     expect(page.items).toHaveLength(1);
-    expect(page).toMatchObject({ hasMore: true, nextCursor: ["a", "b"] });
+    expect(page).toMatchObject({
+      hasMore: true,
+      nextCursor: encodePageCursor(["a", "b"]),
+    });
     expect(t.calls[0]?.[1]).toMatchObject({
       tenant: "org-1",
       filters: { limit: 1, sort: "createdAt", direction: "asc", paged: true },

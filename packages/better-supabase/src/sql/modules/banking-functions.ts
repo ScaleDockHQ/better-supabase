@@ -7,7 +7,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
-import { pageSize, userGrant, writeExtraColumns } from "../shared.ts";
+import { fail, pageSize, userGrant, writeExtraColumns } from "../shared.ts";
 import {
   bankingSql,
   linked,
@@ -18,6 +18,10 @@ import { STATEMENT_FORMATS } from "./banking-statuses.ts";
 
 const list = (values: readonly string[]): string =>
   values.map((value) => `'${value}'`).join(", ");
+
+/** The raise for a malformed `after` cursor of the transaction list. */
+const cursorInvalid = (message: string): string =>
+  fail("BANK_TRANSACTION_CURSOR_INVALID", message, "22023");
 
 /**
  * The reference helpers: `bank_mod97` (ISO 7064 MOD 97-10 over letters and
@@ -511,7 +515,9 @@ $$;
 ${userGrant(`${fn("list_bank_statements")}(uuid)`)}
 
 -- A bank account's transactions, newest first, with their matches. filter:
--- { status, since, until, limit (default 100, at most 500), offset }.
+-- { status, since, until, limit (default 100, at most 500), after }. after is
+-- the id of the last transaction of the previous page, and the page continues
+-- strictly after it (keyset, no offset).
 create or replace function ${fn("list_bank_transactions")}(account_id uuid, filter jsonb default '{}'::jsonb)
 returns jsonb
 language plpgsql
@@ -523,7 +529,25 @@ as $$
 declare
   v_account ${q.accounts}%rowtype;
   v_filter jsonb := coalesce(list_bank_transactions.filter, '{}'::jsonb);
+  v_after uuid;
+  v_on date;
+  v_at timestamptz;
 begin${getAccount("list_bank_transactions.account_id", q.read)}
+  if v_filter ? 'offset' then
+    ${cursorInvalid("offset paging was removed; pass after, the id of the last transaction of the previous page")}
+  end if;
+  if v_filter ->> 'after' is not null then
+    if v_filter ->> 'after' !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+      ${cursorInvalid("after is the id of the last transaction of the previous page")}
+    end if;
+    v_after := (v_filter ->> 'after')::uuid;
+    select y.${t("bookedOn")}, y.${t("createdAt")} into v_on, v_at
+    from ${q.transactions} y
+    where y.${t("account")} = v_account.${a("id")} and y.${t("id")} = v_after;
+    if not found then
+      ${cursorInvalid("after is the id of a transaction of the bank account")}
+    end if;
+  end if;
   return coalesce((
     select jsonb_agg(${q.transactionJson("x")} order by x.${t("bookedOn")} desc, x.${t("createdAt")} desc, x.${t("id")})
     from (
@@ -532,9 +556,12 @@ begin${getAccount("list_bank_transactions.account_id", q.read)}
         and (v_filter ->> 'status' is null or y.${t("status")} = v_filter ->> 'status')
         and (v_filter ->> 'since' is null or y.${t("bookedOn")} >= (v_filter ->> 'since')::date)
         and (v_filter ->> 'until' is null or y.${t("bookedOn")} <= (v_filter ->> 'until')::date)
+        and (v_after is null or (y.${t("bookedOn")} <= v_on and (
+          y.${t("bookedOn")} < v_on
+          or (y.${t("bookedOn")} = v_on and y.${t("createdAt")} < v_at)
+          or (y.${t("bookedOn")} = v_on and y.${t("createdAt")} = v_at and y.${t("id")} > v_after))))
       order by y.${t("bookedOn")} desc, y.${t("createdAt")} desc, y.${t("id")}
       limit ${pageSize("(v_filter ->> 'limit')::integer", 100, 500)}
-      offset greatest(coalesce((v_filter ->> 'offset')::integer, 0), 0)
     ) x
   ), '[]'::jsonb);
 end;

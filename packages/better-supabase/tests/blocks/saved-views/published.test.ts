@@ -17,7 +17,10 @@ import {
   signFeedToken,
   verifyFeedToken,
 } from "../../../src/blocks/saved-views/index.ts";
+import { encodePageCursor } from "../../../src/core/cursor.ts";
 import { AsyncResult, ok } from "../../../src/core/result.ts";
+
+const NEXT = encodePageCursor(["c1"]);
 
 const SECRET = "a-feed-secret-that-is-long-enough-to-sign";
 
@@ -108,7 +111,7 @@ describe("createPublishedViews", () => {
     seen.push(input);
 
     return Promise.resolve(
-      ok({ items: rows, hasMore: true, nextCursor: ["c1"] }),
+      ok({ items: rows, hasMore: true, nextCursor: NEXT }),
     );
   };
 
@@ -290,7 +293,7 @@ describe("feed tokens", () => {
 
 describe("createPublishedFeed", () => {
   const runner: PublishedRunner = () =>
-    Promise.resolve(ok({ items: rows, hasMore: true, nextCursor: ["c1"] }));
+    Promise.resolve(ok({ items: rows, hasMore: true, nextCursor: NEXT }));
 
   const handler = createPublishedFeed({
     secret: SECRET,
@@ -427,7 +430,7 @@ describe("createPublishedFeed edges", () => {
     return Promise.resolve(
       ok(
         input.after === undefined
-          ? { items: rows, hasMore: true, nextCursor: ["c1"] }
+          ? { items: rows, hasMore: true, nextCursor: NEXT }
           : { items: rows.slice(2), hasMore: false, nextCursor: null },
       ),
     );
@@ -595,7 +598,7 @@ describe("createPublishedFeed edges", () => {
     expect(second.headers.get("link")).toBeNull();
     expect(((await second.json()) as { hasMore: boolean }).hasMore).toBe(false);
     expect(seen[0]).toMatchObject({ limit: 2 });
-    expect(seen[1]?.after).toEqual(["c1"]);
+    expect(seen[1]?.after).toBe(NEXT);
 
     const csv = await get("/bi/open_invoices?limit=1", bearer, {
       accept: "text/csv",

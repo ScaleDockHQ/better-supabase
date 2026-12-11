@@ -1,6 +1,6 @@
 -- better-supabase module: moderation
--- @bsb-block moderation@2 managed
--- @bsb-hash sha256:85aacd61a86a3a3ef2a85c9139f217407761041fbccbdaf6040803d18bc1ff12
+-- @bsb-block moderation@4 managed
+-- @bsb-hash sha256:be4a3b4927c801fbfb665d29d63ade236710075de873c68296d17b4a3cbb0d80
 -- Reports on any subject, a review queue, decisions (approve, hide, remove, restore, ban) with a log, user bans and an automatic hide threshold. Reviews moderate through it, and it hides and removes messages, comments included.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -20,8 +20,8 @@ create table "better_supabase"."moderation_items" (
   "updated_at" timestamptz not null default now(),
   unique ("tenant_id", "subject_type", "subject_id")
 );
-create index "moderation_items_queue_idx" on "better_supabase"."moderation_items" ("tenant_id", "updated_at" desc) where "status" = 'pending' or "open_reports" > 0;
-create index "moderation_items_status_idx" on "better_supabase"."moderation_items" ("tenant_id", "status", "updated_at" desc);
+create index "moderation_items_queue_idx" on "better_supabase"."moderation_items" ("tenant_id", "updated_at" desc, "id" desc) where "status" = 'pending' or "open_reports" > 0;
+create index "moderation_items_status_idx" on "better_supabase"."moderation_items" ("tenant_id", "status", "updated_at" desc, "id" desc);
 create index "moderation_items_subject_lookup_idx" on "better_supabase"."moderation_items" ("subject_type", "subject_id") where "status" <> 'visible';
 create index "moderation_items_author_idx" on "better_supabase"."moderation_items" ("author_id");
 
@@ -68,26 +68,6 @@ create table "better_supabase"."moderation_bans" (
 create unique index "moderation_bans_active_idx" on "better_supabase"."moderation_bans" ("tenant_id", "user_id") where "lifted_at" is null;
 create index "moderation_bans_user_idx" on "better_supabase"."moderation_bans" ("user_id");
 
--- Statements of reasons (DSA Article 17): what was restricted, the facts, the
--- legal or contractual ground, automated means and the ways to appeal.
-create table "better_supabase"."moderation_statements" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "item_id" uuid not null references "better_supabase"."moderation_items" ("id") on delete cascade,
-  "restriction" text not null constraint bsb_moderation_statements_restriction_check check ("restriction" in ('removal', 'disabled_access', 'demotion', 'visibility_suspension', 'monetary_suspension', 'service_suspension', 'service_termination', 'account_suspension', 'account_termination')),
-  "facts" text not null constraint bsb_moderation_statements_facts_check check (length("facts") >= 1 and length("facts") <= 5000),
-  "legal_ground" text constraint bsb_moderation_statements_legal_ground_check check ("legal_ground" is null or length("legal_ground") <= 2000),
-  "terms_ground" text constraint bsb_moderation_statements_terms_ground_check check ("terms_ground" is null or length("terms_ground") <= 2000),
-  "automated_detection" boolean not null default false,
-  "automated_decision" boolean not null default false,
-  "redress" text[] not null default array['internal_complaint', 'out_of_court', 'judicial'],
-  "issued_by" uuid,
-  "created_at" timestamptz not null default now(),
-  constraint bsb_moderation_statements_check check ("legal_ground" is not null or "terms_ground" is not null)
-);
-create index "moderation_statements_item_idx" on "better_supabase"."moderation_statements" ("item_id", "created_at" desc);
-create index "moderation_statements_tenant_idx" on "better_supabase"."moderation_statements" ("tenant_id", "created_at" desc, "id" desc);
-
 -- Notices of illegal content (DSA Article 16).
 create table "better_supabase"."moderation_notices" (
   "id" uuid primary key default gen_random_uuid(),
@@ -100,6 +80,7 @@ create table "better_supabase"."moderation_notices" (
   "notifier_name" text constraint bsb_moderation_notices_notifier_name_check check ("notifier_name" is null or length("notifier_name") <= 200),
   "notifier_email" text constraint bsb_moderation_notices_notifier_email_check check ("notifier_email" is null or length("notifier_email") <= 320),
   "notifier_id" uuid references auth.users (id) on delete set null,
+  "good_faith" boolean not null,
   "trusted" boolean not null default false,
   "status" text not null default 'received' constraint bsb_moderation_notices_status_check check ("status" in ('received', 'actioned', 'rejected')),
   "outcome" text constraint bsb_moderation_notices_outcome_check check ("outcome" is null or length("outcome") <= 2000),
@@ -110,6 +91,34 @@ create table "better_supabase"."moderation_notices" (
 create index "moderation_notices_queue_idx" on "better_supabase"."moderation_notices" ("tenant_id", "trusted" desc, "created_at") where "status" = 'received';
 create index "moderation_notices_notifier_idx" on "better_supabase"."moderation_notices" ("notifier_id");
 create index "moderation_notices_item_idx" on "better_supabase"."moderation_notices" ("item_id");
+
+-- Statements of reasons (DSA Article 17): what was restricted, where and until
+-- when, the facts, the legal or contractual ground, what it followed, its
+-- Transparency Database category, automated means and the ways to appeal.
+-- Statements issued before these columns existed keep null in them.
+create table "better_supabase"."moderation_statements" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "item_id" uuid not null references "better_supabase"."moderation_items" ("id") on delete cascade,
+  "restriction" text not null constraint bsb_moderation_statements_restriction_check check ("restriction" in ('removal', 'disabled_access', 'demotion', 'visibility_suspension', 'monetary_suspension', 'service_suspension', 'service_termination', 'account_suspension', 'account_termination')),
+  "facts" text not null constraint bsb_moderation_statements_facts_check check (length("facts") >= 1 and length("facts") <= 5000),
+  "legal_ground" text constraint bsb_moderation_statements_legal_ground_check check ("legal_ground" is null or length("legal_ground") <= 2000),
+  "terms_ground" text constraint bsb_moderation_statements_terms_ground_check check ("terms_ground" is null or length("terms_ground") <= 2000),
+  "automated_detection" boolean not null default false,
+  "automated_decision" boolean not null default false,
+  "redress" text[] not null default array['internal_complaint', 'out_of_court', 'judicial'],
+  "category" text constraint "bsb_moderation_statements_category_check" check ("category" is null or "category" in ('animal_welfare', 'consumer_information', 'cyber_violence', 'cyber_violence_against_women', 'data_protection_and_privacy_violations', 'illegal_or_harmful_speech', 'intellectual_property_infringements', 'negative_effects_on_civic_discourse_or_elections', 'not_specified_notice', 'other_violation_tc', 'protection_of_minors', 'risk_for_public_security', 'scams_and_fraud', 'self_harm', 'unsafe_and_prohibited_products', 'violence')),
+  "source" text constraint "bsb_moderation_statements_source_check" check ("source" is null or "source" in ('notice', 'trusted_flagger', 'own_initiative')),
+  "notice_id" uuid references "better_supabase"."moderation_notices" ("id") on delete set null,
+  "territorial_scope" text[] constraint "bsb_moderation_statements_territorial_scope_check" check ("territorial_scope" is null or (cardinality("territorial_scope") >= 1 and cardinality("territorial_scope") <= 40 and array_to_string("territorial_scope", ',') ~ '^(EU|[A-Z]{2})(,(EU|[A-Z]{2}))*$')),
+  "ends_at" timestamptz,
+  "issued_by" uuid,
+  "created_at" timestamptz not null default now(),
+  constraint bsb_moderation_statements_check check ("legal_ground" is not null or "terms_ground" is not null)
+);
+create index "moderation_statements_item_idx" on "better_supabase"."moderation_statements" ("item_id", "created_at" desc);
+create index "moderation_statements_tenant_idx" on "better_supabase"."moderation_statements" ("tenant_id", "created_at" desc, "id" desc);
+create index "moderation_statements_notice_idx" on "better_supabase"."moderation_statements" ("notice_id");
 
 -- Trusted flaggers (DSA Article 22): notices from them are marked and come
 -- first in the queue.
@@ -144,7 +153,8 @@ create unique index "moderation_appeals_open_statement_idx" on "better_supabase"
 create unique index "moderation_appeals_open_notice_idx" on "better_supabase"."moderation_appeals" ("notice_id") where "status" = 'open' and "notice_id" is not null;
 create index "moderation_appeals_appellant_idx" on "better_supabase"."moderation_appeals" ("appellant_id");
 create index "moderation_appeals_tenant_idx" on "better_supabase"."moderation_appeals" ("tenant_id", "created_at" desc, "id" desc);
-
+alter table "better_supabase"."moderation_notices" add constraint "bsb_moderation_notices_notifier_email_lower"
+  check ("notifier_email" = lower("notifier_email"));
 alter table "better_supabase"."moderation_items" enable row level security;
 revoke all on "better_supabase"."moderation_items" from public, anon, authenticated;
 grant select on "better_supabase"."moderation_items" to authenticated;
@@ -475,7 +485,9 @@ grant execute on function "better_supabase"."moderate"(uuid, text, text) to auth
 
 -- The review queue, most recently changed first. Without a status it holds
 -- what needs a moderator: pending content and content with open reports.
-create or replace function "better_supabase"."moderation_queue"(tenant uuid, status text default null, subject_type text default null, page_size integer default 50, before timestamptz default null)
+-- before and before_id (the last item's updatedAt and id) page back.
+
+create or replace function "better_supabase"."moderation_queue"(tenant uuid, status text default null, subject_type text default null, page_size integer default 50, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -496,15 +508,15 @@ begin
     where x."tenant_id" = moderation_queue.tenant
       and (case when moderation_queue.status is null then x."status" = 'pending' or x."open_reports" > 0 else x."status" = moderation_queue.status end)
       and (moderation_queue.subject_type is null or x."subject_type" = moderation_queue.subject_type)
-      and (moderation_queue.before is null or x."updated_at" < moderation_queue.before)
+      and (moderation_queue.before is null or (x."updated_at", x."id") < (moderation_queue.before, coalesce(moderation_queue.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by x."updated_at" desc, x."id" desc
     limit least(greatest(coalesce(moderation_queue.page_size, 50), 1), 200)
   ) q;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."moderation_queue"(uuid, text, text, integer, timestamptz) from public, anon;
-grant execute on function "better_supabase"."moderation_queue"(uuid, text, text, integer, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."moderation_queue"(uuid, text, text, integer, timestamptz, uuid) from public, anon;
+grant execute on function "better_supabase"."moderation_queue"(uuid, text, text, integer, timestamptz, uuid) to authenticated, service_role;
 
 -- One subject's item with its latest 100 reports and actions, or null when
 -- nothing moderated it.
@@ -706,8 +718,11 @@ grant execute on function "better_supabase"."moderation_hidden"(text, text) to a
 
 -- Takes a notice of illegal content (DSA Article 16) for a subject. The
 -- notice is marked trusted when the caller is an active trusted flagger, and
--- the subject gets a moderation item when it has none.
-create or replace function "better_supabase"."submit_notice"(tenant uuid, subject_type text, subject_id text, explanation text, url text default null, notifier_name text default null, notifier_email text default null)
+-- the subject gets a moderation item when it has none. The notifier confirms
+-- their bona fide belief that the notice is accurate and complete (Article
+-- 16(2)(d)); a notice without good_faith true is refused.
+
+create or replace function "better_supabase"."submit_notice"(tenant uuid, subject_type text, subject_id text, explanation text, url text default null, notifier_name text default null, notifier_email text default null, good_faith boolean default null)
 returns jsonb
 language plpgsql
 security definer
@@ -736,6 +751,9 @@ begin
   if submit_notice.explanation is null or length(trim(submit_notice.explanation)) = 0 or length(submit_notice.explanation) > 5000 then
     raise exception 'a notice needs an explanation of at most 5000 characters' using errcode = '22023', hint = 'MODERATION_INVALID';
   end if;
+  if submit_notice.good_faith is not true then
+    raise exception 'a notice needs the notifier''s statement of good faith (DSA Article 16(2)(d))' using errcode = '22023', hint = 'MODERATION_INVALID';
+  end if;
   insert into "better_supabase"."moderation_items" ("tenant_id", "subject_type", "subject_id")
   values (submit_notice.tenant, submit_notice.subject_type, submit_notice.subject_id)
   on conflict ("tenant_id", "subject_type", "subject_id") do nothing;
@@ -745,15 +763,15 @@ begin
     select 1 from "better_supabase"."moderation_flaggers" x
     where x."tenant_id" = submit_notice.tenant and x."user_id" = v_me and x."revoked_at" is null
   ) into v_trusted;
-  insert into "better_supabase"."moderation_notices" ("tenant_id", "item_id", "subject_type", "subject_id", "explanation", "url", "notifier_name", "notifier_email", "notifier_id", "trusted")
-  values (submit_notice.tenant, v_item, submit_notice.subject_type, submit_notice.subject_id, trim(submit_notice.explanation), nullif(trim(submit_notice.url), ''), nullif(trim(submit_notice.notifier_name), ''), nullif(trim(submit_notice.notifier_email), ''), v_me, v_trusted)
+  insert into "better_supabase"."moderation_notices" ("tenant_id", "item_id", "subject_type", "subject_id", "explanation", "url", "notifier_name", "notifier_email", "notifier_id", "good_faith", "trusted")
+  values (submit_notice.tenant, v_item, submit_notice.subject_type, submit_notice.subject_id, trim(submit_notice.explanation), nullif(trim(submit_notice.url), ''), nullif(trim(submit_notice.notifier_name), ''), lower(nullif(trim(submit_notice.notifier_email), '')), v_me, true, v_trusted)
   returning * into v_row;
   perform "better_supabase".emit_event('moderation_notice.received', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'itemId', v_row."item_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'trusted', v_row."trusted"), 'moderation-notices/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/moderation');
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'itemId', v_row."item_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'explanation', v_row."explanation", 'url', v_row."url", 'notifierName', v_row."notifier_name", 'notifierEmail', v_row."notifier_email", 'notifierId', v_row."notifier_id", 'trusted', v_row."trusted", 'status', v_row."status", 'outcome', v_row."outcome", 'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'createdAt', v_row."created_at");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'itemId', v_row."item_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'explanation', v_row."explanation", 'url', v_row."url", 'notifierName', v_row."notifier_name", 'notifierEmail', v_row."notifier_email", 'notifierId', v_row."notifier_id", 'goodFaith', v_row."good_faith", 'trusted', v_row."trusted", 'status', v_row."status", 'outcome', v_row."outcome", 'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."submit_notice"(uuid, text, text, text, text, text, text) from public, anon;
-grant execute on function "better_supabase"."submit_notice"(uuid, text, text, text, text, text, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."submit_notice"(uuid, text, text, text, text, text, text, boolean) from public, anon;
+grant execute on function "better_supabase"."submit_notice"(uuid, text, text, text, text, text, text, boolean) to authenticated, service_role;
 
 -- The notices of an organization, trusted flaggers first, then oldest first.
 -- Without a status it lists the notices that wait for a decision.
@@ -773,7 +791,7 @@ begin
   end if;
   select coalesce(jsonb_agg(q.notice order by q.trusted desc, q.created asc), '[]'::jsonb) into v_rows
   from (
-    select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'itemId', x."item_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'explanation', x."explanation", 'url', x."url", 'notifierName', x."notifier_name", 'notifierEmail', x."notifier_email", 'notifierId', x."notifier_id", 'trusted', x."trusted", 'status', x."status", 'outcome', x."outcome", 'decidedBy', x."decided_by", 'decidedAt', x."decided_at", 'createdAt', x."created_at") as notice, x."trusted" as trusted, x."created_at" as created
+    select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'itemId', x."item_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'explanation', x."explanation", 'url', x."url", 'notifierName', x."notifier_name", 'notifierEmail', x."notifier_email", 'notifierId', x."notifier_id", 'goodFaith', x."good_faith", 'trusted', x."trusted", 'status', x."status", 'outcome', x."outcome", 'decidedBy', x."decided_by", 'decidedAt', x."decided_at", 'createdAt', x."created_at") as notice, x."trusted" as trusted, x."created_at" as created
     from "better_supabase"."moderation_notices" x
     where x."tenant_id" = list_notices.tenant
       and x."status" = coalesce(list_notices.status, 'received')
@@ -799,6 +817,9 @@ declare
   v_row "better_supabase"."moderation_notices";
   v_item "better_supabase"."moderation_items";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -842,15 +863,19 @@ begin
     tenant => (v_row."tenant_id")::uuid,
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'itemId', v_row."item_id", 'status', v_row."status", 'decision', decide_notice.decision, 'notifierId', v_row."notifier_id")
   );
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'itemId', v_row."item_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'explanation', v_row."explanation", 'url', v_row."url", 'notifierName', v_row."notifier_name", 'notifierEmail', v_row."notifier_email", 'notifierId', v_row."notifier_id", 'trusted', v_row."trusted", 'status', v_row."status", 'outcome', v_row."outcome", 'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'createdAt', v_row."created_at");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'itemId', v_row."item_id", 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'explanation', v_row."explanation", 'url', v_row."url", 'notifierName', v_row."notifier_name", 'notifierEmail', v_row."notifier_email", 'notifierId', v_row."notifier_id", 'goodFaith', v_row."good_faith", 'trusted', v_row."trusted", 'status', v_row."status", 'outcome', v_row."outcome", 'decidedBy', v_row."decided_by", 'decidedAt', v_row."decided_at", 'createdAt', v_row."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."decide_notice"(uuid, text, text) from public, anon;
 grant execute on function "better_supabase"."decide_notice"(uuid, text, text) to authenticated, service_role;
 
 -- Records a statement of reasons (DSA Article 17) for an item a moderator
--- restricted. A statement names the legal ground, the terms ground or both.
-create or replace function "better_supabase"."issue_statement"(item_id uuid, restriction text, facts text, legal_ground text default null, terms_ground text default null, automated_detection boolean default false, automated_decision boolean default false, redress text[] default null)
+-- restricted. A statement names the legal ground, the terms ground or both,
+-- its Transparency Database category and its territorial scope (default the
+-- whole Union). A statement that follows a notice names it, and its source
+-- comes from the notice: trusted_flagger when a trusted flagger sent it.
+
+create or replace function "better_supabase"."issue_statement"(item_id uuid, restriction text, facts text, legal_ground text default null, terms_ground text default null, automated_detection boolean default false, automated_decision boolean default false, redress text[] default null, category text default null, territorial_scope text[] default null, ends_at timestamptz default null, notice_id uuid default null, source text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -859,6 +884,9 @@ as $$
 #variable_conflict use_column
 declare
   v_item "better_supabase"."moderation_items";
+  v_notice "better_supabase"."moderation_notices";
+  v_source text;
+  v_scope text[];
   v_row "better_supabase"."moderation_statements";
 begin
   if not (better_supabase.actor_may_write()) then
@@ -883,10 +911,47 @@ begin
   if nullif(trim(issue_statement.legal_ground), '') is null and nullif(trim(issue_statement.terms_ground), '') is null then
     raise exception 'a statement needs a legal ground or a terms ground' using errcode = '22023', hint = 'MODERATION_INVALID';
   end if;
-  insert into "better_supabase"."moderation_statements" ("tenant_id", "item_id", "restriction", "facts", "legal_ground", "terms_ground", "automated_detection", "automated_decision", "redress", "issued_by")
+  if issue_statement.category is null or issue_statement.category not in ('animal_welfare', 'consumer_information', 'cyber_violence', 'cyber_violence_against_women', 'data_protection_and_privacy_violations', 'illegal_or_harmful_speech', 'intellectual_property_infringements', 'negative_effects_on_civic_discourse_or_elections', 'not_specified_notice', 'other_violation_tc', 'protection_of_minors', 'risk_for_public_security', 'scams_and_fraud', 'self_harm', 'unsafe_and_prohibited_products', 'violence') then
+    raise exception 'a statement needs a Transparency Database category' using errcode = '22023', hint = 'MODERATION_INVALID';
+  end if;
+  v_scope := array(
+    select distinct upper(trim(t.code)) from unnest(coalesce(issue_statement.territorial_scope, array['EU'])) as t (code)
+    where t.code is not null order by 1
+  );
+  if cardinality(v_scope) not between 1 and 40
+    or exists (select 1 from unnest(v_scope) as t (code) where t.code !~ '^(EU|[A-Z]{2})$') then
+    raise exception 'territorial scope must list ISO 3166-1 alpha-2 codes or EU' using errcode = '22023', hint = 'MODERATION_INVALID';
+  end if;
+  if issue_statement.ends_at is not null then
+    if issue_statement.restriction in ('removal', 'service_termination', 'account_termination') then
+      raise exception 'a removal or termination has no end date' using errcode = '22023', hint = 'MODERATION_INVALID';
+    end if;
+    if issue_statement.ends_at <= now() then
+      raise exception 'a temporary restriction ends in the future' using errcode = '22023', hint = 'MODERATION_INVALID';
+    end if;
+  end if;
+  if issue_statement.source is not null and issue_statement.source not in ('notice', 'trusted_flagger', 'own_initiative') then
+    raise exception 'source must be notice, trusted_flagger or own_initiative' using errcode = '22023', hint = 'MODERATION_INVALID';
+  end if;
+  if issue_statement.notice_id is not null then
+    select * into v_notice from "better_supabase"."moderation_notices" x
+    where x."id" = issue_statement.notice_id and x."tenant_id" = v_item."tenant_id"
+      and x."item_id" = v_item."id";
+    if v_notice."id" is null then
+      raise exception 'notice not found for this item' using errcode = 'P0002', hint = 'MODERATION_NOTICE_NOT_FOUND';
+    end if;
+    if issue_statement.source = 'own_initiative' then
+      raise exception 'a statement that follows a notice is not own initiative' using errcode = '22023', hint = 'MODERATION_INVALID';
+    end if;
+    v_source := coalesce(issue_statement.source, case when v_notice."trusted" then 'trusted_flagger' else 'notice' end);
+  else
+    v_source := coalesce(issue_statement.source, 'own_initiative');
+  end if;
+  insert into "better_supabase"."moderation_statements" ("tenant_id", "item_id", "restriction", "facts", "legal_ground", "terms_ground", "automated_detection", "automated_decision", "redress", "category", "source", "notice_id", "territorial_scope", "ends_at", "issued_by")
   values (v_item."tenant_id", v_item."id", issue_statement.restriction, trim(issue_statement.facts), nullif(trim(issue_statement.legal_ground), ''), nullif(trim(issue_statement.terms_ground), ''),
     coalesce(issue_statement.automated_detection, false), coalesce(issue_statement.automated_decision, false),
-    coalesce(issue_statement.redress, array['internal_complaint', 'out_of_court', 'judicial']), auth.uid())
+    coalesce(issue_statement.redress, array['internal_complaint', 'out_of_court', 'judicial']),
+    issue_statement.category, v_source, v_notice."id", v_scope, issue_statement.ends_at, auth.uid())
   returning * into v_row;
   perform "better_supabase".emit_event('moderation_statement.issued', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'itemId', v_row."item_id", 'restriction', v_row."restriction", 'authorId', v_item."author_id"), 'moderation-statements/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/moderation');
   perform better_supabase.audit_event(
@@ -898,11 +963,11 @@ begin
     tenant => (v_row."tenant_id")::uuid,
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'itemId', v_row."item_id", 'restriction', v_row."restriction", 'authorId', v_item."author_id")
   );
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'itemId', v_row."item_id", 'restriction', v_row."restriction", 'facts', v_row."facts", 'legalGround', v_row."legal_ground", 'termsGround', v_row."terms_ground", 'automatedDetection', v_row."automated_detection", 'automatedDecision', v_row."automated_decision", 'redress', to_jsonb(v_row."redress"), 'issuedBy', v_row."issued_by", 'createdAt', v_row."created_at");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'itemId', v_row."item_id", 'restriction', v_row."restriction", 'facts', v_row."facts", 'legalGround', v_row."legal_ground", 'termsGround', v_row."terms_ground", 'automatedDetection', v_row."automated_detection", 'automatedDecision', v_row."automated_decision", 'redress', to_jsonb(v_row."redress"), 'category', v_row."category", 'source', v_row."source", 'noticeId', v_row."notice_id", 'territorialScope', to_jsonb(v_row."territorial_scope"), 'endsAt', v_row."ends_at", 'issuedBy', v_row."issued_by", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."issue_statement"(uuid, text, text, text, text, boolean, boolean, text[]) from public, anon;
-grant execute on function "better_supabase"."issue_statement"(uuid, text, text, text, text, boolean, boolean, text[]) to authenticated, service_role;
+revoke execute on function "better_supabase"."issue_statement"(uuid, text, text, text, text, boolean, boolean, text[], text, text[], timestamptz, uuid, text) from public, anon;
+grant execute on function "better_supabase"."issue_statement"(uuid, text, text, text, text, boolean, boolean, text[], text, text[], timestamptz, uuid, text) to authenticated, service_role;
 
 -- The statements of reasons for one item, newest first. The item's author
 -- reads their own through the same call.
@@ -924,7 +989,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (coalesce((auth.uid() is not null and v_item."author_id" is not distinct from auth.uid()), false) or coalesce(better_supabase.can('tenant', v_item."tenant_id", 'moderation.read'), false))) then
     raise exception 'moderation item not found' using errcode = 'P0002', hint = 'MODERATION_ITEM_NOT_FOUND';
   end if;
-  return coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'organizationId', y."tenant_id", 'itemId', y."item_id", 'restriction', y."restriction", 'facts', y."facts", 'legalGround', y."legal_ground", 'termsGround', y."terms_ground", 'automatedDetection', y."automated_detection", 'automatedDecision', y."automated_decision", 'redress', to_jsonb(y."redress"), 'issuedBy', y."issued_by", 'createdAt', y."created_at") order by y."created_at" desc) from "better_supabase"."moderation_statements" y where y."item_id" = v_item."id"), '[]'::jsonb);
+  return coalesce((select jsonb_agg(jsonb_build_object('id', y."id", 'organizationId', y."tenant_id", 'itemId', y."item_id", 'restriction', y."restriction", 'facts', y."facts", 'legalGround', y."legal_ground", 'termsGround', y."terms_ground", 'automatedDetection', y."automated_detection", 'automatedDecision', y."automated_decision", 'redress', to_jsonb(y."redress"), 'category', y."category", 'source', y."source", 'noticeId', y."notice_id", 'territorialScope', to_jsonb(y."territorial_scope"), 'endsAt', y."ends_at", 'issuedBy', y."issued_by", 'createdAt', y."created_at") order by y."created_at" desc) from "better_supabase"."moderation_statements" y where y."item_id" = v_item."id"), '[]'::jsonb);
 end;
 $$;
 revoke execute on function "better_supabase"."list_statements"(uuid) from public, anon;
@@ -1042,6 +1107,9 @@ declare
   v_row "better_supabase"."moderation_appeals";
   v_item "better_supabase"."moderation_items";
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1097,8 +1165,12 @@ grant execute on function "better_supabase"."decide_appeal"(uuid, text, text) to
 
 -- The transparency report (DSA Articles 15 and 24) for a period, as CSV with
 -- the columns metric, dimension and value: notices by status and from trusted
--- flaggers, statements by restriction and automated means, appeals by
--- outcome, and moderation decisions by action.
+-- flaggers, the median hours from notice to decision, statements by
+-- restriction, category, source and automated means, appeals by outcome and
+-- the median hours to decide them, and moderation decisions by action. A
+-- median counts the notices and appeals decided in the period and is left out
+-- when there are none. Statements from before categories and sources count as
+-- unspecified.
 create or replace function "better_supabase"."transparency_report"(tenant uuid, period_start timestamptz, period_end timestamptz)
 returns text
 language plpgsql
@@ -1127,6 +1199,10 @@ begin
     where x."tenant_id" = transparency_report.tenant and x."created_at" >= transparency_report.period_start and x."created_at" < transparency_report.period_end
     group by x."status"
     union all
+    select 'notices', 'median_hours_to_action', round((percentile_cont(0.5) within group (order by extract(epoch from x."decided_at" - x."created_at")) / 3600)::numeric, 2), 13 from "better_supabase"."moderation_notices" x
+    where x."tenant_id" = transparency_report.tenant and x."decided_at" >= transparency_report.period_start and x."decided_at" < transparency_report.period_end
+    having count(*) > 0
+    union all
     select 'statements', x."restriction", count(*), 20 from "better_supabase"."moderation_statements" x
     where x."tenant_id" = transparency_report.tenant and x."created_at" >= transparency_report.period_start and x."created_at" < transparency_report.period_end
     group by x."restriction"
@@ -1137,12 +1213,24 @@ begin
     select 'statements', 'automated_decision', count(*), 22 from "better_supabase"."moderation_statements" x
     where x."tenant_id" = transparency_report.tenant and x."automated_decision" and x."created_at" >= transparency_report.period_start and x."created_at" < transparency_report.period_end
     union all
+    select 'statement_categories', coalesce(x."category", 'unspecified'), count(*), 23 from "better_supabase"."moderation_statements" x
+    where x."tenant_id" = transparency_report.tenant and x."created_at" >= transparency_report.period_start and x."created_at" < transparency_report.period_end
+    group by x."category"
+    union all
+    select 'statement_sources', coalesce(x."source", 'unspecified'), count(*), 24 from "better_supabase"."moderation_statements" x
+    where x."tenant_id" = transparency_report.tenant and x."created_at" >= transparency_report.period_start and x."created_at" < transparency_report.period_end
+    group by x."source"
+    union all
     select 'appeals', 'received', count(*), 30 from "better_supabase"."moderation_appeals" x
     where x."tenant_id" = transparency_report.tenant and x."created_at" >= transparency_report.period_start and x."created_at" < transparency_report.period_end
     union all
     select 'appeals', x."status", count(*), 31 from "better_supabase"."moderation_appeals" x
     where x."tenant_id" = transparency_report.tenant and x."created_at" >= transparency_report.period_start and x."created_at" < transparency_report.period_end
     group by x."status"
+    union all
+    select 'appeals', 'median_hours_to_decision', round((percentile_cont(0.5) within group (order by extract(epoch from x."decided_at" - x."created_at")) / 3600)::numeric, 2), 32 from "better_supabase"."moderation_appeals" x
+    where x."tenant_id" = transparency_report.tenant and x."decided_at" >= transparency_report.period_start and x."decided_at" < transparency_report.period_end
+    having count(*) > 0
     union all
     select 'decisions', x."action"::text, count(*), 40 from "better_supabase"."moderation_actions" x
     where x."tenant_id" = transparency_report.tenant and x."created_at" >= transparency_report.period_start and x."created_at" < transparency_report.period_end
@@ -1296,6 +1384,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."moderation_appeals" 
 create index "moderation_reports_tenant_idx" on "better_supabase"."moderation_reports" ("tenant_id");
 create index "moderation_actions_tenant_idx" on "better_supabase"."moderation_actions" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."moderation_items"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.moderation_items deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"moderation_item","event_prefix":"moderation_item"}');
 
@@ -1321,15 +1413,15 @@ as $$ select "better_supabase"."moderate"($1, $2, $3) $$;
 revoke execute on function "api"."moderate"(uuid, text, text) from public, anon;
 grant execute on function "api"."moderate"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."moderation_queue"(tenant uuid, status text default null, subject_type text default null, page_size integer default 50, before timestamptz default null)
+create or replace function "api"."moderation_queue"(tenant uuid, status text default null, subject_type text default null, page_size integer default 50, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."moderation_queue"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."moderation_queue"(uuid, text, text, integer, timestamptz) from public, anon;
-grant execute on function "api"."moderation_queue"(uuid, text, text, integer, timestamptz) to authenticated, service_role;
+as $$ select "better_supabase"."moderation_queue"($1, $2, $3, $4, $5, $6) $$;
+revoke execute on function "api"."moderation_queue"(uuid, text, text, integer, timestamptz, uuid) from public, anon;
+grant execute on function "api"."moderation_queue"(uuid, text, text, integer, timestamptz, uuid) to authenticated, service_role;
 
 create or replace function "api"."moderation_item"(tenant uuid, subject_type text, subject_id text)
 returns jsonb
@@ -1389,14 +1481,14 @@ as $$ select "better_supabase"."moderation_hidden"($1, $2) $$;
 revoke execute on function "api"."moderation_hidden"(text, text) from public, anon;
 grant execute on function "api"."moderation_hidden"(text, text) to authenticated, service_role;
 
-create or replace function "api"."submit_notice"(tenant uuid, subject_type text, subject_id text, explanation text, url text default null, notifier_name text default null, notifier_email text default null)
+create or replace function "api"."submit_notice"(tenant uuid, subject_type text, subject_id text, explanation text, url text default null, notifier_name text default null, notifier_email text default null, good_faith boolean default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."submit_notice"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."submit_notice"(uuid, text, text, text, text, text, text) from public, anon;
-grant execute on function "api"."submit_notice"(uuid, text, text, text, text, text, text) to authenticated, service_role;
+as $$ select "better_supabase"."submit_notice"($1, $2, $3, $4, $5, $6, $7, $8) $$;
+revoke execute on function "api"."submit_notice"(uuid, text, text, text, text, text, text, boolean) from public, anon;
+grant execute on function "api"."submit_notice"(uuid, text, text, text, text, text, text, boolean) to authenticated, service_role;
 
 create or replace function "api"."list_notices"(tenant uuid, status text default null, page_size integer default 50)
 returns jsonb
@@ -1417,14 +1509,14 @@ as $$ select "better_supabase"."decide_notice"($1, $2, $3) $$;
 revoke execute on function "api"."decide_notice"(uuid, text, text) from public, anon;
 grant execute on function "api"."decide_notice"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."issue_statement"(item_id uuid, restriction text, facts text, legal_ground text default null, terms_ground text default null, automated_detection boolean default false, automated_decision boolean default false, redress text[] default null)
+create or replace function "api"."issue_statement"(item_id uuid, restriction text, facts text, legal_ground text default null, terms_ground text default null, automated_detection boolean default false, automated_decision boolean default false, redress text[] default null, category text default null, territorial_scope text[] default null, ends_at timestamptz default null, notice_id uuid default null, source text default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."issue_statement"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."issue_statement"(uuid, text, text, text, text, boolean, boolean, text[]) from public, anon;
-grant execute on function "api"."issue_statement"(uuid, text, text, text, text, boolean, boolean, text[]) to authenticated, service_role;
+as $$ select "better_supabase"."issue_statement"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) $$;
+revoke execute on function "api"."issue_statement"(uuid, text, text, text, text, boolean, boolean, text[], text, text[], timestamptz, uuid, text) from public, anon;
+grant execute on function "api"."issue_statement"(uuid, text, text, text, text, boolean, boolean, text[], text, text[], timestamptz, uuid, text) to authenticated, service_role;
 
 create or replace function "api"."list_statements"(item_id uuid)
 returns jsonb

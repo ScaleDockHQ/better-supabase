@@ -132,6 +132,10 @@ export function scanColumns(ctx: BlockSqlContext): {
   };
 }
 
+/** A media type's essence: lowercase, parameters such as `charset` dropped. */
+export const mediaTypeEssenceSql = (value: string): string =>
+  `nullif(lower(btrim(split_part(${value}, ';', 1))), '')`;
+
 /** The SET list of `set_attachment_status`, with the columns the table has. */
 export function statusAssignments(
   ctx: BlockSqlContext,
@@ -150,6 +154,11 @@ export function statusAssignments(
     ...(has("hashVerifiedAt")
       ? [
           `${c("hashVerifiedAt")} = case when set_attachment_status.sha256 is null then a.${c("hashVerifiedAt")} else now() end`,
+        ]
+      : []),
+    ...(has("detectedMimeType")
+      ? [
+          `${c("detectedMimeType")} = coalesce(set_attachment_status.detected_mime_type, a.${c("detectedMimeType")})`,
         ]
       : []),
   ].join(",\n    ");
@@ -189,7 +198,7 @@ export const externalObjectSql = (
       or coalesce(confirm_attachment.object ->> 'mimetype', '') !~ '^[^/[:space:]]+/[^[:space:]]+$' then
       ${fail("ATTACHMENT_OBJECT_INVALID", "object needs a whole size of 0 or more and a MIME type", "22023")}
     end if;
-    v_meta := jsonb_build_object('size', confirm_attachment.object -> 'size', 'mimetype', lower(confirm_attachment.object ->> 'mimetype'));
+    v_meta := jsonb_build_object('size', confirm_attachment.object -> 'size', 'mimetype', ${mediaTypeEssenceSql("confirm_attachment.object ->> 'mimetype'")});
     if exists (
       select 1 from storage.buckets b
       where b.id = ${bucket}

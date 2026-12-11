@@ -23,6 +23,7 @@ import {
   type Tasks as DefaultTasks,
   type TaskSetResult as DefaultTaskSetResult,
   type TasksEvents as DefaultTasksEvents,
+  type TasksIcsOptions as DefaultTasksIcsOptions,
   type TaskState as DefaultTaskState,
   type TaskUpdateOptions as DefaultTaskUpdateOptions,
   type TaskWatcher as DefaultTaskWatcher,
@@ -99,6 +100,9 @@ export type WorkItemSetResult = RenamedType<DefaultTaskSetResult, TasksRenames>;
 
 /** @public */
 export type WorkItemsEvents = RenamedEvents<DefaultTasksEvents, TasksRenamesEvents>;
+
+/** @public */
+export type WorkItemsIcsOptions = RenamedType<DefaultTasksIcsOptions, TasksRenames>;
 
 /** @public */
 export type WorkItemState = RenamedType<DefaultTaskState, TasksRenames>;

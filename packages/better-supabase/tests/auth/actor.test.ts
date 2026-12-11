@@ -227,7 +227,7 @@ describe("agent actors", () => {
         kind: "agent",
         id: "agent-1",
         tools: ["lookup"],
-        readOnly: false,
+        readOnly: true,
         chain: agentAct,
       },
     });
@@ -257,6 +257,7 @@ describe("agent actors", () => {
       kind: "agent",
       sub: "agent-1",
       tools: ["lookup"],
+      read_only: true,
       act: actChain.act,
     });
     expect(delegatedClaims(claims)).toEqual({
@@ -265,20 +266,43 @@ describe("agent actors", () => {
     });
   });
 
-  it("writes tools and read_only only when they are set", () => {
+  it("delegates no tools and no writes unless they are set", () => {
     expect(agentClaims(base, { agent: "agent-1" }).act).toEqual({
       kind: "agent",
       sub: "agent-1",
+      tools: [],
+      read_only: true,
     });
     expect(
-      agentClaims(base, { agent: "agent-1", tools: [], readOnly: true }).act,
-    ).toEqual({ kind: "agent", sub: "agent-1", tools: [], read_only: true });
+      agentClaims(base, { agent: "agent-1", tools: ["a"], readOnly: false })
+        .act,
+    ).toEqual({
+      kind: "agent",
+      sub: "agent-1",
+      tools: ["a"],
+      read_only: false,
+    });
+  });
+
+  it("reads an agent level without tools or read_only as delegated nothing", () => {
+    expect(
+      actorOf({ ...base, act: { kind: "agent", sub: "agent-1" } }),
+    ).toEqual({
+      ok: true,
+      actor: {
+        kind: "agent",
+        id: "agent-1",
+        tools: [],
+        readOnly: true,
+        chain: { kind: "agent", sub: "agent-1" },
+      },
+    });
   });
 });
 
 describe("act-cases.json", () => {
   it("is version 1 with unique case names", () => {
-    expect(actCases.version).toBe(1);
+    expect(actCases.version).toBe(2);
     expect(new Set(actCases.cases.map((c) => c.name)).size).toBe(
       actCases.cases.length,
     );
@@ -297,9 +321,7 @@ describe("act-cases.json", () => {
       expect(
         actor !== undefined && "readOnly" in actor ? actor.readOnly : null,
       ).toBe(readOnly);
-      expect(actor?.kind === "agent" ? (actor.tools ?? null) : null).toEqual(
-        tools,
-      );
+      expect(actor?.kind === "agent" ? actor.tools : null).toEqual(tools);
     },
   );
 });

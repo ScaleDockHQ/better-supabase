@@ -139,7 +139,7 @@ export function postPageFunctions(ctx: BlockSqlContext): string {
 -- status, authorId (each a value or a list), merged (true includes merged
 -- posts), archived (true reads only archived posts), search (title, body),
 -- sort (active, new, top; active by default: pinned first, then the latest
--- activity), direction, facet (status, boardId), count, limit, after, offset,
+-- activity), direction, facet (status, boardId), count, limit, after,
 -- paged, total, totalCap }.
 create or replace function ${fn("page_posts")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb
@@ -166,7 +166,7 @@ ${userGrant(`${fn("page_posts")}(${ctx.idType}, jsonb)`)}
 -- The organization's boards as a keyset page (ADR 1077), by name. filters is
 -- { archived (true also reads archived boards), kind (a value or a list),
 -- search (name, description), sort (name, createdAt), direction, facet (kind),
--- count, limit, after, offset, paged, total, totalCap }.
+-- count, limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_post_boards")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

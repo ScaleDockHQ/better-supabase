@@ -70,3 +70,5 @@ export {
   type TaskFromConversationClients,
   type TaskFromConversationOptions,
 } from "./actions.ts";
+
+export { taskTodo, tasksToIcs, type TasksIcsOptions } from "./tasks-ics.ts";

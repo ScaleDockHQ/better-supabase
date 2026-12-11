@@ -313,7 +313,7 @@ ${userGrant(`${fn("void_referral")}(uuid, text)`)}
 
 -- An organization's referrals, newest first. filters is { referrer (a value or
 -- a list), status (a value or a list), sort, direction, facet, count, limit,
--- after, offset, paged, total, totalCap } (ADR 0749). Needs referrals.read;
+-- after, paged, total, totalCap } (ADR 0749). Needs referrals.read;
 -- without it a member sees the referrals of their own codes.
 create or replace function ${fn("list_referrals")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
@@ -334,7 +334,7 @@ $$;
 ${userGrant(`${fn("list_referrals")}(${idType}, jsonb)`)}
 
 -- An organization's referral codes, newest first. filters is { referrer (a
--- value or a list), sort, direction, facet, count, limit, after, offset, paged,
+-- value or a list), sort, direction, facet, count, limit, after, paged,
 -- total, totalCap } (ADR 0749). Needs referrals.read; without it a member sees
 -- their own codes.
 create or replace function ${fn("list_referral_codes")}(tenant ${idType}, filters jsonb default '{}')

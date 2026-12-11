@@ -172,7 +172,7 @@ describe("OAuth read failures", () => {
     );
 
     await flush();
-    expect(view().error).toMatchObject({ message: "Auth is down" });
+    expect(view().error).toMatchObject({ message: "Auth request failed" });
     expect(await view().approve()).toMatchObject({
       ok: false,
       error: { kind: "invalid_input" },
@@ -218,7 +218,7 @@ describe("OAuth read failures", () => {
     );
 
     await flush();
-    expect(view().error).toMatchObject({ message: "Auth is down" });
+    expect(view().error).toMatchObject({ message: "Auth request failed" });
     oauth.revokeGrant.mockResolvedValueOnce({
       data: null,
       error: failing,

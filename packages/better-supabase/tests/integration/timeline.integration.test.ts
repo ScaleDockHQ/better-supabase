@@ -223,12 +223,11 @@ describe.skipIf(!live)("activity", () => {
       });
       expect(timeline[0]!.occurredAt.toString()).toBe("2026-10-06T10:00:00Z");
 
-      const page = await activity
-        .list({
-          cursor: Temporal.Instant.from("2026-10-06T10:30:00Z"),
-          limit: 1,
-        })
-        .orThrow();
+      const [newest] = await activity.list({ limit: 1 }).orThrow();
+
+      expect(newest?.type).toBe("task.created");
+
+      const page = await activity.list({ cursor: newest!, limit: 1 }).orThrow();
 
       expect(page.map((entry) => entry.type)).toEqual(["quote.sent"]);
       expect(
@@ -450,9 +449,10 @@ describe.skipIf(!live)("activity", () => {
       ).toEqual(["delivery", "event"]);
 
       await s.asRole(stranger);
+      // The cursor carries the last entry's id since the keyset tiebreak.
       expect(
         await s.value<number>(
-          "(select count(*)::int from better_supabase.activity_subject_deliveries($1, 'deal', $2, null, 50))",
+          "(select count(*)::int from better_supabase.activity_subject_deliveries($1, 'deal', $2, null, null, 50))",
           [organization, open!.id],
         ),
       ).toBe(0);

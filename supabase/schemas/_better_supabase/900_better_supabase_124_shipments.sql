@@ -1,6 +1,6 @@
 -- better-supabase module: shipments
 -- @bsb-block shipments@4 managed
--- @bsb-hash sha256:6dfda6278caf13df4fb1d788600aedfe6370069702e02f45709ed0c84a1ecca4
+-- @bsb-hash sha256:20baa43faa90cea295e6bd5ba89b02f5809c2af3d44e42d2434a615ed8a60950
 -- Shipments with packages and addresses, labels bought through a versioned carrier interface, and a tracking timeline fed by polling or verified carrier webhooks, with the shipment's status taken from its latest tracking event.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -363,7 +363,7 @@ grant execute on function "better_supabase"."get_shipment"(uuid) to authenticate
 
 -- A tenant's shipments, newest first. filters is { status, carrier (each a
 -- value or a list), subjectType, subjectId, before, sort, direction, facet,
--- count, limit, after, offset, paged, total, totalCap } (ADR 0749).
+-- count, limit, after, paged, total, totalCap } (ADR 0749).
 create or replace function "better_supabase"."list_shipments"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -377,7 +377,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 500);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -394,8 +393,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_shipments.tenant, 'shipments.read'), false)) then
     raise exception 'not allowed to read shipments' using errcode = '42501', hint = 'SHIPMENT_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SHIPMENT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SHIPMENT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'carrier') then
@@ -465,7 +464,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or coalesce(x."tracking_number", '') ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -492,7 +491,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or coalesce(x."tracking_number", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -519,7 +518,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or coalesce(x."tracking_number", '') ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -546,7 +545,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or coalesce(x."tracking_number", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'deliveredAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -573,7 +572,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or coalesce(x."tracking_number", '') ilike v_search)
         and (v_after is null or (coalesce(x."delivered_at", 'infinity'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."delivered_at", 'infinity'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."delivered_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."delivered_at", 'infinity'::timestamptz) asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'deliveredAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -600,7 +599,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or coalesce(x."tracking_number", '') ilike v_search)
         and (v_after is null or (coalesce(x."delivered_at", 'infinity'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."delivered_at", 'infinity'::timestamptz) desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1628,6 +1627,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."intrastat_lines" as 
 create index "shipment_packages_tenant_idx" on "better_supabase"."shipment_packages" ("tenant_id");
 create index "shipment_tracking_events_tenant_idx" on "better_supabase"."shipment_tracking_events" ("tenant_id");
 create index "shipment_lines_tenant_idx" on "better_supabase"."shipment_lines" ("tenant_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."shipments"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."intrastat_lines"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger "bsb_search_shipment_index"
   after insert or delete on "better_supabase"."shipments"
   for each row execute function "better_supabase"."search_index_row"('shipment', 'id');

@@ -191,8 +191,16 @@
     "message": "say why the activity is in error"
   },
   {
+    "code": "ACTIVITY_RECORDING_CONSENT_MISSING",
+    "message": "record the recording"
+  },
+  {
     "code": "ACTIVITY_RECORDING_EXISTS",
     "message": "the file is already a recording of this activity"
+  },
+  {
+    "code": "ACTIVITY_RECORDING_INVALID",
+    "message": "consent_basis must be a GDPR Art. 6(1) lawful basis"
   },
   {
     "code": "ACTIVITY_RECORDING_NOT_FOUND",
@@ -228,6 +236,10 @@
   {
     "code": "ADVISORY_FINAL",
     "message": "a final advisory can"
+  },
+  {
+    "code": "ADVISORY_REVISION_IMMUTABLE",
+    "message": "a published revision can"
   },
   {
     "code": "AGENT_INVALID",
@@ -685,6 +697,10 @@
     "message": "sha256 must be 64 lowercase hex characters"
   },
   {
+    "code": "ATTACHMENT_MEDIA_TYPE_INVALID",
+    "message": "detected_mime_type must be a lowercase media type without parameters"
+  },
+  {
     "code": "ATTACHMENT_NOT_CLAIMABLE",
     "message": "the file is already stored"
   },
@@ -1018,7 +1034,7 @@
   },
   {
     "code": "CALENDAR_HOURS_INVALID",
-    "message": "hours must be [{ weekday 1-7, start HH:MM, end HH:MM }] with end after start"
+    "message": "hours and breaks must be [{ weekday 1-7, start HH:MM, end HH:MM, week }] with end after start"
   },
   {
     "code": "CALENDAR_INVALID",
@@ -1766,6 +1782,10 @@
     "message": "The requester may not export this table"
   },
   {
+    "code": "DATA_PURGE_FORBIDDEN",
+    "message": "Only the service role purges expired records"
+  },
+  {
     "code": "DATA_RESTORE_FORBIDDEN",
     "message": "Only the service role restores data"
   },
@@ -2255,11 +2275,27 @@
   },
   {
     "code": "DSAR_INVALID",
-    "message": "kind must be access, erasure, rectification or portability"
+    "message": "kind must be access, erasure, rectification, portability, restriction or objection"
+  },
+  {
+    "code": "DSAR_LIFTED",
+    "message": "the restriction was already lifted"
   },
   {
     "code": "DSAR_NOT_FOUND",
     "message": "request not found"
+  },
+  {
+    "code": "DSAR_NOT_NOTIFIED",
+    "message": "tell the subject before the restriction is lifted (Art. 18(3)) and pass when"
+  },
+  {
+    "code": "DSAR_NOT_RESTRICTED",
+    "message": "only a fulfilled restriction request is lifted"
+  },
+  {
+    "code": "DSAR_RESTRICTED",
+    "message": "the record"
   },
   {
     "code": "DSAR_UNVERIFIED",
@@ -2557,7 +2593,7 @@
   },
   {
     "code": "FLAGS_ROLLOUT_VARIANTS",
-    "message": "Each rollout variant needs a known variant and a weight from 0 to 100"
+    "message": "Each rollout variant needs a known variant and a weightBps from 0 to 10000"
   },
   {
     "code": "FORECAST_FORBIDDEN",
@@ -3557,6 +3593,10 @@
     "message": "a reminder fee needs the invoice_charges table"
   },
   {
+    "code": "INVOICE_DUNNING_LEVEL_NOT_FOUND",
+    "message": "the organization has no such reminder level"
+  },
+  {
     "code": "INVOICE_DUNNING_LEVELS_INVALID",
     "message": "levels is an array of at most 20 { daysAfterDue, templateKey, fee, final }, and only the last is final"
   },
@@ -3683,6 +3723,10 @@
   {
     "code": "INVOICE_REFUND_TOO_LARGE",
     "message": "a refund can"
+  },
+  {
+    "code": "INVOICE_REMINDER_INVALID",
+    "message": "evidence is an object of a recipient, subject and provider message id (text), attachments (an array) and metadata (an object)"
   },
   {
     "code": "INVOICE_SOURCE_INVALID",
@@ -5103,6 +5147,10 @@
     "message": "qualification not found"
   },
   {
+    "code": "QUALIFICATION_REQUIREMENT_INVALID",
+    "message": "a record requirement"
+  },
+  {
     "code": "QUALIFICATION_REQUIREMENT_NOT_FOUND",
     "message": "requirement not found"
   },
@@ -5273,7 +5321,7 @@
   },
   {
     "code": "REACTION_INVALID",
-    "message": "unknown custom emoji"
+    "message": "emoji must be one RGI emoji or a :shortcode:"
   },
   {
     "code": "RECORD_SECTIONS_TOO_MANY"
@@ -5363,11 +5411,18 @@
     "message": "reminder not found"
   },
   {
+    "code": "REMINDER_RULE_INVALID"
+  },
+  {
     "code": "REMINDER_SUBJECT_NOT_FOUND",
     "message": "the record was not found in this organization"
   },
   {
     "code": "REMINDER_SUBJECT_UNSUPPORTED"
+  },
+  {
+    "code": "REMINDER_TIME_ZONE_INVALID",
+    "message": "tzid must be an IANA time zone, such as Europe/Amsterdam"
   },
   {
     "code": "RENTAL_NOT_FOUND",
@@ -5497,6 +5552,10 @@
     "message": "No SCIM user has this id"
   },
   {
+    "code": "SCIM_SOLE_OWNER",
+    "message": "The user is the organization"
+  },
+  {
     "code": "SCORES_MODEL_ARCHIVED",
     "message": "the score model is archived; restore it first"
   },
@@ -5623,6 +5682,10 @@
   {
     "code": "SERVICE_PRINCIPAL_NOT_FOUND",
     "message": "No such service principal"
+  },
+  {
+    "code": "SERVICE_PRINCIPAL_OWNER",
+    "message": "A service principal cannot hold the owner role"
   },
   {
     "code": "SERVICE_PRINCIPAL_USER",
@@ -5872,6 +5935,14 @@
     "message": "signature request not found"
   },
   {
+    "code": "SIGNATURE_SEAL_EMPTY",
+    "message": "pass a seal, a timestamp token or both"
+  },
+  {
+    "code": "SIGNATURE_SEAL_REFUSED",
+    "message": "no unsealed signature of yours has this id"
+  },
+  {
     "code": "SIGNATURE_SIGNERS_INVALID",
     "message": "every signer must be a member of the organization"
   },
@@ -5898,6 +5969,10 @@
   {
     "code": "SLA_CALENDAR_TAKEN",
     "message": "another calendar in this organization has this name"
+  },
+  {
+    "code": "SLA_CALENDAR_TIME_ZONE_INVALID",
+    "message": "timeZone must be an IANA time zone, such as Europe/Amsterdam"
   },
   {
     "code": "SLA_CRITERIA_UNSUPPORTED",
@@ -6270,7 +6345,7 @@
   },
   {
     "code": "TASK_RECURRENCE_INVALID",
-    "message": "rrule must be an RRULE such as FREQ=WEEKLY;BYDAY=MO"
+    "message": "tzid must be an IANA time zone"
   },
   {
     "code": "TASK_RESERVED",
@@ -6543,7 +6618,11 @@
   },
   {
     "code": "VERSION_CONTENT_REQUIRED",
-    "message": "pass content or a storage path, or list the subject"
+    "message": "a version keeps content or a storage path"
+  },
+  {
+    "code": "VERSION_ERASED",
+    "message": "the version"
   },
   {
     "code": "VERSION_FIELD_UNKNOWN",

@@ -154,7 +154,8 @@ export default {
     "args": [{"name":"k","type":"int4"},{"name":"query","type":"vector"}],
     "returns": "record",
     "returnsSet": true,
-    "volatility": "stable"
+    "volatility": "stable",
+    "result": {"columns":[{"db":"id"},{"db":"rank","codec":"bigint"},{"db":"score"}]}
   },
   "set_my_avatar_path": {
     "name": "set_my_avatar_path",

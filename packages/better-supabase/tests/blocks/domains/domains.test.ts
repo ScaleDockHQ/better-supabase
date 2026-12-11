@@ -6,6 +6,7 @@ import {
   createDomains,
   createDomainsAdmin,
   domainsBlock,
+  normalizeDomain,
   normalizeHostname,
   vercelDomainProvider,
 } from "../../../src/blocks/domains/index.ts";
@@ -57,6 +58,37 @@ describe("normalizeHostname", () => {
     expect(normalizeHostname("App.Acme.Test:3000")).toBe("app.acme.test");
     expect(normalizeHostname(" acme.test. ")).toBe("acme.test");
     expect(normalizeHostname("[::1]:3000")).toBe("[::1]");
+  });
+
+  it("maps a Unicode host to its A-labels", () => {
+    expect(normalizeHostname("Bücher.Example:443")).toBe(
+      "xn--bcher-kva.example",
+    );
+  });
+});
+
+describe("normalizeDomain", () => {
+  it("maps Unicode names with UTS 46 and lowercases A-labels", () => {
+    expect(normalizeDomain("Bücher.Example.")).toBe("xn--bcher-kva.example");
+    expect(normalizeDomain("XN--BCHER-KVA.example")).toBe(
+      "xn--bcher-kva.example",
+    );
+    expect(normalizeDomain("例え.テスト")).toBe("xn--r8jz45g.xn--zckzah");
+  });
+
+  it("accepts xn-- TLDs and plain names", () => {
+    expect(normalizeDomain("shop.xn--p1ai")).toBe("shop.xn--p1ai");
+    expect(normalizeDomain("a--b.example.com")).toBe("a--b.example.com");
+  });
+
+  it("refuses what is not a DNS hostname", () => {
+    expect(normalizeDomain("ab--cd.com")).toBeUndefined();
+    expect(normalizeDomain("1.2.3.4")).toBeUndefined();
+    expect(normalizeDomain("acme.test:80")).toBeUndefined();
+    expect(normalizeDomain("acme.test/path")).toBeUndefined();
+    expect(normalizeDomain("localhost")).toBeUndefined();
+    expect(normalizeDomain(`${"a".repeat(64)}.com`)).toBeUndefined();
+    expect(normalizeDomain("")).toBeUndefined();
   });
 });
 

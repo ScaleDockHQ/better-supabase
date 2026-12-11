@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_042_workflows.sql
 -- better-supabase module: workflows
--- @bsb-block workflows@4 managed
--- @bsb-hash sha256:9d8688c040cdc4b6271f18e9a9a172e62ac4029156bc3c59cf7cf5b3700d7cc7
+-- @bsb-block workflows@5 managed
+-- @bsb-hash sha256:e348c1b06fc835af40b772ceb0f8ab888545dfdb64466bd51622cdb4266d226d
 -- Engine-neutral workflow runs that members read through RLS, with a Realtime ping per status change and workflow_run.completed, .failed and .cancelled outbox events, an idempotency key per run and a dispatch claim for starting one once; cron schedules with idempotent fires, counting semaphores, admission control for starts (concurrency, debounce, singleton) and a retention purge.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -48,7 +48,7 @@ create unique index workflow_runs_idempotency_key on "better_supabase"."workflow
 alter table "better_supabase"."workflow_runs" add column "dispatch_expires_at" timestamptz;
 alter table "better_supabase"."workflow_runs" add constraint bsb_workflow_runs_subject_check
   check (("subject_type" is null) = ("subject_id" is null));
-create index workflow_runs_subject_idx on "better_supabase"."workflow_runs" ("tenant_id", "subject_type", "subject_id", "created_at" desc) where "subject_type" is not null;
+create index workflow_runs_subject_idx on "better_supabase"."workflow_runs" ("tenant_id", "subject_type", "subject_id", "created_at" desc, "id" desc) where "subject_type" is not null;
 alter table "better_supabase"."workflow_runs" enable row level security;
 revoke all on "better_supabase"."workflow_runs" from public, anon, authenticated;
 grant select on "better_supabase"."workflow_runs" to authenticated;
@@ -78,6 +78,19 @@ create table "better_supabase"."workflow_schedules" (
   constraint workflow_schedules_tenant_name_key unique nulls not distinct ("tenant_id", "name")
 );
 create index workflow_schedules_due_idx on "better_supabase"."workflow_schedules" ("next_run_at") where not "paused";
+create or replace function "better_supabase"."is_workflow_time_zone"(zone text)
+returns boolean
+language sql
+stable
+parallel safe
+set search_path = ''
+as $$
+  select exists (select 1 from pg_catalog.pg_timezone_names z where z.name = zone)
+$$;
+revoke execute on function "better_supabase"."is_workflow_time_zone"(text) from public, anon;
+grant execute on function "better_supabase"."is_workflow_time_zone"(text) to authenticated, service_role;
+alter table "better_supabase"."workflow_schedules" add constraint "bsb_workflow_schedules_time_zone"
+  check ("better_supabase"."is_workflow_time_zone"("timezone"));
 create index workflow_schedules_created_by_idx on "better_supabase"."workflow_schedules" ("created_by");
 alter table "better_supabase"."workflow_schedules" enable row level security;
 revoke all on "better_supabase"."workflow_schedules" from public, anon, authenticated;
@@ -381,7 +394,8 @@ $$;
 revoke execute on function "better_supabase"."set_workflow_run_engine"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."set_workflow_run_engine"(uuid, text, text) to service_role;
 
--- The runs the caller may read, newest first: max rows created before before.
+-- The runs the caller may read, newest first: max rows after the cursor
+-- before and before_id (the last run's createdAt and id).
 -- subject_type and subject_id narrow to one record's runs; mode is live
 -- (the default), test, or null for both. definition_ids keeps the runs of the
 -- workflow editor's definitions with these ids (the bsb.definition attribute
@@ -393,6 +407,7 @@ create or replace function "better_supabase"."workflow_runs_list"(
   status text default null,
   max integer default 50,
   before timestamptz default null,
+  before_id uuid default null,
   subject_type text default null,
   subject_id text default null,
   mode text default 'live',
@@ -425,23 +440,23 @@ as $$
     'mode', x."mode",
     'triggerNode', x."trigger_node",
     'idempotencyKey', x."idempotency_key"
-  ) order by x."created_at" desc), '[]'::jsonb)
+  ) order by x."created_at" desc, x."id" desc), '[]'::jsonb)
   from (
     select * from "better_supabase"."workflow_runs" y
     where (workflow_runs_list.tenant is null or y."tenant_id" = workflow_runs_list.tenant)
       and (workflow_runs_list.definition is null or y."definition" = workflow_runs_list.definition)
       and (workflow_runs_list.status is null or y."status" = workflow_runs_list.status)
-      and (workflow_runs_list.before is null or y."created_at" < workflow_runs_list.before)
+      and (workflow_runs_list.before is null or (y."created_at", y."id") < (workflow_runs_list.before, coalesce(workflow_runs_list.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and (workflow_runs_list.definition_ids is null or cardinality(workflow_runs_list.definition_ids) = 0 or y."attributes" ->> 'bsb.definition' = any (workflow_runs_list.definition_ids))
       and (workflow_runs_list.subject_type is null or y."subject_type" = workflow_runs_list.subject_type)
       and (workflow_runs_list.subject_id is null or y."subject_id" = workflow_runs_list.subject_id)
       and (workflow_runs_list.mode is null or y."mode" = workflow_runs_list.mode)
-    order by y."created_at" desc
+    order by y."created_at" desc, y."id" desc
     limit least(greatest(coalesce(workflow_runs_list.max, 50), 1), 500)
   ) x;
 $$;
-revoke execute on function "better_supabase"."workflow_runs_list"(uuid, text, text, integer, timestamptz, text, text, text, text[]) from public, anon;
-grant execute on function "better_supabase"."workflow_runs_list"(uuid, text, text, integer, timestamptz, text, text, text, text[]) to authenticated, service_role;
+revoke execute on function "better_supabase"."workflow_runs_list"(uuid, text, text, integer, timestamptz, uuid, text, text, text, text[]) from public, anon;
+grant execute on function "better_supabase"."workflow_runs_list"(uuid, text, text, integer, timestamptz, uuid, text, text, text, text[]) to authenticated, service_role;
 
 -- One run by its id or its engine's id, when the caller may read it.
 create or replace function "better_supabase"."workflow_run_get"(run text)
@@ -1043,24 +1058,28 @@ create policy bsb_tenant_scope_delete on "better_supabase"."workflow_schedules" 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."workflow_runs"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_042_workflows.sql
 -- better-supabase module: workflows
 -- @bsb-block-data workflows
--- @bsb-hash sha256:3cc4bded653535df1a54113b9e1236344f4495b4c720f94b388a05996109b0d9
+-- @bsb-hash sha256:be5cc9a2e670a48aa0e56d3d6b9abc8c9c597a2e96fbb99782885744f712bab6
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('workflows', 4, 'managed')
+values ('workflows', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_042_workflows.sql
 -- better-supabase module: workflows
--- @bsb-block workflows@4 managed
--- @bsb-hash sha256:201884f8ddff0b82ac83379c64d2267a4d80abc3847d4733991ba9fe53406a54
+-- @bsb-block workflows@5 managed
+-- @bsb-hash sha256:4f559b65eba1f52e96005aa89c965b3c641863fa60459ebd23b9b9d090dfc16e
 -- Engine-neutral workflow runs that members read through RLS, with a Realtime ping per status change and workflow_run.completed, .failed and .cancelled outbox events, an idempotency key per run and a dispatch claim for starting one once; cron schedules with idempotent fires, counting semaphores, admission control for starts (concurrency, debounce, singleton) and a retention purge.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1107,7 +1126,7 @@ create unique index workflow_runs_idempotency_key on "better_supabase"."workflow
 alter table "better_supabase"."workflow_runs" add column "dispatch_expires_at" timestamptz;
 alter table "better_supabase"."workflow_runs" add constraint bsb_workflow_runs_subject_check
   check (("subject_type" is null) = ("subject_id" is null));
-create index workflow_runs_subject_idx on "better_supabase"."workflow_runs" ("tenant_id", "subject_type", "subject_id", "created_at" desc) where "subject_type" is not null;
+create index workflow_runs_subject_idx on "better_supabase"."workflow_runs" ("tenant_id", "subject_type", "subject_id", "created_at" desc, "id" desc) where "subject_type" is not null;
 alter table "better_supabase"."workflow_runs" enable row level security;
 revoke all on "better_supabase"."workflow_runs" from public, anon, authenticated;
 grant select on "better_supabase"."workflow_runs" to authenticated;
@@ -1137,6 +1156,19 @@ create table "better_supabase"."workflow_schedules" (
   constraint workflow_schedules_tenant_name_key unique nulls not distinct ("tenant_id", "name")
 );
 create index workflow_schedules_due_idx on "better_supabase"."workflow_schedules" ("next_run_at") where not "paused";
+create or replace function "better_supabase"."is_workflow_time_zone"(zone text)
+returns boolean
+language sql
+stable
+parallel safe
+set search_path = ''
+as $$
+  select exists (select 1 from pg_catalog.pg_timezone_names z where z.name = zone)
+$$;
+revoke execute on function "better_supabase"."is_workflow_time_zone"(text) from public, anon;
+grant execute on function "better_supabase"."is_workflow_time_zone"(text) to authenticated, service_role;
+alter table "better_supabase"."workflow_schedules" add constraint "bsb_workflow_schedules_time_zone"
+  check ("better_supabase"."is_workflow_time_zone"("timezone"));
 create index workflow_schedules_created_by_idx on "better_supabase"."workflow_schedules" ("created_by");
 alter table "better_supabase"."workflow_schedules" enable row level security;
 revoke all on "better_supabase"."workflow_schedules" from public, anon, authenticated;
@@ -1452,7 +1484,8 @@ $$;
 revoke execute on function "better_supabase"."set_workflow_run_engine"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."set_workflow_run_engine"(uuid, text, text) to service_role;
 
--- The runs the caller may read, newest first: max rows created before before.
+-- The runs the caller may read, newest first: max rows after the cursor
+-- before and before_id (the last run's createdAt and id).
 -- subject_type and subject_id narrow to one record's runs; mode is live
 -- (the default), test, or null for both. definition_ids keeps the runs of the
 -- workflow editor's definitions with these ids (the bsb.definition attribute
@@ -1464,6 +1497,7 @@ create or replace function "better_supabase"."workflow_runs_list"(
   status text default null,
   max integer default 50,
   before timestamptz default null,
+  before_id uuid default null,
   subject_type text default null,
   subject_id text default null,
   mode text default 'live',
@@ -1496,23 +1530,23 @@ as $$
     'mode', x."mode",
     'triggerNode', x."trigger_node",
     'idempotencyKey', x."idempotency_key"
-  ) order by x."created_at" desc), '[]'::jsonb)
+  ) order by x."created_at" desc, x."id" desc), '[]'::jsonb)
   from (
     select * from "better_supabase"."workflow_runs" y
     where (workflow_runs_list.tenant is null or y."tenant_id" = workflow_runs_list.tenant)
       and (workflow_runs_list.definition is null or y."definition" = workflow_runs_list.definition)
       and (workflow_runs_list.status is null or y."status" = workflow_runs_list.status)
-      and (workflow_runs_list.before is null or y."created_at" < workflow_runs_list.before)
+      and (workflow_runs_list.before is null or (y."created_at", y."id") < (workflow_runs_list.before, coalesce(workflow_runs_list.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and (workflow_runs_list.definition_ids is null or cardinality(workflow_runs_list.definition_ids) = 0 or y."attributes" ->> 'bsb.definition' = any (workflow_runs_list.definition_ids))
       and (workflow_runs_list.subject_type is null or y."subject_type" = workflow_runs_list.subject_type)
       and (workflow_runs_list.subject_id is null or y."subject_id" = workflow_runs_list.subject_id)
       and (workflow_runs_list.mode is null or y."mode" = workflow_runs_list.mode)
-    order by y."created_at" desc
+    order by y."created_at" desc, y."id" desc
     limit least(greatest(coalesce(workflow_runs_list.max, 50), 1), 500)
   ) x;
 $$;
-revoke execute on function "better_supabase"."workflow_runs_list"(uuid, text, text, integer, timestamptz, text, text, text, text[]) from public, anon;
-grant execute on function "better_supabase"."workflow_runs_list"(uuid, text, text, integer, timestamptz, text, text, text, text[]) to authenticated, service_role;
+revoke execute on function "better_supabase"."workflow_runs_list"(uuid, text, text, integer, timestamptz, uuid, text, text, text, text[]) from public, anon;
+grant execute on function "better_supabase"."workflow_runs_list"(uuid, text, text, integer, timestamptz, uuid, text, text, text, text[]) to authenticated, service_role;
 
 -- One run by its id or its engine's id, when the caller may read it.
 create or replace function "better_supabase"."workflow_run_get"(run text)
@@ -2116,24 +2150,28 @@ create policy bsb_tenant_scope_delete on "better_supabase"."workflow_schedules" 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."workflow_runs"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_042_workflows.sql
 -- better-supabase module: workflows
 -- @bsb-block-data workflows
--- @bsb-hash sha256:3cc4bded653535df1a54113b9e1236344f4495b4c720f94b388a05996109b0d9
+-- @bsb-hash sha256:be5cc9a2e670a48aa0e56d3d6b9abc8c9c597a2e96fbb99782885744f712bab6
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('workflows', 4, 'managed')
+values ('workflows', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_042_workflows.sql
 -- better-supabase module: workflows
--- @bsb-block workflows@4 managed
--- @bsb-hash sha256:078cb9f88e1d289e8885a53bb8c71f247b934d1d23d95fbd70449b7687cd9434
+-- @bsb-block workflows@5 managed
+-- @bsb-hash sha256:505dc9d753778c1362f8a04a6e3213b90229813cdb928e8e7a72c02f8f02ebc3
 -- Engine-neutral workflow runs that members read through RLS, with a Realtime ping per status change and workflow_run.completed, .failed and .cancelled outbox events, an idempotency key per run and a dispatch claim for starting one once; cron schedules with idempotent fires, counting semaphores, admission control for starts (concurrency, debounce, singleton) and a retention purge.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2185,7 +2223,7 @@ create unique index workflow_runs_idempotency_key on "app_private"."workflow_run
 alter table "app_private"."workflow_runs" add column "dispatch_expires_at" timestamptz;
 alter table "app_private"."workflow_runs" add constraint bsb_workflow_runs_subject_check
   check (("subject_type" is null) = ("subject_id" is null));
-create index workflow_runs_subject_idx on "app_private"."workflow_runs" ("tenant_id", "subject_type", "subject_id", "created_at" desc) where "subject_type" is not null;
+create index workflow_runs_subject_idx on "app_private"."workflow_runs" ("tenant_id", "subject_type", "subject_id", "created_at" desc, "id" desc) where "subject_type" is not null;
 alter table "app_private"."workflow_runs" enable row level security;
 revoke all on "app_private"."workflow_runs" from public, anon, authenticated;
 grant select on "app_private"."workflow_runs" to authenticated;
@@ -2215,6 +2253,19 @@ create table "app_private"."workflow_schedules" (
   constraint workflow_schedules_tenant_name_key unique nulls not distinct ("tenant_id", "name")
 );
 create index workflow_schedules_due_idx on "app_private"."workflow_schedules" ("next_run_at") where not "paused";
+create or replace function "app_private"."is_workflow_time_zone"(zone text)
+returns boolean
+language sql
+stable
+parallel safe
+set search_path = ''
+as $$
+  select exists (select 1 from pg_catalog.pg_timezone_names z where z.name = zone)
+$$;
+revoke execute on function "app_private"."is_workflow_time_zone"(text) from public, anon;
+grant execute on function "app_private"."is_workflow_time_zone"(text) to authenticated, service_role;
+alter table "app_private"."workflow_schedules" add constraint "bsb_workflow_schedules_time_zone"
+  check ("app_private"."is_workflow_time_zone"("timezone"));
 create index workflow_schedules_created_by_idx on "app_private"."workflow_schedules" ("created_by");
 alter table "app_private"."workflow_schedules" enable row level security;
 revoke all on "app_private"."workflow_schedules" from public, anon, authenticated;
@@ -2518,7 +2569,8 @@ $$;
 revoke execute on function "app_private"."set_workflow_run_engine"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "app_private"."set_workflow_run_engine"(uuid, text, text) to service_role;
 
--- The runs the caller may read, newest first: max rows created before before.
+-- The runs the caller may read, newest first: max rows after the cursor
+-- before and before_id (the last run's createdAt and id).
 -- subject_type and subject_id narrow to one record's runs; mode is live
 -- (the default), test, or null for both. definition_ids keeps the runs of the
 -- workflow editor's definitions with these ids (the bsb.definition attribute
@@ -2530,6 +2582,7 @@ create or replace function "app_private"."workflow_runs_list"(
   status text default null,
   max integer default 50,
   before timestamptz default null,
+  before_id uuid default null,
   subject_type text default null,
   subject_id text default null,
   mode text default 'live',
@@ -2562,23 +2615,23 @@ as $$
     'mode', x."mode",
     'triggerNode', x."trigger_node",
     'idempotencyKey', x."idempotency_key"
-  ) order by x."created_at" desc), '[]'::jsonb)
+  ) order by x."created_at" desc, x."id" desc), '[]'::jsonb)
   from (
     select * from "app_private"."workflow_runs" y
     where (workflow_runs_list.tenant is null or y."tenant_id" = workflow_runs_list.tenant)
       and (workflow_runs_list.definition is null or y."definition" = workflow_runs_list.definition)
       and (workflow_runs_list.status is null or y."status" = workflow_runs_list.status)
-      and (workflow_runs_list.before is null or y."created_at" < workflow_runs_list.before)
+      and (workflow_runs_list.before is null or (y."created_at", y."id") < (workflow_runs_list.before, coalesce(workflow_runs_list.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and (workflow_runs_list.definition_ids is null or cardinality(workflow_runs_list.definition_ids) = 0 or y."attributes" ->> 'bsb.definition' = any (workflow_runs_list.definition_ids))
       and (workflow_runs_list.subject_type is null or y."subject_type" = workflow_runs_list.subject_type)
       and (workflow_runs_list.subject_id is null or y."subject_id" = workflow_runs_list.subject_id)
       and (workflow_runs_list.mode is null or y."mode" = workflow_runs_list.mode)
-    order by y."created_at" desc
+    order by y."created_at" desc, y."id" desc
     limit least(greatest(coalesce(workflow_runs_list.max, 50), 1), 500)
   ) x;
 $$;
-revoke execute on function "app_private"."workflow_runs_list"(uuid, text, text, integer, timestamptz, text, text, text, text[]) from public, anon;
-grant execute on function "app_private"."workflow_runs_list"(uuid, text, text, integer, timestamptz, text, text, text, text[]) to authenticated, service_role;
+revoke execute on function "app_private"."workflow_runs_list"(uuid, text, text, integer, timestamptz, uuid, text, text, text, text[]) from public, anon;
+grant execute on function "app_private"."workflow_runs_list"(uuid, text, text, integer, timestamptz, uuid, text, text, text, text[]) to authenticated, service_role;
 
 -- One run by its id or its engine's id, when the caller may read it.
 create or replace function "app_private"."workflow_run_get"(run text)
@@ -3180,24 +3233,28 @@ create policy bsb_tenant_scope_delete on "app_private"."workflow_schedules" as r
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "app_private"."workflow_runs"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_042_workflows.sql
 -- better-supabase module: workflows
 -- @bsb-block-data workflows
--- @bsb-hash sha256:3cc4bded653535df1a54113b9e1236344f4495b4c720f94b388a05996109b0d9
+-- @bsb-hash sha256:be5cc9a2e670a48aa0e56d3d6b9abc8c9c597a2e96fbb99782885744f712bab6
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('workflows', 4, 'managed')
+values ('workflows', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_042_workflows.sql
 -- better-supabase module: workflows
--- @bsb-block workflows@4 managed
--- @bsb-hash sha256:377b8097f9ad81b97d9b978f44e5d82f37fab06d8a71e705661df0847592c77e
+-- @bsb-block workflows@5 managed
+-- @bsb-hash sha256:a0276cc2f872d37ca137054375dd9ed3fee0396fb076bde3f76628eca9dff6e5
 -- Engine-neutral workflow runs that members read through RLS, with a Realtime ping per status change and workflow_run.completed, .failed and .cancelled outbox events, an idempotency key per run and a dispatch claim for starting one once; cron schedules with idempotent fires, counting semaphores, admission control for starts (concurrency, debounce, singleton) and a retention purge.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3244,7 +3301,7 @@ create unique index workflow_runs_idempotency_key on "better_supabase"."workflow
 alter table "better_supabase"."workflow_runs" add column "dispatch_expires_at" timestamptz;
 alter table "better_supabase"."workflow_runs" add constraint bsb_workflow_runs_subject_check
   check (("subject_type" is null) = ("subject_id" is null));
-create index workflow_runs_subject_idx on "better_supabase"."workflow_runs" ("tenant_id", "subject_type", "subject_id", "created_at" desc) where "subject_type" is not null;
+create index workflow_runs_subject_idx on "better_supabase"."workflow_runs" ("tenant_id", "subject_type", "subject_id", "created_at" desc, "id" desc) where "subject_type" is not null;
 alter table "better_supabase"."workflow_runs" enable row level security;
 revoke all on "better_supabase"."workflow_runs" from public, anon, authenticated;
 grant select on "better_supabase"."workflow_runs" to authenticated;
@@ -3274,6 +3331,19 @@ create table "better_supabase"."workflow_schedules" (
   constraint workflow_schedules_tenant_name_key unique nulls not distinct ("tenant_id", "name")
 );
 create index workflow_schedules_due_idx on "better_supabase"."workflow_schedules" ("next_run_at") where not "paused";
+create or replace function "better_supabase"."is_workflow_time_zone"(zone text)
+returns boolean
+language sql
+stable
+parallel safe
+set search_path = ''
+as $$
+  select exists (select 1 from pg_catalog.pg_timezone_names z where z.name = zone)
+$$;
+revoke execute on function "better_supabase"."is_workflow_time_zone"(text) from public, anon;
+grant execute on function "better_supabase"."is_workflow_time_zone"(text) to authenticated, service_role;
+alter table "better_supabase"."workflow_schedules" add constraint "bsb_workflow_schedules_time_zone"
+  check ("better_supabase"."is_workflow_time_zone"("timezone"));
 create index workflow_schedules_created_by_idx on "better_supabase"."workflow_schedules" ("created_by");
 alter table "better_supabase"."workflow_schedules" enable row level security;
 revoke all on "better_supabase"."workflow_schedules" from public, anon, authenticated;
@@ -3577,7 +3647,8 @@ $$;
 revoke execute on function "better_supabase"."set_workflow_run_engine"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."set_workflow_run_engine"(uuid, text, text) to service_role;
 
--- The runs the caller may read, newest first: max rows created before before.
+-- The runs the caller may read, newest first: max rows after the cursor
+-- before and before_id (the last run's createdAt and id).
 -- subject_type and subject_id narrow to one record's runs; mode is live
 -- (the default), test, or null for both. definition_ids keeps the runs of the
 -- workflow editor's definitions with these ids (the bsb.definition attribute
@@ -3589,6 +3660,7 @@ create or replace function "better_supabase"."workflow_runs_list"(
   status text default null,
   max integer default 50,
   before timestamptz default null,
+  before_id uuid default null,
   subject_type text default null,
   subject_id text default null,
   mode text default 'live',
@@ -3621,23 +3693,23 @@ as $$
     'mode', x."mode",
     'triggerNode', x."trigger_node",
     'idempotencyKey', x."idempotency_key"
-  ) order by x."created_at" desc), '[]'::jsonb)
+  ) order by x."created_at" desc, x."id" desc), '[]'::jsonb)
   from (
     select * from "better_supabase"."workflow_runs" y
     where (workflow_runs_list.tenant is null or y."tenant_id" = workflow_runs_list.tenant)
       and (workflow_runs_list.definition is null or y."definition" = workflow_runs_list.definition)
       and (workflow_runs_list.status is null or y."status" = workflow_runs_list.status)
-      and (workflow_runs_list.before is null or y."created_at" < workflow_runs_list.before)
+      and (workflow_runs_list.before is null or (y."created_at", y."id") < (workflow_runs_list.before, coalesce(workflow_runs_list.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and (workflow_runs_list.definition_ids is null or cardinality(workflow_runs_list.definition_ids) = 0 or y."attributes" ->> 'bsb.definition' = any (workflow_runs_list.definition_ids))
       and (workflow_runs_list.subject_type is null or y."subject_type" = workflow_runs_list.subject_type)
       and (workflow_runs_list.subject_id is null or y."subject_id" = workflow_runs_list.subject_id)
       and (workflow_runs_list.mode is null or y."mode" = workflow_runs_list.mode)
-    order by y."created_at" desc
+    order by y."created_at" desc, y."id" desc
     limit least(greatest(coalesce(workflow_runs_list.max, 50), 1), 500)
   ) x;
 $$;
-revoke execute on function "better_supabase"."workflow_runs_list"(uuid, text, text, integer, timestamptz, text, text, text, text[]) from public, anon;
-grant execute on function "better_supabase"."workflow_runs_list"(uuid, text, text, integer, timestamptz, text, text, text, text[]) to authenticated, service_role;
+revoke execute on function "better_supabase"."workflow_runs_list"(uuid, text, text, integer, timestamptz, uuid, text, text, text, text[]) from public, anon;
+grant execute on function "better_supabase"."workflow_runs_list"(uuid, text, text, integer, timestamptz, uuid, text, text, text, text[]) to authenticated, service_role;
 
 -- One run by its id or its engine's id, when the caller may read it.
 create or replace function "better_supabase"."workflow_run_get"(run text)
@@ -4239,9 +4311,16 @@ create policy bsb_tenant_scope_delete on "better_supabase"."workflow_schedules" 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."workflow_runs"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.workflows.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
+
+-- Helpers for the module's policies and triggers have no entry point.
+
 
 create or replace function "api"."record_workflow_run"(engine text, external_id text, definition text, status text, tenant uuid default null, actor uuid default null, attributes jsonb default '{}'::jsonb, error text default null, started_at timestamptz default null, completed_at timestamptz default null, subject_type text default null, subject_id text default null, principal_kind text default null, principal_id text default null, mode text default null, trigger_node text default null, idempotency_key text default null)
 returns uuid
@@ -4279,15 +4358,15 @@ as $$ select "better_supabase"."set_workflow_run_engine"($1, $2, $3) $$;
 revoke execute on function "api"."set_workflow_run_engine"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "api"."set_workflow_run_engine"(uuid, text, text) to service_role;
 
-create or replace function "api"."workflow_runs_list"(tenant uuid default null, definition text default null, status text default null, max integer default 50, before timestamptz default null, subject_type text default null, subject_id text default null, mode text default 'live', definition_ids text[] default null)
+create or replace function "api"."workflow_runs_list"(tenant uuid default null, definition text default null, status text default null, max integer default 50, before timestamptz default null, before_id uuid default null, subject_type text default null, subject_id text default null, mode text default 'live', definition_ids text[] default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."workflow_runs_list"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
-revoke execute on function "api"."workflow_runs_list"(uuid, text, text, integer, timestamptz, text, text, text, text[]) from public, anon;
-grant execute on function "api"."workflow_runs_list"(uuid, text, text, integer, timestamptz, text, text, text, text[]) to authenticated, service_role;
+as $$ select "better_supabase"."workflow_runs_list"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
+revoke execute on function "api"."workflow_runs_list"(uuid, text, text, integer, timestamptz, uuid, text, text, text, text[]) from public, anon;
+grant execute on function "api"."workflow_runs_list"(uuid, text, text, integer, timestamptz, uuid, text, text, text, text[]) to authenticated, service_role;
 
 create or replace function "api"."workflow_run_get"(run text)
 returns jsonb
@@ -4430,21 +4509,21 @@ grant execute on function "api"."mark_workflow_start_request"(uuid, text) to ser
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_042_workflows.sql
 -- better-supabase module: workflows
 -- @bsb-block-data workflows
--- @bsb-hash sha256:3cc4bded653535df1a54113b9e1236344f4495b4c720f94b388a05996109b0d9
+-- @bsb-hash sha256:be5cc9a2e670a48aa0e56d3d6b9abc8c9c597a2e96fbb99782885744f712bab6
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('workflows', 4, 'managed')
+values ('workflows', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_042_workflows.sql
 -- better-supabase module: workflows
--- @bsb-block workflows@4 managed
--- @bsb-hash sha256:6c60b253871594af3f62f4a170d6baf96009b00ceabc0bcce69a62357d216546
+-- @bsb-block workflows@5 managed
+-- @bsb-hash sha256:762f4618c02af3ca3e6ef1b71c998ad8d4241d77ca468a5c57924f4cc62329c0
 -- Engine-neutral workflow runs that members read through RLS, with a Realtime ping per status change and workflow_run.completed, .failed and .cancelled outbox events, an idempotency key per run and a dispatch claim for starting one once; cron schedules with idempotent fires, counting semaphores, admission control for starts (concurrency, debounce, singleton) and a retention purge.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4488,7 +4567,7 @@ alter table "better_supabase"."workflow_runs" add column if not exists "trigger_
 alter table "better_supabase"."workflow_runs" add column if not exists "idempotency_key" text constraint bsb_workflow_runs_idempotency_key_check check (length("idempotency_key") >= 1 and length("idempotency_key") <= 500);
 create unique index if not exists workflow_runs_idempotency_key on "better_supabase"."workflow_runs" ("tenant_id", "idempotency_key") nulls not distinct where "idempotency_key" is not null;
 alter table "better_supabase"."workflow_runs" add column if not exists "dispatch_expires_at" timestamptz;
-create index if not exists workflow_runs_subject_idx on "better_supabase"."workflow_runs" ("tenant_id", "subject_type", "subject_id", "created_at" desc) where "subject_type" is not null;
+create index if not exists workflow_runs_subject_idx on "better_supabase"."workflow_runs" ("tenant_id", "subject_type", "subject_id", "created_at" desc, "id" desc) where "subject_type" is not null;
 alter table "better_supabase"."workflow_runs" enable row level security;
 grant select on "better_supabase"."workflow_runs" to authenticated;
 grant all on "better_supabase"."workflow_runs" to service_role;
@@ -4813,7 +4892,8 @@ $$;
 revoke execute on function "better_supabase"."set_workflow_run_engine"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."set_workflow_run_engine"(uuid, text, text) to service_role;
 
--- The runs the caller may read, newest first: max rows created before before.
+-- The runs the caller may read, newest first: max rows after the cursor
+-- before and before_id (the last run's createdAt and id).
 -- subject_type and subject_id narrow to one record's runs; mode is live
 -- (the default), test, or null for both. definition_ids keeps the runs of the
 -- workflow editor's definitions with these ids (the bsb.definition attribute
@@ -4825,6 +4905,7 @@ create or replace function "better_supabase"."workflow_runs_list"(
   status text default null,
   max integer default 50,
   before timestamptz default null,
+  before_id uuid default null,
   subject_type text default null,
   subject_id text default null,
   mode text default 'live',
@@ -4857,23 +4938,23 @@ as $$
     'mode', x."mode",
     'triggerNode', x."trigger_node",
     'idempotencyKey', x."idempotency_key"
-  ) order by x."created_at" desc), '[]'::jsonb)
+  ) order by x."created_at" desc, x."id" desc), '[]'::jsonb)
   from (
     select * from "better_supabase"."workflow_runs" y
     where (workflow_runs_list.tenant is null or y."tenant_id" = workflow_runs_list.tenant)
       and (workflow_runs_list.definition is null or y."definition" = workflow_runs_list.definition)
       and (workflow_runs_list.status is null or y."status"::text = workflow_runs_list.status)
-      and (workflow_runs_list.before is null or y."created_at" < workflow_runs_list.before)
+      and (workflow_runs_list.before is null or (y."created_at", y."id") < (workflow_runs_list.before, coalesce(workflow_runs_list.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and (workflow_runs_list.definition_ids is null or cardinality(workflow_runs_list.definition_ids) = 0 or y."attributes" ->> 'bsb.definition' = any (workflow_runs_list.definition_ids))
       and (workflow_runs_list.subject_type is null or y."subject_type" = workflow_runs_list.subject_type)
       and (workflow_runs_list.subject_id is null or y."subject_id" = workflow_runs_list.subject_id)
       and (workflow_runs_list.mode is null or y."mode"::text = workflow_runs_list.mode)
-    order by y."created_at" desc
+    order by y."created_at" desc, y."id" desc
     limit least(greatest(coalesce(workflow_runs_list.max, 50), 1), 500)
   ) x;
 $$;
-revoke execute on function "better_supabase"."workflow_runs_list"(uuid, text, text, integer, timestamptz, text, text, text, text[]) from public, anon;
-grant execute on function "better_supabase"."workflow_runs_list"(uuid, text, text, integer, timestamptz, text, text, text, text[]) to authenticated, service_role;
+revoke execute on function "better_supabase"."workflow_runs_list"(uuid, text, text, integer, timestamptz, uuid, text, text, text, text[]) from public, anon;
+grant execute on function "better_supabase"."workflow_runs_list"(uuid, text, text, integer, timestamptz, uuid, text, text, text, text[]) to authenticated, service_role;
 
 -- One run by its id or its engine's id, when the caller may read it.
 create or replace function "better_supabase"."workflow_run_get"(run text)
@@ -5475,24 +5556,28 @@ create policy bsb_tenant_scope_delete on "better_supabase"."workflow_schedules" 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."workflow_runs"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_042_workflows.sql
 -- better-supabase module: workflows
 -- @bsb-block-data workflows
--- @bsb-hash sha256:3cc4bded653535df1a54113b9e1236344f4495b4c720f94b388a05996109b0d9
+-- @bsb-hash sha256:be5cc9a2e670a48aa0e56d3d6b9abc8c9c597a2e96fbb99782885744f712bab6
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('workflows', 4, 'managed')
+values ('workflows', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_042_workflows.sql
 -- better-supabase module: workflows
--- @bsb-block workflows@4 managed
--- @bsb-hash sha256:344878e8808e576a5fde894ba23efea30dd456a92e082b4d0fb80f8e2c760ba9
+-- @bsb-block workflows@5 managed
+-- @bsb-hash sha256:e2621bd23d6070ddaf906248b6465759b8868c7459d0983b1e22ed89f45cb30a
 -- Engine-neutral workflow runs that members read through RLS, with a Realtime ping per status change and workflow_run.completed, .failed and .cancelled outbox events, an idempotency key per run and a dispatch claim for starting one once; cron schedules with idempotent fires, counting semaphores, admission control for starts (concurrency, debounce, singleton) and a retention purge.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5539,7 +5624,7 @@ create unique index workflow_runs_idempotency_key on "better_supabase"."workflow
 alter table "better_supabase"."workflow_runs" add column "dispatch_expires_at" timestamptz;
 alter table "better_supabase"."workflow_runs" add constraint bsb_workflow_runs_subject_check
   check (("subject_type" is null) = ("subject_id" is null));
-create index workflow_runs_subject_idx on "better_supabase"."workflow_runs" ("org_id", "subject_type", "subject_id", "created_at" desc) where "subject_type" is not null;
+create index workflow_runs_subject_idx on "better_supabase"."workflow_runs" ("org_id", "subject_type", "subject_id", "created_at" desc, "id" desc) where "subject_type" is not null;
 alter table "better_supabase"."workflow_runs" enable row level security;
 revoke all on "better_supabase"."workflow_runs" from public, anon, authenticated;
 grant select on "better_supabase"."workflow_runs" to authenticated;
@@ -5569,6 +5654,19 @@ create table "better_supabase"."workflow_schedules" (
   constraint workflow_schedules_tenant_name_key unique nulls not distinct ("org_id", "name")
 );
 create index workflow_schedules_due_idx on "better_supabase"."workflow_schedules" ("next_run_at") where not "paused";
+create or replace function "better_supabase"."is_workflow_time_zone"(zone text)
+returns boolean
+language sql
+stable
+parallel safe
+set search_path = ''
+as $$
+  select exists (select 1 from pg_catalog.pg_timezone_names z where z.name = zone)
+$$;
+revoke execute on function "better_supabase"."is_workflow_time_zone"(text) from public, anon;
+grant execute on function "better_supabase"."is_workflow_time_zone"(text) to authenticated, service_role;
+alter table "better_supabase"."workflow_schedules" add constraint "bsb_workflow_schedules_time_zone"
+  check ("better_supabase"."is_workflow_time_zone"("timezone"));
 create index workflow_schedules_created_by_idx on "better_supabase"."workflow_schedules" ("created_by");
 alter table "better_supabase"."workflow_schedules" enable row level security;
 revoke all on "better_supabase"."workflow_schedules" from public, anon, authenticated;
@@ -5872,7 +5970,8 @@ $$;
 revoke execute on function "better_supabase"."set_workflow_run_engine"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."set_workflow_run_engine"(uuid, text, text) to service_role;
 
--- The runs the caller may read, newest first: max rows created before before.
+-- The runs the caller may read, newest first: max rows after the cursor
+-- before and before_id (the last run's createdAt and id).
 -- subject_type and subject_id narrow to one record's runs; mode is live
 -- (the default), test, or null for both. definition_ids keeps the runs of the
 -- workflow editor's definitions with these ids (the bsb.definition attribute
@@ -5884,6 +5983,7 @@ create or replace function "better_supabase"."workflow_runs_list"(
   status text default null,
   max integer default 50,
   before timestamptz default null,
+  before_id uuid default null,
   subject_type text default null,
   subject_id text default null,
   mode text default 'live',
@@ -5916,23 +6016,23 @@ as $$
     'mode', x."mode",
     'triggerNode', x."trigger_node",
     'idempotencyKey', x."idempotency_key"
-  ) order by x."created_at" desc), '[]'::jsonb)
+  ) order by x."created_at" desc, x."id" desc), '[]'::jsonb)
   from (
     select * from "better_supabase"."workflow_runs" y
     where (workflow_runs_list.tenant is null or y."org_id" = workflow_runs_list.tenant)
       and (workflow_runs_list.definition is null or y."definition" = workflow_runs_list.definition)
       and (workflow_runs_list.status is null or y."status" = workflow_runs_list.status)
-      and (workflow_runs_list.before is null or y."created_at" < workflow_runs_list.before)
+      and (workflow_runs_list.before is null or (y."created_at", y."id") < (workflow_runs_list.before, coalesce(workflow_runs_list.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and (workflow_runs_list.definition_ids is null or cardinality(workflow_runs_list.definition_ids) = 0 or y."attributes" ->> 'bsb.definition' = any (workflow_runs_list.definition_ids))
       and (workflow_runs_list.subject_type is null or y."subject_type" = workflow_runs_list.subject_type)
       and (workflow_runs_list.subject_id is null or y."subject_id" = workflow_runs_list.subject_id)
       and (workflow_runs_list.mode is null or y."mode" = workflow_runs_list.mode)
-    order by y."created_at" desc
+    order by y."created_at" desc, y."id" desc
     limit least(greatest(coalesce(workflow_runs_list.max, 50), 1), 500)
   ) x;
 $$;
-revoke execute on function "better_supabase"."workflow_runs_list"(uuid, text, text, integer, timestamptz, text, text, text, text[]) from public, anon;
-grant execute on function "better_supabase"."workflow_runs_list"(uuid, text, text, integer, timestamptz, text, text, text, text[]) to authenticated, service_role;
+revoke execute on function "better_supabase"."workflow_runs_list"(uuid, text, text, integer, timestamptz, uuid, text, text, text, text[]) from public, anon;
+grant execute on function "better_supabase"."workflow_runs_list"(uuid, text, text, integer, timestamptz, uuid, text, text, text, text[]) to authenticated, service_role;
 
 -- One run by its id or its engine's id, when the caller may read it.
 create or replace function "better_supabase"."workflow_run_get"(run text)
@@ -6534,16 +6634,20 @@ create policy bsb_tenant_scope_delete on "better_supabase"."workflow_schedules" 
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."workflow_runs"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_042_workflows.sql
 -- better-supabase module: workflows
 -- @bsb-block-data workflows
--- @bsb-hash sha256:3cc4bded653535df1a54113b9e1236344f4495b4c720f94b388a05996109b0d9
+-- @bsb-hash sha256:be5cc9a2e670a48aa0e56d3d6b9abc8c9c597a2e96fbb99782885744f712bab6
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('workflows', 4, 'managed')
+values ('workflows', 5, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

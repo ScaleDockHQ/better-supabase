@@ -25,9 +25,9 @@ import {
 
 export interface SigningKeysOptions extends BlockOptions {
   /**
-   * The JWS `alg` an Ed25519 key signs with: `EdDSA` (RFC 8037), which most
-   * verifiers read, or the fully specified `Ed25519` (RFC 9864). Default:
-   * `EdDSA`.
+   * The JWS `alg` an Ed25519 key signs with: the fully specified `Ed25519` (RFC
+   * 9864), or the polymorphic `EdDSA` (RFC 8037) for a verifier that does not
+   * know `Ed25519` yet. Default: `Ed25519`.
    */
   readonly ed25519Alg?: "EdDSA" | "Ed25519";
   /** How long a signer keeps the imported private key, in seconds. Default: 300. */
@@ -36,8 +36,8 @@ export interface SigningKeysOptions extends BlockOptions {
    * Where signers get their keys. Default: `vaultKeyProvider(options)`, the
    * private keys in Supabase Vault (ADR 0033). With `vercelKmsKeyProvider` the
    * issuer's key set, which Vercel KMS publishes, is what verifiers fetch;
-   * `create`, `rotate`, `retire`, `noteExp`, `jwks`, `jwksResponse`, `remove`
-   * and `purge` keep managing the Vault keys only.
+   * `create`, `rotate`, `retire`, `revoke`, `noteExp`, `jwks`, `jwksResponse`,
+   * `remove` and `purge` keep managing the Vault keys only.
    */
   readonly keys?: KeyProvider;
   /** `withBlockHooks` hooks around the client's methods. */
@@ -148,6 +148,13 @@ export interface SigningKeys {
   }): AsyncResult<CreatedSigningKey>;
   /** Retires a key without a replacement. `false` when it was not active. */
   retire(kid: string): AsyncResult<boolean>;
+  /**
+   * Revokes a compromised key: it leaves the JWK Set at once, whatever `exp` a
+   * signer noted, its private key is deleted from Vault, and the owner's next
+   * signature creates a new key. Emits `signing_key.revoked`. `false` for an
+   * unknown or already revoked kid.
+   */
+  revoke(kid: string): AsyncResult<boolean>;
   /** Keeps a key published until at least `exp`. `false` for an unknown kid. */
   noteExp(input: { kid: string; exp: Temporal.Instant }): AsyncResult<boolean>;
   /** The owner's public keys still in use, as a JWK Set. */
@@ -158,7 +165,7 @@ export interface SigningKeys {
   ): Promise<Response>;
   /** Deletes every key of the owner. */
   remove(owner: SigningKeyOwner): AsyncResult<number>;
-  /** Deletes retired keys no token can still need. */
+  /** Deletes retired keys no token can still need, and revoked keys. */
   purge(options?: JwksOptions): AsyncResult<number>;
   signer(input: { owner: SigningKeyOwner } & SignerOptions): Signer;
 }
@@ -213,6 +220,12 @@ export function createSigningKeys(options: SigningKeysOptions): SigningKeys {
         : add(owner, alg),
     retire: (kid) =>
       call("retire_signing_key", { kid }, (value) => {
+        forgetSigningKey(keys, { kid });
+
+        return value === true;
+      }),
+    revoke: (kid) =>
+      call("revoke_signing_key", { kid }, (value) => {
         forgetSigningKey(keys, { kid });
 
         return value === true;

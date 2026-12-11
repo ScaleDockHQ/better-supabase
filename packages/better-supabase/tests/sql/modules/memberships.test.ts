@@ -510,3 +510,24 @@ create trigger bsb_jobs_team_guard before insert on public.jobs
     ).toContain('"bsb_same_tenant_customer_id"');
   });
 });
+
+describe("membership claims limit", () => {
+  const claims = (options: Readonly<Record<string, unknown>> = {}) =>
+    moduleBody("memberships", { modules: { memberships: { options } } })!;
+
+  it("caps the claim at 50 memberships and reports truncation", () => {
+    const sql = claims();
+
+    expect(sql).toContain("    limit 50\n  ) m");
+    expect(sql).toContain(
+      "better_supabase.membership_claims_truncated(user_id uuid)",
+    );
+    expect(sql).toContain("select count(*) > 50");
+    expect(sql).toContain("limit 51");
+  });
+
+  it("takes claimLimit and refuses one out of range", () => {
+    expect(claims({ claimLimit: 5 })).toContain("limit 6");
+    expect(() => claims({ claimLimit: 0 })).toThrow(/claimLimit/);
+  });
+});

@@ -17,37 +17,78 @@ function names(n: NotifyNames) {
   return { e, r, resolved, subjectType, subjects };
 }
 
-function orders(n: NotifyNames): readonly (readonly [string, string])[] {
+/**
+ * One order of the page: its `order by`, and the condition that keeps the rows
+ * after the cursor row ($9 created at, $10 id). An order by a key (type,
+ * subject, status) compares the key with the cursor row's, read by its id, then
+ * breaks ties newest first.
+ */
+interface PageOrder {
+  readonly name: string;
+  readonly sql: string;
+  readonly after: string;
+}
+
+function orders(n: NotifyNames): readonly PageOrder[] {
   const { e, r, resolved } = names(n);
 
-  const statusRank = resolved
-    ? `case when rc.${r("resolvedAt")} is not null then 2 when rc.${r("readAt")} is null then 0 else 1 end`
-    : `case when rc.${r("readAt")} is null then 0 else 1 end`;
+  const statusRank = (rc: string): string =>
+    resolved
+      ? `case when ${rc}.${r("resolvedAt")} is not null then 2 when ${rc}.${r("readAt")} is null then 0 else 1 end`
+      : `case when ${rc}.${r("readAt")} is null then 0 else 1 end`;
 
   const newest = `rc.${r("createdAt")} desc, rc.${r("id")} desc`;
+  const older = `(rc.${r("createdAt")}, rc.${r("id")}) < ($9, $10)`;
+
+  // The cursor row's key: the same expression over the caller's row $10.
+  const cursorKey = (key: (rc: string, ev: string) => string): string =>
+    `(select ${key("cr", "ce")} from ${n.table("recipients")} cr join ${n.table("events")} ce on ce.${e("id")} = cr.${r("event")} where cr.${r("id")} = $10 and cr.${r("user")} = $1)`;
+
+  const keyed = (
+    name: string,
+    key: (rc: string, ev: string) => string,
+    collate: string,
+    descending: boolean,
+  ): PageOrder => {
+    const own = `${key("rc", "ev")}${collate}`;
+    const cursor = `${cursorKey(key)}${collate}`;
+
+    return {
+      name,
+      sql: `${own}${descending ? " desc" : ""}, ${newest}`,
+      after: `(${own} ${descending ? "<" : ">"} ${cursor} or (${own} = ${cursor} and ${older}))`,
+    };
+  };
+
+  const type = (_rc: string, ev: string): string => `${ev}.${e("type")}`;
+
+  const subject = (_rc: string, ev: string): string =>
+    `lower(coalesce(${ev}.${e("subjectLabel")}, ''))`;
+
+  const status = (rc: string): string => statusRank(rc);
+  const plain = { sql: newest, after: older };
+  const C = ' collate "C"';
 
   return [
-    ["newest", newest],
-    ["oldest", `rc.${r("createdAt")}, rc.${r("id")}`],
-    ["type", `ev.${e("type")} collate "C", ${newest}`],
-    ["type_desc", `ev.${e("type")} collate "C" desc, ${newest}`],
+    { name: "newest", ...plain },
+    {
+      name: "oldest",
+      sql: `rc.${r("createdAt")}, rc.${r("id")}`,
+      after: `(rc.${r("createdAt")}, rc.${r("id")}) > ($9, $10)`,
+    },
+    keyed("type", type, C, false),
+    keyed("type_desc", type, C, true),
     ...(n.has("events", "subjectLabel")
-      ? ([
-          [
-            "subject",
-            `lower(coalesce(ev.${e("subjectLabel")}, '')) collate "C", ${newest}`,
-          ],
-          [
-            "subject_desc",
-            `lower(coalesce(ev.${e("subjectLabel")}, '')) collate "C" desc, ${newest}`,
-          ],
-        ] as const)
-      : ([
-          ["subject", newest],
-          ["subject_desc", newest],
-        ] as const)),
-    ["status", `${statusRank}, ${newest}`],
-    ["status_desc", `${statusRank} desc, ${newest}`],
+      ? [
+          keyed("subject", subject, C, false),
+          keyed("subject_desc", subject, C, true),
+        ]
+      : [
+          { name: "subject", ...plain },
+          { name: "subject_desc", ...plain },
+        ]),
+    keyed("status", status, "", false),
+    keyed("status_desc", status, "", true),
   ];
 }
 
@@ -110,7 +151,6 @@ export function notificationPage(
   subject_types text[] default null,
   search text default null,
   max_items integer default 50,
-  skip integer default 0,
   read boolean default null,
   resolved boolean default null,
   dismissed boolean default false,
@@ -130,6 +170,7 @@ set search_path = ''
 as $$
 declare
   v_where text;
+  v_total_where text;
   v_any text;
   v_limit integer := ${pageSize("notification_page.max_items", 50, INBOX_MAX_ITEMS)};
   v_order text;
@@ -138,19 +179,27 @@ declare
   v_args_cap integer := notification_page.total_cap;
 begin
   v_order := case coalesce(notification_page.order_by, 'newest')
-${list.map(([name, sql]) => `    when ${sqlString(name)} then ${sqlString(sql)}`).join("\n")}
+${list.map((order) => `    when ${sqlString(order.name)} then ${sqlString(order.sql)}`).join("\n")}
   end;
   if v_order is null then
-    raise exception 'order_by is one of ${list.map(([name]) => name).join(", ")}, not %', notification_page.order_by using errcode = '22023';
+    raise exception 'order_by is one of ${list.map((order) => order.name).join(", ")}, not %', notification_page.order_by using errcode = '22023';
   end if;
-  if notification_page.before is not null and coalesce(notification_page.order_by, 'newest') <> 'newest' then
-    raise exception 'before pages the newest order; page another order with skip' using errcode = '22023';
+  if notification_page.before is not null and notification_page.before_id is null and coalesce(notification_page.order_by, 'newest') not in ('newest', 'oldest') then
+    raise exception 'order % continues from the last item (its createdAt and id), not an instant', notification_page.order_by using errcode = '22023';
   end if;
 ${parts.where}
+  -- The total counts every match, also the rows before the cursor.
+  v_total_where := v_where;
+  -- The page continues after the cursor row in its own order, by key, so it
+  -- never reads the rows before it.
+  if notification_page.before is not null then
+    v_where := v_where || ' and ' || case coalesce(notification_page.order_by, 'newest')
+${list.map((order) => `      when ${sqlString(order.name)} then ${sqlString(order.after)}`).join("\n")}
+    end;
+  end if;
   -- One row more than the page says whether another page exists, and the
   -- total stops counting at total_cap (null counts every row), so a large
-  -- inbox never counts all of it. Pass before and before_id to page by key
-  -- instead of skip.
+  -- inbox never counts all of it.
   execute $q$select coalesce(jsonb_agg(p.item order by p.n), '[]')
   from (
     select row_number() over () as n, q.item
@@ -160,20 +209,18 @@ ${parts.where}
       join ${n.table("events")} ev on ev.${e("id")} = rc.${r("event")}
       where $q$ || v_where || $q$
       order by $q$ || v_order || $q$
-      offset $13
-      limit $14 + 1
+      limit $13 + 1
     ) q
   ) p$q$
   into v_items
   using auth.uid(), notification_page.tenant, notification_page.types, notification_page.subject_types,
     ${parts.search}, notification_page.read, notification_page.resolved, notification_page.dismissed,
     notification_page.before, coalesce(notification_page.before_id, '00000000-0000-0000-0000-000000000000'::uuid),
-    notification_page.exclude_types, notification_page.subject_ids,
-    greatest(coalesce(notification_page.skip, 0), 0), v_limit;
+    notification_page.exclude_types, notification_page.subject_ids, v_limit;
   execute $q$select count(*) from (
     select 1 from ${n.table("recipients")} rc
     join ${n.table("events")} ev on ev.${e("id")} = rc.${r("event")}
-    where $q$ || v_where || case when v_args_cap is null then '' else format(' limit %s', greatest(v_args_cap, 1)) end || $q$
+    where $q$ || v_total_where || case when v_args_cap is null then '' else format(' limit %s', greatest(v_args_cap, 1)) end || $q$
   ) c$q$
   into v_total
   using auth.uid(), notification_page.tenant, notification_page.types, notification_page.subject_types,

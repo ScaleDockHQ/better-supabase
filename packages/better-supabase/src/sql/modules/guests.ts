@@ -33,6 +33,7 @@ import {
   REPRESENTS,
   representationActive,
 } from "./contacts-representatives.ts";
+import { keysetBefore } from "./keyset.ts";
 import { asText, lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -277,6 +278,7 @@ create table if not exists ${guests} (
 create unique index if not exists ${index("guests", "email_idx")} on ${guests} (${g("tenant")}, lower(${g("email")}));
 create unique index if not exists ${index("guests", "user_idx")} on ${guests} (${g("tenant")}, ${g("user")}) where ${g("user")} is not null;
 create index if not exists ${index("guests", "user_id_idx")} on ${guests} (${g("user")});
+create index if not exists ${index("guests", "created_idx")} on ${guests} (${g("tenant")}, ${g("createdAt")} desc, ${g("id")} desc);
 ${lockModuleTable(ctx, "guests", { read: true })}
 drop policy if exists ${index("guests", "read")} on ${guests};
 ${renderPolicy(makePolicy({ table: guests, name: index("guests", "read"), command: "select", roles: ["authenticated"], using: `${ctx.scope.check(g("tenant"), read)} or ${g("user")} = (select auth.uid())` }), { target: guests })}
@@ -768,9 +770,10 @@ end;
 $$;
 ${userGrant(`${fn("revoke_guest_access")}(uuid)`)}
 
--- A tenant's guests, newest first. status filters; before pages back from a
--- guest's created_at.
-create or replace function ${fn("list_guests")}(tenant ${idType}, status text default null, before timestamptz default null, page_size integer default 50)
+-- A tenant's guests, newest first. status filters; before and before_id (the
+-- last guest's created_at and id) page back.
+drop function if exists ${fn("list_guests")}(${idType}, text, timestamptz, integer);
+create or replace function ${fn("list_guests")}(tenant ${idType}, status text default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -789,18 +792,18 @@ begin
       from ${guests} x
       where x.${g("tenant")} = list_guests.tenant
         and (list_guests.status is null or ${asText(ctx, "guests", `x.${g("status")}`)} = list_guests.status)
-        and (list_guests.before is null or x.${g("createdAt")} < list_guests.before)
+        and ${keysetBefore(`x.${g("createdAt")}`, `x.${g("id")}`, "list_guests.before", "list_guests.before_id")}
       order by x.${g("createdAt")} desc, x.${g("id")} desc
       limit ${pageSize("list_guests.page_size", 50, 500)}
     ) z
   );
 end;
 $$;
-${userGrant(`${fn("list_guests")}(${idType}, text, timestamptz, integer)`)}
+${userGrant(`${fn("list_guests")}(${idType}, text, timestamptz, uuid, integer)`)}
 
 -- A tenant's guests as a keyset page (ADR 0749, 0949). filters is { status (a
 -- value or a list of them), sort, direction, facet, count, limit, after,
--- offset, paged, total, totalCap }. Needs guests.read.
+-- paged, total, totalCap }. Needs guests.read.
 create or replace function ${fn("page_guests")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -946,7 +949,7 @@ function contract(): readonly BlockSqlContractFunction[] {
     { name: "revoke_guest_access", args: ["uuid"], returns: "boolean" },
     {
       name: "list_guests",
-      args: ["{id}", "text", "timestamptz", "integer"],
+      args: ["{id}", "text", "timestamptz", "uuid", "integer"],
       returns: "jsonb",
     },
     { name: "page_guests", args: ["{id}", "jsonb"], returns: "jsonb" },

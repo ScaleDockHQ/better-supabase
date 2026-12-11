@@ -8,10 +8,12 @@ import type {
 } from "../blocks/ai-chat/ai-chat.ts";
 import type { JobHandler } from "../blocks/queue/types.ts";
 import type { Usage, UsageEntry, UsageStatus } from "../blocks/usage/usage.ts";
+import type { TokenUsage } from "../core/contracts/token-usage.ts";
 import type { DbError } from "../core/errors.ts";
 import type { ProblemResponseOptions } from "../core/problem.ts";
 
 import { isRecord } from "../core/block-helpers.ts";
+import { tokenUsageOf } from "../core/contracts/token-usage.ts";
 import { dbError } from "../core/errors.ts";
 import { problemResponse } from "../core/problem.ts";
 import { nowInstant } from "../core/temporal.ts";
@@ -22,13 +24,19 @@ export {
   type GatewayOptions,
 } from "./gateway-options.ts";
 
-/** Token counts and the gateway's cost of one generation. */
-export interface AiUsage {
-  readonly inputTokens: number;
-  readonly outputTokens: number;
+/**
+ * Token counts (in the `TokenUsage` vocabulary of the OpenTelemetry
+ * `gen_ai.usage.*` attributes), the response detail and the gateway's cost of
+ * one generation.
+ */
+export interface AiUsage extends TokenUsage {
   readonly totalTokens: number;
-  readonly cachedInputTokens: number;
-  readonly reasoningTokens: number;
+  /** The provider that served the call (`gen_ai.provider.name`). */
+  readonly provider: string | undefined;
+  /** The model that answered (`gen_ai.response.model`). */
+  readonly responseModel: string | undefined;
+  /** Why the model stopped (`gen_ai.response.finish_reasons`). */
+  readonly finishReason: string | undefined;
   /**
    * The gateway's generation id, for `costBackfill` when the cost isn't known
    * yet.
@@ -42,8 +50,19 @@ export interface AiUsage {
 export interface UsageSource {
   /** The usage of every step together (AI SDK 7). */
   readonly usage?: Partial<LanguageModelUsage> | undefined;
-  /** The last step, whose `providerMetadata` carries the gateway's cost. */
-  readonly finalStep?: { readonly providerMetadata?: unknown } | undefined;
+  /**
+   * The last step: its `providerMetadata` carries the gateway's cost, its
+   * `response.modelId` the model that answered and `finishReason` why it
+   * stopped.
+   */
+  readonly finalStep?:
+    | {
+        readonly providerMetadata?: unknown;
+        readonly finishReason?: unknown;
+        readonly response?: { readonly modelId?: unknown } | undefined;
+        readonly model?: { readonly provider?: unknown } | undefined;
+      }
+    | undefined;
   /** The older name of `usage`, read when `usage` is missing. */
   readonly totalUsage?: Partial<LanguageModelUsage> | undefined;
   /** The last step's metadata, read when `finalStep` is missing. */
@@ -67,11 +86,40 @@ export function microUsd(value: unknown): number | undefined {
     : undefined;
 }
 
+const label = (value: unknown): string | undefined =>
+  typeof value === "string" && value !== "" ? value : undefined;
+
+/**
+ * The provider, response model and finish reason of a finished generation: the
+ * gateway's final provider when it routed the call, else the step's model
+ * provider.
+ */
+export function responseOf(
+  source: UsageSource,
+): Pick<AiUsage, "provider" | "responseModel" | "finishReason"> {
+  const step = source.finalStep;
+  const metadata = step?.providerMetadata ?? source.providerMetadata;
+
+  const gateway =
+    isRecord(metadata) && isRecord(metadata["gateway"])
+      ? metadata["gateway"]
+      : {};
+
+  const routing = gateway["routing"];
+
+  return {
+    provider:
+      label(isRecord(routing) ? routing["finalProvider"] : undefined) ??
+      label(step?.model?.provider),
+    responseModel: label(step?.response?.modelId),
+    finishReason: label(step?.finishReason),
+  };
+}
+
 /** The usage of a finished generation, with the gateway's cost when it has one. */
 export function usageOf(source: UsageSource): AiUsage {
   const usage = source.usage ?? source.totalUsage ?? {};
-  const input = count(usage.inputTokens);
-  const output = count(usage.outputTokens);
+  const tokens = tokenUsageOf(usage);
 
   const metadata =
     source.finalStep?.providerMetadata ?? source.providerMetadata;
@@ -84,13 +132,39 @@ export function usageOf(source: UsageSource): AiUsage {
   const generationId = gateway["generationId"];
 
   return {
-    inputTokens: input,
-    outputTokens: output,
-    totalTokens: count(usage.totalTokens) || input + output,
-    cachedInputTokens: count(usage.inputTokenDetails?.cacheReadTokens),
-    reasoningTokens: count(usage.outputTokenDetails?.reasoningTokens),
+    ...tokens,
+    totalTokens:
+      count(usage.totalTokens) || tokens.inputTokens + tokens.outputTokens,
+    ...responseOf(source),
     generationId: typeof generationId === "string" ? generationId : undefined,
     costMicroUsd: microUsd(gateway["cost"]),
+  };
+}
+
+/**
+ * The `usage` object a run keeps (`ai_runs.usage`): the `TokenUsage` keys,
+ * `totalTokens`, and `provider`, `responseModel` and `finishReason` when known.
+ * The SQL copies these keys to the typed columns of `ai_runs`.
+ */
+export function runUsage(
+  usage: TokenUsage &
+    Pick<AiUsage, "totalTokens"> &
+    Partial<Pick<AiUsage, "provider" | "responseModel" | "finishReason">>,
+): Readonly<Record<string, number | string>> {
+  return {
+    inputTokens: usage.inputTokens,
+    outputTokens: usage.outputTokens,
+    totalTokens: usage.totalTokens,
+    cacheReadTokens: usage.cacheReadTokens,
+    cacheWriteTokens: usage.cacheWriteTokens,
+    reasoningTokens: usage.reasoningTokens,
+    ...(usage.provider === undefined ? {} : { provider: usage.provider }),
+    ...(usage.responseModel === undefined
+      ? {}
+      : { responseModel: usage.responseModel }),
+    ...(usage.finishReason === undefined
+      ? {}
+      : { finishReason: usage.finishReason }),
   };
 }
 
@@ -102,17 +176,7 @@ export function runRelease(
 ): AiRunRelease {
   return {
     status,
-    ...(usage === undefined
-      ? {}
-      : {
-          usage: {
-            inputTokens: usage.inputTokens,
-            outputTokens: usage.outputTokens,
-            totalTokens: usage.totalTokens,
-            cachedInputTokens: usage.cachedInputTokens,
-            reasoningTokens: usage.reasoningTokens,
-          },
-        }),
+    ...(usage === undefined ? {} : { usage: runUsage(usage) }),
     ...(usage?.generationId === undefined
       ? {}
       : { generationId: usage.generationId }),

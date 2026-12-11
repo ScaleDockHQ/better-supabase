@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:275e239fe1000139681258271e48e3cc9412b0f23911df864e322b7eae710ed2
+-- @bsb-hash sha256:0660a2bff718357485a329f2efa4affef876f96e77449e2b84f753396617f70f
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -28,7 +28,7 @@ create table "better_supabase"."reviews" (
   unique ("tenant_id", "subject_type", "subject_id", "author_id")
 );
 create index "reviews_subject_idx" on "better_supabase"."reviews" ("tenant_id", "subject_type", "subject_id", "status", "created_at" desc);
-create index "reviews_queue_idx" on "better_supabase"."reviews" ("tenant_id", "status", "created_at" desc);
+create index "reviews_queue_idx" on "better_supabase"."reviews" ("tenant_id", "status", "created_at" desc, "id" desc);
 create index "reviews_author_idx" on "better_supabase"."reviews" ("author_id");
 alter table "better_supabase"."reviews" enable row level security;
 revoke all on "better_supabase"."reviews" from public, anon, authenticated;
@@ -315,6 +315,9 @@ as $$
 declare
   v_row "better_supabase"."reviews"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."reviews" x where x."id" = reject_review.review_id for update;
   if not found then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
@@ -375,8 +378,10 @@ grant execute on function "better_supabase"."reply_to_review"(uuid, text) to aut
 
 -- A subject's published reviews, newest first, for anyone who can read the
 -- subject (anonymous visitors for a public storefront's products). Author
--- ids stay hidden; mine marks the caller's own review.
-create or replace function "better_supabase"."list_reviews"(tenant uuid, subject_type text, subject_id text, page_size integer default 20, before timestamptz default null, rating integer default null, verified boolean default null)
+-- ids stay hidden; mine marks the caller's own review. before and before_id
+-- (the last review's publishedAt and id) page back.
+
+create or replace function "better_supabase"."list_reviews"(tenant uuid, subject_type text, subject_id text, page_size integer default 20, before timestamptz default null, before_id uuid default null, rating integer default null, verified boolean default null)
 returns jsonb
 language plpgsql
 stable
@@ -396,7 +401,7 @@ begin
     from "better_supabase"."reviews" x
     where x."tenant_id" = list_reviews.tenant and x."subject_type" = list_reviews.subject_type
       and x."subject_id" = list_reviews.subject_id and x."status" = 'published'
-      and (list_reviews.before is null or x."published_at" < list_reviews.before)
+      and (list_reviews.before is null or (x."published_at", x."id") < (list_reviews.before, coalesce(list_reviews.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and (list_reviews.rating is null or x."rating" = list_reviews.rating)
       and (list_reviews.verified is null or x."verified" = list_reviews.verified)
     order by x."published_at" desc, x."id" desc
@@ -405,14 +410,14 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_reviews"(uuid, text, text, integer, timestamptz, integer, boolean) from public;
-grant execute on function "better_supabase"."list_reviews"(uuid, text, text, integer, timestamptz, integer, boolean) to anon, authenticated, service_role;
+revoke execute on function "better_supabase"."list_reviews"(uuid, text, text, integer, timestamptz, uuid, integer, boolean) from public;
+grant execute on function "better_supabase"."list_reviews"(uuid, text, text, integer, timestamptz, uuid, integer, boolean) to anon, authenticated, service_role;
 
 -- A subject's published reviews as a keyset page, newest first (ADR 1077), for
 -- anyone who can read the subject. filters must hold subjectType and
 -- subjectId, and may hold rating and verified (each a value or a list),
 -- search, sort (publishedAt, rating), direction, facet, count, limit, after,
--- offset, paged, total, totalCap. Author ids stay hidden.
+-- paged, total, totalCap. Author ids stay hidden.
 create or replace function "better_supabase"."page_reviews"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -428,7 +433,6 @@ declare
   v_subject_type text := nullif(case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then v_filters #>> '{subjectType,0}' else v_filters ->> 'subjectType' end, '');
   v_subject_id text := nullif(case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then v_filters #>> '{subjectId,0}' else v_filters ->> 'subjectId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 20), 1), 100);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -448,8 +452,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."review_subject_readable"(page_reviews.tenant, v_subject_type, v_subject_id)) then
     raise exception 'not allowed to read this record''s reviews' using errcode = '42501', hint = 'REVIEW_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'REVIEW_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'REVIEW_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('rating', 'verified') then
@@ -516,7 +520,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", x."created_at") asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -540,7 +544,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at"), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", x."created_at") desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'publishedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -564,7 +568,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", x."created_at") asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'publishedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -588,7 +592,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at"), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", x."created_at") desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'rating' and coalesce(v_dir, 'desc') = 'asc' then
@@ -612,7 +616,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (x."rating" >= (v_after ->> 0)::integer and ((x."rating" > (v_after ->> 0)::integer) or (x."rating" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."rating" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'rating' and coalesce(v_dir, 'desc') = 'desc' then
@@ -636,7 +640,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (x."rating", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."rating" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -710,9 +714,10 @@ grant execute on function "better_supabase"."my_review"(uuid, text, text) to aut
 
 -- Reviews for moderators, newest first: pending by default. statuses is a list
 -- of statuses and matches a review in any of them (ADR 1077); an empty list
--- leaves the status off, and it combines with status by and.
+-- leaves the status off, and it combines with status by and. before and
+-- before_id (the last review's createdAt and id) page back.
 
-create or replace function "better_supabase"."review_queue"(tenant uuid, status text default 'pending', page_size integer default 50, before timestamptz default null, subject_type text default null, subject_id text default null, statuses text[] default null)
+create or replace function "better_supabase"."review_queue"(tenant uuid, status text default 'pending', page_size integer default 50, before timestamptz default null, before_id uuid default null, subject_type text default null, subject_id text default null, statuses text[] default null)
 returns jsonb
 language plpgsql
 stable
@@ -735,15 +740,15 @@ begin
       and (coalesce(cardinality(review_queue.statuses), 0) = 0 or x."status" in (select s from unnest(review_queue.statuses) s))
       and (review_queue.subject_type is null or x."subject_type" = review_queue.subject_type)
       and (review_queue.subject_id is null or x."subject_id" = review_queue.subject_id)
-      and (review_queue.before is null or x."created_at" < review_queue.before)
+      and (review_queue.before is null or (x."created_at", x."id") < (review_queue.before, coalesce(review_queue.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by x."created_at" desc, x."id" desc
     limit least(greatest(coalesce(review_queue.page_size, 50), 1), 200)
   ) q;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."review_queue"(uuid, text, integer, timestamptz, text, text, text[]) from public, anon;
-grant execute on function "better_supabase"."review_queue"(uuid, text, integer, timestamptz, text, text, text[]) to authenticated, service_role;
+revoke execute on function "better_supabase"."review_queue"(uuid, text, integer, timestamptz, uuid, text, text, text[]) from public, anon;
+grant execute on function "better_supabase"."review_queue"(uuid, text, integer, timestamptz, uuid, text, text, text[]) to authenticated, service_role;
 
 -- The rating aggregate of up to 200 subjects of one type, as
 -- { subjectId: { count, average, histogram } }, for the subjects the caller
@@ -767,6 +772,13 @@ as $$
 $$;
 revoke execute on function "better_supabase"."review_summary"(uuid, text, text[]) from public;
 grant execute on function "better_supabase"."review_summary"(uuid, text, text[]) to anon, authenticated, service_role;
+
+create trigger bsb_updated_at before update on "better_supabase"."reviews"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."review_stats"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
@@ -793,7 +805,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:983689edbb493056be9087be0bf331be7f9a6c4d7e6c1fe79c8c856e010b60f9
+-- @bsb-hash sha256:c97ec5c826caedcbdaed0a9853855d8f4be35333baf84bd8ddd765eb31b6bafb
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -820,7 +832,7 @@ create table "better_supabase"."reviews" (
   unique ("tenant_id", "subject_type", "subject_id", "author_id")
 );
 create index "reviews_subject_idx" on "better_supabase"."reviews" ("tenant_id", "subject_type", "subject_id", "status", "created_at" desc);
-create index "reviews_queue_idx" on "better_supabase"."reviews" ("tenant_id", "status", "created_at" desc);
+create index "reviews_queue_idx" on "better_supabase"."reviews" ("tenant_id", "status", "created_at" desc, "id" desc);
 create index "reviews_author_idx" on "better_supabase"."reviews" ("author_id");
 alter table "better_supabase"."reviews" enable row level security;
 revoke all on "better_supabase"."reviews" from public, anon, authenticated;
@@ -1178,6 +1190,9 @@ as $$
 declare
   v_row "better_supabase"."reviews"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."reviews" x where x."id" = reject_review.review_id for update;
   if not found then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
@@ -1265,8 +1280,10 @@ grant execute on function "better_supabase"."reply_to_review"(uuid, text) to aut
 
 -- A subject's published reviews, newest first, for anyone who can read the
 -- subject (anonymous visitors for a public storefront's products). Author
--- ids stay hidden; mine marks the caller's own review.
-create or replace function "better_supabase"."list_reviews"(tenant uuid, subject_type text, subject_id text, page_size integer default 20, before timestamptz default null, rating integer default null, verified boolean default null)
+-- ids stay hidden; mine marks the caller's own review. before and before_id
+-- (the last review's publishedAt and id) page back.
+
+create or replace function "better_supabase"."list_reviews"(tenant uuid, subject_type text, subject_id text, page_size integer default 20, before timestamptz default null, before_id uuid default null, rating integer default null, verified boolean default null)
 returns jsonb
 language plpgsql
 stable
@@ -1286,7 +1303,7 @@ begin
     from "better_supabase"."reviews" x
     where x."tenant_id" = list_reviews.tenant and x."subject_type" = list_reviews.subject_type
       and x."subject_id" = list_reviews.subject_id and x."status" = 'published'
-      and (list_reviews.before is null or x."published_at" < list_reviews.before)
+      and (list_reviews.before is null or (x."published_at", x."id") < (list_reviews.before, coalesce(list_reviews.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and (list_reviews.rating is null or x."rating" = list_reviews.rating)
       and (list_reviews.verified is null or x."verified" = list_reviews.verified)
     order by x."published_at" desc, x."id" desc
@@ -1295,14 +1312,14 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_reviews"(uuid, text, text, integer, timestamptz, integer, boolean) from public;
-grant execute on function "better_supabase"."list_reviews"(uuid, text, text, integer, timestamptz, integer, boolean) to anon, authenticated, service_role;
+revoke execute on function "better_supabase"."list_reviews"(uuid, text, text, integer, timestamptz, uuid, integer, boolean) from public;
+grant execute on function "better_supabase"."list_reviews"(uuid, text, text, integer, timestamptz, uuid, integer, boolean) to anon, authenticated, service_role;
 
 -- A subject's published reviews as a keyset page, newest first (ADR 1077), for
 -- anyone who can read the subject. filters must hold subjectType and
 -- subjectId, and may hold rating and verified (each a value or a list),
 -- search, sort (publishedAt, rating), direction, facet, count, limit, after,
--- offset, paged, total, totalCap. Author ids stay hidden.
+-- paged, total, totalCap. Author ids stay hidden.
 create or replace function "better_supabase"."page_reviews"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -1318,7 +1335,6 @@ declare
   v_subject_type text := nullif(case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then v_filters #>> '{subjectType,0}' else v_filters ->> 'subjectType' end, '');
   v_subject_id text := nullif(case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then v_filters #>> '{subjectId,0}' else v_filters ->> 'subjectId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 20), 1), 100);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1338,8 +1354,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."review_subject_readable"(page_reviews.tenant, v_subject_type, v_subject_id)) then
     raise exception 'not allowed to read this record''s reviews' using errcode = '42501', hint = 'REVIEW_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'REVIEW_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'REVIEW_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('rating', 'verified') then
@@ -1406,7 +1422,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", x."created_at") asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -1430,7 +1446,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at"), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", x."created_at") desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'publishedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1454,7 +1470,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", x."created_at") asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'publishedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1478,7 +1494,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at"), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", x."created_at") desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'rating' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1502,7 +1518,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (x."rating" >= (v_after ->> 0)::integer and ((x."rating" > (v_after ->> 0)::integer) or (x."rating" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."rating" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'rating' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1526,7 +1542,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (x."rating", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."rating" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1600,9 +1616,10 @@ grant execute on function "better_supabase"."my_review"(uuid, text, text) to aut
 
 -- Reviews for moderators, newest first: pending by default. statuses is a list
 -- of statuses and matches a review in any of them (ADR 1077); an empty list
--- leaves the status off, and it combines with status by and.
+-- leaves the status off, and it combines with status by and. before and
+-- before_id (the last review's createdAt and id) page back.
 
-create or replace function "better_supabase"."review_queue"(tenant uuid, status text default 'pending', page_size integer default 50, before timestamptz default null, subject_type text default null, subject_id text default null, statuses text[] default null)
+create or replace function "better_supabase"."review_queue"(tenant uuid, status text default 'pending', page_size integer default 50, before timestamptz default null, before_id uuid default null, subject_type text default null, subject_id text default null, statuses text[] default null)
 returns jsonb
 language plpgsql
 stable
@@ -1625,15 +1642,15 @@ begin
       and (coalesce(cardinality(review_queue.statuses), 0) = 0 or x."status" in (select s from unnest(review_queue.statuses) s))
       and (review_queue.subject_type is null or x."subject_type" = review_queue.subject_type)
       and (review_queue.subject_id is null or x."subject_id" = review_queue.subject_id)
-      and (review_queue.before is null or x."created_at" < review_queue.before)
+      and (review_queue.before is null or (x."created_at", x."id") < (review_queue.before, coalesce(review_queue.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by x."created_at" desc, x."id" desc
     limit least(greatest(coalesce(review_queue.page_size, 50), 1), 200)
   ) q;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."review_queue"(uuid, text, integer, timestamptz, text, text, text[]) from public, anon;
-grant execute on function "better_supabase"."review_queue"(uuid, text, integer, timestamptz, text, text, text[]) to authenticated, service_role;
+revoke execute on function "better_supabase"."review_queue"(uuid, text, integer, timestamptz, uuid, text, text, text[]) from public, anon;
+grant execute on function "better_supabase"."review_queue"(uuid, text, integer, timestamptz, uuid, text, text, text[]) to authenticated, service_role;
 
 -- The rating aggregate of up to 200 subjects of one type, as
 -- { subjectId: { count, average, histogram } }, for the subjects the caller
@@ -1657,6 +1674,13 @@ as $$
 $$;
 revoke execute on function "better_supabase"."review_summary"(uuid, text, text[]) from public;
 grant execute on function "better_supabase"."review_summary"(uuid, text, text[]) to anon, authenticated, service_role;
+
+create trigger bsb_updated_at before update on "better_supabase"."reviews"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."review_stats"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.reviews deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"review","event_prefix":"review"}');
@@ -1686,7 +1710,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:4cfd68e98c750ea158443131aa20655ba59c8cd1e75e7e702c134d9a5b0806a6
+-- @bsb-hash sha256:0dc62a1f88fa9b0a765c9a655829d936731d3ad8c9c48e7854fccaa0fd2d0d48
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1718,7 +1742,7 @@ create table "app_private"."reviews" (
   unique ("tenant_id", "subject_type", "subject_id", "author_id")
 );
 create index "reviews_subject_idx" on "app_private"."reviews" ("tenant_id", "subject_type", "subject_id", "status", "created_at" desc);
-create index "reviews_queue_idx" on "app_private"."reviews" ("tenant_id", "status", "created_at" desc);
+create index "reviews_queue_idx" on "app_private"."reviews" ("tenant_id", "status", "created_at" desc, "id" desc);
 create index "reviews_author_idx" on "app_private"."reviews" ("author_id");
 alter table "app_private"."reviews" enable row level security;
 revoke all on "app_private"."reviews" from public, anon, authenticated;
@@ -2005,6 +2029,9 @@ as $$
 declare
   v_row "app_private"."reviews"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_row from "app_private"."reviews" x where x."id" = reject_review.review_id for update;
   if not found then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
@@ -2065,8 +2092,10 @@ grant execute on function "app_private"."reply_to_review"(uuid, text) to authent
 
 -- A subject's published reviews, newest first, for anyone who can read the
 -- subject (anonymous visitors for a public storefront's products). Author
--- ids stay hidden; mine marks the caller's own review.
-create or replace function "app_private"."list_reviews"(tenant uuid, subject_type text, subject_id text, page_size integer default 20, before timestamptz default null, rating integer default null, verified boolean default null)
+-- ids stay hidden; mine marks the caller's own review. before and before_id
+-- (the last review's publishedAt and id) page back.
+
+create or replace function "app_private"."list_reviews"(tenant uuid, subject_type text, subject_id text, page_size integer default 20, before timestamptz default null, before_id uuid default null, rating integer default null, verified boolean default null)
 returns jsonb
 language plpgsql
 stable
@@ -2086,7 +2115,7 @@ begin
     from "app_private"."reviews" x
     where x."tenant_id" = list_reviews.tenant and x."subject_type" = list_reviews.subject_type
       and x."subject_id" = list_reviews.subject_id and x."status" = 'published'
-      and (list_reviews.before is null or x."published_at" < list_reviews.before)
+      and (list_reviews.before is null or (x."published_at", x."id") < (list_reviews.before, coalesce(list_reviews.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and (list_reviews.rating is null or x."rating" = list_reviews.rating)
       and (list_reviews.verified is null or x."verified" = list_reviews.verified)
     order by x."published_at" desc, x."id" desc
@@ -2095,14 +2124,14 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "app_private"."list_reviews"(uuid, text, text, integer, timestamptz, integer, boolean) from public;
-grant execute on function "app_private"."list_reviews"(uuid, text, text, integer, timestamptz, integer, boolean) to anon, authenticated, service_role;
+revoke execute on function "app_private"."list_reviews"(uuid, text, text, integer, timestamptz, uuid, integer, boolean) from public;
+grant execute on function "app_private"."list_reviews"(uuid, text, text, integer, timestamptz, uuid, integer, boolean) to anon, authenticated, service_role;
 
 -- A subject's published reviews as a keyset page, newest first (ADR 1077), for
 -- anyone who can read the subject. filters must hold subjectType and
 -- subjectId, and may hold rating and verified (each a value or a list),
 -- search, sort (publishedAt, rating), direction, facet, count, limit, after,
--- offset, paged, total, totalCap. Author ids stay hidden.
+-- paged, total, totalCap. Author ids stay hidden.
 create or replace function "app_private"."page_reviews"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -2118,7 +2147,6 @@ declare
   v_subject_type text := nullif(case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then v_filters #>> '{subjectType,0}' else v_filters ->> 'subjectType' end, '');
   v_subject_id text := nullif(case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then v_filters #>> '{subjectId,0}' else v_filters ->> 'subjectId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 20), 1), 100);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2138,8 +2166,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "app_private"."review_subject_readable"(page_reviews.tenant, v_subject_type, v_subject_id)) then
     raise exception 'not allowed to read this record''s reviews' using errcode = '42501', hint = 'REVIEW_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'REVIEW_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'REVIEW_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('rating', 'verified') then
@@ -2206,7 +2234,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", x."created_at") asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -2230,7 +2258,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at"), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", x."created_at") desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'publishedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2254,7 +2282,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", x."created_at") asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'publishedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2278,7 +2306,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at"), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", x."created_at") desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'rating' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2302,7 +2330,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (x."rating" >= (v_after ->> 0)::integer and ((x."rating" > (v_after ->> 0)::integer) or (x."rating" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."rating" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'rating' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2326,7 +2354,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (x."rating", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."rating" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2400,9 +2428,10 @@ grant execute on function "app_private"."my_review"(uuid, text, text) to authent
 
 -- Reviews for moderators, newest first: pending by default. statuses is a list
 -- of statuses and matches a review in any of them (ADR 1077); an empty list
--- leaves the status off, and it combines with status by and.
+-- leaves the status off, and it combines with status by and. before and
+-- before_id (the last review's createdAt and id) page back.
 
-create or replace function "app_private"."review_queue"(tenant uuid, status text default 'pending', page_size integer default 50, before timestamptz default null, subject_type text default null, subject_id text default null, statuses text[] default null)
+create or replace function "app_private"."review_queue"(tenant uuid, status text default 'pending', page_size integer default 50, before timestamptz default null, before_id uuid default null, subject_type text default null, subject_id text default null, statuses text[] default null)
 returns jsonb
 language plpgsql
 stable
@@ -2425,15 +2454,15 @@ begin
       and (coalesce(cardinality(review_queue.statuses), 0) = 0 or x."status" in (select s from unnest(review_queue.statuses) s))
       and (review_queue.subject_type is null or x."subject_type" = review_queue.subject_type)
       and (review_queue.subject_id is null or x."subject_id" = review_queue.subject_id)
-      and (review_queue.before is null or x."created_at" < review_queue.before)
+      and (review_queue.before is null or (x."created_at", x."id") < (review_queue.before, coalesce(review_queue.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by x."created_at" desc, x."id" desc
     limit least(greatest(coalesce(review_queue.page_size, 50), 1), 200)
   ) q;
   return v_rows;
 end;
 $$;
-revoke execute on function "app_private"."review_queue"(uuid, text, integer, timestamptz, text, text, text[]) from public, anon;
-grant execute on function "app_private"."review_queue"(uuid, text, integer, timestamptz, text, text, text[]) to authenticated, service_role;
+revoke execute on function "app_private"."review_queue"(uuid, text, integer, timestamptz, uuid, text, text, text[]) from public, anon;
+grant execute on function "app_private"."review_queue"(uuid, text, integer, timestamptz, uuid, text, text, text[]) to authenticated, service_role;
 
 -- The rating aggregate of up to 200 subjects of one type, as
 -- { subjectId: { count, average, histogram } }, for the subjects the caller
@@ -2457,6 +2486,13 @@ as $$
 $$;
 revoke execute on function "app_private"."review_summary"(uuid, text, text[]) from public;
 grant execute on function "app_private"."review_summary"(uuid, text, text[]) to anon, authenticated, service_role;
+
+create trigger bsb_updated_at before update on "app_private"."reviews"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."review_stats"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
@@ -2483,7 +2519,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:ce98e458f2c152785690fdc57a2d2d6afe2a002ede83aaec4ac9bc12a7173296
+-- @bsb-hash sha256:71e09328ae4ea0a0d83a3d387525d999d66c15d938e21314fd2ab6256afb258e
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2510,7 +2546,7 @@ create table "better_supabase"."reviews" (
   unique ("tenant_id", "subject_type", "subject_id", "author_id")
 );
 create index "reviews_subject_idx" on "better_supabase"."reviews" ("tenant_id", "subject_type", "subject_id", "status", "created_at" desc);
-create index "reviews_queue_idx" on "better_supabase"."reviews" ("tenant_id", "status", "created_at" desc);
+create index "reviews_queue_idx" on "better_supabase"."reviews" ("tenant_id", "status", "created_at" desc, "id" desc);
 create index "reviews_author_idx" on "better_supabase"."reviews" ("author_id");
 alter table "better_supabase"."reviews" enable row level security;
 revoke all on "better_supabase"."reviews" from public, anon, authenticated;
@@ -2797,6 +2833,9 @@ as $$
 declare
   v_row "better_supabase"."reviews"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."reviews" x where x."id" = reject_review.review_id for update;
   if not found then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
@@ -2857,8 +2896,10 @@ grant execute on function "better_supabase"."reply_to_review"(uuid, text) to aut
 
 -- A subject's published reviews, newest first, for anyone who can read the
 -- subject (anonymous visitors for a public storefront's products). Author
--- ids stay hidden; mine marks the caller's own review.
-create or replace function "better_supabase"."list_reviews"(tenant uuid, subject_type text, subject_id text, page_size integer default 20, before timestamptz default null, rating integer default null, verified boolean default null)
+-- ids stay hidden; mine marks the caller's own review. before and before_id
+-- (the last review's publishedAt and id) page back.
+
+create or replace function "better_supabase"."list_reviews"(tenant uuid, subject_type text, subject_id text, page_size integer default 20, before timestamptz default null, before_id uuid default null, rating integer default null, verified boolean default null)
 returns jsonb
 language plpgsql
 stable
@@ -2878,7 +2919,7 @@ begin
     from "better_supabase"."reviews" x
     where x."tenant_id" = list_reviews.tenant and x."subject_type" = list_reviews.subject_type
       and x."subject_id" = list_reviews.subject_id and x."status" = 'published'
-      and (list_reviews.before is null or x."published_at" < list_reviews.before)
+      and (list_reviews.before is null or (x."published_at", x."id") < (list_reviews.before, coalesce(list_reviews.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and (list_reviews.rating is null or x."rating" = list_reviews.rating)
       and (list_reviews.verified is null or x."verified" = list_reviews.verified)
     order by x."published_at" desc, x."id" desc
@@ -2887,14 +2928,14 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_reviews"(uuid, text, text, integer, timestamptz, integer, boolean) from public;
-grant execute on function "better_supabase"."list_reviews"(uuid, text, text, integer, timestamptz, integer, boolean) to anon, authenticated, service_role;
+revoke execute on function "better_supabase"."list_reviews"(uuid, text, text, integer, timestamptz, uuid, integer, boolean) from public;
+grant execute on function "better_supabase"."list_reviews"(uuid, text, text, integer, timestamptz, uuid, integer, boolean) to anon, authenticated, service_role;
 
 -- A subject's published reviews as a keyset page, newest first (ADR 1077), for
 -- anyone who can read the subject. filters must hold subjectType and
 -- subjectId, and may hold rating and verified (each a value or a list),
 -- search, sort (publishedAt, rating), direction, facet, count, limit, after,
--- offset, paged, total, totalCap. Author ids stay hidden.
+-- paged, total, totalCap. Author ids stay hidden.
 create or replace function "better_supabase"."page_reviews"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -2910,7 +2951,6 @@ declare
   v_subject_type text := nullif(case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then v_filters #>> '{subjectType,0}' else v_filters ->> 'subjectType' end, '');
   v_subject_id text := nullif(case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then v_filters #>> '{subjectId,0}' else v_filters ->> 'subjectId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 20), 1), 100);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2930,8 +2970,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."review_subject_readable"(page_reviews.tenant, v_subject_type, v_subject_id)) then
     raise exception 'not allowed to read this record''s reviews' using errcode = '42501', hint = 'REVIEW_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'REVIEW_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'REVIEW_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('rating', 'verified') then
@@ -2998,7 +3038,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", x."created_at") asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -3022,7 +3062,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at"), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", x."created_at") desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'publishedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3046,7 +3086,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", x."created_at") asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'publishedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3070,7 +3110,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at"), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", x."created_at") desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'rating' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3094,7 +3134,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (x."rating" >= (v_after ->> 0)::integer and ((x."rating" > (v_after ->> 0)::integer) or (x."rating" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."rating" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'rating' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3118,7 +3158,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (x."rating", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."rating" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -3192,9 +3232,10 @@ grant execute on function "better_supabase"."my_review"(uuid, text, text) to aut
 
 -- Reviews for moderators, newest first: pending by default. statuses is a list
 -- of statuses and matches a review in any of them (ADR 1077); an empty list
--- leaves the status off, and it combines with status by and.
+-- leaves the status off, and it combines with status by and. before and
+-- before_id (the last review's createdAt and id) page back.
 
-create or replace function "better_supabase"."review_queue"(tenant uuid, status text default 'pending', page_size integer default 50, before timestamptz default null, subject_type text default null, subject_id text default null, statuses text[] default null)
+create or replace function "better_supabase"."review_queue"(tenant uuid, status text default 'pending', page_size integer default 50, before timestamptz default null, before_id uuid default null, subject_type text default null, subject_id text default null, statuses text[] default null)
 returns jsonb
 language plpgsql
 stable
@@ -3217,15 +3258,15 @@ begin
       and (coalesce(cardinality(review_queue.statuses), 0) = 0 or x."status" in (select s from unnest(review_queue.statuses) s))
       and (review_queue.subject_type is null or x."subject_type" = review_queue.subject_type)
       and (review_queue.subject_id is null or x."subject_id" = review_queue.subject_id)
-      and (review_queue.before is null or x."created_at" < review_queue.before)
+      and (review_queue.before is null or (x."created_at", x."id") < (review_queue.before, coalesce(review_queue.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by x."created_at" desc, x."id" desc
     limit least(greatest(coalesce(review_queue.page_size, 50), 1), 200)
   ) q;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."review_queue"(uuid, text, integer, timestamptz, text, text, text[]) from public, anon;
-grant execute on function "better_supabase"."review_queue"(uuid, text, integer, timestamptz, text, text, text[]) to authenticated, service_role;
+revoke execute on function "better_supabase"."review_queue"(uuid, text, integer, timestamptz, uuid, text, text, text[]) from public, anon;
+grant execute on function "better_supabase"."review_queue"(uuid, text, integer, timestamptz, uuid, text, text, text[]) to authenticated, service_role;
 
 -- The rating aggregate of up to 200 subjects of one type, as
 -- { subjectId: { count, average, histogram } }, for the subjects the caller
@@ -3249,6 +3290,13 @@ as $$
 $$;
 revoke execute on function "better_supabase"."review_summary"(uuid, text, text[]) from public;
 grant execute on function "better_supabase"."review_summary"(uuid, text, text[]) to anon, authenticated, service_role;
+
+create trigger bsb_updated_at before update on "better_supabase"."reviews"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."review_stats"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- blocks.reviews.api: entry points for the Data API.
 create schema if not exists "api";
@@ -3299,15 +3347,15 @@ as $$ select "better_supabase"."reply_to_review"($1, $2) $$;
 revoke execute on function "api"."reply_to_review"(uuid, text) from public, anon;
 grant execute on function "api"."reply_to_review"(uuid, text) to authenticated, service_role;
 
-create or replace function "api"."list_reviews"(tenant uuid, subject_type text, subject_id text, page_size integer default 20, before timestamptz default null, rating integer default null, verified boolean default null)
+create or replace function "api"."list_reviews"(tenant uuid, subject_type text, subject_id text, page_size integer default 20, before timestamptz default null, before_id uuid default null, rating integer default null, verified boolean default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."list_reviews"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."list_reviews"(uuid, text, text, integer, timestamptz, integer, boolean) from public;
-grant execute on function "api"."list_reviews"(uuid, text, text, integer, timestamptz, integer, boolean) to anon, authenticated, service_role;
+as $$ select "better_supabase"."list_reviews"($1, $2, $3, $4, $5, $6, $7, $8) $$;
+revoke execute on function "api"."list_reviews"(uuid, text, text, integer, timestamptz, uuid, integer, boolean) from public;
+grant execute on function "api"."list_reviews"(uuid, text, text, integer, timestamptz, uuid, integer, boolean) to anon, authenticated, service_role;
 
 create or replace function "api"."page_reviews"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -3339,15 +3387,15 @@ as $$ select "better_supabase"."my_review"($1, $2, $3) $$;
 revoke execute on function "api"."my_review"(uuid, text, text) from public, anon;
 grant execute on function "api"."my_review"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."review_queue"(tenant uuid, status text default 'pending', page_size integer default 50, before timestamptz default null, subject_type text default null, subject_id text default null, statuses text[] default null)
+create or replace function "api"."review_queue"(tenant uuid, status text default 'pending', page_size integer default 50, before timestamptz default null, before_id uuid default null, subject_type text default null, subject_id text default null, statuses text[] default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."review_queue"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."review_queue"(uuid, text, integer, timestamptz, text, text, text[]) from public, anon;
-grant execute on function "api"."review_queue"(uuid, text, integer, timestamptz, text, text, text[]) to authenticated, service_role;
+as $$ select "better_supabase"."review_queue"($1, $2, $3, $4, $5, $6, $7, $8) $$;
+revoke execute on function "api"."review_queue"(uuid, text, integer, timestamptz, uuid, text, text, text[]) from public, anon;
+grant execute on function "api"."review_queue"(uuid, text, integer, timestamptz, uuid, text, text, text[]) to authenticated, service_role;
 
 create or replace function "api"."review_summary"(tenant uuid, subject_type text, subject_ids text[])
 returns jsonb
@@ -3384,7 +3432,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:96a1e46026221803e496a155794d0c504c231306a2c9107a4e725400cb00be58
+-- @bsb-hash sha256:ee0cb5af7fcf52ab2c0f2365980e2eac5676b5ba16a1bb6815adb700ce18f818
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3409,7 +3457,7 @@ alter table "better_supabase"."reviews" add column if not exists "published_at" 
 alter table "better_supabase"."reviews" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."reviews" add column if not exists "updated_at" timestamptz not null default now();
 create index if not exists "reviews_subject_idx" on "better_supabase"."reviews" ("tenant_id", "subject_type", "subject_id", "status", "created_at" desc);
-create index if not exists "reviews_queue_idx" on "better_supabase"."reviews" ("tenant_id", "status", "created_at" desc);
+create index if not exists "reviews_queue_idx" on "better_supabase"."reviews" ("tenant_id", "status", "created_at" desc, "id" desc);
 create index if not exists "reviews_author_idx" on "better_supabase"."reviews" ("author_id");
 create unique index if not exists "bsb_reviews_author_key" on "better_supabase"."reviews" ("tenant_id", "subject_type", "subject_id", "author_id");
 alter table "better_supabase"."reviews" enable row level security;
@@ -3694,6 +3742,9 @@ as $$
 declare
   v_row "better_supabase"."reviews"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."reviews" x where x."id" = reject_review.review_id for update;
   if not found then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
@@ -3754,8 +3805,10 @@ grant execute on function "better_supabase"."reply_to_review"(uuid, text) to aut
 
 -- A subject's published reviews, newest first, for anyone who can read the
 -- subject (anonymous visitors for a public storefront's products). Author
--- ids stay hidden; mine marks the caller's own review.
-create or replace function "better_supabase"."list_reviews"(tenant uuid, subject_type text, subject_id text, page_size integer default 20, before timestamptz default null, rating integer default null, verified boolean default null)
+-- ids stay hidden; mine marks the caller's own review. before and before_id
+-- (the last review's publishedAt and id) page back.
+
+create or replace function "better_supabase"."list_reviews"(tenant uuid, subject_type text, subject_id text, page_size integer default 20, before timestamptz default null, before_id uuid default null, rating integer default null, verified boolean default null)
 returns jsonb
 language plpgsql
 stable
@@ -3775,7 +3828,7 @@ begin
     from "better_supabase"."reviews" x
     where x."tenant_id" = list_reviews.tenant and x."subject_type" = list_reviews.subject_type
       and x."subject_id" = list_reviews.subject_id and x."status" = 'published'
-      and (list_reviews.before is null or x."published_at" < list_reviews.before)
+      and (list_reviews.before is null or (x."published_at", x."id") < (list_reviews.before, coalesce(list_reviews.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and (list_reviews.rating is null or x."rating" = list_reviews.rating)
       and (list_reviews.verified is null or x."verified" = list_reviews.verified)
     order by x."published_at" desc, x."id" desc
@@ -3784,14 +3837,14 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_reviews"(uuid, text, text, integer, timestamptz, integer, boolean) from public;
-grant execute on function "better_supabase"."list_reviews"(uuid, text, text, integer, timestamptz, integer, boolean) to anon, authenticated, service_role;
+revoke execute on function "better_supabase"."list_reviews"(uuid, text, text, integer, timestamptz, uuid, integer, boolean) from public;
+grant execute on function "better_supabase"."list_reviews"(uuid, text, text, integer, timestamptz, uuid, integer, boolean) to anon, authenticated, service_role;
 
 -- A subject's published reviews as a keyset page, newest first (ADR 1077), for
 -- anyone who can read the subject. filters must hold subjectType and
 -- subjectId, and may hold rating and verified (each a value or a list),
 -- search, sort (publishedAt, rating), direction, facet, count, limit, after,
--- offset, paged, total, totalCap. Author ids stay hidden.
+-- paged, total, totalCap. Author ids stay hidden.
 create or replace function "better_supabase"."page_reviews"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -3807,7 +3860,6 @@ declare
   v_subject_type text := nullif(case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then v_filters #>> '{subjectType,0}' else v_filters ->> 'subjectType' end, '');
   v_subject_id text := nullif(case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then v_filters #>> '{subjectId,0}' else v_filters ->> 'subjectId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 20), 1), 100);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -3827,8 +3879,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."review_subject_readable"(page_reviews.tenant, v_subject_type, v_subject_id)) then
     raise exception 'not allowed to read this record''s reviews' using errcode = '42501', hint = 'REVIEW_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'REVIEW_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'REVIEW_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('rating', 'verified') then
@@ -3895,7 +3947,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", x."created_at") asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -3919,7 +3971,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at"), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", x."created_at") desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'publishedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3943,7 +3995,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", x."created_at") asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'publishedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3967,7 +4019,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at"), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", x."created_at") desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'rating' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3991,7 +4043,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (x."rating" >= (v_after ->> 0)::integer and ((x."rating" > (v_after ->> 0)::integer) or (x."rating" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."rating" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'rating' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4015,7 +4067,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (x."rating", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."rating" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -4089,9 +4141,10 @@ grant execute on function "better_supabase"."my_review"(uuid, text, text) to aut
 
 -- Reviews for moderators, newest first: pending by default. statuses is a list
 -- of statuses and matches a review in any of them (ADR 1077); an empty list
--- leaves the status off, and it combines with status by and.
+-- leaves the status off, and it combines with status by and. before and
+-- before_id (the last review's createdAt and id) page back.
 
-create or replace function "better_supabase"."review_queue"(tenant uuid, status text default 'pending', page_size integer default 50, before timestamptz default null, subject_type text default null, subject_id text default null, statuses text[] default null)
+create or replace function "better_supabase"."review_queue"(tenant uuid, status text default 'pending', page_size integer default 50, before timestamptz default null, before_id uuid default null, subject_type text default null, subject_id text default null, statuses text[] default null)
 returns jsonb
 language plpgsql
 stable
@@ -4114,15 +4167,15 @@ begin
       and (coalesce(cardinality(review_queue.statuses), 0) = 0 or x."status" in (select better_supabase.try_column_type(s, (null::"better_supabase"."reviews")."status") from unnest(review_queue.statuses) s))
       and (review_queue.subject_type is null or x."subject_type" = review_queue.subject_type)
       and (review_queue.subject_id is null or x."subject_id" = review_queue.subject_id)
-      and (review_queue.before is null or x."created_at" < review_queue.before)
+      and (review_queue.before is null or (x."created_at", x."id") < (review_queue.before, coalesce(review_queue.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by x."created_at" desc, x."id" desc
     limit least(greatest(coalesce(review_queue.page_size, 50), 1), 200)
   ) q;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."review_queue"(uuid, text, integer, timestamptz, text, text, text[]) from public, anon;
-grant execute on function "better_supabase"."review_queue"(uuid, text, integer, timestamptz, text, text, text[]) to authenticated, service_role;
+revoke execute on function "better_supabase"."review_queue"(uuid, text, integer, timestamptz, uuid, text, text, text[]) from public, anon;
+grant execute on function "better_supabase"."review_queue"(uuid, text, integer, timestamptz, uuid, text, text, text[]) to authenticated, service_role;
 
 -- The rating aggregate of up to 200 subjects of one type, as
 -- { subjectId: { count, average, histogram } }, for the subjects the caller
@@ -4146,6 +4199,13 @@ as $$
 $$;
 revoke execute on function "better_supabase"."review_summary"(uuid, text, text[]) from public;
 grant execute on function "better_supabase"."review_summary"(uuid, text, text[]) to anon, authenticated, service_role;
+
+create trigger bsb_updated_at before update on "better_supabase"."reviews"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."review_stats"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
@@ -4172,7 +4232,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews
 -- @bsb-block reviews@2 managed
--- @bsb-hash sha256:da8051e8bd19441b6e45ff60af879d6ca7433d497a99dc32206f88cd5bb786a9
+-- @bsb-hash sha256:4dc478365f14b2319b3e928fe0a8a4436afb5382913fb8c82b4eb10b07633e3d
 -- Ratings and reviews of catalog products and other subjects: one per user and subject, verified against paid orders, moderated before or after publishing through the moderation block, with a per-subject aggregate public storefronts can read.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4199,7 +4259,7 @@ create table "better_supabase"."reviews" (
   unique ("org_id", "subject_type", "subject_id", "author_id")
 );
 create index "reviews_subject_idx" on "better_supabase"."reviews" ("org_id", "subject_type", "subject_id", "status", "created_at" desc);
-create index "reviews_queue_idx" on "better_supabase"."reviews" ("org_id", "status", "created_at" desc);
+create index "reviews_queue_idx" on "better_supabase"."reviews" ("org_id", "status", "created_at" desc, "id" desc);
 create index "reviews_author_idx" on "better_supabase"."reviews" ("author_id");
 alter table "better_supabase"."reviews" enable row level security;
 revoke all on "better_supabase"."reviews" from public, anon, authenticated;
@@ -4486,6 +4546,9 @@ as $$
 declare
   v_row "better_supabase"."reviews"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   select * into v_row from "better_supabase"."reviews" x where x."id" = reject_review.review_id for update;
   if not found then
     raise exception 'review not found' using errcode = 'P0002', hint = 'REVIEW_NOT_FOUND';
@@ -4546,8 +4609,10 @@ grant execute on function "better_supabase"."reply_to_review"(uuid, text) to aut
 
 -- A subject's published reviews, newest first, for anyone who can read the
 -- subject (anonymous visitors for a public storefront's products). Author
--- ids stay hidden; mine marks the caller's own review.
-create or replace function "better_supabase"."list_reviews"(tenant uuid, subject_type text, subject_id text, page_size integer default 20, before timestamptz default null, rating integer default null, verified boolean default null)
+-- ids stay hidden; mine marks the caller's own review. before and before_id
+-- (the last review's publishedAt and id) page back.
+
+create or replace function "better_supabase"."list_reviews"(tenant uuid, subject_type text, subject_id text, page_size integer default 20, before timestamptz default null, before_id uuid default null, rating integer default null, verified boolean default null)
 returns jsonb
 language plpgsql
 stable
@@ -4567,7 +4632,7 @@ begin
     from "better_supabase"."reviews" x
     where x."org_id" = list_reviews.tenant and x."subject_type" = list_reviews.subject_type
       and x."subject_id" = list_reviews.subject_id and x."status" = 'published'
-      and (list_reviews.before is null or x."published_at" < list_reviews.before)
+      and (list_reviews.before is null or (x."published_at", x."id") < (list_reviews.before, coalesce(list_reviews.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and (list_reviews.rating is null or x."rating" = list_reviews.rating)
       and (list_reviews.verified is null or x."verified" = list_reviews.verified)
     order by x."published_at" desc, x."id" desc
@@ -4576,14 +4641,14 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_reviews"(uuid, text, text, integer, timestamptz, integer, boolean) from public;
-grant execute on function "better_supabase"."list_reviews"(uuid, text, text, integer, timestamptz, integer, boolean) to anon, authenticated, service_role;
+revoke execute on function "better_supabase"."list_reviews"(uuid, text, text, integer, timestamptz, uuid, integer, boolean) from public;
+grant execute on function "better_supabase"."list_reviews"(uuid, text, text, integer, timestamptz, uuid, integer, boolean) to anon, authenticated, service_role;
 
 -- A subject's published reviews as a keyset page, newest first (ADR 1077), for
 -- anyone who can read the subject. filters must hold subjectType and
 -- subjectId, and may hold rating and verified (each a value or a list),
 -- search, sort (publishedAt, rating), direction, facet, count, limit, after,
--- offset, paged, total, totalCap. Author ids stay hidden.
+-- paged, total, totalCap. Author ids stay hidden.
 create or replace function "better_supabase"."page_reviews"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -4599,7 +4664,6 @@ declare
   v_subject_type text := nullif(case when jsonb_typeof(v_filters -> 'subjectType') = 'array' then v_filters #>> '{subjectType,0}' else v_filters ->> 'subjectType' end, '');
   v_subject_id text := nullif(case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then v_filters #>> '{subjectId,0}' else v_filters ->> 'subjectId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 20), 1), 100);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -4619,8 +4683,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."review_subject_readable"(page_reviews.tenant, v_subject_type, v_subject_id)) then
     raise exception 'not allowed to read this record''s reviews' using errcode = '42501', hint = 'REVIEW_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'REVIEW_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'REVIEW_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('rating', 'verified') then
@@ -4687,7 +4751,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", x."created_at") asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -4711,7 +4775,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at"), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", x."created_at") desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'publishedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4735,7 +4799,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at") >= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", x."created_at") > (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", x."created_at") = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", x."created_at") asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'publishedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4759,7 +4823,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (coalesce(x."published_at", x."created_at"), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", x."created_at") desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'rating' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4783,7 +4847,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (x."rating" >= (v_after ->> 0)::integer and ((x."rating" > (v_after ->> 0)::integer) or (x."rating" = (v_after ->> 0)::integer and x."id" < (v_after ->> 1)::uuid))))
       order by x."rating" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'rating' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4807,7 +4871,7 @@ begin
         and (v_search is null or coalesce(x."title", '') ilike v_search or coalesce(x."body", '') ilike v_search)
         and (v_after is null or (x."rating", x."id") < ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."rating" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -4881,9 +4945,10 @@ grant execute on function "better_supabase"."my_review"(uuid, text, text) to aut
 
 -- Reviews for moderators, newest first: pending by default. statuses is a list
 -- of statuses and matches a review in any of them (ADR 1077); an empty list
--- leaves the status off, and it combines with status by and.
+-- leaves the status off, and it combines with status by and. before and
+-- before_id (the last review's createdAt and id) page back.
 
-create or replace function "better_supabase"."review_queue"(tenant uuid, status text default 'pending', page_size integer default 50, before timestamptz default null, subject_type text default null, subject_id text default null, statuses text[] default null)
+create or replace function "better_supabase"."review_queue"(tenant uuid, status text default 'pending', page_size integer default 50, before timestamptz default null, before_id uuid default null, subject_type text default null, subject_id text default null, statuses text[] default null)
 returns jsonb
 language plpgsql
 stable
@@ -4906,15 +4971,15 @@ begin
       and (coalesce(cardinality(review_queue.statuses), 0) = 0 or x."status" in (select s from unnest(review_queue.statuses) s))
       and (review_queue.subject_type is null or x."subject_type" = review_queue.subject_type)
       and (review_queue.subject_id is null or x."subject_id" = review_queue.subject_id)
-      and (review_queue.before is null or x."created_at" < review_queue.before)
+      and (review_queue.before is null or (x."created_at", x."id") < (review_queue.before, coalesce(review_queue.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by x."created_at" desc, x."id" desc
     limit least(greatest(coalesce(review_queue.page_size, 50), 1), 200)
   ) q;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."review_queue"(uuid, text, integer, timestamptz, text, text, text[]) from public, anon;
-grant execute on function "better_supabase"."review_queue"(uuid, text, integer, timestamptz, text, text, text[]) to authenticated, service_role;
+revoke execute on function "better_supabase"."review_queue"(uuid, text, integer, timestamptz, uuid, text, text, text[]) from public, anon;
+grant execute on function "better_supabase"."review_queue"(uuid, text, integer, timestamptz, uuid, text, text, text[]) to authenticated, service_role;
 
 -- The rating aggregate of up to 200 subjects of one type, as
 -- { subjectId: { count, average, histogram } }, for the subjects the caller
@@ -4938,6 +5003,13 @@ as $$
 $$;
 revoke execute on function "better_supabase"."review_summary"(uuid, text, text[]) from public;
 grant execute on function "better_supabase"."review_summary"(uuid, text, text[]) to anon, authenticated, service_role;
+
+create trigger bsb_updated_at before update on "better_supabase"."reviews"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."review_stats"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_109_reviews.sql
 -- better-supabase module: reviews

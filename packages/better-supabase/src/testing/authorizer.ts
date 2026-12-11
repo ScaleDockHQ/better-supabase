@@ -208,7 +208,12 @@ export function testAuthorizer<Ref>(
 
           const forgedContext = await authorizer.evaluate({
             ...plainRequest,
-            context: { ...plainRequest.context, ...FORGED },
+            // SAFETY: the forged keys are wrong on purpose; an authorizer must
+            // decide from the subject whatever the context holds.
+            context: {
+              ...plainRequest.context,
+              ...FORGED,
+            } as AuthorizationRequest["context"],
           });
 
           const forgedInput = await authorizer.evaluate(writeFor(permission));

@@ -52,7 +52,9 @@ select is(
 select is(
   (api.ai_usage_by_user('00000000-0000-4000-8000-000000000001') -> 0)
     - 'last_run_at' - 'user_id',
-  '{"runs":2,"failed":1,"input_tokens":100,"output_tokens":20,"cached_input_tokens":40,"cost_micro_usd":3000}'::jsonb,
+  -- cached_input_tokens became cache_read_tokens (the old usage key still counts),
+  -- next to cache_write_tokens and reasoning_tokens.
+  '{"runs":2,"failed":1,"input_tokens":100,"output_tokens":20,"cache_read_tokens":40,"cache_write_tokens":0,"reasoning_tokens":0,"cost_micro_usd":3000}'::jsonb,
   'tokens and cost add up, and a usage key that is not a number counts as zero'
 );
 

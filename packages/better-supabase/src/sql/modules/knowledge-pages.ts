@@ -93,7 +93,7 @@ export function knowledgeDocumentPage(
   return `-- The documents the caller can read in a tenant as a keyset page (ADR 1077).
 -- filters is { collectionId (one uuid), scopeId (one uuid), subjectType, subjectId,
 -- scope (a value or a list), status (a value or a list), search (title), sort
--- (createdAt, title), direction, facet, count, limit, after, offset, paged,
+-- (createdAt, title), direction, facet, count, limit, after, paged,
 -- total, totalCap }. With a collection, its documents, system ones included.
 create or replace function ${fn("page_knowledge_documents")}(tenant ${deps.id}, filters jsonb default '{}')
 returns jsonb

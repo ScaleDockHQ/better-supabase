@@ -34,16 +34,21 @@ describe("damUsageRightsToOdrl", () => {
         }),
       ],
       {
+        uid: "https://brand.example/assets/n/policy",
         assigner: "https://brand.example",
         target: "https://cdn.example/a.jpg",
       },
     );
 
-    expect(policy["@context"]).toBe(ODRL_CONTEXT);
-    expect(policy.type).toBe("Set");
-    expect(policy.uid).toBe("urn:uuid:r-1");
-    expect(policy.permission).toHaveLength(1);
-    expect(policy.permission[0]?.constraint).toEqual([
+    if (!policy.ok) {
+      throw new Error(policy.error.message);
+    }
+
+    expect(policy.data["@context"]).toBe(ODRL_CONTEXT);
+    expect(policy.data.type).toBe("Set");
+    expect(policy.data.uid).toBe("https://brand.example/assets/n/policy");
+    expect(policy.data.permission).toHaveLength(1);
+    expect(policy.data.permission[0].constraint).toEqual([
       {
         leftOperand: "dateTime",
         operator: "gteq",
@@ -59,7 +64,7 @@ describe("damUsageRightsToOdrl", () => {
     ]);
   });
 
-  it("writes an empty set for no active rights and maps the assignee", () => {
+  it("refuses a policy with no active right and maps the assignee", () => {
     const none = damUsageRightsToOdrl([], {
       assigner: "a",
       target: "t",
@@ -67,14 +72,15 @@ describe("damUsageRightsToOdrl", () => {
     });
 
     const mapped = damUsageRightsToOdrl([right({ licensee: "acme" })], {
+      uid: "urn:x",
       assigner: "a",
       target: "t",
       assignee: (name) => `https://licensees.example/${name}`,
       action: "distribute",
     });
 
-    expect(none.permission).toEqual([]);
-    expect(mapped.permission[0]).toMatchObject({
+    expect(!none.ok && none.error.hint).toBe("DAM_NO_ACTIVE_RIGHT");
+    expect(mapped.ok && mapped.data.permission[0]).toMatchObject({
       assignee: "https://licensees.example/acme",
       action: "distribute",
     });

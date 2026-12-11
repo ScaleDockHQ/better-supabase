@@ -3,7 +3,13 @@ import type { RequiredTenantOption } from "../../core/entity-list.ts";
 import type { DbError } from "../../core/errors.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { AiMessagePart } from "../ai-chat/message.ts";
-import type { AiFile, AiFiles, AiFilesOptions, StorageReply } from "./types.ts";
+import type {
+  AiFile,
+  AiFileC2paStatus,
+  AiFiles,
+  AiFilesOptions,
+  StorageReply,
+} from "./types.ts";
 
 import {
   allWithFields,
@@ -16,6 +22,7 @@ import { entityList, tenantOrOption } from "../../core/entity-list.ts";
 import { dbError } from "../../core/errors.ts";
 import { AsyncResult, err, ok } from "../../core/result.ts";
 import { fromStorageError } from "../../storage/errors.ts";
+import { c2paReaderOf, getC2paManifest } from "../dam/c2pa.ts";
 import {
   applyTemporal,
   blockCall,
@@ -28,6 +35,11 @@ import {
 } from "../shared.ts";
 import { claimsUploads, claimUpload } from "../upload-claim.ts";
 import { fileListSurface } from "./lists.ts";
+import {
+  IPTC_SOURCE_TYPE,
+  provenanceOf,
+  TRAINED_ALGORITHMIC_MEDIA,
+} from "./provenance.ts";
 import {
   documentOf,
   fileOf,
@@ -44,6 +56,7 @@ export type {
   AiDocumentWithContent,
   AiFile,
   AiFileBucket,
+  AiFileC2paStatus,
   AiFiles,
   AiFileSource,
   AiFilesOptions,
@@ -195,6 +208,80 @@ export function createAiFiles<
         : Promise.resolve(err(notReady())),
     );
 
+  const tooLarge = (): DbError =>
+    dbError("invalid_request", "The file is larger than maxBytes", {
+      hint: "AI_FILE_TOO_LARGE",
+    });
+
+  const readBytes = (
+    row: AiFile & F,
+  ): AsyncResult<{ readonly file: AiFile & F; readonly data: Uint8Array }> =>
+    AsyncResult.from(async () => {
+      if (row.status !== "ready") {
+        return err(notReady());
+      }
+
+      if (row.size > maxBytes) {
+        return err(tooLarge());
+      }
+
+      const blob = await stored(
+        options.storage.from(row.bucket).download(row.path),
+      );
+
+      if (!blob.ok) {
+        return err(blob.error);
+      }
+
+      if (blob.data.size > maxBytes) {
+        return err(tooLarge());
+      }
+
+      return ok({
+        file: row,
+        data: new Uint8Array(await blob.data.arrayBuffer()),
+      });
+    });
+
+  const setProvenance = (
+    fileId: string,
+    provenance: {
+      readonly aiGenerated: boolean;
+      readonly digitalSourceType: string | undefined;
+      readonly c2paStatus?: AiFileC2paStatus;
+    },
+  ): AsyncResult<AiFile & F> =>
+    service(
+      "set_ai_file_provenance",
+      {
+        file_id: fileId,
+        ai_generated: provenance.aiGenerated,
+        digital_source_type: provenance.digitalSourceType ?? null,
+        c2pa_status: provenance.c2paStatus ?? null,
+      },
+      (value) => value,
+    ).andThen(found);
+
+  /** Reads the C2PA manifest of a ready upload that no reader read yet. */
+  const reader =
+    options.c2pa === undefined ? undefined : c2paReaderOf(options.c2pa);
+
+  const readProvenance = (row: AiFile & F): AsyncResult<AiFile & F> => {
+    if (
+      reader === undefined ||
+      row.status !== "ready" ||
+      row.c2paStatus !== undefined
+    ) {
+      return AsyncResult.ok(row);
+    }
+
+    return readBytes(row)
+      .andThen(({ data }) =>
+        getC2paManifest(reader, { bytes: data, mimeType: row.mediaType }),
+      )
+      .andThen((reading) => setProvenance(row.id, provenanceOf(reading)));
+  };
+
   const filePages = entityList<
     readonly [unknown, AiFile],
     RequiredTenantOption
@@ -253,11 +340,9 @@ export function createAiFiles<
           ),
       confirm: ({ fileId, sha256 }) => {
         const confirmed = () =>
-          call(
-            "confirm_ai_file",
-            { file_id: fileId, sha256 },
-            (value) => value,
-          ).andThen(typed);
+          call("confirm_ai_file", { file_id: fileId, sha256 }, (value) => value)
+            .andThen(typed)
+            .andThen(readProvenance);
 
         return claimsUploads(options.storage)
           ? get(fileId).andThen((row) =>
@@ -278,41 +363,23 @@ export function createAiFiles<
           ),
         ).andThen((rows) => allWithFields(fields, rows)),
       sign,
-      read: (file) =>
-        fileFrom(file).andThen(async (row) => {
-          if (row.status !== "ready") {
-            return err(notReady());
-          }
+      read: (file) => fileFrom(file).andThen(readBytes),
+      markGenerated: ({ fileId, digitalSourceType }) => {
+        const sourceType = digitalSourceType ?? TRAINED_ALGORITHMIC_MEDIA;
 
-          if (row.size > maxBytes) {
-            return err(
-              dbError("invalid_request", "The file is larger than maxBytes", {
-                hint: "AI_FILE_TOO_LARGE",
-              }),
+        return IPTC_SOURCE_TYPE.test(sourceType)
+          ? setProvenance(fileId, {
+              aiGenerated: true,
+              digitalSourceType: sourceType,
+            })
+          : AsyncResult.err(
+              dbError(
+                "invalid_input",
+                "digitalSourceType must be an IPTC digital source type URI",
+                { hint: "AI_FILE_SOURCE_TYPE" },
+              ),
             );
-          }
-
-          const blob = await stored(
-            options.storage.from(row.bucket).download(row.path),
-          );
-
-          if (!blob.ok) {
-            return err(blob.error);
-          }
-
-          if (blob.data.size > maxBytes) {
-            return err(
-              dbError("invalid_request", "The file is larger than maxBytes", {
-                hint: "AI_FILE_TOO_LARGE",
-              }),
-            );
-          }
-
-          return ok({
-            file: row,
-            data: new Uint8Array(await blob.data.arrayBuffer()),
-          });
-        }),
+      },
       remove: (fileId) =>
         call("delete_ai_file", { file_id: fileId }, (value) => value).andThen(
           async (value) => {

@@ -12,6 +12,7 @@ import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { reorderJson } from "./inventory-reads.ts";
 import { variantReorderJoin, variantReorderJson } from "./inventory-reorder.ts";
 import { columns, locationsOf } from "./inventory-stock.ts";
+import { MIN_UUID } from "./keyset.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 
 /** Days before a lot's expiry date that it counts as `soon`. */
@@ -40,11 +41,12 @@ export function inventoryPages(ctx: BlockSqlContext): string {
 
   const levelId = `x.${lv("variant")}::text || ':' || x.${lv("location")}::text`;
 
-  const levelIdKey = {
-    expr: `(${levelId})`,
-    dir: "asc",
-    type: "text",
-  } as const;
+  // The level's key, variant then location, as a row: a text join of the two
+  // would order and compare as text, not as the pair.
+  const levelIdKeys = [
+    { expr: `x.${lv("variant")}`, dir: "asc", type: "uuid" },
+    { expr: `x.${lv("location")}`, dir: "asc", type: "uuid" },
+  ] as const;
 
   const levelJson = `jsonb_build_object(
       'id', ${levelId},
@@ -71,21 +73,18 @@ export function inventoryPages(ctx: BlockSqlContext): string {
     ],
     keys: [
       { expr: `x.${lv("available")}`, dir: "asc", type: "numeric" },
-      levelIdKey,
+      ...levelIdKeys,
     ],
     sorts: {
       available: [
         { expr: `x.${lv("available")}`, dir: "asc", type: "numeric" },
-        levelIdKey,
+        ...levelIdKeys,
       ],
       onHand: [
         { expr: `x.${lv("onHand")}`, dir: "desc", type: "numeric" },
-        levelIdKey,
+        ...levelIdKeys,
       ],
-      variantId: [
-        { expr: `x.${lv("variant")}::text`, dir: "asc", type: "text" },
-        levelIdKey,
-      ],
+      variantId: levelIdKeys,
     },
     facets: { status: levelStatus, locationId: `x.${lv("location")}::text` },
     rowJson: levelJson,
@@ -185,7 +184,13 @@ export function inventoryPages(ctx: BlockSqlContext): string {
 
   const lotExpiry = `case when x.lot_expires_on is null then 'none' when x.lot_expires_on < current_date then 'expired' when x.lot_expires_on <= current_date + ${String(EXPIRY_SOON_DAYS)} then 'soon' else 'later' end`;
 
-  const lotIdKey = { expr: `(${lotId})`, dir: "asc", type: "text" } as const;
+  // The bucket's key, lot, location and bin, as a row; a missing bin sorts as
+  // the nil uuid so the comparison never meets a null.
+  const lotIdKeys = [
+    { expr: "x.lot_pk", dir: "asc", type: "uuid" },
+    { expr: `x.${k("location")}`, dir: "asc", type: "uuid" },
+    { expr: `coalesce(x.${k("bin")}, ${MIN_UUID})`, dir: "asc", type: "uuid" },
+  ] as const;
 
   const lotKeys = [
     {
@@ -193,7 +198,7 @@ export function inventoryPages(ctx: BlockSqlContext): string {
       dir: "asc",
       type: "date",
     },
-    lotIdKey,
+    ...lotIdKeys,
   ] as const;
 
   const lotRow = `jsonb_build_object('id', ${lotId}, 'lotId', x.lot_pk, 'code', x.lot_code, 'variantId', x.lot_variant, 'locationId', x.${k("location")}, 'binId', x.${k("bin")}, 'expiresOn', x.lot_expires_on, 'onHand', x.${k("onHand")}::text, 'expiry', ${lotExpiry})`;
@@ -214,9 +219,12 @@ export function inventoryPages(ctx: BlockSqlContext): string {
       expiresOn: lotKeys,
       onHand: [
         { expr: `x.${k("onHand")}`, dir: "desc", type: "numeric" },
-        lotIdKey,
+        ...lotIdKeys,
       ],
-      code: [{ expr: `lower(x.lot_code)`, dir: "asc", type: "text" }, lotIdKey],
+      code: [
+        { expr: `lower(x.lot_code)`, dir: "asc", type: "text" },
+        ...lotIdKeys,
+      ],
     },
     facets: { expiry: lotExpiry, locationId: `x.${k("location")}::text` },
     rowJson: lotRow,
@@ -336,7 +344,7 @@ export function inventoryPages(ctx: BlockSqlContext): string {
       options: ListTemplateOptions,
     ): string => `
 -- ${what} (ADR 1077). Row security decides what the caller sees. filters is
--- { ${filters}, search, sort, direction, facet, count, limit, after, offset,
+-- { ${filters}, search, sort, direction, facet, count, limit, after,
 -- paged, total, totalCap }.
 create or replace function ${fn(name)}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb
@@ -385,7 +393,7 @@ ${userGrant(`${fn(name)}(${ctx.idType}, jsonb)`)}
 -- Row security decides what the caller sees. filters is { status (in_stock,
 -- low, out), variantId, locationId (each a value or a list), search (a variant
 -- or location id), sort (available, onHand, variantId), direction, facet,
--- count, limit, after, offset, paged, total, totalCap }.
+-- count, limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_inventory_levels")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -435,7 +443,7 @@ ${userGrant(`${fn("get_inventory_level")}(text)`)}
 -- security decides what the caller sees. filters is { kind, variantId,
 -- productId, locationId, binId, lotId, documentType, documentId (each a value
 -- or a list), search (the kind or the document id), sort (effectiveAt,
--- quantity), direction, facet, count, limit, after, offset, paged, total,
+-- quantity), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function ${fn("page_inventory_movements")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb
@@ -487,7 +495,7 @@ ${userGrant(`${fn("get_inventory_movement")}(uuid)`)}
 -- bin, soonest expiry first (ADR 1077). Needs inventory.read. filters is
 -- { expiry (expired, soon, later, none), variantId, locationId (each a value
 -- or a list), search (the lot code), sort (expiresOn, onHand, code),
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_inventory_lots")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

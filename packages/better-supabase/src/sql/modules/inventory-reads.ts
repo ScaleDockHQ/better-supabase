@@ -3,7 +3,11 @@ import type { BlockSqlContext } from "../context.ts";
 import type { BlockSqlRead } from "../reads.ts";
 
 import { declareRead } from "../reads.ts";
-import { userGrant } from "../shared.ts";
+import { fail, userGrant } from "../shared.ts";
+
+/** The raise for an invalid argument of a movement list. */
+const invalid = (message: string): string =>
+  fail("INVENTORY_INVALID", message, "22023");
 
 // A local accessor, not inventory-stock's: the block client imports this file
 // for its read shapes and would carry the stock functions along.
@@ -282,14 +286,29 @@ as $$
 $$;
 ${userGrant(`${ctx.fn("inventory_status_counts")}(${ctx.idType})`)}
 
-create or replace function ${ctx.fn("list_inventory_movements")}(tenant ${ctx.idType}, variant uuid default null, location uuid default null, bin uuid default null, lot uuid default null, document_type text default null, document_id text default null, row_limit integer default 50, row_offset integer default 0)
+-- The stock movements, newest first. after is the id of the last movement of
+-- the previous page, and the page continues strictly after it (keyset, no
+-- offset).
+drop function if exists ${ctx.fn("list_inventory_movements")}(${ctx.idType}, uuid, uuid, uuid, uuid, text, text, integer, integer);
+create or replace function ${ctx.fn("list_inventory_movements")}(tenant ${ctx.idType}, variant uuid default null, location uuid default null, bin uuid default null, lot uuid default null, document_type text default null, document_id text default null, row_limit integer default 50, after uuid default null)
 returns jsonb
-language sql
+language plpgsql
 stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object(
+declare
+  v_at timestamptz;
+begin
+  if list_inventory_movements.after is not null then
+    select y.${tx("effectiveAt")} into v_at from ${transactions} y
+    where y.${tx("tenant")} = list_inventory_movements.tenant and y.${tx("id")} = list_inventory_movements.after
+      and y.${tx("kind")} like 'stock.%';
+    if not found then
+      ${invalid("after is the id of the last movement of the previous page")}
+    end if;
+  end if;
+  return (select coalesce(jsonb_agg(jsonb_build_object(
     'id', x.${tx("id")},
     'kind', x.${tx("kind")},
     'variantId', x.${tx("metadata")} ->> 'variantId',
@@ -300,7 +319,7 @@ as $$
     'documentType', x.${tx("referenceType")},
     'documentId', x.${tx("referenceId")},
     'effectiveAt', x.${tx("effectiveAt")}
-  )), '[]'::jsonb)
+  ) order by x.${tx("effectiveAt")} desc, x.${tx("id")}), '[]'::jsonb)
   from (
     select *
     from ${transactions} y
@@ -312,12 +331,14 @@ as $$
       and (list_inventory_movements.lot is null or y.${tx("metadata")} ->> 'lotId' = list_inventory_movements.lot::text)
       and (list_inventory_movements.document_type is null or y.${tx("referenceType")} = list_inventory_movements.document_type)
       and (list_inventory_movements.document_id is null or y.${tx("referenceId")} = list_inventory_movements.document_id)
+      and (list_inventory_movements.after is null or (y.${tx("effectiveAt")} <= v_at and (
+        y.${tx("effectiveAt")} < v_at or y.${tx("id")} > list_inventory_movements.after)))
     order by y.${tx("effectiveAt")} desc, y.${tx("id")}
     limit least(greatest(coalesce(list_inventory_movements.row_limit, 50), 0), 200)
-    offset greatest(coalesce(list_inventory_movements.row_offset, 0), 0)
-  ) x
+  ) x);
+end;
 $$;
-${userGrant(`${ctx.fn("list_inventory_movements")}(${ctx.idType}, uuid, uuid, uuid, uuid, text, text, integer, integer)`)}
+${userGrant(`${ctx.fn("list_inventory_movements")}(${ctx.idType}, uuid, uuid, uuid, uuid, text, text, integer, uuid)`)}
 `;
 }
 

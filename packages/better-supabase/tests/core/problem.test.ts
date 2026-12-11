@@ -8,7 +8,10 @@ import {
 } from "../../src/core/errors.ts";
 import {
   fromProblem,
+  methodNotAllowed,
+  problemNotFound,
   problemResponse,
+  statusProblem,
   toProblem,
 } from "../../src/core/problem.ts";
 
@@ -44,9 +47,16 @@ describe("a setup error from a block function", () => {
       hint: "ACCOUNTING_JOURNAL_NOT_FOUND",
     });
     expect(problemResponse(error).status).toBe(409);
-    expect(toProblem(error).type).toBe(
-      "https://bettersupabase.com/problems/configuration",
-    );
+    expect(toProblem(error)).toMatchObject({
+      type: "https://bettersupabase.com/problems/accounting-journal-not-found",
+      title: "Setup incomplete",
+      code: "ACCOUNTING_JOURNAL_NOT_FOUND",
+      detail:
+        "the organization has no journal of the type this document books in",
+    });
+    expect(toProblem(error)).not.toHaveProperty("hint");
+    expect(toProblem(error)).not.toHaveProperty("sqlstate");
+    expect(toProblem(error, { expose: true }).sqlstate).toBe("BSCFG");
   });
 });
 
@@ -77,9 +87,10 @@ describe("rate_limited", () => {
     expect(response.headers.get("retry-after")).toBe("12");
     const problem = toProblem(error);
     expect(problem).toMatchObject({
-      type: "about:blank",
-      title: "Too Many Requests",
+      type: "https://iana.org/assignments/http-problem-types#quota-exceeded",
+      title: "Quota Exceeded",
       retryAfter: 12,
+      detail: "Too many requests. Retry in 12 seconds.",
     });
     expect(fromProblem(await response.json())).toMatchObject({
       kind: "rate_limited",
@@ -127,11 +138,15 @@ describe("quota_exceeded", () => {
     expect(response.status).toBe(429);
     expect(response.headers.get("retry-after")).toBe("3600");
     expect(toProblem(error)).toMatchObject({
-      type: "https://bettersupabase.com/problems/quota-exceeded",
-      title: "Quota exceeded",
+      type: "https://iana.org/assignments/http-problem-types#quota-exceeded",
+      title: "Quota Exceeded",
+      code: "QUOTA_EXCEEDED",
+      "violated-policies": ["api_calls"],
       meter: "api_calls",
       limit: 1000,
     });
+    expect(response.headers.get("ratelimit")).toBe('"api_calls";r=0;t=3600');
+    expect(response.headers.get("ratelimit-policy")).toBe('"api_calls";q=1000');
     expect(fromProblem(await response.json())).toMatchObject({
       kind: "quota_exceeded",
       meter: "api_calls",
@@ -218,6 +233,129 @@ describe("invalid_input fields", () => {
   it("leaves the member out when the error names no field", () => {
     expect(toProblem(dbError("invalid_input", "Bad"))).not.toHaveProperty(
       "fields",
+    );
+  });
+});
+
+describe("throttled answers", () => {
+  it("send the IANA type, violated-policies and the RateLimit fields", async () => {
+    const response = problemResponse(
+      dbError("rate_limited", "Slow down", {
+        retryAfter: 5,
+        policy: "default",
+        quota: 100,
+        window: 60,
+      }),
+    );
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("retry-after")).toBe("5");
+    expect(response.headers.get("ratelimit")).toBe('"default";r=0;t=5');
+    expect(response.headers.get("ratelimit-policy")).toBe(
+      '"default";q=100;w=60',
+    );
+    expect(await response.json()).toMatchObject({
+      type: "https://iana.org/assignments/http-problem-types#quota-exceeded",
+      title: "Quota Exceeded",
+      "violated-policies": ["default"],
+    });
+  });
+
+  it("keeps RateLimit fields a gate already set and skips a name that can't be one", () => {
+    const kept = problemResponse(
+      dbError("rate_limited", "Slow down", { retryAfter: 5, policy: "a" }),
+      { headers: { ratelimit: '"a";r=0, "b";r=3' } },
+    );
+
+    expect(kept.headers.get("ratelimit")).toBe('"a";r=0, "b";r=3');
+    expect(kept.headers.has("ratelimit-policy")).toBe(false);
+
+    const odd = problemResponse(
+      dbError("rate_limited", "Slow down", { policy: "café" }),
+    );
+
+    expect(odd.headers.has("ratelimit")).toBe(false);
+  });
+
+  it("reads the policy back from violated-policies", () => {
+    const problem = toProblem(
+      dbError("rate_limited", "Slow down", { policy: "api-key" }),
+    );
+
+    expect(fromProblem(problem)).toMatchObject({
+      kind: "rate_limited",
+      policy: "api-key",
+    });
+  });
+});
+
+describe("401 challenges", () => {
+  it("adds resource_metadata to the Bearer challenge", () => {
+    const response = problemResponse(
+      dbError("unauthorized", "Sign in", { code: "MISSING_CREDENTIALS" }),
+      {
+        realm: "api",
+        resourceMetadata:
+          "https://api.test/.well-known/oauth-protected-resource",
+      },
+    );
+
+    expect(response.headers.get("www-authenticate")).toBe(
+      'Bearer realm="api", resource_metadata="https://api.test/.well-known/oauth-protected-resource"',
+    );
+  });
+
+  it("uses the error's own challenge, and an empty one sends none", () => {
+    expect(
+      problemResponse(
+        dbError("unauthorized", "Bad signature", { challenge: "Basic" }),
+      ).headers.get("www-authenticate"),
+    ).toBe("Basic");
+    expect(
+      problemResponse(
+        dbError("unauthorized", "Bad signature", { challenge: "" }),
+      ).headers.has("www-authenticate"),
+    ).toBe(false);
+  });
+});
+
+describe("status problems", () => {
+  it("answers 405 with Allow and a problem body", async () => {
+    const response = methodNotAllowed(["GET", "HEAD"]);
+
+    expect(response.status).toBe(405);
+    expect(response.headers.get("allow")).toBe("GET, HEAD");
+    expect(response.headers.get("content-type")).toBe(
+      "application/problem+json",
+    );
+    expect(await response.json()).toMatchObject({
+      type: "about:blank",
+      title: "Method Not Allowed",
+      status: 405,
+    });
+  });
+
+  it("answers 404 for an unmatched path", async () => {
+    const response = problemNotFound({ instance: "/nowhere" });
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({
+      type: "about:blank",
+      title: "Not Found",
+      instance: "/nowhere",
+    });
+  });
+
+  it("titles any status with its phrase and challenges a 401", async () => {
+    const gone = statusProblem(413, { detail: "Too big." });
+
+    expect(await gone.json()).toMatchObject({
+      title: "Content Too Large",
+      status: 413,
+      detail: "Too big.",
+    });
+    expect(statusProblem(401).headers.get("www-authenticate")).toBe(
+      'Bearer realm="supabase"',
     );
   });
 });

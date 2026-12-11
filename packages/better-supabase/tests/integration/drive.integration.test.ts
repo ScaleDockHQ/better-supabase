@@ -896,7 +896,8 @@ describe.skipIf(!live)("drive", () => {
       expect(
         (
           await s.value<DriveRow[]>(
-            "drive_it.drive_list_drives($1, 100, 0, true)",
+            // The offset argument became an `after` id (keyset paging).
+            "drive_it.drive_list_drives($1, 100, null, true)",
             [tenant],
           )
         ).map((row) => row.id),
@@ -1180,7 +1181,7 @@ describe.skipIf(!live)("drive", () => {
       await s.asRole(owner);
 
       const roots = await s.value<DriveNodeRow[]>(
-        "drive_it.drive_list($1, null, 100, 0, $2)",
+        "drive_it.drive_list($1, null, 100, null, $2)",
         [tenant, mirror.id],
       );
 
@@ -1279,7 +1280,7 @@ describe.skipIf(!live)("drive", () => {
       await s.asRole(owner);
       expect(
         await s.value<DriveNodeRow[]>(
-          "drive_it.drive_list($1, null, 100, 0, $2)",
+          "drive_it.drive_list($1, null, 100, null, $2)",
           [tenant, mirror.id],
         ),
       ).toEqual([expect.objectContaining({ name: "Root" })]);

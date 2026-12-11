@@ -16,6 +16,7 @@ describe("signing-keys module", () => {
       '"signing_key"(text, text)',
       '"note_signing_key_exp"(text, timestamptz)',
       '"retire_signing_key"(text)',
+      '"revoke_signing_key"(text)',
       '"signing_jwks"(text, text, interval)',
       '"delete_signing_keys"(text, text)',
       '"purge_signing_keys"(interval)',
@@ -28,7 +29,7 @@ describe("signing-keys module", () => {
       );
     }
 
-    expect(sql.match(/hint = 'SIGNING_KEYS_FORBIDDEN'/g)).toHaveLength(7);
+    expect(sql.match(/hint = 'SIGNING_KEYS_FORBIDDEN'/g)).toHaveLength(8);
   });
 
   it("keeps the private key in Vault and deletes it with the row", () => {
@@ -50,6 +51,24 @@ describe("signing-keys module", () => {
 
     expect(sql).toContain(
       "coalesce(grace, '1 hour''; drop table x; --'::interval)",
+    );
+  });
+
+  it("revokes a key out of the JWKS at once and out of Vault", () => {
+    const sql = body();
+
+    expect(sql).toContain(
+      `check ("state" in ('active', 'retired', 'revoked'))`,
+    );
+    expect(sql).toContain(`"state" = 'active' or (k."state" = 'retired' and`);
+    expect(sql).toContain(
+      `where k."kid" = revoke_signing_key.kid and k."state" in ('active', 'retired')`,
+    );
+    expect(sql).toContain(
+      'delete from vault.secrets vs where vs.id = v_row."vault_secret_id";',
+    );
+    expect(sql).toContain(
+      `where k."state" = 'revoked' or (k."state" = 'retired'`,
     );
   });
 });

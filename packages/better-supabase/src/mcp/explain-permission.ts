@@ -25,6 +25,8 @@ export function explainPermissionTool(
   return defineTool({
     ...EXPLAIN_PERMISSION_TOOL,
     name: options.name ?? EXPLAIN_PERMISSION_TOOL.name,
+    // The permissions block's SQL decides who may ask about whom.
+    permission: null,
     run: (args: unknown, ctx) =>
       explainPermissionCall(
         options,

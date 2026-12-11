@@ -46,7 +46,7 @@ describe("withApiKey", () => {
   it("verifies the key and contributes its claims", async () => {
     const response = await handler({ status: "ok", key: keyRow })(
       new Request("https://api.test/v1/deals", {
-        headers: { "x-api-key": token },
+        headers: { "api-key": token },
       }),
     );
 
@@ -87,7 +87,7 @@ describe("withApiKey", () => {
 
     const limited = await handler({ status: "rate_limited", retry_after: 5 })(
       new Request("https://api.test/v1/deals", {
-        headers: { "x-api-key": token },
+        headers: { "api-key": token },
       }),
     );
 

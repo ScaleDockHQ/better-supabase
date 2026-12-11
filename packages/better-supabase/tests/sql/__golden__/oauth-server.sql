@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_106_oauth_server.sql
 -- better-supabase module: oauth-server
 -- @bsb-block oauth-server@1 managed
--- @bsb-hash sha256:689b065ab0b12a3ce3807f15941ad1cd69e4c1ba800384c9aca7a2694cdb3b21
+-- @bsb-hash sha256:9a6d6f63f9f0694ab2a226fa2468f7f8a8f71aff30acf1b0c733d9a5a94ee7c2
 -- Storage for an OAuth 2.1 authorization server: registered clients (RFC 7591) with hashed secrets, a grant per user and client, single-use authorization codes bound to a PKCE S256 challenge, device codes (RFC 8628) and a revocation list of access token jtis. It issues no tokens. createOauthServer() in better-supabase/blocks/oauth-server hashes secrets and checks PKCE, and its isRevoked plugs into accessTokenResolver.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -371,7 +371,11 @@ begin
     where c."client_id" = create_oauth_authorization_code.client_id
       and 'authorization_code' = any (c."grant_types")
       and (create_oauth_authorization_code.redirect_uri is null
-        or create_oauth_authorization_code.redirect_uri = any (c."redirect_uris"))
+        or create_oauth_authorization_code.redirect_uri = any (c."redirect_uris")
+        -- RFC 8252 section 7.3: a loopback IP redirect may use any port.
+        or (create_oauth_authorization_code.redirect_uri ~ '^http://(127\.0\.0\.1|\[::1\])(:[0-9]{1,5})?([/?]|$)'
+          and regexp_replace(create_oauth_authorization_code.redirect_uri, '^http://(127\.0\.0\.1|\[::1\]):[0-9]{1,5}([/?]|$)', 'http://\1\2') in (
+            select regexp_replace(r, '^http://(127\.0\.0\.1|\[::1\]):[0-9]{1,5}([/?]|$)', 'http://\1\2') from unnest(c."redirect_uris") r)))
   ) then
     raise exception 'the client is unknown, can''t use codes, or didn''t register the redirect URI' using errcode = '22023', hint = 'OAUTH_CLIENT_INVALID';
   end if;
@@ -817,7 +821,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_106_oauth_server.sql
 -- better-supabase module: oauth-server
 -- @bsb-block oauth-server@1 managed
--- @bsb-hash sha256:133f14988b7b26212f1d68c674c3b6c81c55e426ddc6fb5cdec1f5db4e4e2363
+-- @bsb-hash sha256:430bf2d8f007b57d420f5748427677d3ffba2638f39490d65816a49d37aaf2ed
 -- Storage for an OAuth 2.1 authorization server: registered clients (RFC 7591) with hashed secrets, a grant per user and client, single-use authorization codes bound to a PKCE S256 challenge, device codes (RFC 8628) and a revocation list of access token jtis. It issues no tokens. createOauthServer() in better-supabase/blocks/oauth-server hashes secrets and checks PKCE, and its isRevoked plugs into accessTokenResolver.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1209,7 +1213,11 @@ begin
     where c."client_id" = create_oauth_authorization_code.client_id
       and 'authorization_code' = any (c."grant_types")
       and (create_oauth_authorization_code.redirect_uri is null
-        or create_oauth_authorization_code.redirect_uri = any (c."redirect_uris"))
+        or create_oauth_authorization_code.redirect_uri = any (c."redirect_uris")
+        -- RFC 8252 section 7.3: a loopback IP redirect may use any port.
+        or (create_oauth_authorization_code.redirect_uri ~ '^http://(127\.0\.0\.1|\[::1\])(:[0-9]{1,5})?([/?]|$)'
+          and regexp_replace(create_oauth_authorization_code.redirect_uri, '^http://(127\.0\.0\.1|\[::1\]):[0-9]{1,5}([/?]|$)', 'http://\1\2') in (
+            select regexp_replace(r, '^http://(127\.0\.0\.1|\[::1\]):[0-9]{1,5}([/?]|$)', 'http://\1\2') from unnest(c."redirect_uris") r)))
   ) then
     raise exception 'the client is unknown, can''t use codes, or didn''t register the redirect URI' using errcode = '22023', hint = 'OAUTH_CLIENT_INVALID';
   end if;
@@ -1661,6 +1669,12 @@ end;
 $$;
 revoke execute on function "better_supabase"."purge_oauth_server"() from public, anon, authenticated;
 grant execute on function "better_supabase"."purge_oauth_server"() to service_role;
+create trigger bsb_updated_at before update on "better_supabase"."oauth_clients"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."oauth_grants"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_106_oauth_server.sql
 -- better-supabase module: oauth-server
@@ -1679,7 +1693,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_106_oauth_server.sql
 -- better-supabase module: oauth-server
 -- @bsb-block oauth-server@1 managed
--- @bsb-hash sha256:636bc4bc3df2f2d2efb5a34a322d57506f380dfa1ea4970757517a0504d72ef6
+-- @bsb-hash sha256:8007271dd7a49f9c032355eef78752eb4a4989d2410caec03bb0a16cbc0f8c74
 -- Storage for an OAuth 2.1 authorization server: registered clients (RFC 7591) with hashed secrets, a grant per user and client, single-use authorization codes bound to a PKCE S256 challenge, device codes (RFC 8628) and a revocation list of access token jtis. It issues no tokens. createOauthServer() in better-supabase/blocks/oauth-server hashes secrets and checks PKCE, and its isRevoked plugs into accessTokenResolver.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2054,7 +2068,11 @@ begin
     where c."client_id" = create_oauth_authorization_code.client_id
       and 'authorization_code' = any (c."grant_types")
       and (create_oauth_authorization_code.redirect_uri is null
-        or create_oauth_authorization_code.redirect_uri = any (c."redirect_uris"))
+        or create_oauth_authorization_code.redirect_uri = any (c."redirect_uris")
+        -- RFC 8252 section 7.3: a loopback IP redirect may use any port.
+        or (create_oauth_authorization_code.redirect_uri ~ '^http://(127\.0\.0\.1|\[::1\])(:[0-9]{1,5})?([/?]|$)'
+          and regexp_replace(create_oauth_authorization_code.redirect_uri, '^http://(127\.0\.0\.1|\[::1\]):[0-9]{1,5}([/?]|$)', 'http://\1\2') in (
+            select regexp_replace(r, '^http://(127\.0\.0\.1|\[::1\]):[0-9]{1,5}([/?]|$)', 'http://\1\2') from unnest(c."redirect_uris") r)))
   ) then
     raise exception 'the client is unknown, can''t use codes, or didn''t register the redirect URI' using errcode = '22023', hint = 'OAUTH_CLIENT_INVALID';
   end if;
@@ -2500,7 +2518,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_106_oauth_server.sql
 -- better-supabase module: oauth-server
 -- @bsb-block oauth-server@1 managed
--- @bsb-hash sha256:f8276981187db247cf723cc5267aa4e3d4585130ddf6fd3380032138e7230d37
+-- @bsb-hash sha256:ff7fd5327095724e2f65e343c91da327396c99702f74c75189df2198774171cf
 -- Storage for an OAuth 2.1 authorization server: registered clients (RFC 7591) with hashed secrets, a grant per user and client, single-use authorization codes bound to a PKCE S256 challenge, device codes (RFC 8628) and a revocation list of access token jtis. It issues no tokens. createOauthServer() in better-supabase/blocks/oauth-server hashes secrets and checks PKCE, and its isRevoked plugs into accessTokenResolver.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2870,7 +2888,11 @@ begin
     where c."client_id" = create_oauth_authorization_code.client_id
       and 'authorization_code' = any (c."grant_types")
       and (create_oauth_authorization_code.redirect_uri is null
-        or create_oauth_authorization_code.redirect_uri = any (c."redirect_uris"))
+        or create_oauth_authorization_code.redirect_uri = any (c."redirect_uris")
+        -- RFC 8252 section 7.3: a loopback IP redirect may use any port.
+        or (create_oauth_authorization_code.redirect_uri ~ '^http://(127\.0\.0\.1|\[::1\])(:[0-9]{1,5})?([/?]|$)'
+          and regexp_replace(create_oauth_authorization_code.redirect_uri, '^http://(127\.0\.0\.1|\[::1\]):[0-9]{1,5}([/?]|$)', 'http://\1\2') in (
+            select regexp_replace(r, '^http://(127\.0\.0\.1|\[::1\]):[0-9]{1,5}([/?]|$)', 'http://\1\2') from unnest(c."redirect_uris") r)))
   ) then
     raise exception 'the client is unknown, can''t use codes, or didn''t register the redirect URI' using errcode = '22023', hint = 'OAUTH_CLIENT_INVALID';
   end if;
@@ -3507,7 +3529,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_106_oauth_server.sql
 -- better-supabase module: oauth-server
 -- @bsb-block oauth-server@1 managed
--- @bsb-hash sha256:77b94e353a4e0f3abbbad9ab2635944f83609660c740409938a91247a444af5f
+-- @bsb-hash sha256:3746ac08453c2e96767903ab773e1b0c4f357d7e054c1de38571231a6fb19b33
 -- Storage for an OAuth 2.1 authorization server: registered clients (RFC 7591) with hashed secrets, a grant per user and client, single-use authorization codes bound to a PKCE S256 challenge, device codes (RFC 8628) and a revocation list of access token jtis. It issues no tokens. createOauthServer() in better-supabase/blocks/oauth-server hashes secrets and checks PKCE, and its isRevoked plugs into accessTokenResolver.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3865,7 +3887,11 @@ begin
     where c."client_id" = create_oauth_authorization_code.client_id
       and 'authorization_code' = any (c."grant_types")
       and (create_oauth_authorization_code.redirect_uri is null
-        or create_oauth_authorization_code.redirect_uri = any (c."redirect_uris"))
+        or create_oauth_authorization_code.redirect_uri = any (c."redirect_uris")
+        -- RFC 8252 section 7.3: a loopback IP redirect may use any port.
+        or (create_oauth_authorization_code.redirect_uri ~ '^http://(127\.0\.0\.1|\[::1\])(:[0-9]{1,5})?([/?]|$)'
+          and regexp_replace(create_oauth_authorization_code.redirect_uri, '^http://(127\.0\.0\.1|\[::1\]):[0-9]{1,5}([/?]|$)', 'http://\1\2') in (
+            select regexp_replace(r, '^http://(127\.0\.0\.1|\[::1\]):[0-9]{1,5}([/?]|$)', 'http://\1\2') from unnest(c."redirect_uris") r)))
   ) then
     raise exception 'the client is unknown, can''t use codes, or didn''t register the redirect URI' using errcode = '22023', hint = 'OAUTH_CLIENT_INVALID';
   end if;

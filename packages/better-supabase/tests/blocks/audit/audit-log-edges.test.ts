@@ -337,7 +337,7 @@ describe("audit log edges", () => {
     expect(uploads).toEqual(["a.ndjson"]);
   });
 
-  it("starts a CSV export at an offset and reads restricted details", async () => {
+  it("reads restricted details into a CSV export", async () => {
     const { t } = transport({
       list_audit_events: [{ id: "1", occurredAt: "2026-10-06T12:00:00Z" }],
       reveal_audit_entries: [{ entry: "1", ip: "9.9.9.9" }],
@@ -347,7 +347,6 @@ describe("audit log edges", () => {
       createAudit({ transport: t }).export({
         format: "csv",
         columns: ["id", "restricted.ip"],
-        offset: 3,
       }),
     ).text();
 

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { BlockTransport } from "../../../src/core/block-transport.ts";
 
 import { createWorkflowEditor } from "../../../src/blocks/workflow-editor/workflow-editor.ts";
+import { encodePageCursor } from "../../../src/core/cursor.ts";
 
 const AT = "2026-01-01T00:00:00Z";
 
@@ -57,7 +58,7 @@ describe("workflow definition lists", () => {
 
     expect(page).toMatchObject({
       hasMore: true,
-      nextCursor: ["Onboard", "d1"],
+      nextCursor: encodePageCursor(["Onboard", "d1"]),
       items: [{ id: "d1", name: "Onboard", published: 2 }],
     });
 

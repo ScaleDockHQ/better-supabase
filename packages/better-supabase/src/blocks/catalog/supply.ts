@@ -3,8 +3,14 @@ import type { blockCall } from "../shared.ts";
 
 import { isRecord, recordOf, recordsOf, textOf } from "../shared.ts";
 
+/**
+ * What an identifier is. `gtin` is a GS1 GTIN-8, -12, -13 or -14 with a valid
+ * check digit, stored as GTIN-14 (`parseGtin` in `better-supabase/commerce`);
+ * `ean` checks the digits only.
+ */
 export const IDENTIFIER_TYPES = [
   "ean",
+  "gtin",
   "supplier",
   "manufacturer",
   "other",

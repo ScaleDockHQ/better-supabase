@@ -184,7 +184,9 @@ import { useSearch } from "@/lib/supabase/hooks";
 const rows = useSearch({ limit: 50 });
 ```
 
-The query is lowercased and stripped of accents (`unaccent`), then matched
+The query and the indexed text are put in Unicode NFC, so an accent typed as
+a combining mark matches the precomposed letter, then lowercased and stripped
+of accents (`unaccent`), and then matched
 three ways: `websearch_to_tsquery` (quoted phrases, `or`, `-word`), each word
 as a prefix, and trigram similarity on the title for typos. A trashed row
 (its `deletedAt` column set) has no document, and a restored row gets it

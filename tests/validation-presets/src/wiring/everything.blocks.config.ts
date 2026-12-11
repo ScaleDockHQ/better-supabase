@@ -703,7 +703,9 @@ export const blockConfig = {
   },
   "vercel-marketplace": {
     schema: "better_supabase",
-    options: {},
+    options: {
+      currency: "USD",
+    },
   },
   "saved-views": {
     schema: "better_supabase",

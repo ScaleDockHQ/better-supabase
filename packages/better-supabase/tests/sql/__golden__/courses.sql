@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
--- @bsb-hash sha256:f65796b8dcc55a3da02d47a24561267a7ca4151d4010bb0125fe1c20974fd574
+-- @bsb-hash sha256:2911d573005c6c08ad568dbce6886f275452841cfc14c9319b067361f678bd4b
 -- Courses of modules and lessons ordered by rank keys, with quiz lessons graded by forms, per-lesson progress, completion and certificates. Each course runs as an enrollment program, so learners enroll through enrollments.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -446,7 +446,7 @@ grant execute on function "better_supabase"."purge_course"(uuid) to authenticate
 
 -- The organization's courses by title. Without courses.manage only the
 -- published ones. filters is { status (a value or a list of them), sort,
--- direction, facet, count, limit, after, offset, paged, total, totalCap } (ADR
+-- direction, facet, count, limit, after, paged, total, totalCap } (ADR
 -- 0749).
 create or replace function "better_supabase"."list_courses"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -460,7 +460,6 @@ declare
   v_filters jsonb := coalesce(list_courses.filters, '{}'::jsonb);
   v_manage boolean := (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_courses.tenant is not null and coalesce(better_supabase.can('tenant', list_courses.tenant, 'courses.manage'), false)));
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 200), 1), 500);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -477,8 +476,8 @@ begin
   if not (v_manage or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_courses.tenant is not null and coalesce(better_supabase.can('tenant', list_courses.tenant, 'courses.read'), false)))) then
     raise exception 'not allowed to read courses' using errcode = '42501', hint = 'COURSE_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'COURSE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'COURSE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -533,7 +532,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."title", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."title" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -553,7 +552,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."title" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -573,7 +572,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."title", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."title" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -593,7 +592,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."title" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1285,8 +1284,10 @@ revoke execute on function "better_supabase"."course_progress"(uuid, uuid) from 
 grant execute on function "better_supabase"."course_progress"(uuid, uuid) to authenticated, service_role;
 
 -- The course's learners, most recently changed first: courses.enroll or
--- courses.manage.
-create or replace function "better_supabase"."list_course_learners"(course_id uuid, status text default null, page_size integer default null, before timestamptz default null)
+-- courses.manage. before and before_id (the last learner's updatedAt and
+-- enrollment id) page back.
+
+create or replace function "better_supabase"."list_course_learners"(course_id uuid, status text default null, page_size integer default null, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -1313,20 +1314,20 @@ begin
     raise exception 'status must be active, completed or cancelled' using errcode = '22023', hint = 'COURSE_INVALID';
   end if;
   return coalesce((
-    select jsonb_agg("better_supabase"."course_learner_json"(y."id") order by y."updated_at" desc, y."id")
+    select jsonb_agg("better_supabase"."course_learner_json"(y."id") order by y."updated_at" desc, y."id" desc)
     from (
       select x."id", x."updated_at" from "better_supabase"."enrollments" x
       where x."tenant_id" = v_course."tenant_id" and x."program" = ('course:' || v_course."id"::text)
         and (list_course_learners.status is null or x."status" = list_course_learners.status)
-        and (list_course_learners.before is null or x."updated_at" < list_course_learners.before)
-      order by x."updated_at" desc, x."id"
+        and (list_course_learners.before is null or (x."updated_at", x."id") < (list_course_learners.before, coalesce(list_course_learners.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
+      order by x."updated_at" desc, x."id" desc
       limit least(greatest(coalesce(list_course_learners.page_size, 50), 1), 200)
     ) y
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_course_learners"(uuid, text, integer, timestamptz) from public, anon;
-grant execute on function "better_supabase"."list_course_learners"(uuid, text, integer, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_course_learners"(uuid, text, integer, timestamptz, uuid) from public, anon;
+grant execute on function "better_supabase"."list_course_learners"(uuid, text, integer, timestamptz, uuid) to authenticated, service_role;
 
 -- Checks a certificate by the code its link carries. Anyone with the code
 -- learns the course, when it was issued, when it expires and whether it was
@@ -1438,6 +1439,19 @@ create index "course_lessons_tenant_idx" on "better_supabase"."course_lessons" (
 create index "course_lesson_progress_tenant_idx" on "better_supabase"."course_lesson_progress" ("tenant_id");
 create index "course_certificates_tenant_idx" on "better_supabase"."course_certificates" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."courses"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."course_modules"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."course_lessons"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."course_lesson_progress"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block-data courses
@@ -1455,7 +1469,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
--- @bsb-hash sha256:76c4dc2546ba70b371c67962b74312afbc8a12444da16774b2709c1b8a9e2167
+-- @bsb-hash sha256:f8039250b12ad90514f508d4cef8b8d5d0e447d22eebb204843ea09701e13ccd
 -- Courses of modules and lessons ordered by rank keys, with quiz lessons graded by forms, per-lesson progress, completion and certificates. Each course runs as an enrollment program, so learners enroll through enrollments.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1970,7 +1984,7 @@ grant execute on function "better_supabase"."purge_course"(uuid) to authenticate
 
 -- The organization's courses by title. Without courses.manage only the
 -- published ones. filters is { status (a value or a list of them), sort,
--- direction, facet, count, limit, after, offset, paged, total, totalCap } (ADR
+-- direction, facet, count, limit, after, paged, total, totalCap } (ADR
 -- 0749).
 create or replace function "better_supabase"."list_courses"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -1984,7 +1998,6 @@ declare
   v_filters jsonb := coalesce(list_courses.filters, '{}'::jsonb);
   v_manage boolean := (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_courses.tenant is not null and coalesce(better_supabase.can('tenant', list_courses.tenant, 'courses.manage'), false)));
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 200), 1), 500);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2001,8 +2014,8 @@ begin
   if not (v_manage or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_courses.tenant is not null and coalesce(better_supabase.can('tenant', list_courses.tenant, 'courses.read'), false)))) then
     raise exception 'not allowed to read courses' using errcode = '42501', hint = 'COURSE_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'COURSE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'COURSE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -2057,7 +2070,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."title", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."title" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -2077,7 +2090,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."title" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2097,7 +2110,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."title", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."title" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2117,7 +2130,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."title" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2892,8 +2905,10 @@ revoke execute on function "better_supabase"."course_progress"(uuid, uuid) from 
 grant execute on function "better_supabase"."course_progress"(uuid, uuid) to authenticated, service_role;
 
 -- The course's learners, most recently changed first: courses.enroll or
--- courses.manage.
-create or replace function "better_supabase"."list_course_learners"(course_id uuid, status text default null, page_size integer default null, before timestamptz default null)
+-- courses.manage. before and before_id (the last learner's updatedAt and
+-- enrollment id) page back.
+
+create or replace function "better_supabase"."list_course_learners"(course_id uuid, status text default null, page_size integer default null, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -2920,20 +2935,20 @@ begin
     raise exception 'status must be active, completed or cancelled' using errcode = '22023', hint = 'COURSE_INVALID';
   end if;
   return coalesce((
-    select jsonb_agg("better_supabase"."course_learner_json"(y."id") order by y."updated_at" desc, y."id")
+    select jsonb_agg("better_supabase"."course_learner_json"(y."id") order by y."updated_at" desc, y."id" desc)
     from (
       select x."id", x."updated_at" from "better_supabase"."enrollments" x
       where x."tenant_id" = v_course."tenant_id" and x."program" = ('course:' || v_course."id"::text)
         and (list_course_learners.status is null or x."status" = list_course_learners.status)
-        and (list_course_learners.before is null or x."updated_at" < list_course_learners.before)
-      order by x."updated_at" desc, x."id"
+        and (list_course_learners.before is null or (x."updated_at", x."id") < (list_course_learners.before, coalesce(list_course_learners.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
+      order by x."updated_at" desc, x."id" desc
       limit least(greatest(coalesce(list_course_learners.page_size, 50), 1), 200)
     ) y
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_course_learners"(uuid, text, integer, timestamptz) from public, anon;
-grant execute on function "better_supabase"."list_course_learners"(uuid, text, integer, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_course_learners"(uuid, text, integer, timestamptz, uuid) from public, anon;
+grant execute on function "better_supabase"."list_course_learners"(uuid, text, integer, timestamptz, uuid) to authenticated, service_role;
 
 -- Checks a certificate by the code its link carries. Anyone with the code
 -- learns the course, when it was issued, when it expires and whether it was
@@ -3045,6 +3060,19 @@ create index "course_lessons_tenant_idx" on "better_supabase"."course_lessons" (
 create index "course_lesson_progress_tenant_idx" on "better_supabase"."course_lesson_progress" ("tenant_id");
 create index "course_certificates_tenant_idx" on "better_supabase"."course_certificates" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."courses"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."course_modules"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."course_lessons"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."course_lesson_progress"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.courses deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"course","event_prefix":"course"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.course_modules deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"course_module","event_prefix":"course_module"}');
@@ -3068,7 +3096,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
--- @bsb-hash sha256:0e3dc645339b05adeb0cc130b8d6896099da8a1eb08414b1cd345e024f3689f3
+-- @bsb-hash sha256:a0e58f77aa1cae6ca1408e3974446ed4f2b1657648116759a7de109e1ed47042
 -- Courses of modules and lessons ordered by rank keys, with quiz lessons graded by forms, per-lesson progress, completion and certificates. Each course runs as an enrollment program, so learners enroll through enrollments.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3518,7 +3546,7 @@ grant execute on function "app_private"."purge_course"(uuid) to authenticated, s
 
 -- The organization's courses by title. Without courses.manage only the
 -- published ones. filters is { status (a value or a list of them), sort,
--- direction, facet, count, limit, after, offset, paged, total, totalCap } (ADR
+-- direction, facet, count, limit, after, paged, total, totalCap } (ADR
 -- 0749).
 create or replace function "app_private"."list_courses"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -3532,7 +3560,6 @@ declare
   v_filters jsonb := coalesce(list_courses.filters, '{}'::jsonb);
   v_manage boolean := (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_courses.tenant is not null and coalesce(better_supabase.can('tenant', list_courses.tenant, 'courses.manage'), false)));
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 200), 1), 500);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -3549,8 +3576,8 @@ begin
   if not (v_manage or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_courses.tenant is not null and coalesce(better_supabase.can('tenant', list_courses.tenant, 'courses.read'), false)))) then
     raise exception 'not allowed to read courses' using errcode = '42501', hint = 'COURSE_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'COURSE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'COURSE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -3605,7 +3632,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."title", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."title" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -3625,7 +3652,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."title" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -3645,7 +3672,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."title", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."title" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3665,7 +3692,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."title" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -4357,8 +4384,10 @@ revoke execute on function "app_private"."course_progress"(uuid, uuid) from publ
 grant execute on function "app_private"."course_progress"(uuid, uuid) to authenticated, service_role;
 
 -- The course's learners, most recently changed first: courses.enroll or
--- courses.manage.
-create or replace function "app_private"."list_course_learners"(course_id uuid, status text default null, page_size integer default null, before timestamptz default null)
+-- courses.manage. before and before_id (the last learner's updatedAt and
+-- enrollment id) page back.
+
+create or replace function "app_private"."list_course_learners"(course_id uuid, status text default null, page_size integer default null, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -4385,20 +4414,20 @@ begin
     raise exception 'status must be active, completed or cancelled' using errcode = '22023', hint = 'COURSE_INVALID';
   end if;
   return coalesce((
-    select jsonb_agg("app_private"."course_learner_json"(y."id") order by y."updated_at" desc, y."id")
+    select jsonb_agg("app_private"."course_learner_json"(y."id") order by y."updated_at" desc, y."id" desc)
     from (
       select x."id", x."updated_at" from "better_supabase"."enrollments" x
       where x."tenant_id" = v_course."tenant_id" and x."program" = ('course:' || v_course."id"::text)
         and (list_course_learners.status is null or x."status" = list_course_learners.status)
-        and (list_course_learners.before is null or x."updated_at" < list_course_learners.before)
-      order by x."updated_at" desc, x."id"
+        and (list_course_learners.before is null or (x."updated_at", x."id") < (list_course_learners.before, coalesce(list_course_learners.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
+      order by x."updated_at" desc, x."id" desc
       limit least(greatest(coalesce(list_course_learners.page_size, 50), 1), 200)
     ) y
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "app_private"."list_course_learners"(uuid, text, integer, timestamptz) from public, anon;
-grant execute on function "app_private"."list_course_learners"(uuid, text, integer, timestamptz) to authenticated, service_role;
+revoke execute on function "app_private"."list_course_learners"(uuid, text, integer, timestamptz, uuid) from public, anon;
+grant execute on function "app_private"."list_course_learners"(uuid, text, integer, timestamptz, uuid) to authenticated, service_role;
 
 -- Checks a certificate by the code its link carries. Anyone with the code
 -- learns the course, when it was issued, when it expires and whether it was
@@ -4510,6 +4539,19 @@ create index "course_lessons_tenant_idx" on "app_private"."course_lessons" ("ten
 create index "course_lesson_progress_tenant_idx" on "app_private"."course_lesson_progress" ("tenant_id");
 create index "course_certificates_tenant_idx" on "app_private"."course_certificates" ("tenant_id");
 
+create trigger bsb_updated_at before update on "app_private"."courses"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."course_modules"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."course_lessons"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."course_lesson_progress"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block-data courses
@@ -4527,7 +4569,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
--- @bsb-hash sha256:9fa17c2ea2d553be19ef5d37bb53bd0d7a1ac17737f3420444dc1d25f942a249
+-- @bsb-hash sha256:a1c01bf54a12cd8ee7ef028805ead35e4baefc507689a2ff2a991b5c43889ff2
 -- Courses of modules and lessons ordered by rank keys, with quiz lessons graded by forms, per-lesson progress, completion and certificates. Each course runs as an enrollment program, so learners enroll through enrollments.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4972,7 +5014,7 @@ grant execute on function "better_supabase"."purge_course"(uuid) to authenticate
 
 -- The organization's courses by title. Without courses.manage only the
 -- published ones. filters is { status (a value or a list of them), sort,
--- direction, facet, count, limit, after, offset, paged, total, totalCap } (ADR
+-- direction, facet, count, limit, after, paged, total, totalCap } (ADR
 -- 0749).
 create or replace function "better_supabase"."list_courses"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -4986,7 +5028,6 @@ declare
   v_filters jsonb := coalesce(list_courses.filters, '{}'::jsonb);
   v_manage boolean := (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_courses.tenant is not null and coalesce(better_supabase.can('tenant', list_courses.tenant, 'courses.manage'), false)));
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 200), 1), 500);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -5003,8 +5044,8 @@ begin
   if not (v_manage or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_courses.tenant is not null and coalesce(better_supabase.can('tenant', list_courses.tenant, 'courses.read'), false)))) then
     raise exception 'not allowed to read courses' using errcode = '42501', hint = 'COURSE_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'COURSE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'COURSE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -5059,7 +5100,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."title", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."title" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -5079,7 +5120,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."title" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -5099,7 +5140,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."title", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."title" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -5119,7 +5160,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."title" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -5811,8 +5852,10 @@ revoke execute on function "better_supabase"."course_progress"(uuid, uuid) from 
 grant execute on function "better_supabase"."course_progress"(uuid, uuid) to authenticated, service_role;
 
 -- The course's learners, most recently changed first: courses.enroll or
--- courses.manage.
-create or replace function "better_supabase"."list_course_learners"(course_id uuid, status text default null, page_size integer default null, before timestamptz default null)
+-- courses.manage. before and before_id (the last learner's updatedAt and
+-- enrollment id) page back.
+
+create or replace function "better_supabase"."list_course_learners"(course_id uuid, status text default null, page_size integer default null, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -5839,20 +5882,20 @@ begin
     raise exception 'status must be active, completed or cancelled' using errcode = '22023', hint = 'COURSE_INVALID';
   end if;
   return coalesce((
-    select jsonb_agg("better_supabase"."course_learner_json"(y."id") order by y."updated_at" desc, y."id")
+    select jsonb_agg("better_supabase"."course_learner_json"(y."id") order by y."updated_at" desc, y."id" desc)
     from (
       select x."id", x."updated_at" from "better_supabase"."enrollments" x
       where x."tenant_id" = v_course."tenant_id" and x."program" = ('course:' || v_course."id"::text)
         and (list_course_learners.status is null or x."status" = list_course_learners.status)
-        and (list_course_learners.before is null or x."updated_at" < list_course_learners.before)
-      order by x."updated_at" desc, x."id"
+        and (list_course_learners.before is null or (x."updated_at", x."id") < (list_course_learners.before, coalesce(list_course_learners.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
+      order by x."updated_at" desc, x."id" desc
       limit least(greatest(coalesce(list_course_learners.page_size, 50), 1), 200)
     ) y
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_course_learners"(uuid, text, integer, timestamptz) from public, anon;
-grant execute on function "better_supabase"."list_course_learners"(uuid, text, integer, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_course_learners"(uuid, text, integer, timestamptz, uuid) from public, anon;
+grant execute on function "better_supabase"."list_course_learners"(uuid, text, integer, timestamptz, uuid) to authenticated, service_role;
 
 -- Checks a certificate by the code its link carries. Anyone with the code
 -- learns the course, when it was issued, when it expires and whether it was
@@ -5963,6 +6006,19 @@ create index "course_modules_tenant_idx" on "better_supabase"."course_modules" (
 create index "course_lessons_tenant_idx" on "better_supabase"."course_lessons" ("tenant_id");
 create index "course_lesson_progress_tenant_idx" on "better_supabase"."course_lesson_progress" ("tenant_id");
 create index "course_certificates_tenant_idx" on "better_supabase"."course_certificates" ("tenant_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."courses"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."course_modules"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."course_lessons"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."course_lesson_progress"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- blocks.courses.api: entry points for the Data API.
 create schema if not exists "api";
@@ -6125,15 +6181,15 @@ as $$ select "better_supabase"."course_progress"($1, $2) $$;
 revoke execute on function "api"."course_progress"(uuid, uuid) from public, anon;
 grant execute on function "api"."course_progress"(uuid, uuid) to authenticated, service_role;
 
-create or replace function "api"."list_course_learners"(course_id uuid, status text default null, page_size integer default null, before timestamptz default null)
+create or replace function "api"."list_course_learners"(course_id uuid, status text default null, page_size integer default null, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."list_course_learners"($1, $2, $3, $4) $$;
-revoke execute on function "api"."list_course_learners"(uuid, text, integer, timestamptz) from public, anon;
-grant execute on function "api"."list_course_learners"(uuid, text, integer, timestamptz) to authenticated, service_role;
+as $$ select "better_supabase"."list_course_learners"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."list_course_learners"(uuid, text, integer, timestamptz, uuid) from public, anon;
+grant execute on function "api"."list_course_learners"(uuid, text, integer, timestamptz, uuid) to authenticated, service_role;
 
 create or replace function "api"."verify_course_certificate"(code text)
 returns jsonb
@@ -6162,7 +6218,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
--- @bsb-hash sha256:71bd2ef76023afdf9705b437d3faad1ced37f0e7a348462bfdaf6899823b51dd
+-- @bsb-hash sha256:08d8d31e4c19defb1aff2cd415fa2e07f67cba9788165885140ac79e8a46d307
 -- Courses of modules and lessons ordered by rank keys, with quiz lessons graded by forms, per-lesson progress, completion and certificates. Each course runs as an enrollment program, so learners enroll through enrollments.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6593,7 +6649,7 @@ grant execute on function "better_supabase"."purge_course"(uuid) to authenticate
 
 -- The organization's courses by title. Without courses.manage only the
 -- published ones. filters is { status (a value or a list of them), sort,
--- direction, facet, count, limit, after, offset, paged, total, totalCap } (ADR
+-- direction, facet, count, limit, after, paged, total, totalCap } (ADR
 -- 0749).
 create or replace function "better_supabase"."list_courses"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -6607,7 +6663,6 @@ declare
   v_filters jsonb := coalesce(list_courses.filters, '{}'::jsonb);
   v_manage boolean := (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_courses.tenant is not null and coalesce(better_supabase.can('tenant', list_courses.tenant, 'courses.manage'), false)));
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 200), 1), 500);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -6624,8 +6679,8 @@ begin
   if not (v_manage or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_courses.tenant is not null and coalesce(better_supabase.can('tenant', list_courses.tenant, 'courses.read'), false)))) then
     raise exception 'not allowed to read courses' using errcode = '42501', hint = 'COURSE_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'COURSE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'COURSE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -6680,7 +6735,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."title", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."title" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -6700,7 +6755,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."title" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -6720,7 +6775,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."title", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."title" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -6740,7 +6795,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."title" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -7432,8 +7487,10 @@ revoke execute on function "better_supabase"."course_progress"(uuid, uuid) from 
 grant execute on function "better_supabase"."course_progress"(uuid, uuid) to authenticated, service_role;
 
 -- The course's learners, most recently changed first: courses.enroll or
--- courses.manage.
-create or replace function "better_supabase"."list_course_learners"(course_id uuid, status text default null, page_size integer default null, before timestamptz default null)
+-- courses.manage. before and before_id (the last learner's updatedAt and
+-- enrollment id) page back.
+
+create or replace function "better_supabase"."list_course_learners"(course_id uuid, status text default null, page_size integer default null, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -7460,20 +7517,20 @@ begin
     raise exception 'status must be active, completed or cancelled' using errcode = '22023', hint = 'COURSE_INVALID';
   end if;
   return coalesce((
-    select jsonb_agg("better_supabase"."course_learner_json"(y."id") order by y."updated_at" desc, y."id")
+    select jsonb_agg("better_supabase"."course_learner_json"(y."id") order by y."updated_at" desc, y."id" desc)
     from (
       select x."id", x."updated_at" from "better_supabase"."enrollments" x
       where x."tenant_id" = v_course."tenant_id" and x."program" = ('course:' || v_course."id"::text)
         and (list_course_learners.status is null or x."status" = list_course_learners.status)
-        and (list_course_learners.before is null or x."updated_at" < list_course_learners.before)
-      order by x."updated_at" desc, x."id"
+        and (list_course_learners.before is null or (x."updated_at", x."id") < (list_course_learners.before, coalesce(list_course_learners.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
+      order by x."updated_at" desc, x."id" desc
       limit least(greatest(coalesce(list_course_learners.page_size, 50), 1), 200)
     ) y
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_course_learners"(uuid, text, integer, timestamptz) from public, anon;
-grant execute on function "better_supabase"."list_course_learners"(uuid, text, integer, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_course_learners"(uuid, text, integer, timestamptz, uuid) from public, anon;
+grant execute on function "better_supabase"."list_course_learners"(uuid, text, integer, timestamptz, uuid) to authenticated, service_role;
 
 -- Checks a certificate by the code its link carries. Anyone with the code
 -- learns the course, when it was issued, when it expires and whether it was
@@ -7585,6 +7642,19 @@ create index if not exists "course_lessons_tenant_idx" on "better_supabase"."cou
 create index if not exists "course_lesson_progress_tenant_idx" on "better_supabase"."course_lesson_progress" ("tenant_id");
 create index if not exists "course_certificates_tenant_idx" on "better_supabase"."course_certificates" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."courses"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."course_modules"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."course_lessons"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."course_lesson_progress"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block-data courses
@@ -7602,7 +7672,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_128_courses.sql
 -- better-supabase module: courses
 -- @bsb-block courses@1 managed
--- @bsb-hash sha256:0f8250c0019d58d2d2c63babef5ed39575b2e30de2a02d64ce075cf86befa94b
+-- @bsb-hash sha256:c1e6fe99158c3f18c3081a1975cf33bbbf9cd500ddc04098fb389e7660a63062
 -- Courses of modules and lessons ordered by rank keys, with quiz lessons graded by forms, per-lesson progress, completion and certificates. Each course runs as an enrollment program, so learners enroll through enrollments.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8047,7 +8117,7 @@ grant execute on function "better_supabase"."purge_course"(uuid) to authenticate
 
 -- The organization's courses by title. Without courses.manage only the
 -- published ones. filters is { status (a value or a list of them), sort,
--- direction, facet, count, limit, after, offset, paged, total, totalCap } (ADR
+-- direction, facet, count, limit, after, paged, total, totalCap } (ADR
 -- 0749).
 create or replace function "better_supabase"."list_courses"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -8061,7 +8131,6 @@ declare
   v_filters jsonb := coalesce(list_courses.filters, '{}'::jsonb);
   v_manage boolean := (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_courses.tenant is not null and coalesce(better_supabase.can('tenant', list_courses.tenant, 'courses.manage'), false)));
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 200), 1), 500);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -8078,8 +8147,8 @@ begin
   if not (v_manage or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_courses.tenant is not null and coalesce(better_supabase.can('tenant', list_courses.tenant, 'courses.read'), false)))) then
     raise exception 'not allowed to read courses' using errcode = '42501', hint = 'COURSE_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'COURSE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'COURSE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -8134,7 +8203,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."title", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."title" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -8154,7 +8223,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."title" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -8174,7 +8243,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."title", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."title" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -8194,7 +8263,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or x."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."title" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -8886,8 +8955,10 @@ revoke execute on function "better_supabase"."course_progress"(uuid, uuid) from 
 grant execute on function "better_supabase"."course_progress"(uuid, uuid) to authenticated, service_role;
 
 -- The course's learners, most recently changed first: courses.enroll or
--- courses.manage.
-create or replace function "better_supabase"."list_course_learners"(course_id uuid, status text default null, page_size integer default null, before timestamptz default null)
+-- courses.manage. before and before_id (the last learner's updatedAt and
+-- enrollment id) page back.
+
+create or replace function "better_supabase"."list_course_learners"(course_id uuid, status text default null, page_size integer default null, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -8914,20 +8985,20 @@ begin
     raise exception 'status must be active, completed or cancelled' using errcode = '22023', hint = 'COURSE_INVALID';
   end if;
   return coalesce((
-    select jsonb_agg("better_supabase"."course_learner_json"(y."id") order by y."updated_at" desc, y."id")
+    select jsonb_agg("better_supabase"."course_learner_json"(y."id") order by y."updated_at" desc, y."id" desc)
     from (
       select x."id", x."updated_at" from "better_supabase"."enrollments" x
       where x."org_id" = v_course."org_id" and x."program" = ('course:' || v_course."id"::text)
         and (list_course_learners.status is null or x."status" = list_course_learners.status)
-        and (list_course_learners.before is null or x."updated_at" < list_course_learners.before)
-      order by x."updated_at" desc, x."id"
+        and (list_course_learners.before is null or (x."updated_at", x."id") < (list_course_learners.before, coalesce(list_course_learners.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
+      order by x."updated_at" desc, x."id" desc
       limit least(greatest(coalesce(list_course_learners.page_size, 50), 1), 200)
     ) y
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_course_learners"(uuid, text, integer, timestamptz) from public, anon;
-grant execute on function "better_supabase"."list_course_learners"(uuid, text, integer, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_course_learners"(uuid, text, integer, timestamptz, uuid) from public, anon;
+grant execute on function "better_supabase"."list_course_learners"(uuid, text, integer, timestamptz, uuid) to authenticated, service_role;
 
 -- Checks a certificate by the code its link carries. Anyone with the code
 -- learns the course, when it was issued, when it expires and whether it was
@@ -9038,6 +9109,19 @@ create index "course_modules_tenant_idx" on "better_supabase"."course_modules" (
 create index "course_lessons_tenant_idx" on "better_supabase"."course_lessons" ("org_id");
 create index "course_lesson_progress_tenant_idx" on "better_supabase"."course_lesson_progress" ("org_id");
 create index "course_certificates_tenant_idx" on "better_supabase"."course_certificates" ("org_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."courses"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."course_modules"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."course_lessons"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."course_lesson_progress"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_128_courses.sql
 -- better-supabase module: courses

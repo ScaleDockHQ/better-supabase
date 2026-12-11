@@ -1,5 +1,5 @@
 -- actor_may_write() decides by act.kind first: support writes only with
--- read_only false and an open session row, an agent unless read_only is true,
+-- read_only false and an open session row, an agent only with read_only false,
 -- and impersonation or an unknown kind never. read_only is compared as JSON,
 -- so a string fails closed. A session id that is not a uuid is not live.
 begin;
@@ -45,7 +45,8 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000
 select is(better_supabase.actor_may_write(), false, 'impersonation with read_only false may not write');
 
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","act":{"kind":"agent","sub":"agent-7"}}', true);
-select is(better_supabase.actor_may_write(), true, 'an agent without read_only may write');
+-- Agents are read-only by default now: only read_only false lets one write.
+select is(better_supabase.actor_may_write(), false, 'an agent without read_only may not write');
 
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","act":{"kind":"agent","sub":"agent-7","read_only":false}}', true);
 select is(better_supabase.actor_may_write(), true, 'an agent with read_only false may write');

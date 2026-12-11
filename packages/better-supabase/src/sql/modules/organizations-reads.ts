@@ -196,7 +196,7 @@ function membersPage(
   return `
 -- The members of an organization as a keyset page, by role then user. filters
 -- is { role (a value or a list), sort, direction, facet, count, limit, after,
--- offset, paged, total, totalCap } (ADR 0749, 1077).
+-- paged, total, totalCap } (ADR 0749, 1077).
 create or replace function ${ctx.fn("page_organization_members")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -314,7 +314,7 @@ function invitationsPage(
   return `
 -- The open invitations of an organization as a keyset page, latest expiry
 -- first. filters is { role (a value or a list), search, sort, direction, facet,
--- count, limit, after, offset, paged, total, totalCap } (ADR 0749, 0923).
+-- count, limit, after, paged, total, totalCap } (ADR 0749, 0923).
 create or replace function ${ctx.fn("page_organization_invitations")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

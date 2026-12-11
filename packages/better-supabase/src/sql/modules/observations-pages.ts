@@ -10,6 +10,7 @@ import {
 } from "../list-template.ts";
 import { fail, userGrant } from "../shared.ts";
 import { definitionJson, observationJson } from "./observations-functions.ts";
+import { CURRENT } from "./observations-shared.ts";
 
 /**
  * The keyset page functions of the observations block (ADR 1077). They run as
@@ -42,7 +43,7 @@ export function observationPages(ctx: BlockSqlContext): string {
       filterAny("subjectType", `x.${o("subjectType")}`),
       filterAny("subjectId", `x.${o("subjectId")}`),
       filterAny("definitionKey", definitionOf),
-      `(case when ${filterSet("status")} then ${filterAny("status", `x.${o("status")}::text`)} else x.${o("status")} = 'final' end)`,
+      `(case when ${filterSet("status")} then ${filterAny("status", `x.${o("status")}::text`)} else x.${o("status")} in ${CURRENT} end)`,
     ],
     keys: latest,
     sorts: {
@@ -95,8 +96,8 @@ export function observationPages(ctx: BlockSqlContext): string {
   return `
 -- A record's observations as a keyset page, the latest first (ADR 1077).
 -- filters is { subjectType, subjectId, definitionKey, status (each a value or
--- a list; without status only final observations), sort (observedAt,
--- createdAt), direction, facet, count, limit, after, offset, paged, total,
+-- a list; without status only final and corrected observations), sort (observedAt,
+-- createdAt), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function ${fn("page_observations")}(filters jsonb default '{}')
 returns jsonb

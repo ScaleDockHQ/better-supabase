@@ -89,11 +89,12 @@ const rejected = (reason: string): EveApprovalResponseDecision => ({
 
 /**
  * An eve tool `approval` backed by the approvals block. `request` files one
- * request per call, as the session's user with the agent's `act` claim and the
- * `approvals.read` and `approvals.request` scopes: the subject is `{ type:
- * "eve_tool_call", id: callId }`, so a replay finds the request it filed
- * instead of opening another. A request that is already approved or rejected
- * settles the call without asking.
+ * request per call, as the session's user with the agent's `act` claim (marked
+ * `read_only: false`, since filing is a write) and the `approvals.read` and
+ * `approvals.request` scopes: the subject is `{ type: "eve_tool_call", id:
+ * callId }`, so a replay finds the request it filed instead of opening another.
+ * A request that is already approved or rejected settles the call without
+ * asking.
  *
  * `response` approves or rejects as the person who answered, through
  * `forContext`, so the block's `canDecide` and `approverOf` decide who may
@@ -129,8 +130,11 @@ export function approvalPolicy<D extends DbTransportSource>(
   return {
     ...(options.prompt === undefined ? {} : { prompt: options.prompt }),
     async request(ctx) {
+      // Agents are read-only by default, but filing the request is the one
+      // write the policy makes: the handle serves only the approvals client.
       const context = eveContext(ctx.session.auth.current, {
         ...options,
+        readOnly: false,
         scopes: [...(options.scopes ?? []), ...APPROVAL_SCOPES],
       });
 

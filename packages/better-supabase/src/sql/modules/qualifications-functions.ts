@@ -17,15 +17,20 @@ import {
   userGrant,
   writeExtraColumns,
 } from "../shared.ts";
+import { subjectInTenant } from "../subject-check-sql.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import {
+  employeeHolders,
   evidenceAttachments,
   holderTypes,
   holdingStatus,
   optionalField,
   QUALIFICATION_RESERVED,
+  qualificationLevels,
+  recordRequirements,
   sqlList,
-  TARGET_TYPES,
+  targetHolders,
+  targetTypes,
 } from "./qualifications-shared.ts";
 
 /** The blocks a requirement target reads, when it reads one. */
@@ -40,6 +45,7 @@ const TARGET_BLOCKS: Readonly<Record<string, string>> = {
 const HOLDER_BLOCKS: Readonly<Record<string, string>> = {
   company: "contacts",
   asset: "assets",
+  employee: "employees",
 };
 
 /** The JSON of a qualification type row. */
@@ -62,7 +68,9 @@ function holdingJson(ctx: BlockSqlContext, row: string, type: string): string {
 
   const extras = ctx.extraColumns("qualifications", QUALIFICATION_RESERVED);
 
-  return `jsonb_build_object('id', ${q("id")}, 'organizationId', ${q("tenant")}, 'qualificationTypeId', ${q("type")}, 'typeKey', ${type}.${ctx.col("types", "key")}, 'typeName', ${type}.${ctx.col("types", "name")}, 'holderType', ${q("holderType")}, 'holderId', ${q("holderId")}, 'grantedOn', ${q("grantedOn")}, 'expiresOn', ${q("expiresOn")}, 'revokedAt', ${q("revokedAt")}, 'revokeReason', ${field("revokeReason")}, 'evidenceAttachmentId', ${q("evidenceAttachment")}, 'evidenceNote', ${field("evidenceNote")}, 'source', ${q("source")}, 'sourceId', ${q("sourceId")}, 'grantedBy', ${field("grantedBy")}, 'status', ${holdingStatus(ctx, row)}, 'createdAt', ${field("createdAt")}, 'updatedAt', ${field("updatedAt")}${extraFieldsJson(row, extras)})`;
+  const level = qualificationLevels(ctx) ? `, 'level', ${q("level")}` : "";
+
+  return `jsonb_build_object('id', ${q("id")}, 'organizationId', ${q("tenant")}, 'qualificationTypeId', ${q("type")}, 'typeKey', ${type}.${ctx.col("types", "key")}, 'typeName', ${type}.${ctx.col("types", "name")}, 'holderType', ${q("holderType")}, 'holderId', ${q("holderId")}${level}, 'grantedOn', ${q("grantedOn")}, 'expiresOn', ${q("expiresOn")}, 'revokedAt', ${q("revokedAt")}, 'revokeReason', ${field("revokeReason")}, 'evidenceAttachmentId', ${q("evidenceAttachment")}, 'evidenceNote', ${field("evidenceNote")}, 'source', ${q("source")}, 'sourceId', ${q("sourceId")}, 'grantedBy', ${field("grantedBy")}, 'status', ${holdingStatus(ctx, row)}, 'createdAt', ${field("createdAt")}, 'updatedAt', ${field("updatedAt")}${extraFieldsJson(row, extras)})`;
 }
 
 /**
@@ -123,6 +131,9 @@ export function qualificationFunctions(ctx: BlockSqlContext): string {
   const allowedHolders = holderTypes(ctx);
   const extras = ctx.extraColumns("qualifications", QUALIFICATION_RESERVED);
   const extra = extraFieldsArg(extras);
+  const levels = qualificationLevels(ctx);
+  const records = recordRequirements(ctx);
+  const targets = targetTypes(ctx);
 
   const has = (table: string, column: string): boolean =>
     ctx.has(table, column);
@@ -294,8 +305,9 @@ export function qualificationFunctions(ctx: BlockSqlContext): string {
     .join("\n  ");
 
   // A requirement target applies to one holder type and may need its block.
-  const targetChecks = Object.entries(TARGET_TYPES)
-    .map(([target, holder]) => {
+  const targetChecks = targets
+    .map((target) => {
+      const holders = targetHolders(ctx, target);
       const block = TARGET_BLOCKS[target];
 
       const missing =
@@ -305,14 +317,15 @@ export function qualificationFunctions(ctx: BlockSqlContext): string {
           : "";
 
       const wrongHolder =
-        holder === undefined
+        holders === undefined
           ? ""
           : `
-    if not (${sqlString(holder)} = any(v_type.${t("holderTypes")})) then
-      ${requirementInvalid(`${target} requirements apply to ${holder} holders`)}
+    if not (${holders.length === 1 ? `${sqlString(holders[0] ?? "")} = any(v_type.${t("holderTypes")})` : `v_type.${t("holderTypes")} && array[${holders.map((holder) => sqlString(holder)).join(", ")}]::text[]`}) then
+      ${requirementInvalid(`${target} requirements apply to ${holders.join(" or ")} holders`)}
     end if;`;
 
-      const exists = targetExists(ctx, target);
+      const exists =
+        target === "record" ? recordExists(ctx) : targetExists(ctx, target);
 
       return missing === "" && wrongHolder === "" && exists === ""
         ? ""
@@ -353,6 +366,38 @@ export function qualificationFunctions(ctx: BlockSqlContext): string {
   ) then
     ${fail("QUALIFICATION_INVALID", "the attachment isn't a file in this organization", "22023")}
   end if;`;
+
+  // The caller is the employee who holds the row.
+  const ownEmployee = employeeHolders(ctx)
+    ? (() => {
+        const people = ctx.of("employees");
+
+        return ` or coalesce(v_row.${q("holderType")} = 'employee' and v_row.${q("holderId")} in (select oe.${people.col("employees", "id")}::text from ${people.table("employees")} oe where oe.${people.col("employees", "user")} = (select auth.uid())), false)`;
+      })()
+    : "";
+
+  const levelInvalid = fail(
+    "QUALIFICATION_INVALID",
+    "a level is a whole number from 1 to 5",
+    "22023",
+  );
+
+  const levelParam = levels ? ", level integer default null" : "";
+  const levelType = levels ? ", integer" : "";
+  const grantBase = `${idType}, text, text, text, date, uuid, text`;
+
+  // With levels the grant takes one more argument, so the overloads without it
+  // go.
+  const grantDrops = levels
+    ? `drop function if exists ${fn("grant_qualification")}(${grantBase});
+drop function if exists ${fn("grant_qualification")}(${grantBase}, jsonb);
+`
+    : "";
+
+  const requirementDrops = levels
+    ? `drop function if exists ${fn("create_qualification_requirement")}(uuid, text, text);
+`
+    : "";
 
   const evidenceNote = has("qualifications", "evidenceNote")
     ? " and nullif(trim(grant_qualification.evidence_note), '') is null"
@@ -505,7 +550,7 @@ ${userGrant(`${fn("list_qualification_types")}(${idType}, boolean)`)}
 -- The organization's qualification types as a keyset page, by name (ADR 1077).
 -- Row security decides what the caller sees. filters is { state (active,
 -- archived), expiry (never, expires), search, sort (name, key), direction,
--- facet, count, limit, after, offset, paged, total, totalCap }.
+-- facet, count, limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_qualification_types")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -547,8 +592,19 @@ ${userGrant(`${fn("get_qualification_type")}(uuid)`)}
 
 -- Says who must hold a type: target_type role (a membership role), team (a
 -- team id), job_title (an employee job title, any case), asset_kind (an
--- asset kind), segment (a segment of companies) or holder (one holder id).
-create or replace function ${fn("create_qualification_requirement")}(type_id uuid, target_type text, target_value text)
+-- asset kind), segment (a segment of companies) or holder (one holder id).${
+    records
+      ? `
+-- record names one record as <subject type>:<id>, such as a task, which
+-- check_qualification_requirements checks a holder against.`
+      : ""
+  }${
+    levels
+      ? `
+-- min_level asks for a holding of at least that level (1 to 5).`
+      : ""
+  }
+${requirementDrops}create or replace function ${fn("create_qualification_requirement")}(type_id uuid, target_type text, target_value text${levels ? ", min_level integer default null" : ""})
 returns jsonb
 language plpgsql
 security definer
@@ -568,22 +624,29 @@ begin
   if not ${allowed(`v_type.${t("tenant")}`, manage)} then
     ${forbidden("not allowed to manage qualifications")}
   end if;
-  if create_qualification_requirement.target_type is null or create_qualification_requirement.target_type not in ${sqlList(Object.keys(TARGET_TYPES))} then
-    ${requirementInvalid(`target_type is one of ${Object.keys(TARGET_TYPES).join(", ")}`)}
-  end if;
+  if create_qualification_requirement.target_type is null or create_qualification_requirement.target_type not in ${sqlList(targets)} then
+    ${requirementInvalid(`target_type is one of ${targets.join(", ")}`)}
+  end if;${
+    levels
+      ? `
+  if create_qualification_requirement.min_level is not null and create_qualification_requirement.min_level not between 1 and 5 then
+    ${requirementInvalid("min_level is a whole number from 1 to 5")}
+  end if;`
+      : ""
+  }
   if v_value is null or length(v_value) > 200 then
     ${requirementInvalid("a requirement needs a target value of at most 200 characters")}
   end if;
   ${targetChecks}
-  insert into ${requirements} (${r("tenant")}, ${r("type")}, ${r("targetType")}, ${r("targetValue")})
-  values (v_type.${t("tenant")}, v_type.${t("id")}, create_qualification_requirement.target_type, v_value)
-  on conflict (${r("type")}, ${r("targetType")}, ${r("targetValue")}) do nothing;
+  insert into ${requirements} (${r("tenant")}, ${r("type")}, ${r("targetType")}, ${r("targetValue")}${levels ? `, ${r("minLevel")}` : ""})
+  values (v_type.${t("tenant")}, v_type.${t("id")}, create_qualification_requirement.target_type, v_value${levels ? ", create_qualification_requirement.min_level" : ""})
+  on conflict (${r("type")}, ${r("targetType")}, ${r("targetValue")}) do ${levels ? `update set ${r("minLevel")} = excluded.${r("minLevel")}` : "nothing"};
   select * into v_row from ${requirements} x
   where x.${r("type")} = v_type.${t("id")} and x.${r("targetType")} = create_qualification_requirement.target_type and x.${r("targetValue")} = v_value;
   return ${requirementJson(ctx, "v_row")};
 end;
 $$;
-${userGrant(`${fn("create_qualification_requirement")}(uuid, text, text)`)}
+${userGrant(`${fn("create_qualification_requirement")}(uuid, text, text${levelType})`)}
 
 create or replace function ${fn("delete_qualification_requirement")}(requirement_id uuid)
 returns jsonb
@@ -625,8 +688,8 @@ ${userGrant(`${fn("list_qualification_requirements")}(uuid)`)}
 -- Grants a qualification to a holder (a member's user id, a company id or
 -- an asset id). The holding expires valid_for_months after granted_on;
 -- earlier holdings of the same type stay as history.
-${extra.drop(fn("grant_qualification"), `${idType}, text, text, text, date, uuid, text`)}
-create or replace function ${fn("grant_qualification")}(tenant ${idType}, type_key text, holder_type text, holder_id text, granted_on date default current_date, evidence_attachment_id uuid default null, evidence_note text default null${extra.param})
+${grantDrops}${extra.drop(fn("grant_qualification"), `${grantBase}${levelType}`)}
+create or replace function ${fn("grant_qualification")}(tenant ${idType}, type_key text, holder_type text, holder_id text, granted_on date default current_date, evidence_attachment_id uuid default null, evidence_note text default null${levelParam}${extra.param})
 returns jsonb
 language plpgsql
 security definer
@@ -653,7 +716,14 @@ begin
   end if;
   if grant_qualification.granted_on is null then
     ${fail("QUALIFICATION_INVALID", "granted_on is required", "22023")}
-  end if;
+  end if;${
+    levels
+      ? `
+  if grant_qualification.level is not null and grant_qualification.level not between 1 and 5 then
+    ${levelInvalid}
+  end if;`
+      : ""
+  }
   if v_type.${t("evidenceRequired")} and grant_qualification.evidence_attachment_id is null${evidenceNote} then
     ${fail("QUALIFICATION_EVIDENCE_REQUIRED", "this qualification type needs evidence", "22023")}
   end if;
@@ -663,8 +733,8 @@ begin
     ["text", "grant_qualification.holder_type"],
     ["text", "grant_qualification.holder_id"],
   ])}
-  insert into ${holdings} (${q("tenant")}, ${q("type")}, ${q("holderType")}, ${q("holderId")}, ${q("grantedOn")}, ${q("expiresOn")}, ${q("evidenceAttachment")}${insertCol("qualifications", "evidenceNote")}, ${q("source")}${insertCol("qualifications", "grantedBy")})
-  values (v_type.${t("tenant")}, v_type.${t("id")}, grant_qualification.holder_type, grant_qualification.holder_id, grant_qualification.granted_on, ${expiry(`v_type.${t("validForMonths")}`, "grant_qualification.granted_on")}, grant_qualification.evidence_attachment_id${insertVal("qualifications", "evidenceNote", "nullif(trim(grant_qualification.evidence_note), '')")}, 'manual'${insertVal("qualifications", "grantedBy", "(select auth.uid())")})
+  insert into ${holdings} (${q("tenant")}, ${q("type")}, ${q("holderType")}, ${q("holderId")}, ${q("grantedOn")}, ${q("expiresOn")}, ${q("evidenceAttachment")}${insertCol("qualifications", "evidenceNote")}, ${q("source")}${insertCol("qualifications", "grantedBy")}${levels ? `, ${q("level")}` : ""})
+  values (v_type.${t("tenant")}, v_type.${t("id")}, grant_qualification.holder_type, grant_qualification.holder_id, grant_qualification.granted_on, ${expiry(`v_type.${t("validForMonths")}`, "grant_qualification.granted_on")}, grant_qualification.evidence_attachment_id${insertVal("qualifications", "evidenceNote", "nullif(trim(grant_qualification.evidence_note), '')")}, 'manual'${insertVal("qualifications", "grantedBy", "(select auth.uid())")}${levels ? ", grant_qualification.level" : ""})
   returning * into v_row;${writeExtraColumns(holdings, extras, "grant_qualification.fields", `x.${q("id")} = v_row.${q("id")}`, "v_row")}
   ${holdingRecord(ctx, {
     event: "qualification.granted",
@@ -677,7 +747,7 @@ begin
   return ${holdingJson(ctx, "v_row", "v_type")};
 end;
 $$;
-${userGrant(`${fn("grant_qualification")}(${idType}, text, text, text, date, uuid, text${extra.type})`)}
+${userGrant(`${fn("grant_qualification")}(${grantBase}${levelType}${extra.type})`)}
 
 -- Revokes a holding. Revoking one already revoked changes nothing.
 create or replace function ${fn("revoke_qualification")}(qualification_id uuid, reason text default null)
@@ -695,7 +765,7 @@ begin
   if not found then
     ${holdingNotFound}
   end if;
-  ${hide(`v_row.${q("tenant")}`, holdingNotFound, (scope) => `(${ctx.can("tenant", scope, read)} or coalesce(v_row.${q("holderType")} = 'member' and v_row.${q("holderId")} = (select auth.uid())::text, false))`)}
+  ${hide(`v_row.${q("tenant")}`, holdingNotFound, (scope) => `(${ctx.can("tenant", scope, read)} or coalesce(v_row.${q("holderType")} = 'member' and v_row.${q("holderId")} = (select auth.uid())::text, false)${ownEmployee})`)}
   if not ${allowed(`v_row.${q("tenant")}`, grant)} then
     ${forbidden("not allowed to revoke qualifications")}
   end if;
@@ -746,7 +816,11 @@ function requirementJson(ctx: BlockSqlContext, row: string): string {
   const r = (column: string): string =>
     `${row}.${ctx.col("requirements", column)}`;
 
-  return `jsonb_build_object('id', ${r("id")}, 'organizationId', ${r("tenant")}, 'qualificationTypeId', ${r("type")}, 'targetType', ${r("targetType")}, 'targetValue', ${r("targetValue")}, 'createdAt', ${optionalField(ctx, "requirements", row, "createdAt")})`;
+  const level = qualificationLevels(ctx)
+    ? `, 'minLevel', ${r("minLevel")}`
+    : "";
+
+  return `jsonb_build_object('id', ${r("id")}, 'organizationId', ${r("tenant")}, 'qualificationTypeId', ${r("type")}, 'targetType', ${r("targetType")}, 'targetValue', ${r("targetValue")}${level}, 'createdAt', ${optionalField(ctx, "requirements", row, "createdAt")})`;
 }
 
 /**
@@ -772,8 +846,26 @@ function targetExists(ctx: BlockSqlContext, target: string): string {
 }
 
 /**
- * Whether holder `id` (text) of `type` is one of tenant `tenant`'s companies or
- * assets, or undefined when its block isn't installed.
+ * The check that a record requirement's value is `<subject type>:<id>` of a
+ * record in the type's organization that the caller can read.
+ */
+function recordExists(ctx: BlockSqlContext): string {
+  const tenant = `v_type.${ctx.col("types", "tenant")}`;
+  const type = "split_part(v_value, ':', 1)";
+  const id = "substr(v_value, strpos(v_value, ':') + 1)";
+
+  return `
+    if strpos(v_value, ':') < 2 or strpos(v_value, ':') = length(v_value) then
+      ${fail("QUALIFICATION_REQUIREMENT_INVALID", "a record requirement's value is <subject type>:<id>", "22023")}
+    end if;
+    if not ${subjectInTenant(ctx, type, id, tenant)} then
+      ${fail("QUALIFICATION_REQUIREMENT_INVALID", "the record isn't in this organization", "22023")}
+    end if;`;
+}
+
+/**
+ * Whether holder `id` (text) of `type` is one of tenant `tenant`'s companies,
+ * assets or current employees, or undefined when its block isn't installed.
  */
 export function holderCondition(
   ctx: BlockSqlContext,
@@ -788,6 +880,16 @@ export function holderCondition(
   }
 
   const other = ctx.of(block);
+
+  if (type === "employee") {
+    const e = (column: string): string => other.col("employees", column);
+
+    const current = other.has("employees", "status")
+      ? ` and e.${e("status")}::text <> 'offboarded'`
+      : "";
+
+    return `exists (select 1 from ${other.table("employees")} e where e.${e("tenant")} = ${tenant} and e.${e("id")}::text = ${id}${current})`;
+  }
 
   if (type === "company") {
     const c = (column: string): string => other.col("companies", column);

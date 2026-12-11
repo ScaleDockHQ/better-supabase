@@ -1,6 +1,6 @@
 -- better-supabase module: activities
--- @bsb-block activities@4 managed
--- @bsb-hash sha256:69b6e4dbfe2ebb22110a02bba49a60ec1ec143a75e053040e4887d7e5ab73296
+-- @bsb-block activities@6 managed
+-- @bsb-hash sha256:807d882ae1e335630a2fa175c5f32acbe0e0ddc9fdf16da3aa935e7ae81de125
 -- Calls, emails, meetings, notes and tasks logged on one or more registered records, with an owner, a due time and an outcome, a record's timeline, its next step and a member's open tasks.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -611,11 +611,11 @@ revoke execute on function "better_supabase"."purge_activity"(uuid) from public,
 grant execute on function "better_supabase"."purge_activity"(uuid) to authenticated, service_role;
 
 -- A record's activities the caller can see, newest first: done ones by
--- when they happened, open ones by when they are due. before continues
--- after the last row of the previous page.
+-- when they happened, open ones by when they are due. before and before_id
+-- (the last row's time and id) continue after the last row of the previous
+-- page. archived: false hides archived activities, true lists only them.
 
--- archived: false hides archived activities, true lists only them.
-create or replace function "better_supabase"."activities_of"(subject_type text, subject_id text, types text[], before timestamptz, page_size integer, archived boolean default false)
+create or replace function "better_supabase"."activities_of"(subject_type text, subject_id text, types text[], before timestamptz, page_size integer, archived boolean default false, before_id uuid default null)
 returns jsonb
 language plpgsql
 volatile
@@ -632,7 +632,7 @@ begin
     join "better_supabase"."activity_subjects" k on k."activity_id" = x."id"
     where k."subject_type" = activities_of.subject_type and k."subject_id" = activities_of.subject_id
       and (activities_of.types is null or x."type" = any (activities_of.types))
-      and (activities_of.before is null or coalesce(x."done_at", x."due_at", x."created_at") < activities_of.before)
+      and (activities_of.before is null or (coalesce(x."done_at", x."due_at", x."created_at"), x."id") < (activities_of.before, coalesce(activities_of.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and ((x."archived_at" is not null) = coalesce(activities_of.archived, false))
     order by at desc, id desc
     limit least(greatest(coalesce(activities_of.page_size, 50), 1), 200)
@@ -643,8 +643,8 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."activities_of"(text, text, text[], timestamptz, integer, boolean) from public, anon;
-grant execute on function "better_supabase"."activities_of"(text, text, text[], timestamptz, integer, boolean) to authenticated, service_role;
+revoke execute on function "better_supabase"."activities_of"(text, text, text[], timestamptz, integer, boolean, uuid) from public, anon;
+grant execute on function "better_supabase"."activities_of"(text, text, text[], timestamptz, integer, boolean, uuid) to authenticated, service_role;
 
 -- The next open activity with a due time on a record, earliest first,
 -- for a "next step" and an overdue flag; null when none is planned.
@@ -699,6 +699,8 @@ create table "better_supabase"."activity_recordings" (
   "filename" text not null,
   "media_type" text not null,
   "status" text not null default 'pending' constraint bsb_activity_recordings_status_check check ("status" in ('pending', 'transcribed', 'failed')),
+  "consent_basis" text constraint "bsb_activity_recordings_consent_basis_check" check ("consent_basis" is null or "consent_basis" in ('consent', 'contract', 'legal_obligation', 'vital_interest', 'public_task', 'legitimate_interest')),
+  "notified_at" timestamptz,
   "language" text,
   "duration_seconds" integer constraint bsb_activity_recordings_duration_seconds_check check ("duration_seconds" >= 0),
   "error" text,
@@ -783,9 +785,13 @@ create policy bsb_activity_note_actions_read on "better_supabase"."activity_note
 
 -- Attaches a ready ai-files file of the activity's tenant as a recording.
 -- The author, the owner and activities.manage may attach; the file must be
--- the caller's own unless they manage activities. With the jobs block a
--- transcription job goes on the activities.transcribe queue.
-create or replace function "better_supabase"."attach_activity_recording"(activity uuid, file uuid, language text)
+-- the caller's own unless they manage activities. consent_basis is the GDPR
+-- lawful basis for processing the recording and notified_at when the people
+-- on it were told; a recording without both is stored but not transcribed.
+-- With the jobs block and both set, a transcription job goes on the
+-- activities.transcribe queue.
+
+create or replace function "better_supabase"."attach_activity_recording"(activity uuid, file uuid, language text, consent_basis text default null, notified_at timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -795,6 +801,7 @@ declare
   v_tenant uuid;
   v_type text;
   v_recording uuid;
+  v_ready boolean := attach_activity_recording.consent_basis is not null and attach_activity_recording.notified_at is not null;
   v_subjects jsonb;
   v_first jsonb;
 begin
@@ -806,6 +813,12 @@ begin
   if v_tenant is null then
     raise exception 'no such activity you can edit' using errcode = 'P0002', hint = 'ACTIVITY_NOT_FOUND';
   end if;
+  if attach_activity_recording.consent_basis is not null and attach_activity_recording.consent_basis not in ('consent', 'contract', 'legal_obligation', 'vital_interest', 'public_task', 'legitimate_interest') then
+    raise exception 'consent_basis must be a GDPR Art. 6(1) lawful basis' using errcode = '22023', hint = 'ACTIVITY_RECORDING_INVALID';
+  end if;
+  if attach_activity_recording.notified_at > now() + interval '5 minutes' then
+    raise exception 'notified_at can''t be in the future' using errcode = '22023', hint = 'ACTIVITY_RECORDING_INVALID';
+  end if;
   if not exists (
     select 1 from "better_supabase"."ai_files" fx
     where fx."id" = attach_activity_recording.file
@@ -815,8 +828,8 @@ begin
   ) then
     raise exception 'no such ready file in this organization' using errcode = 'P0002', hint = 'AI_FILE_NOT_FOUND';
   end if;
-  insert into "better_supabase"."activity_recordings" ("tenant_id", "activity_id", "file_id", "filename", "media_type", "language", "created_by")
-  select v_tenant, attach_activity_recording.activity, fx."id", fx."filename", fx."media_type", nullif(trim(attach_activity_recording.language), ''), auth.uid()
+  insert into "better_supabase"."activity_recordings" ("tenant_id", "activity_id", "file_id", "filename", "media_type", "language", "consent_basis", "notified_at", "created_by")
+  select v_tenant, attach_activity_recording.activity, fx."id", fx."filename", fx."media_type", (select case when n.tag ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$' then n.tag end from (select lower(split_part(replace(trim(attach_activity_recording.language), '_', '-'), '-', 1)) || substr(replace(trim(attach_activity_recording.language), '_', '-'), length(split_part(replace(trim(attach_activity_recording.language), '_', '-'), '-', 1)) + 1) as tag) n), attach_activity_recording.consent_basis, attach_activity_recording.notified_at, auth.uid()
   from "better_supabase"."ai_files" fx where fx."id" = attach_activity_recording.file
   on conflict ("activity_id", "file_id") do nothing
   returning "id" into v_recording;
@@ -826,12 +839,61 @@ begin
   v_subjects := coalesce((select jsonb_agg(jsonb_build_object('type', sx."subject_type", 'id', sx."subject_id") order by sx."position") from "better_supabase"."activity_subjects" sx where sx."activity_id" = attach_activity_recording.activity), '[]'::jsonb);
   v_first := v_subjects -> 0;
   perform "better_supabase".emit_event('activity.recorded', jsonb_build_object('organizationId', v_tenant, 'activityId', attach_activity_recording.activity, 'type', v_type, 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects, 'recordingId', v_recording), 'activities/' || attach_activity_recording.activity::text, (v_tenant::text)::text, null, 'better-supabase/activities');
-  perform "better_supabase"."enqueue_job"(queue => 'activities.transcribe', payload => jsonb_build_object('recordingId', v_recording), dedupe_key => 'activities.transcribe:' || v_recording::text, dedupe_running => false);
-  return (select jsonb_build_object('id', rx."id", 'organizationId', rx."tenant_id", 'activityId', rx."activity_id", 'fileId', rx."file_id", 'filename', rx."filename", 'mediaType', rx."media_type", 'status', rx."status", 'language', rx."language", 'durationSeconds', rx."duration_seconds", 'error', rx."error", 'model', rx."model", 'segmentCount', (select count(*)::integer from "better_supabase"."activity_transcript_segments" sc where sc."recording_id" = rx."id"), 'createdBy', rx."created_by", 'createdAt', rx."created_at", 'transcribedAt', rx."transcribed_at") from "better_supabase"."activity_recordings" rx where rx."id" = v_recording);
+  if v_ready then
+    perform "better_supabase"."enqueue_job"(queue => 'activities.transcribe', payload => jsonb_build_object('recordingId', v_recording), dedupe_key => 'activities.transcribe:' || v_recording::text, dedupe_running => false);
+  end if;
+  return (select jsonb_build_object('id', rx."id", 'organizationId', rx."tenant_id", 'activityId', rx."activity_id", 'fileId', rx."file_id", 'filename', rx."filename", 'mediaType', rx."media_type", 'status', rx."status", 'consentBasis', rx."consent_basis", 'notifiedAt', rx."notified_at", 'language', rx."language", 'durationSeconds', rx."duration_seconds", 'error', rx."error", 'model', rx."model", 'segmentCount', (select count(*)::integer from "better_supabase"."activity_transcript_segments" sc where sc."recording_id" = rx."id"), 'createdBy', rx."created_by", 'createdAt', rx."created_at", 'transcribedAt', rx."transcribed_at") from "better_supabase"."activity_recordings" rx where rx."id" = v_recording);
 end;
 $$;
-revoke execute on function "better_supabase"."attach_activity_recording"(uuid, uuid, text) from public, anon;
-grant execute on function "better_supabase"."attach_activity_recording"(uuid, uuid, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."attach_activity_recording"(uuid, uuid, text, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."attach_activity_recording"(uuid, uuid, text, text, timestamptz) to authenticated, service_role;
+
+-- Records the lawful basis for processing a recording and when the people on
+-- it were told. Once both are set, a pending recording can be transcribed,
+-- and with the jobs block its transcription job goes on the queue.
+create or replace function "better_supabase"."set_activity_recording_consent"(recording uuid, consent_basis text, notified_at timestamptz)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_recording uuid := set_activity_recording_consent.recording;
+  v_status text;
+  v_ready boolean;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select rx."status" into v_status
+  from "better_supabase"."activity_recordings" rx
+  join "better_supabase"."activities" x on x."id" = rx."activity_id"
+  where rx."id" = v_recording and ((auth.role() = 'service_role' or x."created_by" = auth.uid() or x."owner_id" = auth.uid() or coalesce(better_supabase.can('tenant', x."tenant_id", 'activities.manage'), false)) and x."archived_at" is null)
+  for update of rx;
+  if v_status is null then
+    raise exception 'no such recording you can edit' using errcode = 'P0002', hint = 'ACTIVITY_RECORDING_NOT_FOUND';
+  end if;
+  if set_activity_recording_consent.consent_basis is null or set_activity_recording_consent.notified_at is null then
+    raise exception 'a recording needs a consent_basis and notified_at' using errcode = '22023', hint = 'ACTIVITY_RECORDING_INVALID';
+  end if;
+  if set_activity_recording_consent.consent_basis is not null and set_activity_recording_consent.consent_basis not in ('consent', 'contract', 'legal_obligation', 'vital_interest', 'public_task', 'legitimate_interest') then
+    raise exception 'consent_basis must be a GDPR Art. 6(1) lawful basis' using errcode = '22023', hint = 'ACTIVITY_RECORDING_INVALID';
+  end if;
+  if set_activity_recording_consent.notified_at > now() + interval '5 minutes' then
+    raise exception 'notified_at can''t be in the future' using errcode = '22023', hint = 'ACTIVITY_RECORDING_INVALID';
+  end if;
+  update "better_supabase"."activity_recordings" rx
+  set "consent_basis" = set_activity_recording_consent.consent_basis, "notified_at" = set_activity_recording_consent.notified_at
+  where rx."id" = v_recording;
+  v_ready := v_status = 'pending';
+  if v_ready then
+    perform "better_supabase"."enqueue_job"(queue => 'activities.transcribe', payload => jsonb_build_object('recordingId', v_recording), dedupe_key => 'activities.transcribe:' || v_recording::text, dedupe_running => false);
+  end if;
+  return (select jsonb_build_object('id', rx."id", 'organizationId', rx."tenant_id", 'activityId', rx."activity_id", 'fileId', rx."file_id", 'filename', rx."filename", 'mediaType', rx."media_type", 'status', rx."status", 'consentBasis', rx."consent_basis", 'notifiedAt', rx."notified_at", 'language', rx."language", 'durationSeconds', rx."duration_seconds", 'error', rx."error", 'model', rx."model", 'segmentCount', (select count(*)::integer from "better_supabase"."activity_transcript_segments" sc where sc."recording_id" = rx."id"), 'createdBy', rx."created_by", 'createdAt', rx."created_at", 'transcribedAt', rx."transcribed_at") from "better_supabase"."activity_recordings" rx where rx."id" = v_recording);
+end;
+$$;
+revoke execute on function "better_supabase"."set_activity_recording_consent"(uuid, text, timestamptz) from public, anon;
+grant execute on function "better_supabase"."set_activity_recording_consent"(uuid, text, timestamptz) to authenticated, service_role;
 
 -- An activity's recordings, oldest first, as the caller may read them.
 create or replace function "better_supabase"."activity_recordings"(activity uuid)
@@ -841,7 +903,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', rx."id", 'organizationId', rx."tenant_id", 'activityId', rx."activity_id", 'fileId', rx."file_id", 'filename', rx."filename", 'mediaType', rx."media_type", 'status', rx."status", 'language', rx."language", 'durationSeconds', rx."duration_seconds", 'error', rx."error", 'model', rx."model", 'segmentCount', (select count(*)::integer from "better_supabase"."activity_transcript_segments" sc where sc."recording_id" = rx."id"), 'createdBy', rx."created_by", 'createdAt', rx."created_at", 'transcribedAt', rx."transcribed_at") order by rx."created_at", rx."id"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', rx."id", 'organizationId', rx."tenant_id", 'activityId', rx."activity_id", 'fileId', rx."file_id", 'filename', rx."filename", 'mediaType', rx."media_type", 'status', rx."status", 'consentBasis', rx."consent_basis", 'notifiedAt', rx."notified_at", 'language', rx."language", 'durationSeconds', rx."duration_seconds", 'error', rx."error", 'model', rx."model", 'segmentCount', (select count(*)::integer from "better_supabase"."activity_transcript_segments" sc where sc."recording_id" = rx."id"), 'createdBy', rx."created_by", 'createdAt', rx."created_at", 'transcribedAt', rx."transcribed_at") order by rx."created_at", rx."id"), '[]'::jsonb)
   from "better_supabase"."activity_recordings" rx
   where rx."activity_id" = activity_recordings.activity
 $$;
@@ -856,7 +918,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select jsonb_build_object('id', rx."id", 'organizationId', rx."tenant_id", 'activityId', rx."activity_id", 'fileId', rx."file_id", 'filename', rx."filename", 'mediaType', rx."media_type", 'status', rx."status", 'language', rx."language", 'durationSeconds', rx."duration_seconds", 'error', rx."error", 'model', rx."model", 'segmentCount', (select count(*)::integer from "better_supabase"."activity_transcript_segments" sc where sc."recording_id" = rx."id"), 'createdBy', rx."created_by", 'createdAt', rx."created_at", 'transcribedAt', rx."transcribed_at")
+  select jsonb_build_object('id', rx."id", 'organizationId', rx."tenant_id", 'activityId', rx."activity_id", 'fileId', rx."file_id", 'filename', rx."filename", 'mediaType', rx."media_type", 'status', rx."status", 'consentBasis', rx."consent_basis", 'notifiedAt', rx."notified_at", 'language', rx."language", 'durationSeconds', rx."duration_seconds", 'error', rx."error", 'model', rx."model", 'segmentCount', (select count(*)::integer from "better_supabase"."activity_transcript_segments" sc where sc."recording_id" = rx."id"), 'createdBy', rx."created_by", 'createdAt', rx."created_at", 'transcribedAt', rx."transcribed_at")
   from "better_supabase"."activity_recordings" rx
   where rx."id" = get_activity_recording.recording
 $$;
@@ -915,6 +977,12 @@ begin
   if v_activity is null then
     raise exception 'no such recording you can edit' using errcode = 'P0002', hint = 'ACTIVITY_RECORDING_NOT_FOUND';
   end if;
+  if exists (
+    select 1 from "better_supabase"."activity_recordings" rx
+    where rx."id" = v_recording and (rx."consent_basis" is null or rx."notified_at" is null)
+  ) then
+    raise exception 'record the recording''s consent_basis and notified_at before it is transcribed' using errcode = 'PT409', hint = 'ACTIVITY_RECORDING_CONSENT_MISSING';
+  end if;
   if jsonb_typeof(upsert_activity_transcript.segments) is distinct from 'array'
     or jsonb_array_length(upsert_activity_transcript.segments) > 20000 then
     raise exception 'segments must be a list of at most 20000 { startMs, endMs, text }' using errcode = '22023', hint = 'ACTIVITY_TRANSCRIPT_INVALID';
@@ -937,7 +1005,7 @@ begin
   update "better_supabase"."activity_recordings" rx set
     "status" = 'transcribed',
     "error" = null,
-    "language" = coalesce(nullif(upsert_activity_transcript.attrs ->> 'language', ''), rx."language"),
+    "language" = coalesce((select case when n.tag ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$' then n.tag end from (select lower(split_part(replace(trim(upsert_activity_transcript.attrs ->> 'language'), '_', '-'), '-', 1)) || substr(replace(trim(upsert_activity_transcript.attrs ->> 'language'), '_', '-'), length(split_part(replace(trim(upsert_activity_transcript.attrs ->> 'language'), '_', '-'), '-', 1)) + 1) as tag) n), rx."language"),
     "duration_seconds" = coalesce((upsert_activity_transcript.attrs ->> 'durationSeconds')::integer, rx."duration_seconds"),
     "model" = coalesce(nullif(upsert_activity_transcript.attrs ->> 'model', ''), rx."model"),
     "transcribed_at" = now()
@@ -945,7 +1013,7 @@ begin
   v_subjects := coalesce((select jsonb_agg(jsonb_build_object('type', sx."subject_type", 'id', sx."subject_id") order by sx."position") from "better_supabase"."activity_subjects" sx where sx."activity_id" = v_activity), '[]'::jsonb);
   v_first := v_subjects -> 0;
   perform "better_supabase".emit_event('activity.transcribed', jsonb_build_object('organizationId', v_tenant, 'activityId', v_activity, 'type', v_type, 'subjectType', v_first ->> 'type', 'subjectId', v_first ->> 'id', 'subjects', v_subjects, 'recordingId', v_recording), 'activities/' || v_activity::text, (v_tenant::text)::text, 'activity.transcribed:' || v_recording::text || ':' || md5(upsert_activity_transcript.segments::text), 'better-supabase/activities');
-  return (select jsonb_build_object('id', rx."id", 'organizationId', rx."tenant_id", 'activityId', rx."activity_id", 'fileId', rx."file_id", 'filename', rx."filename", 'mediaType', rx."media_type", 'status', rx."status", 'language', rx."language", 'durationSeconds', rx."duration_seconds", 'error', rx."error", 'model', rx."model", 'segmentCount', (select count(*)::integer from "better_supabase"."activity_transcript_segments" sc where sc."recording_id" = rx."id"), 'createdBy', rx."created_by", 'createdAt', rx."created_at", 'transcribedAt', rx."transcribed_at") from "better_supabase"."activity_recordings" rx where rx."id" = v_recording);
+  return (select jsonb_build_object('id', rx."id", 'organizationId', rx."tenant_id", 'activityId', rx."activity_id", 'fileId', rx."file_id", 'filename', rx."filename", 'mediaType', rx."media_type", 'status', rx."status", 'consentBasis', rx."consent_basis", 'notifiedAt', rx."notified_at", 'language', rx."language", 'durationSeconds', rx."duration_seconds", 'error', rx."error", 'model', rx."model", 'segmentCount', (select count(*)::integer from "better_supabase"."activity_transcript_segments" sc where sc."recording_id" = rx."id"), 'createdBy', rx."created_by", 'createdAt', rx."created_at", 'transcribedAt', rx."transcribed_at") from "better_supabase"."activity_recordings" rx where rx."id" = v_recording);
 end;
 $$;
 revoke execute on function "better_supabase"."upsert_activity_transcript"(uuid, jsonb, jsonb) from public, anon;
@@ -968,8 +1036,8 @@ $$;
 revoke execute on function "better_supabase"."fail_activity_recording"(uuid, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."fail_activity_recording"(uuid, text) to service_role;
 
--- Recordings that wait for a transcript, oldest first, for a drain without
--- the jobs block. Service only.
+-- Recordings that wait for a transcript and have a lawful basis and a notice
+-- time, oldest first, for a drain without the jobs block. Service only.
 create or replace function "better_supabase"."pending_activity_recordings"(batch integer)
 returns uuid[]
 language sql
@@ -982,6 +1050,7 @@ as $$
     select rx."id" as id, rx."created_at" as at
     from "better_supabase"."activity_recordings" rx
     where rx."status" = 'pending'
+      and rx."consent_basis" is not null and rx."notified_at" is not null
       and not exists (select 1 from "better_supabase"."activities" ax where ax."id" = rx."activity_id" and ax."archived_at" is not null)
     order by rx."created_at"
     limit least(greatest(coalesce(pending_activity_recordings.batch, 20), 1), 200)
@@ -1092,7 +1161,8 @@ as $$
 $$;
 revoke execute on function "better_supabase"."activity_notes"(uuid) from public, anon;
 grant execute on function "better_supabase"."activity_notes"(uuid) to authenticated, service_role;
-
+alter table "better_supabase"."activity_recordings" add constraint "bsb_activity_recordings_language"
+  check ("language" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$');
 -- A meeting activity for each confirmed booking (options.bookings), with
 -- the external ref booking:<id>: moved when the booking moves, and closed
 -- with the outcome cancelled when it is cancelled.
@@ -1312,6 +1382,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."activity_subjects" a
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "activity_subjects_tenant_idx" on "better_supabase"."activity_subjects" ("tenant_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."activities"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."activity_notes"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger "bsb_search_activity_index"
   after insert or delete on "better_supabase"."activities"
   for each row execute function "better_supabase"."search_index_row"('activity', 'id');
@@ -1391,14 +1468,14 @@ as $$ select "better_supabase"."purge_activity"($1) $$;
 revoke execute on function "api"."purge_activity"(uuid) from public, anon;
 grant execute on function "api"."purge_activity"(uuid) to authenticated, service_role;
 
-create or replace function "api"."activities_of"(subject_type text, subject_id text, types text[], before timestamptz, page_size integer, archived boolean default false)
+create or replace function "api"."activities_of"(subject_type text, subject_id text, types text[], before timestamptz, page_size integer, archived boolean default false, before_id uuid default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."activities_of"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."activities_of"(text, text, text[], timestamptz, integer, boolean) from public, anon;
-grant execute on function "api"."activities_of"(text, text, text[], timestamptz, integer, boolean) to authenticated, service_role;
+as $$ select "better_supabase"."activities_of"($1, $2, $3, $4, $5, $6, $7) $$;
+revoke execute on function "api"."activities_of"(text, text, text[], timestamptz, integer, boolean, uuid) from public, anon;
+grant execute on function "api"."activities_of"(text, text, text[], timestamptz, integer, boolean, uuid) to authenticated, service_role;
 
 create or replace function "api"."next_activity"(subject_type text, subject_id text)
 returns jsonb
@@ -1420,14 +1497,23 @@ as $$ select "better_supabase"."open_activities"($1, $2, $3, $4) $$;
 revoke execute on function "api"."open_activities"(uuid, uuid, timestamptz, integer) from public, anon;
 grant execute on function "api"."open_activities"(uuid, uuid, timestamptz, integer) to authenticated, service_role;
 
-create or replace function "api"."attach_activity_recording"(activity uuid, file uuid, language text)
+create or replace function "api"."attach_activity_recording"(activity uuid, file uuid, language text, consent_basis text default null, notified_at timestamptz default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."attach_activity_recording"($1, $2, $3) $$;
-revoke execute on function "api"."attach_activity_recording"(uuid, uuid, text) from public, anon;
-grant execute on function "api"."attach_activity_recording"(uuid, uuid, text) to authenticated, service_role;
+as $$ select "better_supabase"."attach_activity_recording"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."attach_activity_recording"(uuid, uuid, text, text, timestamptz) from public, anon;
+grant execute on function "api"."attach_activity_recording"(uuid, uuid, text, text, timestamptz) to authenticated, service_role;
+
+create or replace function "api"."set_activity_recording_consent"(recording uuid, consent_basis text, notified_at timestamptz)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."set_activity_recording_consent"($1, $2, $3) $$;
+revoke execute on function "api"."set_activity_recording_consent"(uuid, text, timestamptz) from public, anon;
+grant execute on function "api"."set_activity_recording_consent"(uuid, text, timestamptz) to authenticated, service_role;
 
 create or replace function "api"."activity_recordings"(activity uuid)
 returns jsonb

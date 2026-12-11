@@ -48,8 +48,9 @@ insert into better_supabase.signature_requests (id, tenant_id, subject_type, sub
 select gen_random_uuid(), '00000000-0000-4000-8000-000000000001', 'medication_order', v.subject_id, v.id, 'h',
   array['00000000-0000-4000-8000-0000000000a1'::uuid], 'completed'
 from better_supabase.versions v where v.subject_type = 'medication_order';
-insert into better_supabase.signatures (id, request_id, tenant_id, signer, method, typed_name, signed_hash, signed_at)
-select gen_random_uuid(), r.id, r.tenant_id, '00000000-0000-4000-8000-0000000000a1', 'typed', 'Owner', 'h', now()
+-- A signature names the hash algorithm of its evidence (hash_alg is required).
+insert into better_supabase.signatures (id, request_id, tenant_id, signer, method, typed_name, signed_hash, hash_alg, signed_at)
+select gen_random_uuid(), r.id, r.tenant_id, '00000000-0000-4000-8000-0000000000a1', 'typed', 'Owner', 'h', 'sha-256-jcs', now()
 from better_supabase.signature_requests r;
 
 select set_config(

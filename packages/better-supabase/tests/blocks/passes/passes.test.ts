@@ -4,6 +4,8 @@ import type { Signer } from "../../../src/blocks/signing-keys/signing-keys.ts";
 
 import {
   createPasses,
+  PASS_TOKEN_AUDIENCE,
+  PASS_TOKEN_ISSUER,
   PASS_TOKEN_TYPE,
   passesBlock,
   passesBinding,
@@ -18,6 +20,7 @@ import {
 } from "../../../src/core/jws.ts";
 import { AsyncResult, ok } from "../../../src/core/result.ts";
 
+const ISSUED = { iss: PASS_TOKEN_ISSUER, aud: PASS_TOKEN_AUDIENCE };
 const AT = "2026-10-22T10:00:00Z";
 const LATER = "2026-10-22T12:00:00Z";
 
@@ -335,6 +338,8 @@ describe("createPasses", () => {
 
     expect(header.typ).toBe(PASS_TOKEN_TYPE);
     expect(payload).toEqual({
+      iss: PASS_TOKEN_ISSUER,
+      aud: PASS_TOKEN_AUDIENCE,
       sub: "p1",
       jti: "n0nce",
       org: "org-1",
@@ -393,7 +398,7 @@ describe("createPasses", () => {
     });
 
     const token = await sign(
-      { sub: "p1", jti: "n0nce", exp: Date.now() / 1000 + 60 },
+      { ...ISSUED, sub: "p1", jti: "n0nce", exp: Date.now() / 1000 + 60 },
       { typ: PASS_TOKEN_TYPE },
     );
 
@@ -434,23 +439,34 @@ describe("createPasses", () => {
       return result.ok ? undefined : result.error.hint;
     };
 
-    const valid = await sign({ sub: "p1", jti: "n" }, typ);
+    const base = { ...ISSUED, sub: "p1", jti: "n", exp: now + 600 };
+    const valid = await sign(base, typ);
     const [head, body] = valid.split(".");
     const forged = `${head}.${body}.${"A".repeat(86)}`;
 
     expect(await hint(forged)).toBe("PASS_TOKEN_INVALID");
-    expect(await hint(await sign({ sub: "p1", jti: "n" }))).toBe(
-      "PASS_TOKEN_INVALID",
-    );
-    expect(await hint(await sign({ sub: "p1" }, typ))).toBe(
+    expect(await hint(await sign(base))).toBe("PASS_TOKEN_INVALID");
+    expect(await hint(await sign({ ...ISSUED, sub: "p1" }, typ))).toBe(
       "PASS_TOKEN_INVALID",
     );
     expect(
-      await hint(await sign({ sub: "p1", jti: "n", exp: now - 1 }, typ)),
-    ).toBe("PASS_TOKEN_EXPIRED");
+      await hint(await sign({ ...base, iss: "https://other.test" }, typ)),
+    ).toBe("PASS_TOKEN_INVALID");
+    expect(await hint(await sign({ ...base, aud: "someone-else" }, typ))).toBe(
+      "PASS_TOKEN_INVALID",
+    );
     expect(
-      await hint(await sign({ sub: "p1", jti: "n", nbf: now + 600 }, typ)),
-    ).toBe("PASS_TOKEN_EXPIRED");
+      await hint(await sign({ sub: "p1", jti: "n", exp: now + 600 }, typ)),
+    ).toBe("PASS_TOKEN_INVALID");
+    expect(
+      await hint(await sign({ ...ISSUED, sub: "p1", jti: "n" }, typ)),
+    ).toBe("PASS_TOKEN_INVALID");
+    expect(await hint(await sign({ ...base, exp: now - 1 }, typ))).toBe(
+      "PASS_TOKEN_EXPIRED",
+    );
+    expect(await hint(await sign({ ...base, nbf: now + 600 }, typ))).toBe(
+      "PASS_TOKEN_EXPIRED",
+    );
     expect(fake.calls).toEqual([]);
   });
 

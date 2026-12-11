@@ -12,6 +12,7 @@ import {
   trackingEventInputSchema,
 } from "../../../src/blocks/shipments/index.ts";
 import { money } from "../../../src/commerce/money.ts";
+import { encodePageCursor } from "../../../src/core/cursor.ts";
 import { dbError } from "../../../src/core/errors.ts";
 import { AsyncResult } from "../../../src/core/result.ts";
 import { signWebhook } from "../../../src/core/signatures.ts";
@@ -874,7 +875,7 @@ describe("shipments block", () => {
     const refused = await shipments.shipmentPage({ sort: { by: "nope" } });
 
     expect(page.items).toHaveLength(1);
-    expect(page.nextCursor).toEqual(["c", "d"]);
+    expect(page.nextCursor).toEqual(encodePageCursor(["c", "d"]));
     expect(fake.calls[0]).toEqual([
       "list_shipments",
       {

@@ -306,15 +306,17 @@ if (launch.ok && ltiHasRole(launch.data.roles, "Instructor")) {
 `xapiStatement` and the shortcuts `xapiLessonCompleted`, `xapiQuizResult` and
 `xapiCourseCompleted` write xAPI 2.0 statements that name the learner by an
 account (your origin and the user id), never an email address. They check what
-an LRS refuses: IRIs for verbs and activities, UUIDs, and a scaled score
-between 0 and 1. `sendXapiStatements` posts a batch with the
+an LRS refuses: IRIs for verbs and activities, UUIDs, a scaled score
+between 0 and 1, and a timestamp in the future. `timestamp` takes a
+`Temporal.Instant` or a `Date`. `sendXapiStatements` posts a batch with the
 `X-Experience-API-Version` header. A statement keeps its id, so sending it
 again after a timeout is safe. Call it from the `course_lesson.completed` and
 `course_certificate.issued` events through a sink or a job.
 
 `openBadgeCredential` and `courseCertificateBadge` write an Open Badges 3.0
 `OpenBadgeCredential`. The email goes into the credential as a salted SHA-256
-unless you turn hashing off. The result is not signed: it has no `proof`, so
+of its lowercased form, so a verifier that lowercases the address it checks
+gets a match, unless you turn hashing off. The result is not signed: it has no `proof`, so
 it is not yet a verifiable credential. Pass a `signer` that adds one, such as
 a function over `better-supabase/verifiable-credentials` when your release
 includes it, or hand the JSON to your own issuer. A revoked certificate is

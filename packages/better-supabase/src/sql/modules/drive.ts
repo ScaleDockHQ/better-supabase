@@ -15,6 +15,7 @@ import {
 import { driveFilesSql } from "./drive-files.ts";
 import { driveKit, driveSubjectType, labelTags } from "./drive-kit.ts";
 import { driveRetentionSupported } from "./drive-lifecycle.ts";
+import { driveNameUpgradeSql } from "./drive-name-upgrade.ts";
 import { FILE_EVENTS, NAMES } from "./drive-names.ts";
 import { driveRequestsSupported } from "./drive-ownership.ts";
 
@@ -34,7 +35,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     { name: "drive_get", args: ["uuid"], returns: "jsonb" },
     {
       name: "drive_list",
-      args: ["{id}", "uuid", "integer", "integer", "uuid"],
+      args: ["{id}", "uuid", "integer", "uuid", "uuid"],
       returns: "jsonb",
     },
     { name: "drive_shared", args: ["{id}", "integer"], returns: "jsonb" },
@@ -97,7 +98,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
           { name: "drive_get_drive", args: ["uuid"], returns: "jsonb" },
           {
             name: "drive_list_drives",
-            args: ["{id}", "integer", "integer", "boolean"],
+            args: ["{id}", "integer", "uuid", "boolean"],
             returns: "jsonb",
           },
           {
@@ -305,7 +306,15 @@ export const DRIVE: BlockSqlDefinition = {
   integrates: [...INTEGRATES],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 2,
+  version: 3,
+  upgrades: [
+    {
+      from: 2,
+      description:
+        "Stores every node name in NFC without control or format characters, as the new drive_node_name trigger requires; live siblings whose names then collide get a suffix with the start of their id.",
+      sql: driveNameUpgradeSql,
+    },
+  ],
   names: NAMES,
   contract,
   build: (ctx) =>

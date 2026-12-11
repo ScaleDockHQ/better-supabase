@@ -38,7 +38,7 @@ function queryOf(options: PageOptions) {
     options.sort && "by" in options.sort ? options.sort : options.sort?.[0];
 
   const sort = first?.by;
-  const [after] = options.after ?? [];
+  const { after } = options;
 
   if (options.q !== undefined) {
     input.q = options.q;
@@ -87,8 +87,7 @@ export function customersReads(db: Db) {
         data: {
           items: result.data.items,
           hasMore: result.data.hasMore,
-          nextCursor:
-            result.data.nextCursor === null ? null : [result.data.nextCursor],
+          nextCursor: result.data.nextCursor,
         },
       };
     },
@@ -162,7 +161,7 @@ export async function getCustomerRows(
       notes: customer._count.notes,
       lastNoteAt: customer._max.notes.createdAt,
     })),
-    nextCursor: page.data.nextCursor?.[0] ?? null,
+    nextCursor: page.data.nextCursor,
     facetCounts: counts,
     facetCountsCapped: facets.data.some((facet) =>
       facet.values.some((entry) => !entry.count.exact),

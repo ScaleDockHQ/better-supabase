@@ -56,7 +56,7 @@ describe("createPrompts", () => {
   it("creates with the placeholders as variables", async () => {
     const { transport, calls } = fake({ create_prompt_version: () => row() });
 
-    const saved = await createPrompts({ transport }).create({
+    const saved = await createPrompts({ access: "trusted", transport }).create({
       name: "greet",
       template: "Hello {{name}}",
       label: "production",
@@ -73,7 +73,7 @@ describe("createPrompts", () => {
   it("reads production by default and renders", async () => {
     const { transport, calls } = fake({ get_prompt: () => row() });
 
-    const got = await createPrompts({ transport })
+    const got = await createPrompts({ access: "trusted", transport })
       .get({ name: "greet" })
       .orThrow();
 
@@ -84,7 +84,7 @@ describe("createPrompts", () => {
   it("returns undefined for a missing prompt", async () => {
     const { transport } = fake({ get_prompt: () => null });
 
-    const got = await createPrompts({ transport })
+    const got = await createPrompts({ access: "trusted", transport })
       .get({ name: "nope" })
       .orThrow();
 
@@ -96,7 +96,7 @@ describe("createPrompts", () => {
       list_prompt_versions: () => [row({ labels: ["production"] })],
     });
 
-    const list = await createPrompts({ transport })
+    const list = await createPrompts({ access: "trusted", transport })
       .versions({ name: "greet" })
       .orThrow();
 

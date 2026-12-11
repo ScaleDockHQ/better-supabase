@@ -23,6 +23,10 @@ import {
 } from "../subjects.ts";
 import { moduleOperations, modulePermissionKey } from "./permissions-model.ts";
 
+/** The raise for an `after` cursor that is not an endpoint of the list. */
+const cursorInvalid = (message: string): string =>
+  fail("INCOMING_WEBHOOK_CURSOR_INVALID", message, "22023");
+
 /** How a delivery to an endpoint proves it came from the sender. */
 const INCOMING_VERIFY = [
   "none",
@@ -34,7 +38,7 @@ const INCOMING_VERIFY = [
 const headerFor = (mode: string, given: string, kept: string): string =>
   `case ${mode}
       when 'hmac-sha256' then coalesce(${given}, ${kept}, 'x-signature')
-      when 'shared-secret' then coalesce(${given}, ${kept}, 'x-webhook-secret')
+      when 'shared-secret' then coalesce(${given}, ${kept}, 'webhook-secret')
     end`;
 
 function secretStorage(ctx: BlockSqlContext): boolean {
@@ -328,6 +332,8 @@ ${renderPolicy(
   ];
 
   const created = read("e", "createdAt", e("id"));
+  // The type of the first sort key, for the cursor row's value.
+  const createdType = `${t}.${c(has("createdAt") ? "createdAt" : "id")}%type`;
   const newest = "list_incoming_webhooks.newest_first";
   const order = `case when ${newest} then ${created} end desc, case when ${newest} then ${e("id")} end desc, ${created}, ${e("id")}`;
 
@@ -543,28 +549,44 @@ revoke execute on function ${ctx.fn("incoming_webhook_subject_readable")}(text, 
 grant execute on function ${ctx.fn("incoming_webhook_subject_readable")}(text, text, ${id}) to authenticated, service_role;
 ${readPolicy}
 drop function if exists ${ctx.fn("list_incoming_webhooks")}(${id}, text, text);
+drop function if exists ${ctx.fn("list_incoming_webhooks")}(${id}, text, text, integer, integer, boolean);
 -- A tenant's endpoints, or one subject's, without secrets; runs as the caller.
-create or replace function ${ctx.fn("list_incoming_webhooks")}(tenant ${id}, subject_type text default null, subject_id text default null, page_size integer default null, skip integer default 0, newest_first boolean default false)
+-- after is the id of the last endpoint of the previous page, and the page
+-- continues strictly after it (keyset, no offset).
+create or replace function ${ctx.fn("list_incoming_webhooks")}(tenant ${id}, subject_type text default null, subject_id text default null, page_size integer default null, after uuid default null, newest_first boolean default false)
 returns jsonb
-language sql
+language plpgsql
 stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(page.item order by page.n), '[]'::jsonb)
+declare
+  v_at ${createdType};
+begin
+  if list_incoming_webhooks.after is not null then
+    select ${created} into v_at from ${t} e
+    where ${e("tenant")} = list_incoming_webhooks.tenant and ${e("id")} = list_incoming_webhooks.after;
+    if not found then
+      ${cursorInvalid("after is the id of the last endpoint of the previous page")}
+    end if;
+  end if;
+  return (select coalesce(jsonb_agg(page.item order by page.n), '[]'::jsonb)
   from (
     select jsonb_build_object(
       ${listed.map(([name, value]) => `'${name}', ${value}`).join(",\n      ")}
     ) as item, row_number() over (order by ${order}) as n
     from ${t} e
     where ${e("tenant")} = list_incoming_webhooks.tenant${subjectFilter}
+      and (list_incoming_webhooks.after is null
+        or (${newest} and (${created}, ${e("id")}) < (v_at, list_incoming_webhooks.after))
+        or (not ${newest} and (${created}, ${e("id")}) > (v_at, list_incoming_webhooks.after)))
     order by ${order}
     limit case when list_incoming_webhooks.page_size is null then null else ${pageSize("list_incoming_webhooks.page_size", 50, 500)} end
-    offset greatest(coalesce(list_incoming_webhooks.skip, 0), 0)
-  ) page
+  ) page);
+end;
 $$;
-revoke execute on function ${ctx.fn("list_incoming_webhooks")}(${id}, text, text, integer, integer, boolean) from public, anon;
-grant execute on function ${ctx.fn("list_incoming_webhooks")}(${id}, text, text, integer, integer, boolean) to authenticated, service_role;
+revoke execute on function ${ctx.fn("list_incoming_webhooks")}(${id}, text, text, integer, uuid, boolean) from public, anon;
+grant execute on function ${ctx.fn("list_incoming_webhooks")}(${id}, text, text, integer, uuid, boolean) to authenticated, service_role;
 ${cascades}
 drop function if exists ${ctx.fn("create_incoming_webhook")}(${id}, text, text, jsonb, text);
 -- Creates an endpoint and returns it with its token (and the signing secret

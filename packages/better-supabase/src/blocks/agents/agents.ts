@@ -98,6 +98,20 @@ export interface Agent {
   readonly starters: readonly string[];
   readonly visibility: AgentVisibility;
   readonly publishedAt: Temporal.Instant | undefined;
+  /**
+   * The latest published version. Publishing freezes the instructions, model,
+   * tools, connectors, knowledge scopes and starters as a new version when they
+   * changed; `undefined` before the first publish.
+   */
+  readonly publishedVersion: number | undefined;
+  /**
+   * The version this read shows. The owner reads the draft (`undefined`);
+   * anyone else reads the version their install pins, or else the published
+   * one, so run the agent from this read.
+   */
+  readonly version: number | undefined;
+  /** Whether the draft differs from the published version. */
+  readonly hasUnpublishedChanges: boolean;
   readonly installCount: number;
   readonly ratingCount: number;
   /** The mean rating, or `undefined` before the first one. */
@@ -204,10 +218,21 @@ export interface Agents<F extends object = Record<never, never>> {
   ): AsyncResult<readonly FacetResult[]>;
   /** How many agents match the page's filters. */
   count(options: CountOptions & RequiredTenantOption): AsyncResult<Count>;
+  /**
+   * Publishes the agent to the organization or the public store, or makes it
+   * private. Publishing saves the draft as a new version when it changed, and
+   * readers run that version from then on; `update` alone changes only the
+   * draft.
+   */
   publish(input: {
     agentId: string;
     visibility: AgentVisibility;
   }): AsyncResult<Agent & F>;
+  /**
+   * Installs the agent for the caller in the organization, pinned to its
+   * published version, or removes it. Installing again moves the pin to the
+   * latest published version. `true` when something changed.
+   */
   install(input: {
     organizationId: string;
     agentId: string;
@@ -351,6 +376,9 @@ function agentOf(value: unknown): Agent {
     starters: stringsOf(row["starters"]),
     visibility: visibilityOf(row["visibility"]),
     publishedAt: optionalInstant(row["published_at"]),
+    publishedVersion: optionalNumber(row["published_version"]),
+    version: optionalNumber(row["version"]),
+    hasUnpublishedChanges: row["has_unpublished_changes"] === true,
     installCount: Number(row["install_count"] ?? 0),
     ratingCount,
     rating:
@@ -365,6 +393,10 @@ function agentOf(value: unknown): Agent {
     updatedAt: instantOf(row["updated_at"]),
     archivedAt: optionalInstant(row["archived_at"]),
   };
+}
+
+function optionalNumber(value: unknown): number | undefined {
+  return value === null || value === undefined ? undefined : Number(value);
 }
 
 const notFound = (): DbError =>

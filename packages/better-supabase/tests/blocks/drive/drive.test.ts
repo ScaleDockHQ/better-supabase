@@ -181,7 +181,7 @@ describe("drive client", () => {
       await drive
         .list({
           organizationId: "o",
-          options: { parentId: "f1", pageSize: 5, skip: 5 },
+          options: { parentId: "f1", pageSize: 5, after: "n0" },
         })
         .orThrow(),
     ).toHaveLength(2);
@@ -237,7 +237,7 @@ describe("drive client", () => {
       tenant: "o",
       parent: "f1",
       page_size: 5,
-      skip: 5,
+      after: "n0",
       drive: null,
     });
     expect(fake.calls.find(([, fn]) => fn === "drive_move")?.[2]).toEqual({
@@ -651,7 +651,13 @@ describe("drive client", () => {
       ],
       [
         "drive_list",
-        { tenant: "o", parent: null, page_size: null, skip: null, drive: null },
+        {
+          tenant: "o",
+          parent: null,
+          page_size: null,
+          after: null,
+          drive: null,
+        },
       ],
       [
         "drive_move",
@@ -668,7 +674,10 @@ describe("drive client", () => {
         },
       ],
       ["drive_restore", { item: "t1", conflict: null }],
-      ["drive_bin", { tenant: "o", page_size: null, before: null }],
+      [
+        "drive_bin",
+        { tenant: "o", page_size: null, before: null, before_id: null },
+      ],
       ["drive_marked", { tenant: "o", recent: true, page_size: null }],
     ]);
   });

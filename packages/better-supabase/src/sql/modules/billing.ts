@@ -667,8 +667,10 @@ $$;
 
 -- Every tenant's newest subscription, for platform staff: [{ tenant,
 -- customer, subscription }], newest first, of one status when given, and
--- created before before_created (Stripe's epoch seconds) for the next page.
-create or replace function ${fn("billing_all_subscriptions")}(for_status text default null, max_rows integer default 100, before_created bigint default null)
+-- after the cursor before_created (Stripe's epoch seconds) and before_id (the
+-- last row's Stripe id) for the next page. Stripe ids break ties on a second.
+drop function if exists ${fn("billing_all_subscriptions")}(text, integer, bigint);
+create or replace function ${fn("billing_all_subscriptions")}(for_status text default null, max_rows integer default 100, before_created bigint default null, before_id text default null)
 returns jsonb
 language plpgsql
 stable
@@ -685,28 +687,30 @@ begin
     return '[]'::jsonb;
   end if;
   execute $q$
-    select coalesce(jsonb_agg(jsonb_build_object('tenant', p.tenant, 'customer', p.customer, 'subscription', p.subscription) order by p.created desc nulls last), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('tenant', p.tenant, 'customer', p.customer, 'subscription', p.subscription) order by p.created desc nulls last, p.id desc), '[]'::jsonb)
     from (
       select * from (
-        select distinct on (b.${c("tenant")}) b.${c("tenant")}::text as tenant, b.${c("customer")} as customer, s.created,
+        select distinct on (b.${c("tenant")}) b.${c("tenant")}::text as tenant, b.${c("customer")} as customer, s.created, s.id,
           ${stripeRow("s")} || jsonb_build_object('items', ${subscriptionItems}) as subscription
         from ${t} b
         join stripe.subscriptions s on s.customer = b.${c("customer")}
         where ($1::text is null or s.status = $1)
-          and ($3::bigint is null or s.created < $3)
-        order by b.${c("tenant")}, s.created desc nulls last
+        order by b.${c("tenant")}, s.created desc nulls last, s.id desc
       ) r
-      order by r.created desc nulls last
+      where ($3::bigint is null or (r.created, r.id) < ($3, coalesce($4, '')))
+      order by r.created desc nulls last, r.id desc
       limit greatest(1, least(coalesce($2, 100), 500))
     ) p
-  $q$ into found using for_status, max_rows, before_created;
+  $q$ into found using for_status, max_rows, before_created, before_id;
   return coalesce(found, '[]'::jsonb);
 end;
 $$;
 
 -- Every tenant's invoices, for platform staff: [{ tenant, customer, invoice }],
--- newest first, of one status when given, created before before_created.
-create or replace function ${fn("billing_all_invoices")}(for_status text default null, max_rows integer default 100, before_created bigint default null)
+-- newest first, of one status when given, after the cursor before_created and
+-- before_id (the last row's Stripe id).
+drop function if exists ${fn("billing_all_invoices")}(text, integer, bigint);
+create or replace function ${fn("billing_all_invoices")}(for_status text default null, max_rows integer default 100, before_created bigint default null, before_id text default null)
 returns jsonb
 language plpgsql
 stable
@@ -723,17 +727,17 @@ begin
     return '[]'::jsonb;
   end if;
   execute $q$
-    select coalesce(jsonb_agg(jsonb_build_object('tenant', p.tenant, 'customer', p.customer, 'invoice', p.invoice) order by p.created desc nulls last), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('tenant', p.tenant, 'customer', p.customer, 'invoice', p.invoice) order by p.created desc nulls last, p.id desc), '[]'::jsonb)
     from (
-      select b.${c("tenant")}::text as tenant, b.${c("customer")} as customer, x.created, ${stripeRow("x")} as invoice
+      select b.${c("tenant")}::text as tenant, b.${c("customer")} as customer, x.created, x.id, ${stripeRow("x")} as invoice
       from ${t} b
       join stripe.invoices x on x.customer = b.${c("customer")}
       where ($1::text is null or x.status = $1)
-        and ($3::bigint is null or x.created < $3)
-      order by x.created desc nulls last
+        and ($3::bigint is null or (x.created, x.id) < ($3, coalesce($4, '')))
+      order by x.created desc nulls last, x.id desc
       limit greatest(1, least(coalesce($2, 100), 500))
     ) p
-  $q$ into found using for_status, max_rows, before_created;
+  $q$ into found using for_status, max_rows, before_created, before_id;
   return coalesce(found, '[]'::jsonb);
 end;
 $$;
@@ -780,11 +784,11 @@ revoke execute on function ${fn("billing_subscription_item")}(${id}, text) from 
 revoke execute on function ${fn("billing_status")}(${id}) from public, anon;
 revoke execute on function ${fn("billing_subscription")}(${id}) from public, anon;
 revoke execute on function ${fn("billing_tenant_subscription")}(${id}) from public, anon, authenticated, service_role;
-revoke execute on function ${fn("billing_all_subscriptions")}(text, integer, bigint) from public, anon;
-revoke execute on function ${fn("billing_all_invoices")}(text, integer, bigint) from public, anon;
-grant execute on function ${fn("billing_all_invoices")}(text, integer, bigint) to authenticated, service_role;
+revoke execute on function ${fn("billing_all_subscriptions")}(text, integer, bigint, text) from public, anon;
+revoke execute on function ${fn("billing_all_invoices")}(text, integer, bigint, text) from public, anon;
+grant execute on function ${fn("billing_all_invoices")}(text, integer, bigint, text) to authenticated, service_role;
 grant execute on function ${fn("billing_subscription")}(${id}) to authenticated, service_role;
-grant execute on function ${fn("billing_all_subscriptions")}(text, integer, bigint) to authenticated, service_role;
+grant execute on function ${fn("billing_all_subscriptions")}(text, integer, bigint, text) to authenticated, service_role;
 grant execute on function ${fn("billing_customer")}(${id}) to authenticated, service_role;
 grant execute on function ${fn("billing_account")}(${id}) to authenticated, service_role;
 grant execute on function ${fn("link_billing_account")}(${id}, text) to service_role;
@@ -837,12 +841,12 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     { name: "billing_subscription", args: ["{id}"], returns: "jsonb" },
     {
       name: "billing_all_invoices",
-      args: ["text", "integer", "bigint"],
+      args: ["text", "integer", "bigint", "text"],
       returns: "jsonb",
     },
     {
       name: "billing_all_subscriptions",
-      args: ["text", "integer", "bigint"],
+      args: ["text", "integer", "bigint", "text"],
       returns: "jsonb",
     },
     {

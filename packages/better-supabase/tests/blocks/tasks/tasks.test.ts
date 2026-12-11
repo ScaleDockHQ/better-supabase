@@ -89,6 +89,47 @@ describe("tasks block", () => {
     });
   });
 
+  it("sends and reads dueOn as a plain date", async () => {
+    const t = transport({
+      create_task: () => ({ ...ROW, due_on: "2026-10-23" }),
+      update_tasks: () => ({ accepted: [], rejected: [] }),
+    });
+
+    const items = createTasks({ transport: t });
+
+    const item = await items
+      .create({
+        organizationId: "o",
+        input: {
+          title: "Payment API",
+          dueOn: Temporal.PlainDate.from("2026-10-23"),
+        },
+      })
+      .orThrow();
+
+    expect(t.calls[0]?.[1]).toMatchObject({
+      attrs: { title: "Payment API", dueOn: "2026-10-23" },
+    });
+    expect(item.dueOn?.toString()).toBe("2026-10-23");
+    expect(item.fields).not.toHaveProperty("due_on");
+
+    await items
+      .update({
+        changes: [
+          {
+            taskId: "w1",
+            field: "dueOn",
+            value: Temporal.PlainDate.from("2026-10-30"),
+          },
+        ],
+      })
+      .orThrow();
+
+    expect(t.calls[1]?.[1]).toEqual({
+      changes: [{ taskId: "w1", field: "dueOn", value: "2026-10-30" }],
+    });
+  });
+
   it("creates and starts the SLA clocks in one call", async () => {
     const t = transport({
       create_task_with_sla: () => ({

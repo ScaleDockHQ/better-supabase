@@ -132,8 +132,16 @@ describe.skipIf(!live)("activity recordings", () => {
 
       await s.asRole(rep);
 
+      const told = Temporal.Now.instant();
+
       const recording = await activities
-        .attachRecording({ activityId: call.id, fileId: mine, language: "en" })
+        .attachRecording({
+          activityId: call.id,
+          fileId: mine,
+          language: "en",
+          consentBasis: "consent",
+          notifiedAt: told,
+        })
         .orThrow();
 
       expect(recording).toMatchObject({
@@ -143,6 +151,7 @@ describe.skipIf(!live)("activity recordings", () => {
         mediaType: "audio/webm",
         status: "pending",
         language: "en",
+        consentBasis: "consent",
         segmentCount: 0,
       });
       expect(
@@ -275,8 +284,24 @@ describe.skipIf(!live)("activity recordings", () => {
       ).toBe("ACTIVITY_NOT_FOUND");
 
       await s.asRole(rep);
-      await activities
+
+      const waiting = await activities
         .attachRecording({ activityId: call.id, fileId: second })
+        .orThrow();
+
+      await s.service();
+      expect(await activities.drainRecordings().orThrow()).toBe(0);
+      expect(
+        hint(await activities.transcribe({ recordingId: waiting.id })),
+      ).toBe("ACTIVITY_RECORDING_CONSENT_MISSING");
+
+      await s.asRole(rep);
+      await activities
+        .setRecordingConsent({
+          recordingId: waiting.id,
+          consentBasis: "legitimate_interest",
+          notifiedAt: told,
+        })
         .orThrow();
       await s.service();
       expect(await activities.drainRecordings().orThrow()).toBe(1);

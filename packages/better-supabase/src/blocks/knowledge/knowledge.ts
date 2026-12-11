@@ -136,6 +136,8 @@ export interface KnowledgeDocument {
   readonly chunkCount: number;
   readonly embeddingModel: string | undefined;
   readonly collectionId: string | undefined;
+  /** The drive node the document was made from, with `options.driveNodes`. */
+  readonly driveNodeId?: string;
   readonly createdAt: Temporal.Instant;
   readonly updatedAt: Temporal.Instant;
 }
@@ -158,6 +160,11 @@ export interface NewKnowledgeDocument {
   readonly ownerId?: string;
   /** A collection of the tenant, or a system collection. */
   readonly collectionId?: string;
+  /**
+   * The drive node the document was made from. Needs `options.driveNodes`; with
+   * the drive block the node must be the tenant's.
+   */
+  readonly driveNodeId?: string;
 }
 
 /** Where a chunk sits in its document, so a citation can point at it. */
@@ -211,6 +218,12 @@ export interface KnowledgeQuery {
   readonly text?: string;
   /** An embedding of the query, used instead of embedding `text`. */
   readonly embedding?: readonly number[];
+  /**
+   * The model that made `embedding`. Defaults to the embedder's model. Only
+   * chunks of documents that model embedded are compared, and an embedding
+   * without either fails with `KNOWLEDGE_MODEL_REQUIRED`.
+   */
+  readonly model?: string;
 }
 
 export interface KnowledgeSearchOptions {
@@ -624,6 +637,7 @@ function documentOf(value: unknown): KnowledgeDocument {
   const row = recordOf(value, "knowledge_documents");
   const subjectType = optionalText(row["subject_type"]);
   const subjectId = optionalText(row["subject_id"]);
+  const driveNodeId = optionalText(row["drive_node_id"]);
 
   return {
     id: textOf(row["id"]),
@@ -644,6 +658,7 @@ function documentOf(value: unknown): KnowledgeDocument {
     chunkCount: Number(row["chunk_count"] ?? 0),
     embeddingModel: optionalText(row["embedding_model"]),
     collectionId: optionalText(row["collection_id"]),
+    ...(driveNodeId === undefined ? {} : { driveNodeId }),
     createdAt: instantOf(row["created_at"]),
     updatedAt: instantOf(row["updated_at"]),
   };
@@ -741,6 +756,9 @@ export function createKnowledge(options: KnowledgeOptions): Knowledge {
         collection_id: document.collectionId,
         subject_type: document.subject?.type,
         subject_id: document.subject?.id,
+        ...(document.driveNodeId === undefined
+          ? {}
+          : { drive_node_id: document.driveNodeId }),
       },
       documentOf,
     );
@@ -1082,10 +1100,22 @@ export function createKnowledge(options: KnowledgeOptions): Knowledge {
         }),
       ),
     search: ({ organizationId, query, ...searchOptions }) => {
-      const { text, embedding } =
+      const { text, embedding, model } =
         typeof query === "string"
-          ? { text: query, embedding: undefined }
+          ? { text: query, embedding: undefined, model: undefined }
           : query;
+
+      const queryModel = model ?? embedder?.model;
+
+      if (embedding !== undefined && queryModel === undefined) {
+        return AsyncResult.err<readonly KnowledgeHit[]>(
+          dbError(
+            "invalid_input",
+            "A query embedding needs the model that made it: pass query.model or an embedder",
+            { hint: "KNOWLEDGE_MODEL_REQUIRED" },
+          ),
+        );
+      }
 
       const embeds =
         embedding === undefined &&
@@ -1119,6 +1149,7 @@ export function createKnowledge(options: KnowledgeOptions): Knowledge {
             collections: searchOptions.collections,
             priority_order:
               (searchOptions.priorityOrder ?? options.priorityOrder) !== false,
+            model: value === undefined ? undefined : queryModel,
           },
           (rows) => recordsOf(rows, "knowledge_search").map(hitOf),
         ),

@@ -1,6 +1,6 @@
 -- better-supabase module: funding
 -- @bsb-block funding@1 managed
--- @bsb-hash sha256:57adfc165e05e7a85eaf2c46a0e3d98e1fe0885274693c882520dc69defd70ff
+-- @bsb-hash sha256:a3efefea8781af029c1c4bf95d071a94cc96f32522b86ecef9daf23b5182afba
 -- Products a funder pays for, awards of units per period to a record from a funder in contacts, care delivered against an award from time entries, bookings or by hand, usage against the award per period, and claims per funder and period with the funder's response per line, rendered and sent through app-supplied formats and channels.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -57,7 +57,7 @@ create table "better_supabase"."funding_awards" (
   "updated_at" timestamptz not null default now(),
   constraint bsb_funding_awards_check check ("ends_on" is null or "ends_on" >= "starts_on"),
   unique ("tenant_id", "id"),
-  foreign key ("tenant_id", "product_id") references "better_supabase"."funding_products" ("tenant_id", "id")
+  foreign key ("tenant_id", "product_id") references "better_supabase"."funding_products" ("tenant_id", "id") on delete no action
 );
 create index "funding_awards_product_idx" on "better_supabase"."funding_awards" ("tenant_id", "product_id");
 create index "funding_awards_subject_idx" on "better_supabase"."funding_awards" ("subject_type", "subject_id");
@@ -205,8 +205,8 @@ create table "better_supabase"."funding_claim_lines" (
   -- The funder's code for a rejected line.
   "rejection_code" text constraint bsb_funding_claim_lines_rejection_code_check check ("rejection_code" is null or length("rejection_code") <= 100),
   foreign key ("tenant_id", "claim_id") references "better_supabase"."funding_claims" ("tenant_id", "id") on delete cascade,
-  foreign key ("tenant_id", "award_id") references "better_supabase"."funding_awards" ("tenant_id", "id"),
-  foreign key ("tenant_id", "product_id") references "better_supabase"."funding_products" ("tenant_id", "id")
+  foreign key ("tenant_id", "award_id") references "better_supabase"."funding_awards" ("tenant_id", "id") on delete no action,
+  foreign key ("tenant_id", "product_id") references "better_supabase"."funding_products" ("tenant_id", "id") on delete no action
 );
 create index "funding_claim_lines_claim_idx" on "better_supabase"."funding_claim_lines" ("tenant_id", "claim_id");
 create index "funding_claim_lines_award_idx" on "better_supabase"."funding_claim_lines" ("tenant_id", "award_id");
@@ -848,6 +848,9 @@ declare
   v_found integer := 0;
   v_changed integer := 0;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1785,6 +1788,16 @@ create policy bsb_tenant_scope_update on "better_supabase"."funding_claim_lines"
 create policy bsb_tenant_scope_delete on "better_supabase"."funding_claim_lines" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."funding_products"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."funding_awards"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."funding_claims"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.funding_products deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"funding_product","event_prefix":"funding_product"}');

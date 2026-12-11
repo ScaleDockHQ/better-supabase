@@ -8,12 +8,17 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent } from "../../core/template.ts";
+import { whenColumn } from "../codes.ts";
 import { link } from "../links.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { lockTable, schemaPreamble } from "../shared.ts";
 import { locationsOf } from "./inventory-stock.ts";
 import { QUANTITY } from "./inventory-tracking.ts";
-import { warehouseCounting } from "./warehouse-counting.ts";
+import {
+  DEFAULT_VARIANCE_LIMIT_BPS,
+  MAX_VARIANCE_LIMIT_BPS,
+  warehouseCounting,
+} from "./warehouse-counting.ts";
 import { warehousePicking } from "./warehouse-picking.ts";
 import { warehousePutaway } from "./warehouse-putaway.ts";
 import { warehouseSql } from "./warehouse-sql.ts";
@@ -134,7 +139,7 @@ const NAMES: BlockSqlNames = {
         location: "location_id",
         everyDays: "every_days",
         variants: "variant_ids",
-        varianceLimit: "variance_limit_pct",
+        varianceLimit: "variance_limit_bps",
         nextRunOn: "next_run_on",
         lastRunAt: "last_run_at",
         lastCount: "last_count_id",
@@ -300,7 +305,8 @@ ${readPolicy("lines", l("tenant"))}
 
 -- A cycle count schedule: every_days days a count of the location opens, of
 -- all its stock or of variant_ids only. A posted count whose variance stays
--- under variance_limit_pct of what the books held posts without a review.
+-- under variance_limit_bps (basis points, 10000 is 100 percent) of what the
+-- books held posts without a review.
 create table if not exists ${plans} (
   ${n("id")} uuid primary key default gen_random_uuid(),
   ${n("tenant")} ${ctx.idType} not null,
@@ -308,7 +314,7 @@ create table if not exists ${plans} (
   ${n("location")} uuid not null references ${loc.table} (${loc.col("id")}) on delete cascade,
   ${n("everyDays")} integer not null check (${n("everyDays")} between 1 and 3660),
   ${n("variants")} uuid[],
-  ${n("varianceLimit")} numeric(6, 2) not null default 5 check (${n("varianceLimit")} >= 0),
+  ${n("varianceLimit")} integer not null default ${String(DEFAULT_VARIANCE_LIMIT_BPS)} check (${n("varianceLimit")} >= 0 and ${n("varianceLimit")} <= ${String(MAX_VARIANCE_LIMIT_BPS)}),
   ${n("nextRunOn")} date not null default current_date,
   ${n("lastRunAt")} timestamptz,
   ${n("lastCount")} uuid,
@@ -435,6 +441,25 @@ export const WAREHOUSE: BlockSqlDefinition = {
   integrates: ["tasks", "relations", "outbox", "audit"],
   target: "schema",
   modes: ["managed", "custom"],
+  version: 2,
+  upgrades: [
+    {
+      from: 1,
+      description:
+        "count_plans.variance_limit_pct numeric(6, 2) becomes variance_limit_bps integer in basis points (10000 is 100 percent); the step converts each stored limit. createCountPlan takes varianceLimitBps, and the variance reads return varianceBps, limitBps and maxVarianceBps.",
+      sql: (ctx) =>
+        ctx.owns("plans")
+          ? whenColumn(
+              ctx,
+              "plans",
+              "variance_limit_pct",
+              `alter table ${ctx.table("plans")} add column if not exists ${ctx.col("plans", "varianceLimit")} integer not null default ${String(DEFAULT_VARIANCE_LIMIT_BPS)} check (${ctx.col("plans", "varianceLimit")} >= 0 and ${ctx.col("plans", "varianceLimit")} <= ${String(MAX_VARIANCE_LIMIT_BPS)});
+update ${ctx.table("plans")} set ${ctx.col("plans", "varianceLimit")} = round(variance_limit_pct * 100)::integer;
+alter table ${ctx.table("plans")} drop column variance_limit_pct;`,
+            )
+          : "",
+    },
+  ],
   names: NAMES,
   contract,
   build,

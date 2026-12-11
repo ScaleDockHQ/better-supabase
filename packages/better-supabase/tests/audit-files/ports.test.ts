@@ -169,7 +169,7 @@ describe("booksFromLedger", () => {
   });
 
   it("reads every page of the chart", async () => {
-    const asked: (readonly string[] | undefined)[] = [];
+    const asked: (string | undefined)[] = [];
 
     const account = (id: string, code: string) => ({
       id,
@@ -185,14 +185,14 @@ describe("booksFromLedger", () => {
           asked.push(after);
 
           return after === undefined
-            ? ok({ items: [account("a1", "1000")], nextCursor: ["1000"] })
+            ? ok({ items: [account("a1", "1000")], nextCursor: "c1000" })
             : ok({ items: [account("a2", "4000")], nextCursor: null });
         },
       }),
       options,
     );
 
-    expect(asked).toEqual([undefined, ["1000"]]);
+    expect(asked).toEqual([undefined, "c1000"]);
     expect(books.accounts.map((item) => item.code)).toEqual(["1000", "4000"]);
   });
 

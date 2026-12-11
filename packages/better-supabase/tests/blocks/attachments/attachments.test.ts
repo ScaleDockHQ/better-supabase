@@ -403,8 +403,38 @@ describe("createAttachments", () => {
       "createSignedUrl",
       "org-1/attachments/a1",
       60,
+      { download: "plan.pdf" },
+    ]);
+    await clean.download({ id: "a1", options: { inline: true } }).orThrow();
+    expect(storage.calls[2]).toEqual([
+      "createSignedUrl",
+      "org-1/attachments/a1",
+      60,
       undefined,
     ]);
+
+    const page = await createAttachments({
+      transport: fakeTransport({
+        get_attachment: row({ name: "a.html", mime_type: "text/html" }),
+      }).transport,
+      storage: storage.storage,
+    }).download({ id: "a1", options: { inline: true } });
+
+    expect(page.ok ? undefined : page.error).toMatchObject({
+      kind: "invalid_request",
+      hint: "ATTACHMENT_INLINE_REFUSED",
+    });
+
+    const sniffed = await createAttachments({
+      transport: fakeTransport({
+        get_attachment: row({ detected_mime_type: "text/html" }),
+      }).transport,
+      storage: storage.storage,
+    }).download({ id: "a1", options: { inline: true } });
+
+    expect(sniffed.ok ? undefined : sniffed.error.hint).toBe(
+      "ATTACHMENT_INLINE_REFUSED",
+    );
 
     for (const [status, message] of [
       ["pending", "The file is not scanned yet"],
@@ -763,6 +793,36 @@ describe("createAttachmentScanner", () => {
           "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
       },
     ]);
+  });
+
+  it("fails a file whose bytes disagree with its declared type", async () => {
+    const transport = fakeTransport({
+      get_attachment: row({ status: "pending", mime_type: "image/png" }),
+      set_attachment_status: row({ status: "failed" }),
+    });
+
+    const storage = fakeStorage({
+      download: () => ({
+        data: new Blob(["  <html><script>alert(1)</script>"]),
+        error: null,
+      }),
+    });
+
+    const s = createAttachmentScanner({
+      transport: transport.transport,
+      storage: storage.storage,
+      scan: () => {
+        throw new Error("not called");
+      },
+    });
+
+    await s.scan({ id: "a1" }).orThrow();
+    expect(transport.calls.at(-1)?.[1]).toMatchObject({
+      status: "failed",
+      detail:
+        "ATTACHMENT_TYPE_MISMATCH: declared image/png, the content is text/html",
+      detected_mime_type: "text/html",
+    });
   });
 
   it("skips settled files and refuses files not uploaded yet", async () => {
