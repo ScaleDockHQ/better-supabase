@@ -4871,6 +4871,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "shipments",
         "billable-time",
         "templates",
+        "tasks",
         "imports"
       ],
       "manifest": "invoices",

@@ -13,6 +13,7 @@ import {
 import { archivedListFilter } from "../archive-sql.ts";
 import { asColumnType } from "../column-type.ts";
 import {
+  declared,
   lineColumn,
   lineCopyColumns,
   lineFieldsJson,
@@ -53,6 +54,7 @@ import {
   openItemsEnabled,
 } from "./invoices-open-items.ts";
 import { invoicePurchase, PURCHASE_VALUES } from "./invoices-purchase.ts";
+import { invoiceTaskMaterials } from "./invoices-task-materials.ts";
 import { cloneInvoice, invoiceTemplatesOn } from "./invoices-templates.ts";
 import { createTerms, discountIssue, lineMatrix } from "./invoices-terms.ts";
 import { sequenceEntry } from "./numbering-entities.ts";
@@ -336,7 +338,7 @@ export function invoiceFunctions(
     `${ctx.rowJson("invoices", alias, { as: int8Text8 })} || ${int8Text(alias, int8)} || jsonb_build_object(
       'balance', ${balance(alias)}::text${missingKeys(alias)}${chargesJson(alias)},
       'overdue', ${st(`${alias}.${i("status")}`, ["issued", "partially_paid"])} and ${alias}.${i("dueOn")} < current_date,
-      'lines', coalesce((select jsonb_agg(jsonb_build_object('description', il.${l("description")}, 'quantity', il.${l("quantity")}, 'unitAmount', il.${l("unitAmount")}::text, 'discountBps', ${lineColumn(ctx, "lines", "il", "discountBps")}, 'taxRateBps', ${lineColumn(ctx, "lines", "il", "taxRateBps")}, 'taxCode', ${lineColumn(ctx, "lines", "il", "taxCode")}, 'taxCodeId', ${lineColumn(ctx, "lines", "il", "taxCodeId")}, 'unitCost', ${lineColumn(ctx, "lines", "il", "unitCost")}::text${ctx.has("lines", "dimensions") ? `, 'dimensions', il.${l("dimensions")}` : ""}${ctx.has("lines", "unit") ? `, 'unit', il.${l("unit")}` : ""}${lineFieldsJson("il", n.lineExtras)}) order by il.${l("position")}) from ${t("lines")} il where il.${l("parent")} = ${alias}.${i("id")}), '[]'::jsonb),
+      'lines', coalesce((select jsonb_agg(jsonb_build_object('description', il.${l("description")}, 'quantity', il.${l("quantity")}, 'unitAmount', il.${l("unitAmount")}::text, 'discountBps', ${lineColumn(ctx, "lines", "il", "discountBps")}, 'taxRateBps', ${lineColumn(ctx, "lines", "il", "taxRateBps")}, 'taxCode', ${lineColumn(ctx, "lines", "il", "taxCode")}, 'taxCodeId', ${lineColumn(ctx, "lines", "il", "taxCodeId")}, 'unitCost', ${lineColumn(ctx, "lines", "il", "unitCost")}::text${ctx.has("lines", "dimensions") ? `, 'dimensions', il.${l("dimensions")}` : ""}${ctx.has("lines", "unit") ? `, 'unit', il.${l("unit")}` : ""}${declared(ctx, "lines", "discountKind") ? `, 'discountKind', il.${l("discountKind")}` : ""}${lineFieldsJson("il", n.lineExtras)}) order by il.${l("position")}) from ${t("lines")} il where il.${l("parent")} = ${alias}.${i("id")}), '[]'::jsonb),
       'payments', ${ledger.payments(alias)})`;
 
   const record = (
@@ -1443,5 +1445,5 @@ begin
 end;
 $$;
 ${userGrant(`${fn("recompute_invoice_status")}(uuid)`)}
-${addCharge}${p.aging}${fromQuote}${p.functions}${invoiceCollectionsAndOpenItems(ctx, n, { i, can, st, kd, balance, row, record, settle, ledger, charges })}${cloneInvoice(ctx, n, fn, t, i, row)}`;
+${addCharge}${p.aging}${fromQuote}${p.functions}${invoiceCollectionsAndOpenItems(ctx, n, { i, can, st, kd, balance, row, record, settle, ledger, charges })}${cloneInvoice(ctx, n, fn, t, i, row)}${invoiceTaskMaterials(ctx, n, { load, st, kd, row, record })}`;
 }

@@ -2775,6 +2775,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "shipments",
         "billable-time",
         "templates",
+        "tasks",
         "imports"
       ],
       "modes": [

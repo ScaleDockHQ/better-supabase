@@ -3625,6 +3625,10 @@
     "message": "the bill doesn"
   },
   {
+    "code": "INVOICE_MATERIALS_INVALID",
+    "message": "materials are billed on a sales invoice"
+  },
+  {
     "code": "INVOICE_NOT_APPROVABLE",
     "message": "only an open purchase bill is approved"
   },

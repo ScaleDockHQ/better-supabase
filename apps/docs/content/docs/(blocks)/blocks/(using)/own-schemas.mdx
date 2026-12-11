@@ -534,7 +534,7 @@ may be your own enum or domain.
   - `better_supabase.platform_invitations`, once mapped: `id`, `email`, `role`, `token_hash`, `expires_at`, `accepted_at`
 - `invoices`
   - `better_supabase.invoices`: `id`, `tenant_id`, `kind`, `number`, `identifier`, `original_id`, `title`, `currency`, `status`, `terms_days`, `issued_on`, `due_on`, `paid_total`, `credited_total`, `paid_at`, `voided_at`, `created_at`, `updated_at`, `subtotal`, `tax_total`, `total`; typed: `status`, `kind`, `direction`
-  - `better_supabase.invoice_lines`: `id`, `tenant_id`, `parent_id`, `description`, `quantity`, `unit_amount`, `position`; typed: `product_type`
+  - `better_supabase.invoice_lines`: `id`, `tenant_id`, `parent_id`, `description`, `quantity`, `unit_amount`, `position`; typed: `product_type`, `discount_kind`
   - `better_supabase.invoice_charges`: `id`, `tenant_id`, `invoice_id`, `amount`
   - `better_supabase.invoice_dunning_levels`: `id`, `tenant_id`, `level`, `days_after_due`, `template_key`, `fee`, `final`, `created_at`, `updated_at`
   - `better_supabase.invoice_dunning_runs`: `id`, `tenant_id`, `as_of`, `created_at`

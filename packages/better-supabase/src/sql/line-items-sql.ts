@@ -146,6 +146,16 @@ const PURCHASE_LINE_COLUMNS = { dimensions: "dimensions" } as const;
  */
 const FIXED_TAX_COLUMNS = { fixedTax: "fixed_tax" } as const;
 
+/**
+ * The opt-in line columns of a table built with the `fixedTax` option: the
+ * fixed tax, and the discount kind a quote line has natively. Only a config
+ * that maps one in `blocks.<name>.columns.lines` has it.
+ */
+const OPT_IN_LINE_COLUMNS = {
+  ...FIXED_TAX_COLUMNS,
+  discountKind: "discount_kind",
+} as const;
+
 /** Who can pay a line: `billing_party` on a line takes one of these. */
 export const BILLING_PARTIES: readonly string[] = [
   "customer",
@@ -187,7 +197,7 @@ export function lineTableSpec(
         ? {}
         : {
             unused: (ctx) =>
-              Object.keys(FIXED_TAX_COLUMNS).filter(
+              Object.keys(OPT_IN_LINE_COLUMNS).filter(
                 (column) => !optedIn(ctx, options.fixedTax ?? "", column),
               ),
           },
@@ -198,7 +208,7 @@ export function lineTableSpec(
       ...(options.tax === true ? TAX_LINE_COLUMNS : {}),
       ...(options.sales === true ? SALES_LINE_COLUMNS : {}),
       ...(options.purchase === true ? PURCHASE_LINE_COLUMNS : {}),
-      ...(options.fixedTax === undefined ? {} : FIXED_TAX_COLUMNS),
+      ...(options.fixedTax === undefined ? {} : OPT_IN_LINE_COLUMNS),
     },
     optional: [
       ...OPTIONAL_LINE_COLUMNS,
@@ -206,11 +216,20 @@ export function lineTableSpec(
       ...(options.tax === true ? Object.keys(TAX_LINE_COLUMNS) : []),
       ...(options.sales === true ? Object.keys(SALES_LINE_COLUMNS) : []),
       ...(options.purchase === true ? Object.keys(PURCHASE_LINE_COLUMNS) : []),
-      ...(options.fixedTax === undefined ? [] : Object.keys(FIXED_TAX_COLUMNS)),
+      ...(options.fixedTax === undefined
+        ? []
+        : Object.keys(OPT_IN_LINE_COLUMNS)),
     ],
+    // An app that keeps the kind in an extra column of its own keeps it there
+    // until it opts in to the block's column.
+    ...(options.fixedTax === undefined
+      ? {}
+      : { yieldsToExtra: ["discountKind"] }),
     typed: [
       "productType",
-      ...(options.document === true ? ["discountKind"] : []),
+      ...(options.document === true || options.fixedTax !== undefined
+        ? ["discountKind"]
+        : []),
     ],
   };
 }
@@ -218,17 +237,22 @@ export function lineTableSpec(
 /**
  * Whether `table` declares logical `column` and has it. `ctx.has` throws for a
  * column the table doesn't declare, and shared SQL runs over tables that
- * declare different columns.
+ * declare different columns. An opt-in column counts only once the config maps
+ * it; a table built with the `fixedTax` option is the one with opt-in columns.
  */
 export function declared(
   ctx: BlockSqlContext,
   table: string,
   column: string,
 ): boolean {
+  const columns = ctx.names.tables[table]?.columns ?? {};
+
   return (
-    Object.hasOwn(ctx.names.tables[table]?.columns ?? {}, column) &&
+    Object.hasOwn(columns, column) &&
     ctx.has(table, column) &&
-    (!Object.hasOwn(FIXED_TAX_COLUMNS, column) || optedIn(ctx, table, column))
+    (!Object.hasOwn(OPT_IN_LINE_COLUMNS, column) ||
+      !Object.hasOwn(columns, "fixedTax") ||
+      optedIn(ctx, table, column))
   );
 }
 
@@ -407,7 +431,12 @@ export function lineExtraColumns(
   ctx: BlockSqlContext,
   lines = "lines",
 ): readonly ExtraColumn[] {
-  return ctx.extraColumns(lines, LINE_KEYS);
+  // A discount kind the table declares is never an extra column.
+  const kind = declared(ctx, lines, "discountKind")
+    ? [ctx.colName(lines, "discountKind")]
+    : [];
+
+  return ctx.extraColumns(lines, [...LINE_KEYS, ...kind]);
 }
 
 const CARRIED_LINE_COLUMNS = ["unit", "discountKind", "section"] as const;
