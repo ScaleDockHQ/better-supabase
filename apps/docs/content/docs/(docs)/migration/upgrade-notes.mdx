@@ -43,10 +43,9 @@ keys, 0.107 for record types). The decision is
 4. Run `upgrade`, then `doctor` again. BS427 lists config entries that only
    repeat the provider's key, and you can delete them.
 5. If a policy engine generates your grants from a permission model, regenerate
-   them now and run the database tests. With PermDock that is the
-   `permdock generate` step of your project and your pgTAP suite. A change to
-   a key you had already granted needs no policy edit; a key that is new to a
-   role does.
+   them now with its generate step and run your pgTAP suite. A change to a key
+   you had already granted needs no policy edit; a key that is new to a role
+   does.
 
 The check passes when `doctor --only BS251` reports nothing, the generated
 grants are unchanged after regeneration and the database tests pass without a

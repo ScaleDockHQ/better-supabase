@@ -1818,7 +1818,7 @@ to close that path:
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: { subjects: { options: { reads: { gate: true } } } },
+  blocks: [{ block: "subjects", options: { reads: { gate: true } } }],
 });
 ```
 
