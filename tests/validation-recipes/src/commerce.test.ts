@@ -227,7 +227,7 @@ describe.skipIf(!live)("commerce recipe", () => {
           organizationId,
           input: {
             name: "Welcome",
-            discount: { kind: "percentage", percent: "10" },
+            discount: { kind: "percentage", discountBps: 1000 },
           },
         })
         .orThrow();
@@ -432,7 +432,7 @@ describe.skipIf(!live)("commerce recipe", () => {
         organizationId,
         input: {
           name: "Spring",
-          discount: { kind: "percentage", percent: "20" },
+          discount: { kind: "percentage", discountBps: 2000 },
         },
       });
 
@@ -442,7 +442,7 @@ describe.skipIf(!live)("commerce recipe", () => {
         organizationId,
         input: {
           name: "Clearance",
-          discount: { kind: "percentage", percent: "50" },
+          discount: { kind: "percentage", discountBps: 5000 },
         },
       });
 
@@ -455,7 +455,7 @@ describe.skipIf(!live)("commerce recipe", () => {
           organizationId,
           input: {
             name: "Clearance",
-            discount: { kind: "percentage", percent: "50" },
+            discount: { kind: "percentage", discountBps: 5000 },
             active: false,
           },
         })
