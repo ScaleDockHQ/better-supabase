@@ -7,6 +7,7 @@ import type {
 import type { SqlClient } from "../../../src/postgres/executor.ts";
 
 import { createBilling } from "../../../src/blocks/billing/index.ts";
+import { money } from "../../../src/commerce/money.ts";
 import { EventHub } from "../../../src/core/events.ts";
 
 type Answer = (fn: string, args: Record<string, unknown>) => unknown;
@@ -1855,5 +1856,636 @@ describe("createBilling with connectEvents", () => {
       description: "Trial",
       trial_period_days: 14,
     });
+  });
+});
+
+/** Answers each function from `table`; an `Error` value throws. */
+function routes(table: Record<string, unknown>): Answer {
+  return (fn) => {
+    const value = table[fn];
+
+    if (value instanceof Error) {
+      throw value;
+    }
+
+    return value ?? null;
+  };
+}
+
+const failing = (what: string) => async () => {
+  throw new Error(`${what} failed`);
+};
+
+const ITEM = {
+  subscription: "sub_1",
+  item: "si_1",
+  price: "price_basic",
+  quantity: 3,
+  status: "active",
+};
+
+describe("createBilling failures", () => {
+  it("returns a linked account without resolving or creating one", async () => {
+    const t = harness({ org: { customer: null, account: "acct_1" } });
+    let resolved = 0;
+
+    const billing = createBilling({
+      ...t,
+      customerAccounts: {
+        resolve: () => {
+          resolved += 1;
+
+          return "acct_other";
+        },
+      },
+    });
+
+    expect(
+      await billing.ensureAccount({ organizationId: "org" }).orThrow(),
+    ).toBe("acct_1");
+    expect(resolved).toBe(0);
+    expect(t.stripeCalls).toEqual([]);
+  });
+
+  it("passes a failing account read through the portal", async () => {
+    const t = setup(routes({ billing_account: new Error("db down") }));
+
+    const portal = await createBilling(t).portal({
+      organizationId: "org",
+      options: { returnUrl: "https://a" },
+    });
+
+    expect(portal).toMatchObject({ ok: false, error: { message: "db down" } });
+    expect(t.stripeCalls).toEqual([]);
+  });
+
+  it("counts a null seat count as zero and reports seat sync failures", async () => {
+    const synced = setup(
+      routes({ billing_seat_count: null, billing_subscription_item: ITEM }),
+    );
+
+    expect(
+      await createBilling(synced)
+        .syncSeats({ organizationId: "org", key: "k" })
+        .orThrow(),
+    ).toEqual({ quantity: 0, previousQuantity: 3, changed: true });
+    expect(synced.stripeCalls).toEqual([
+      [
+        "items.update",
+        {
+          id: "si_1",
+          params: { quantity: 0, proration_behavior: "create_prorations" },
+          options: { idempotencyKey: "seats:si_1:3:0:k" },
+        },
+      ],
+    ]);
+
+    const noItem = setup(
+      routes({
+        billing_seat_count: 2,
+        billing_subscription_item: new Error("db down"),
+      }),
+    );
+
+    expect(
+      await createBilling(noItem).syncSeats({ organizationId: "org" }),
+    ).toMatchObject({ ok: false, error: { message: "db down" } });
+
+    const refused = setup(
+      routes({ billing_seat_count: 2, billing_subscription_item: ITEM }),
+      { subscriptionItems: { update: failing("items.update") } },
+    );
+
+    expect(
+      await createBilling(refused).syncSeats({ organizationId: "org" }),
+    ).toMatchObject({ ok: false, error: { message: "items.update failed" } });
+    expect(refused.seen).toEqual([]);
+  });
+
+  it("keeps the event result when the members query fails", async () => {
+    const t = setup(routes({ link_billing_customer: "cus_1" }));
+    const invalidated: string[] = [];
+
+    const sql = { queryRaw: failing("queryRaw") } as unknown as SqlClient;
+
+    const billing = createBilling({
+      ...t,
+      sessions: { sql, invalidate: (id) => invalidated.push(id) },
+    });
+
+    expect(
+      await billing
+        .handleStripeEvent({
+          id: "evt_1",
+          type: "customer.subscription.updated",
+          data: {
+            object: {
+              id: "sub_1",
+              customer: "cus_1",
+              metadata: { organization_id: "org" },
+            },
+          },
+        })
+        .orThrow(),
+    ).toEqual({
+      event: "billing.subscription_updated",
+      organizationId: "org",
+      customerId: "cus_1",
+      accountId: undefined,
+      invalidated: [],
+    });
+    expect(invalidated).toEqual([]);
+    expect(t.seen).toEqual([
+      {
+        type: "billing.subscription_updated",
+        data: {
+          organizationId: "org",
+          customerId: "cus_1",
+          subscriptionId: "sub_1",
+          stripeEventId: "evt_1",
+        },
+      },
+    ]);
+  });
+
+  it("passes link failures through each webhook path", async () => {
+    const linkDown =
+      (tenants: Record<string, string>): Answer =>
+      (fn, args) => {
+        if (fn.startsWith("link_")) {
+          throw new Error("link down");
+        }
+
+        if (fn === "billing_customer_tenant") {
+          return tenants[String(args["customer"])] ?? null;
+        }
+
+        return null;
+      };
+
+    const cases = [
+      // Another event: the account's tenant links its customer.
+      {
+        tenants: { acct_1: "org" },
+        type: "invoice.paid",
+        object: { customer: "cus_1", customer_account: "acct_1" },
+      },
+      // A subscription found by its account links the customer.
+      {
+        tenants: { acct_1: "org" },
+        type: "customer.subscription.updated",
+        object: { id: "s", customer: "cus_1", customer_account: "acct_1" },
+      },
+      // A claimed tenant links the account first.
+      {
+        tenants: {},
+        type: "customer.subscription.updated",
+        object: {
+          id: "s",
+          customer_account: "acct_1",
+          metadata: { organization_id: "org" },
+        },
+      },
+      // A claimed tenant links the customer.
+      {
+        tenants: {},
+        type: "customer.subscription.updated",
+        object: {
+          id: "s",
+          customer: "cus_1",
+          metadata: { organization_id: "org" },
+        },
+      },
+    ];
+
+    for (const { tenants, type, object } of cases) {
+      const t = setup(linkDown(tenants));
+
+      expect(
+        await createBilling(t).handleStripeEvent({
+          id: "evt",
+          type,
+          data: { object },
+        }),
+      ).toMatchObject({ ok: false, error: { message: "link down" } });
+      expect(t.seen).toEqual([]);
+    }
+  });
+
+  it("passes a failing subscription upsert through in webhook mode", async () => {
+    const t = setup(
+      routes({
+        billing_customer_tenant: "org",
+        upsert_billing_subscription: new Error("upsert down"),
+      }),
+    );
+
+    const billing = createBilling({ ...t, subscriptions: "webhook" });
+
+    expect(
+      await billing.handleStripeEvent({
+        id: "evt",
+        type: "customer.subscription.created",
+        data: { object: { id: "sub_1", customer: "cus_1" } },
+      }),
+    ).toMatchObject({ ok: false, error: { message: "upsert down" } });
+    expect(t.seen).toEqual([]);
+  });
+
+  it("checks out in webhook mode unless the block read fails", async () => {
+    const open = setup(routes({ billing_customer: "cus_1" }));
+
+    expect(
+      await createBilling({ ...open, subscriptions: "webhook" })
+        .checkout({
+          organizationId: "org",
+          options: { price: "price_1", successUrl: "https://a/ok" },
+        })
+        .orThrow(),
+    ).toEqual({ id: "cs_1", url: undefined });
+
+    const down = setup(
+      routes({
+        billing_customer: "cus_1",
+        billing_checkout_block: new Error("db down"),
+      }),
+    );
+
+    expect(
+      await createBilling({ ...down, subscriptions: "webhook" }).checkout({
+        organizationId: "org",
+        options: { price: "price_1", successUrl: "https://a/ok" },
+      }),
+    ).toMatchObject({ ok: false, error: { message: "db down" } });
+    expect(down.stripeCalls).toEqual([]);
+  });
+
+  it("stops a seat-priced checkout when the seat count fails", async () => {
+    const t = setup(
+      routes({
+        billing_customer: "cus_1",
+        billing_seat_count: new Error("seats down"),
+      }),
+    );
+
+    expect(
+      await createBilling(t).checkout({
+        organizationId: "org",
+        options: {
+          price: "price_1",
+          quantity: "seats",
+          successUrl: "https://a/ok",
+        },
+      }),
+    ).toMatchObject({ ok: false, error: { message: "seats down" } });
+    expect(
+      t.stripeCalls.filter(([name]) => name === "checkout.create"),
+    ).toEqual([]);
+  });
+});
+
+describe("createBilling admin calls", () => {
+  it("changes a plan without resuming a cancelled subscription", async () => {
+    const t = setup(routes({ billing_subscription_item: ITEM }), {
+      subscriptions: {
+        cancel: async () => ({ id: "sub_1" }),
+        update: async (id: string, params: unknown, options: unknown) => {
+          t.stripeCalls.push(["subscriptions.update", { id, params, options }]);
+
+          return { id };
+        },
+      },
+    });
+
+    expect(
+      await createBilling(t)
+        .changePlan({
+          organizationId: "org",
+          change: {
+            price: "price_pro",
+            resume: false,
+            prorationBehavior: "none",
+          },
+        })
+        .orThrow(),
+    ).toMatchObject({ subscriptionId: "sub_1", price: "price_pro" });
+    expect(t.stripeCalls).toEqual([
+      [
+        "subscriptions.update",
+        {
+          id: "sub_1",
+          params: {
+            items: [{ id: "si_1", price: "price_pro" }],
+            proration_behavior: "none",
+          },
+          options: undefined,
+        },
+      ],
+    ]);
+  });
+
+  it("passes Stripe failures from voiding and marking invoices", async () => {
+    const t = setup(routes({ billing_invoices: [{ id: "in_1" }] }), {
+      invoices: {
+        voidInvoice: failing("voidInvoice"),
+        markUncollectible: failing("markUncollectible"),
+      },
+    });
+
+    const billing = createBilling(t);
+
+    expect(
+      await billing.voidInvoice({ organizationId: "org", invoiceId: "in_1" }),
+    ).toMatchObject({ ok: false, error: { message: "voidInvoice failed" } });
+    expect(
+      await billing.markInvoiceUncollectible({
+        organizationId: "org",
+        invoiceId: "in_1",
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: { message: "markUncollectible failed" },
+    });
+  });
+
+  it("reads customer details only as an object", async () => {
+    let details: unknown = "not a row";
+
+    const t = setup((fn) =>
+      fn === "billing_customer_details" ? details : null,
+    );
+
+    const billing = createBilling(t);
+
+    expect(await billing.customerDetails("org").orThrow()).toBeUndefined();
+
+    details = { email: "a@b.test" };
+
+    expect(await billing.customerDetails("org").orThrow()).toEqual({
+      email: "a@b.test",
+    });
+  });
+
+  it("updates the customer's email, phone and address", async () => {
+    const t = setup(routes({ billing_customer: "cus_1" }), {
+      customers: {
+        update: async (id: string, params: unknown) => {
+          t.stripeCalls.push(["customers.update", { id, params }]);
+
+          return { id };
+        },
+      },
+    });
+
+    const address = { line1: "Main 1", city: "Utrecht", country: "NL" };
+
+    expect(
+      await createBilling(t)
+        .updateCustomer({
+          organizationId: "org",
+          update: {
+            email: "a@b.test",
+            phone: "+31 6 1234 5678",
+            address,
+            params: { preferred_locales: ["nl"] },
+          },
+        })
+        .orThrow(),
+    ).toBe("cus_1");
+    expect(t.stripeCalls).toEqual([
+      [
+        "customers.update",
+        {
+          id: "cus_1",
+          params: {
+            email: "a@b.test",
+            phone: "+31 6 1234 5678",
+            address,
+            preferred_locales: ["nl"],
+          },
+        },
+      ],
+    ]);
+
+    await createBilling(t)
+      .updateCustomer({ organizationId: "org", update: { name: "Acme" } })
+      .orThrow();
+    expect(t.stripeCalls.at(-1)).toEqual([
+      "customers.update",
+      { id: "cus_1", params: { name: "Acme" } },
+    ]);
+  });
+
+  it("reads zero seats from a status without a count", async () => {
+    const t = setup(routes({ billing_status: { account: "acct_1" } }));
+
+    expect(await createBilling(t).status("org").orThrow()).toEqual({
+      customerId: undefined,
+      accountId: "acct_1",
+      seats: 0,
+      subscription: undefined,
+    });
+  });
+
+  it("starts a trial without checkout params", async () => {
+    const t = setup(routes({ billing_customer: "cus_1" }));
+
+    await createBilling(t)
+      .startTrial({
+        organizationId: "org",
+        options: { price: "price_1", successUrl: "https://a/ok", days: 7 },
+      })
+      .orThrow();
+
+    const [, { params }] = t.stripeCalls.find(
+      ([name]) => name === "checkout.create",
+    ) as [string, { params: Record<string, unknown> }];
+
+    expect(params["subscription_data"]).toEqual({
+      trial_period_days: 7,
+      metadata: { organization_id: "org" },
+    });
+  });
+});
+
+describe("createBilling contracts", () => {
+  const invoice = (overrides: Record<string, unknown> = {}) => ({
+    currency: "eur",
+    period_start: 1_700_000_000,
+    metadata: { contract_id: "con_1", plan_price: "price_plan" },
+    lines: { data: [{ price: "price_plan", amount: 1000 }] },
+    ...overrides,
+  });
+
+  it("records a partner commission for paid invoices and credit notes", async () => {
+    const t = setup(() => null);
+    const billing = createBilling({ ...t, contracts: true });
+
+    expect(
+      await billing
+        .handleStripeEvent({
+          id: "in_1",
+          type: "invoice.paid",
+          data: { object: invoice() },
+        })
+        .orThrow(),
+    ).toMatchObject({ event: undefined, organizationId: undefined });
+
+    await billing
+      .handleStripeEvent({
+        id: "cn_1",
+        type: "credit_note.created",
+        data: {
+          object: invoice({
+            invoice: "in_1",
+            lines: { data: [{ price: "price_plan", amount: -400 }] },
+          }),
+        },
+      })
+      .orThrow();
+
+    expect(t.calls).toEqual([
+      [
+        "record_partner_commission",
+        {
+          document_id: "in_1",
+          kind: "invoice",
+          contract: "con_1",
+          period_start: "2023-11-14",
+          base_amount: 1000,
+          currency: "eur",
+          source_document: null,
+        },
+      ],
+      [
+        "record_partner_commission",
+        {
+          document_id: "cn_1",
+          kind: "credit_note",
+          contract: "con_1",
+          period_start: "2023-11-14",
+          base_amount: 400,
+          currency: "eur",
+          source_document: "in_1",
+        },
+      ],
+    ]);
+  });
+
+  it("skips documents without a contract, a period or a plan amount", async () => {
+    const t = setup(() => null);
+    const billing = createBilling({ ...t, contracts: true });
+
+    for (const object of [
+      invoice({ metadata: "none" }),
+      invoice({ metadata: { plan_price: "price_plan" } }),
+      invoice({ metadata: { contract_id: "con_1" } }),
+      invoice({ currency: undefined }),
+      invoice({ period_start: { seconds: 1 } }),
+      invoice({ period_start: "2023-11-14" }),
+      invoice({ lines: { data: [{ price: "price_other", amount: 1000 }] } }),
+    ]) {
+      expect(
+        await billing
+          .handleStripeEvent({
+            id: "in_1",
+            type: "invoice.paid",
+            data: { object },
+          })
+          .orThrow(),
+      ).toMatchObject({ event: undefined });
+    }
+
+    expect(t.calls).toEqual([]);
+  });
+
+  it("passes a failing commission record through", async () => {
+    const t = setup(
+      routes({ record_partner_commission: new Error("commission down") }),
+    );
+
+    expect(
+      await createBilling({ ...t, contracts: true }).handleStripeEvent({
+        id: "in_1",
+        type: "invoice.paid",
+        data: { object: invoice() },
+      }),
+    ).toMatchObject({ ok: false, error: { message: "commission down" } });
+  });
+
+  it("handles subscription events as usual with contracts on", async () => {
+    const t = setup(routes({ billing_customer_tenant: "org" }));
+
+    expect(
+      (
+        await createBilling({ ...t, contracts: true })
+          .handleStripeEvent({
+            id: "evt",
+            type: "customer.subscription.deleted",
+            data: { object: { id: "sub_1", customer: "cus_1" } },
+          })
+          .orThrow()
+      ).event,
+    ).toBe("billing.subscription_deleted");
+  });
+
+  it("accepts a contract on Stripe and activates it", async () => {
+    const created: unknown[] = [];
+
+    const subscriptionSchedules = {
+      create: async (params: unknown, options: unknown) => {
+        created.push({ params, options });
+
+        return { id: "sub_sched_1" };
+      },
+    };
+
+    const input = {
+      contractId: "con_1",
+      customer: "cus_1",
+      product: "prod_1",
+      unitAmount: money(120_000n, "EUR"),
+      termYears: 2,
+      startDate: 1_700_000_000,
+    };
+
+    const t = setup(() => null, { subscriptionSchedules });
+
+    expect(await createBilling(t).acceptContract(input).orThrow()).toEqual({
+      scheduleId: "sub_sched_1",
+      mode: "none",
+    });
+    expect(created).toHaveLength(1);
+    expect(t.calls).toEqual([
+      [
+        "activate_billing_contract",
+        {
+          id: "con_1",
+          subscription: "sub_sched_1",
+          schedule: "sub_sched_1",
+          metered_mode: "none",
+        },
+      ],
+    ]);
+
+    const inactive = setup(
+      routes({ activate_billing_contract: new Error("activate down") }),
+      { subscriptionSchedules },
+    );
+
+    expect(await createBilling(inactive).acceptContract(input)).toMatchObject({
+      ok: false,
+      error: { message: "activate down" },
+    });
+
+    const noSchedules = setup(() => null);
+
+    expect(
+      await createBilling(noSchedules).acceptContract(input),
+    ).toMatchObject({
+      ok: false,
+      error: { kind: "unsupported", code: "BILLING_STRIPE_SCHEDULES" },
+    });
+    expect(noSchedules.calls).toEqual([]);
   });
 });

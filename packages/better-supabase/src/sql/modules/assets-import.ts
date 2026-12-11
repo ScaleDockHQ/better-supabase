@@ -7,10 +7,6 @@ const plain = (qualified: string): string => qualified.replaceAll('"', "");
 
 /** Asset and identifier import targets. */
 export function assetImportSql(ctx: BlockSqlContext): string {
-  if (ctx.mode === "custom") {
-    return "";
-  }
-
   const assets = ctx.table("assets");
   const s = (column: string): string => ctx.col("assets", column);
   const identifiers = `${ctx.schema}.${ctx.tableName("identifiers").name}`;

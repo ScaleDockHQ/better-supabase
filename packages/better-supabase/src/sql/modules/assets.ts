@@ -663,10 +663,6 @@ create trigger ${ctx.trigger("assets_parent")} before insert or update of ${s("p
 // Moves the assets a merged record holds, and their assignment history, to
 // the record that is kept.
 function assetsSubjectMerge(ctx: BlockSqlContext): string {
-  if (ctx.mode === "custom") {
-    return "";
-  }
-
   const subjects = registeredSubjects(ctx.subjects, ctx.naming).map(
     (subject) =>
       [

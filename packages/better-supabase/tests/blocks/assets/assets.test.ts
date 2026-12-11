@@ -510,6 +510,62 @@ describe("createAssets", () => {
     ]);
   });
 
+  it("transfers, merges and reparents assets", async () => {
+    const fake = fakeTransport({
+      transfer_asset: ASSET,
+      merge_assets: ASSET,
+      set_asset_parent: BARE_ASSET,
+    });
+
+    const assets = createAssets({ transport: fake.transport });
+
+    await assets
+      .transfer({
+        assetId: "a1",
+        ownership: "customer",
+        owner: { type: "customer", id: "c1" },
+        note: "Sold",
+        effectiveAt: Temporal.Instant.from(AT),
+      })
+      .orThrow();
+    await assets.transfer({ assetId: "a1", ownership: "stock" }).orThrow();
+
+    const kept = await assets.merge({ keepId: "a1", dropId: "a2" }).orThrow();
+
+    const moved = await assets
+      .setParent({ assetId: "a2", parentId: null })
+      .orThrow();
+
+    expect(kept.id).toBe("a1");
+    expect(moved.id).toBe("a2");
+    expect(fake.calls).toEqual([
+      [
+        "transfer_asset",
+        {
+          asset_id: "a1",
+          ownership: "customer",
+          owner_type: "customer",
+          owner_id: "c1",
+          note: "Sold",
+          effective_at: AT,
+        },
+      ],
+      [
+        "transfer_asset",
+        {
+          asset_id: "a1",
+          ownership: "stock",
+          owner_type: null,
+          owner_id: null,
+          note: null,
+          effective_at: null,
+        },
+      ],
+      ["merge_assets", { keep_id: "a1", drop_id: "a2" }],
+      ["set_asset_parent", { asset_id: "a2", parent_id: null }],
+    ]);
+  });
+
   it("reads a status the app added", async () => {
     const pending = fakeTransport({
       get_asset: { ...ASSET, status: "pending" },

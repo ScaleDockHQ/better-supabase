@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import type { BlockSqlContext } from "../../../src/sql/context.ts";
+
+import { assetImportTargets } from "../../../src/sql/modules/assets-import.ts";
+import { ASSETS } from "../../../src/sql/modules/assets.ts";
 import { renderBlocks } from "../../../src/sql/render.ts";
 
 type Layout = Parameters<typeof renderBlocks>[1];
@@ -13,6 +17,22 @@ const sqlOf = (modules: readonly string[], layout: Layout = {}): string =>
 const postgis: Layout = { modules: { assets: { options: { postgis: true } } } };
 
 describe("assets module", () => {
+  it("renders nothing and imports nothing in custom mode", () => {
+    const sql = renderBlocks(["assets"], {
+      modules: { assets: { mode: "custom" } },
+    })
+      .filter((file) => file.module === "assets")
+      .map((file) => file.contents)
+      .join("\n");
+
+    // SAFETY: custom mode returns before reading anything else on the context.
+    const custom = { mode: "custom" } as unknown as BlockSqlContext;
+
+    expect(sql).not.toContain("create table");
+    expect(ASSETS.build(custom, {})).toBe("");
+    expect(assetImportTargets(custom)).toEqual([]);
+  });
+
   it("stores plain coordinates and searches by distance without PostGIS", () => {
     const sql = sqlOf(["assets"]);
 

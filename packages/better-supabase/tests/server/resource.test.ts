@@ -6,6 +6,7 @@ import type {
   AuthorizationRequest,
 } from "../../src/core/authorizer.ts";
 import type { Executor } from "../../src/core/executor.ts";
+import type { Result } from "../../src/core/result.ts";
 
 import { defineAuthorizer, requestMemo } from "../../src/core/authorizer.ts";
 import { createSupabase } from "../../src/core/define.ts";
@@ -1199,5 +1200,720 @@ describe("defineResource verbs", () => {
     expect(
       planResource(betterSupabase.meta, "customers", { verbs: false }).verbs,
     ).toEqual([]);
+  });
+});
+
+const dbDown = err(dbError("unexpected", "db down"));
+
+/** A db whose `customers` repository answers each method from `answers`. */
+function stubDb(answers: Record<string, Result<unknown>> = {}) {
+  const calls: [string, unknown[]][] = [];
+
+  const defaults: Record<string, Result<unknown>> = {
+    get: ok({ id: "c1", name: "Acme" }),
+    page: ok({ items: [{ id: "c1" }, { id: "c2" }] }),
+    create: ok({ id: "c1" }),
+    update: ok({ id: "c1" }),
+    delete: ok(undefined),
+    upsert: ok([{ id: "c1" }]),
+    count: ok(2),
+    aggregate: ok({ count: 2 }),
+  };
+
+  const repository = Object.fromEntries(
+    Object.entries({ ...defaults, ...answers }).map(([name, answer]) => [
+      name,
+      (...args: unknown[]) => {
+        calls.push([name, args]);
+
+        return Promise.resolve(answer);
+      },
+    ]),
+  );
+
+  return { db: { customers: repository }, calls };
+}
+
+const customersMeta = betterSupabase.meta.tables["customers"]!;
+
+/**
+ * The customers table without a primary key. `meta` is a getter on the
+ * instance, so the copy shadows it with its own property.
+ */
+const keyless: typeof betterSupabase = Object.create(betterSupabase, {
+  meta: {
+    value: {
+      ...betterSupabase.meta,
+      tables: {
+        ...betterSupabase.meta.tables,
+        customers: { ...customersMeta, primaryKey: [] },
+      },
+    },
+  },
+});
+
+const refuseAll = () => err(dbError("forbidden", "Not yours"));
+
+describe("defineResource errors", () => {
+  it("throws for a db without the table's repository", async () => {
+    const customers = defineResource(betterSupabase, "customers");
+
+    await expect(customers.execute({}, "list")).rejects.toThrow(
+      'The db has no "customers" repository',
+    );
+    await expect(customers.verb({}, "count")).rejects.toThrow(
+      'The db has no "customers" repository',
+    );
+  });
+
+  it("refuses operations and verbs it does not serve", async () => {
+    const { db, calls } = stubDb();
+
+    const customers = defineResource(betterSupabase, "customers", {
+      operations: ["list"],
+      verbs: ["count"],
+    });
+
+    const deleted = await customers.execute(db, "delete", { id: "c1" });
+    expect(!deleted.ok && deleted.error).toMatchObject({
+      kind: "forbidden",
+      message: "delete is not enabled for customers",
+    });
+
+    const paged = await customers.verb(db, "page", { data: {} });
+    expect(!paged.ok && paged.error).toMatchObject({
+      kind: "forbidden",
+      message: "page is not enabled for customers",
+    });
+    expect(calls).toEqual([]);
+  });
+
+  it("answers invalid_request for item operations on a keyless table", async () => {
+    const { db, calls } = stubDb();
+
+    const { authorizer, requests } = authorizerOf(() => ({
+      outcome: "granted",
+    }));
+
+    const customers = defineResource(
+      keyless,
+      "customers",
+      { permissions: { list: "customers.read" } },
+      authorizer,
+    );
+
+    expect(customers.keyParam).toBeUndefined();
+
+    for (const operation of ["get", "update", "delete"] as const) {
+      const result = await customers.execute(db, operation, {
+        id: "c1",
+        data: { name: "B" },
+      });
+
+      expect(!result.ok && result.error).toMatchObject({
+        kind: "invalid_request",
+        message: "customers has no single-column key",
+      });
+    }
+
+    const listed = await customers.execute(db, "list", {});
+    expect(listed.ok && listed.data).toEqual({
+      items: [{ id: "c1" }, { id: "c2" }],
+    });
+    expect(requests.map(({ resource }) => resource.id)).toEqual([
+      undefined,
+      undefined,
+    ]);
+    expect(calls.map(([name]) => name)).toEqual(["page"]);
+  });
+
+  it("routes verbs and actions on a keyless table", async () => {
+    const { db } = stubDb();
+
+    const customers = defineResource(keyless, "customers", {
+      actions: {
+        ping: {
+          method: "POST",
+          path: "/ping",
+          handler: (_ctx, { id }) => ({ id: id ?? "none" }),
+        },
+      },
+    });
+
+    const getCount = await customers.serve(
+      request("/customers/count"),
+      db,
+      "count",
+    );
+
+    expect(getCount.status).toBe(405);
+    expect(getCount.headers.get("allow")).toBe("POST");
+
+    const postCount = await customers.serve(
+      request("/customers/count", json("POST", {})),
+      db,
+      "count",
+    );
+
+    expect(await postCount.json()).toBe(2);
+
+    const ping = await customers.serve(
+      request("/customers/ping", { method: "POST" }),
+      db,
+      "ping",
+    );
+
+    expect(await ping.json()).toEqual({ id: "none" });
+  });
+
+  it("passes repository failures through before the permission check", async () => {
+    const { db, calls } = stubDb({ get: dbDown });
+
+    const { authorizer, requests } = authorizerOf(() => ({
+      outcome: "granted",
+    }));
+
+    const customers = defineResource(
+      betterSupabase,
+      "customers",
+      {
+        permissions: {
+          get: "customers.read",
+          update: "customers.update",
+          delete: "customers.delete",
+        },
+        actions: {
+          send: {
+            method: "POST",
+            path: "/{id}/send",
+            permission: "customers.send",
+            handler: () => ok({ sent: true }),
+          },
+        },
+      },
+      authorizer,
+    );
+
+    const results = [
+      await customers.execute(db, "get", { id: "c1" }),
+      await customers.execute(db, "update", { id: "c1", data: { name: "B" } }),
+      await customers.execute(db, "delete", { id: "c1" }),
+      await customers.action(db, "send", { id: "c1" }),
+    ];
+
+    for (const result of results) {
+      expect(!result.ok && result.error.message).toBe("db down");
+    }
+
+    expect(requests).toEqual([]);
+    expect(calls.map(([name]) => name)).toEqual(["get", "get", "get", "get"]);
+  });
+
+  it("stops at the authorize hook for every operation, verb and action", async () => {
+    const { db, calls } = stubDb();
+    const seen: string[] = [];
+
+    const customers = defineResource(betterSupabase, "customers", {
+      hooks: {
+        authorize: (_ctx, operation) => {
+          seen.push(operation);
+
+          return refuseAll();
+        },
+      },
+      actions: {
+        send: {
+          method: "POST",
+          path: "/{id}/send",
+          handler: () => ok({ sent: true }),
+        },
+      },
+    });
+
+    const results = [
+      await customers.execute(db, "get", { id: "c1" }),
+      await customers.execute(db, "create", {
+        data: { name: "N", organizationId: "o1" },
+      }),
+      await customers.execute(db, "update", { id: "c1", data: { name: "B" } }),
+      await customers.execute(db, "delete", { id: "c1" }),
+      await customers.verb(db, "upsert", { data: { id: "c1", name: "N" } }),
+      await customers.verb(db, "count", { data: {} }),
+      await customers.action(db, "send", { id: "c1" }),
+    ];
+
+    for (const result of results) {
+      expect(!result.ok && result.error).toMatchObject({
+        kind: "forbidden",
+        message: "Not yours",
+      });
+    }
+
+    expect(seen).toEqual([
+      "get",
+      "create",
+      "update",
+      "delete",
+      "upsert",
+      "count",
+      "send",
+    ]);
+    expect(calls.map(([name]) => name)).toEqual(["get"]);
+  });
+
+  it("denies a get, update, upsert and verb with their permissions", async () => {
+    const { db, calls } = stubDb();
+
+    const { authorizer, requests } = authorizerOf(() => ({
+      outcome: "denied",
+      reason: "No",
+    }));
+
+    const customers = defineResource(
+      betterSupabase,
+      "customers",
+      {
+        permissions: {
+          get: "customers.read",
+          update: "customers.update",
+          upsert: "customers.upsert",
+          count: "customers.count",
+        },
+      },
+      authorizer,
+    );
+
+    const results = [
+      await customers.execute(db, "get", { id: "c1" }),
+      await customers.execute(db, "update", { id: "c1", data: { name: "B" } }),
+      await customers.verb(db, "upsert", { data: { id: "c1", name: "N" } }),
+      await customers.verb(db, "count", { data: {} }),
+    ];
+
+    expect(results.map((result) => !result.ok && result.error.code)).toEqual([
+      "PERMISSION_DENIED",
+      "PERMISSION_DENIED",
+      "PERMISSION_DENIED",
+      "PERMISSION_DENIED",
+    ]);
+    expect(requests.map(({ action }) => action)).toEqual([
+      "customers.read",
+      "customers.update",
+      "customers.upsert",
+      "customers.count",
+    ]);
+    expect(requests[2]?.resource).toMatchObject({
+      source: "input",
+      change: { next: { id: "c1", name: "N" } },
+    });
+    expect(requests[3]?.resource).toEqual({ type: "customers" });
+    expect(calls.map(([name]) => name)).toEqual(["get", "get"]);
+  });
+
+  it("rejects create and update bodies that are not objects or fail the schema", async () => {
+    const { db, calls } = stubDb();
+
+    const customers = defineResource(betterSupabase, "customers", {
+      input: { update: v.object({ name: v.pipe(v.string(), v.minLength(2)) }) },
+    });
+
+    const created = await customers.execute(db, "create", { data: "x" });
+    expect(!created.ok && created.error.kind).toBe("invalid_input");
+
+    const listBody = await customers.execute(db, "update", {
+      id: "c1",
+      data: [{ name: "Bo" }],
+    });
+
+    expect(!listBody.ok && listBody.error.kind).toBe("invalid_input");
+
+    const short = await customers.execute(db, "update", {
+      id: "c1",
+      data: { name: "B" },
+    });
+
+    expect(!short.ok && short.error).toMatchObject({
+      kind: "validation",
+      issues: [{ path: ["name"] }],
+    });
+
+    const valid = await customers.execute(db, "update", {
+      id: "c1",
+      data: { name: "Bo", extra: true },
+    });
+
+    expect(valid.ok).toBe(true);
+    expect(calls).toEqual([["update", ["c1", { name: "Bo" }, {}]]]);
+  });
+
+  it("describes a change without a record body or row", async () => {
+    const { db } = stubDb({ get: ok(null) });
+
+    const { authorizer, requests } = authorizerOf(() => ({
+      outcome: "granted",
+    }));
+
+    const asLabel = v.pipe(
+      v.object({ name: v.string() }),
+      v.transform((value) => value.name),
+    );
+
+    const customers = defineResource(
+      betterSupabase,
+      "customers",
+      {
+        // @ts-expect-error the schemas answer a label, not a row
+        input: { create: asLabel, update: asLabel },
+        permissions: { create: "customers.create", update: "customers.update" },
+      },
+      authorizer,
+    );
+
+    expect(
+      await customers.execute(db, "create", { data: { name: "N" } }),
+    ).toMatchObject({ ok: true });
+
+    const seen: unknown[] = [];
+
+    const hooked = defineResource(
+      betterSupabase,
+      "customers",
+      {
+        permissions: { update: "customers.update" },
+        hooks: {
+          authorize: (_ctx, _operation, target) => {
+            seen.push(target);
+
+            return ok(undefined);
+          },
+        },
+      },
+      authorizer,
+    );
+
+    expect(
+      await customers.execute(db, "update", { id: "c1", data: { name: "B" } }),
+    ).toMatchObject({ ok: true });
+    expect(
+      await hooked.execute(db, "update", { id: "c1", data: { name: "B" } }),
+    ).toMatchObject({ ok: true });
+    expect(requests.map(({ resource }) => resource.change)).toEqual([
+      undefined,
+      undefined,
+      { next: { name: "B" } },
+    ]);
+    expect(seen).toEqual([{ id: "c1", data: { name: "B" }, row: null }]);
+  });
+
+  it("stops on a failing beforeUpdate or beforeDelete hook", async () => {
+    const { db, calls } = stubDb();
+
+    const customers = defineResource(betterSupabase, "customers", {
+      hooks: {
+        beforeUpdate: () => err(dbError("conflict", "Locked")),
+        beforeDelete: () => err(dbError("conflict", "Locked")),
+      },
+    });
+
+    for (const result of [
+      await customers.execute(db, "update", { id: "c1", data: { name: "B" } }),
+      await customers.execute(db, "delete", { id: "c1" }),
+    ]) {
+      expect(!result.ok && result.error).toMatchObject({
+        kind: "conflict",
+        message: "Locked",
+      });
+    }
+
+    expect(calls).toEqual([]);
+  });
+
+  it("checks each upserted row and keeps an array an array", async () => {
+    const { db, calls } = stubDb();
+
+    const { authorizer, requests } = authorizerOf(() => ({
+      outcome: "granted",
+    }));
+
+    const customers = defineResource(
+      betterSupabase,
+      "customers",
+      {
+        input: {
+          create: v.object({
+            id: v.string(),
+            name: v.string(),
+            organizationId: v.string(),
+          }),
+        },
+        permissions: { upsert: "customers.upsert" },
+      },
+      authorizer,
+    );
+
+    const notObject = await customers.verb(db, "upsert", {
+      data: [{ id: "c1", name: "A", organizationId: "o1" }, "x"],
+    });
+
+    expect(!notObject.ok && notObject.error.kind).toBe("invalid_input");
+
+    const invalid = await customers.verb(db, "upsert", {
+      data: [{ id: "c1" }],
+    });
+
+    expect(!invalid.ok && invalid.error.kind).toBe("validation");
+
+    const rows = [
+      { id: "c1", name: "A", organizationId: "o1", extra: 1 },
+      { id: "c2", name: "B", organizationId: "o1" },
+    ];
+
+    expect(await customers.verb(db, "upsert", { data: rows })).toEqual(
+      ok([{ id: "c1" }]),
+    );
+    expect(calls).toEqual([
+      [
+        "upsert",
+        [
+          [
+            { id: "c1", name: "A", organizationId: "o1" },
+            { id: "c2", name: "B", organizationId: "o1" },
+          ],
+          {},
+        ],
+      ],
+    ]);
+    expect(requests[0]?.resource).toEqual({ type: "customers" });
+  });
+
+  it("runs the page and aggregate verbs and defaults missing arguments", async () => {
+    const { db, calls } = stubDb();
+
+    const customers = defineResource(betterSupabase, "customers", {
+      select: ["id", "name"],
+    });
+
+    expect(await customers.verb(db, "page", { data: { limit: 5 } })).toEqual(
+      ok({ items: [{ id: "c1" }, { id: "c2" }] }),
+    );
+    expect(
+      await customers.verb(db, "aggregate", { data: { count: true } }),
+    ).toEqual(ok({ count: 2 }));
+    expect(await customers.verb(db, "count")).toEqual(ok(2));
+    expect(calls).toEqual([
+      ["page", [{ limit: 5, select: ["id", "name"] }]],
+      ["aggregate", [{ count: true }]],
+      ["count", [{}]],
+    ]);
+  });
+
+  it("keeps a list result that is not a page and parses a missing query", async () => {
+    const { db } = stubDb({ page: ok([{ id: "c1" }]) });
+
+    const customers = defineResource(
+      betterSupabase,
+      "customers",
+      { permissions: { list: "customers.read" } },
+      grantAll,
+    );
+
+    expect(await customers.execute(db, "list", {})).toEqual(ok([{ id: "c1" }]));
+
+    const fake = fakeDb();
+
+    const listed = defineResource(betterSupabase, "customers", {
+      list: defineListQuery(betterSupabase, "customers", {
+        sorts: { name: { name: "asc" } },
+        defaultSort: "name",
+      }),
+    });
+
+    const result = await listed.execute(fake.db, "list");
+    expect(result.ok && result.data).toMatchObject({ items: [{ id: "c1" }] });
+  });
+
+  it("refuses an action whose key is missing", async () => {
+    const { db, calls } = stubDb();
+
+    const customers = defineResource(betterSupabase, "customers", {
+      actions: {
+        send: {
+          method: "POST",
+          path: "/{id}/send",
+          handler: () => ok({ sent: true }),
+        },
+      },
+    });
+
+    const result = await customers.action(db, "send", {});
+    expect(!result.ok && result.error).toMatchObject({
+      kind: "invalid_input",
+      message: "undefined is not a valid customers key",
+    });
+    expect(calls).toEqual([]);
+  });
+});
+
+describe("defineResource HTTP edge cases", () => {
+  it("answers HEAD on a GET action and 400 for bodies that are not JSON", async () => {
+    const { db } = stubDb();
+
+    const customers = defineResource(betterSupabase, "customers", {
+      actions: {
+        export: {
+          method: "GET",
+          path: "/export",
+          handler: () => ({ rows: 1 }),
+        },
+        send: {
+          method: "POST",
+          path: "/{id}/send",
+          handler: () => ok({ sent: true }),
+        },
+      },
+    });
+
+    const head = await customers.serve(
+      request("/customers/export", { method: "HEAD" }),
+      db,
+      "export",
+    );
+
+    expect(head.status).toBe(200);
+
+    const badJson = {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{",
+    };
+
+    for (const [path, subpath] of [
+      ["/customers/c1/send", "c1/send"],
+      ["/customers/count", "count"],
+    ] as const) {
+      const response = await customers.serve(
+        request(path, badJson),
+        db,
+        subpath,
+      );
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({
+        detail: "The request body must be JSON",
+      });
+    }
+
+    const patched = await customers.handle(
+      request("/customers/c1", { ...badJson, method: "PATCH" }),
+      db,
+      "c1",
+    );
+
+    expect(patched.status).toBe(400);
+  });
+
+  it("answers a missing row without an ETag and refuses its If-Match", async () => {
+    const { db, calls } = stubDb({
+      get: err(dbError("not_found", "No such customer")),
+    });
+
+    const customers = defineResource(betterSupabase, "customers");
+
+    const read = await customers.handle(request("/customers/c1"), db, "c1");
+    expect(read.status).toBe(404);
+    expect(read.headers.get("etag")).toBeNull();
+
+    const patched = await customers.handle(
+      request("/customers/c1", {
+        ...json("PATCH", { name: "B" }),
+        headers: { "content-type": "application/json", "if-match": '"x"' },
+      }),
+      db,
+      "c1",
+    );
+
+    expect(patched.status).toBe(404);
+    expect(calls.map(([name]) => name)).toEqual(["get", "get"]);
+  });
+
+  it("refuses a stale If-Match on PATCH with 412", async () => {
+    const { db, calls } = stubDb();
+    const customers = defineResource(betterSupabase, "customers");
+
+    const patched = await customers.handle(
+      request("/customers/c1", {
+        ...json("PATCH", { name: "B" }),
+        headers: { "content-type": "application/json", "if-match": '"old"' },
+      }),
+      db,
+      "c1",
+    );
+
+    expect(patched.status).toBe(412);
+    expect(await patched.json()).toMatchObject({
+      detail: "The record changed since the entity tag was read.",
+      instance: "/customers/c1",
+    });
+    expect(calls.map(([name]) => name)).toEqual(["get"]);
+  });
+
+  it("checks If-Match without a get operation by the wildcard only", async () => {
+    const { db, calls } = stubDb();
+
+    const customers = defineResource(betterSupabase, "customers", {
+      operations: ["update", "delete"],
+    });
+
+    const tagged = await customers.handle(
+      request("/customers/c1", {
+        method: "DELETE",
+        headers: { "if-match": '"x"' },
+      }),
+      db,
+      "c1",
+    );
+
+    expect(tagged.status).toBe(412);
+    expect(await tagged.json()).toMatchObject({
+      detail: "The record has no entity tag.",
+    });
+
+    const any = await customers.handle(
+      request("/customers/c1", {
+        method: "DELETE",
+        headers: { "if-match": " * " },
+      }),
+      db,
+      "c1",
+    );
+
+    expect(any.status).toBe(204);
+    expect(calls.map(([name]) => name)).toEqual(["delete"]);
+  });
+
+  it("sets Location for a numeric key and skips it for any other value", async () => {
+    const numeric = stubDb({ create: ok({ id: 7, name: "A" }) });
+    const nested = stubDb({ create: ok({ id: { inner: 1 }, name: "A" }) });
+    const customers = defineResource(betterSupabase, "customers");
+
+    const body = json("POST", { name: "A", organizationId: "o1" });
+
+    const first = await customers.handle(
+      request("/customers", body),
+      numeric.db,
+      undefined,
+    );
+
+    expect(first.status).toBe(201);
+    expect(first.headers.get("location")).toBe("/customers/7");
+
+    const second = await customers.handle(
+      request("/customers", json("POST", { name: "A", organizationId: "o1" })),
+      nested.db,
+      undefined,
+    );
+
+    expect(second.status).toBe(201);
+    expect(second.headers.get("location")).toBeNull();
   });
 });
