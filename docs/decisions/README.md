@@ -732,6 +732,9 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1357](1357-blocks-follow-the-scaledock-standards-by-default.md)                     | Blocks follow the ScaleDock standards by default; data conventions are ratcheted over the rendered SQL, and the remaining deviations are listed                                            |
 | [1360](1360-subscriptions-bill-a-tenants-customers-through-invoices.md)              | Subscriptions bill a tenant's own customers through the invoices block, with idempotent periods, day proration and a pro forma that rolls back                                             |
 | [1361](1361-stored-value-lots-with-a-liability.md)                                   | Stored value is lots on a ledger with a deferred revenue liability, spent earliest expiry first, with exact paid shares and gift card codes kept as hashes                                 |
+| [1365](1365-pdf-print-engine-behind-a-renderer-port.md)                              | The PDF print engine renders behind a port, prints a document again from its issued letterhead and records every PDF                                                                       |
+| [1366](1366-documents-submit-cancel-and-amend-through-a-side-table.md)               | Documents submit, cancel and amend through a side table, and a submitted record is read-only for every role                                                                                |
+| [1367](1367-document-links-carry-open-quantity-per-line.md)                          | Document links carry the open quantity of every line, copy through app build functions and close apart from cancel                                                                         |
 
 ## Archive
 

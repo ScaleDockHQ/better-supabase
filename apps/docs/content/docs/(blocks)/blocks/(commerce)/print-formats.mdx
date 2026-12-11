@@ -1,0 +1,179 @@
+---
+title: Print formats
+description: A letterhead per legal entity, a print format per document type, entity and locale, and a PDF print engine behind a renderer port. Every PDF is recorded with the format and letterhead as they were.
+---
+
+`print-formats` turns a document into a PDF on the right letterhead. It keeps
+a letterhead per legal entity (the logo path, sender, registration and tax
+numbers, bank details and footer), a format per document type, entity and
+locale (paper, orientation, margins and extra CSS), and a record of every
+PDF it made. The record keeps copies of the format and the letterhead, so
+editing a letterhead later does not change a document that was already
+issued.
+
+```bash
+better-supabase add print-formats
+```
+
+```ts
+import {
+  browserRenderer,
+  createPrinter,
+  createPrintFormats,
+} from "better-supabase/blocks/print-formats";
+```
+
+The module requires `tenant`, `access` and `legal-entities`. With `outbox` it
+records the `letterhead.saved`, `print_format.saved` and
+`printed_document.created` events, and with `audit` every change is audited.
+It adds no runtime dependency: the engine renders through the
+`PdfRenderer` port, and you bring the renderer.
+
+## Letterheads and formats
+
+```ts
+const formats = createPrintFormats({ transport, tenant: organizationId });
+
+await formats
+  .saveLetterhead({
+    legalEntityId,
+    senderName: "Acme GmbH",
+    address: "Main St 1\n10115 Berlin",
+    registration: "HRB 1234",
+    taxId: "DE123456789",
+    bank: "IBAN DE00 0000 0000 0000 0000 00",
+    footer: "Thank you for your business",
+    logoPath: "logos/acme.png",
+  })
+  .orThrow();
+
+await formats
+  .saveFormat({
+    documentType: "invoice",
+    legalEntityId,
+    locale: "de-DE",
+    paper: "A4",
+    margins: { top: 20, right: 15, bottom: 20, left: 15 },
+  })
+  .orThrow();
+```
+
+A letterhead and a format each have a slot: the legal entity (or the
+organization when you leave it out), the name (default `default`) and for a
+format the document type and locale. Saving a slot again changes its fields
+and raises its `version`; saving the same content changes nothing. A field
+you leave out keeps its value and `null` clears it. The logo is a storage
+path (`logoPath`), never a URL.
+
+## Which format applies
+
+`resolve` picks the format for a document: the legal entity's own format
+beats the organization's, and inside each an exact locale beats a format for
+any locale. The format's letterhead is its `letterheadId`, else the entity's
+`default` letterhead, else the organization's. When no format fits it fails
+with `PRINT_FORMATS_FORMAT_NOT_FOUND`.
+
+## Print a document
+
+```ts
+const printer = createPrinter({
+  formats,
+  renderer: browserRenderer(browser),
+  store: async (pdf, { documentType, documentId }) => {
+    const path = `printed/${documentType}/${documentId}.pdf`;
+    await storage.upload(path, pdf);
+    return path;
+  },
+  logoSrc: (path) => signedUrl(path),
+});
+
+const result = await printer
+  .print({
+    document: { type: "invoice", id: invoiceId },
+    body: invoiceHtml,
+    legalEntityId,
+    locale: "de-DE",
+  })
+  .orThrow();
+```
+
+`print` lays your `body` (HTML you built from the document and its
+[template](/docs/blocks/document-templates)) out on the letterhead and the
+format, renders the PDF, stores it when you pass a `store`, and records the
+SHA-256 of the HTML and of the PDF with the storage path. The layout is a
+pure function: the same body on the same letterhead and format always gives
+the same HTML, and the HTML hash proves it.
+
+By default a document that was printed before prints again from the format
+and letterhead of its first PDF, not from the current ones. Nothing is
+stored or recorded in that case: `result.printed` is the first record,
+`result.fromIssued` is `true` and `result.unchanged` says whether the HTML
+still hashes as it did. Pass `issued: false` to print from the current
+letterhead, for a new revision. Whether the PDF bytes match as well depends
+on your renderer: a renderer that stamps the time into the file gives equal
+HTML and different bytes.
+
+## Renderers
+
+The core imports no renderer. A renderer is an object with a `name` and a
+`render(input)` that returns PDF bytes, and three ship as structural
+adapters, typed by the part of the library they call:
+
+| Adapter                     | Renders through                                                               |
+| --------------------------- | ----------------------------------------------------------------------------- |
+| `browserRenderer(browser)`  | Puppeteer, Playwright or `@sparticuz/chromium`: `page.setContent`, `page.pdf` |
+| `reactPdfRenderer({ ... })` | `@react-pdf/renderer`: your `document` callback builds the element            |
+| `httpRenderer({ url })`     | A PDF service that takes `{ html, paper, orientation, margins }` as JSON      |
+
+```ts
+import puppeteer from "puppeteer-core";
+
+const browser = await puppeteer.launch({ executablePath });
+const renderer = browserRenderer(browser);
+```
+
+The React PDF renderer does not read HTML, so its `document` callback gets
+the body, the format and the letterhead and lays the page out itself.
+
+## Tables
+
+| Table               | Holds                                                                              |
+| ------------------- | ---------------------------------------------------------------------------------- |
+| `letterheads`       | The sender block of a legal entity or the organization, by name, with a version    |
+| `print_formats`     | The paper, orientation, margins and CSS for a document type, entity and locale     |
+| `printed_documents` | Append-only: the format and letterhead as printed, the hashes and the storage path |
+
+Members with `print_formats.read` read all three. Writes go through the
+functions.
+
+## Permissions
+
+| Key                    | Lets the caller                               |
+| ---------------------- | --------------------------------------------- |
+| `print_formats.read`   | read letterheads, formats and printed records |
+| `print_formats.manage` | save letterheads and formats                  |
+| `print_formats.print`  | record a printed document                     |
+
+| Method                           | Returns                                                        |
+| -------------------------------- | -------------------------------------------------------------- |
+| `saveLetterhead(input)`          | the letterhead, with its version                               |
+| `saveFormat(input)`              | the format, with its version                                   |
+| `letterheads({ legalEntityId })` | letterheads, entity ones first                                 |
+| `formats({ documentType })`      | formats by type, entity and locale                             |
+| `resolve(input)`                 | the format that applies, with its letterhead                   |
+| `record(input)`                  | the printed record, with the format and letterhead as they are |
+| `printed({ documentId })`        | the PDFs made for a document, latest first                     |
+
+## Errors
+
+| Hint                             | Cause                                                         |
+| -------------------------------- | ------------------------------------------------------------- |
+| `PRINT_FORMATS_FORBIDDEN`        | the caller lacks the permission for the action                |
+| `PRINT_FORMATS_FORMAT_NOT_FOUND` | no active format fits the document type, entity and locale    |
+| `PRINT_FORMATS_INVALID`          | a letterhead or format field is not an object or does not fit |
+| `PRINT_FORMATS_APPEND_ONLY`      | a write tried to change or delete a printed record            |
+
+## Events
+
+`letterhead.saved`, `print_format.saved` and `printed_document.created`. The
+[events page](/docs/extending/events) lists their payloads.

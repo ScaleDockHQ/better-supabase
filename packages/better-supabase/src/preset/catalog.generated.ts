@@ -13496,6 +13496,249 @@ export const PRESET_CATALOG: PresetCatalog = {
           "redeem": "stored_value.redeem"
         }
       }
+    },
+    {
+      "name": "document-lifecycle",
+      "title": "Document lifecycle",
+      "category": "commerce",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "document-links",
+        "invoices",
+        "quotes",
+        "time-entries",
+        "payroll-export"
+      ],
+      "manifest": "document-lifecycle",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "lifecycle_document": {
+            "table": "states",
+            "singular": "lifecycle_document",
+            "primary": true
+          }
+        },
+        "tables": {
+          "states": {
+            "name": "lifecycle_documents",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "documentType": "document_type",
+              "documentId": "document_id",
+              "docstatus": "docstatus",
+              "name": "name",
+              "rootName": "root_name",
+              "amendment": "amendment",
+              "amendedFrom": "amended_from",
+              "submittedAt": "submitted_at",
+              "submittedBy": "submitted_by",
+              "cancelledAt": "cancelled_at",
+              "cancelledBy": "cancelled_by",
+              "cancelReason": "cancel_reason",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "document_lifecycle.read",
+          "submit": "document_lifecycle.submit",
+          "cancel": "document_lifecycle.cancel",
+          "amend": "document_lifecycle.amend"
+        }
+      }
+    },
+    {
+      "name": "document-links",
+      "title": "Document links",
+      "category": "commerce",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "approvals",
+        "orders",
+        "invoices",
+        "quotes",
+        "document-lifecycle"
+      ],
+      "manifest": "document-links",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "document_link": {
+            "table": "links",
+            "singular": "document_link",
+            "primary": true
+          },
+          "document_closure": {
+            "table": "closures",
+            "singular": "document_closure"
+          }
+        },
+        "tables": {
+          "links": {
+            "name": "document_links",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "sourceType": "source_type",
+              "sourceId": "source_id",
+              "sourceLine": "source_line_id",
+              "targetType": "target_type",
+              "targetId": "target_id",
+              "targetLine": "target_line_id",
+              "quantity": "quantity",
+              "amount": "amount",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "releasedAt": "released_at",
+              "releasedBy": "released_by",
+              "releaseReason": "release_reason"
+            }
+          },
+          "closures": {
+            "name": "document_closures",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "documentType": "document_type",
+              "documentId": "document_id",
+              "closedAt": "closed_at",
+              "closedBy": "closed_by",
+              "closeReason": "close_reason",
+              "reopenedAt": "reopened_at",
+              "reopenedBy": "reopened_by"
+            }
+          }
+        },
+        "keys": {
+          "read": "document_links.read",
+          "link": "document_links.link",
+          "close": "document_links.close"
+        }
+      }
+    },
+    {
+      "name": "print-formats",
+      "title": "Print formats",
+      "category": "commerce",
+      "requires": [
+        "memberships",
+        "permissions",
+        "legal-entities"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "document-templates"
+      ],
+      "manifest": "print-formats",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "letterhead": {
+            "table": "letterheads",
+            "singular": "letterhead",
+            "primary": true
+          },
+          "print_format": {
+            "table": "formats",
+            "singular": "print_format"
+          },
+          "printed_document": {
+            "table": "printed",
+            "singular": "printed_document"
+          }
+        },
+        "tables": {
+          "letterheads": {
+            "name": "letterheads",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "legalEntity": "legal_entity_id",
+              "name": "name",
+              "logoPath": "logo_path",
+              "senderName": "sender_name",
+              "address": "address",
+              "registration": "registration",
+              "taxId": "tax_id",
+              "bank": "bank",
+              "footer": "footer",
+              "version": "version",
+              "active": "active",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "formats": {
+            "name": "print_formats",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "legalEntity": "legal_entity_id",
+              "documentType": "document_type",
+              "locale": "locale",
+              "name": "name",
+              "letterhead": "letterhead_id",
+              "paper": "paper",
+              "orientation": "orientation",
+              "margins": "margins",
+              "css": "css",
+              "version": "version",
+              "active": "active",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "printed": {
+            "name": "printed_documents",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "documentType": "document_type",
+              "documentId": "document_id",
+              "legalEntity": "legal_entity_id",
+              "locale": "locale",
+              "formatId": "format_id",
+              "formatVersion": "format_version",
+              "format": "format",
+              "letterhead": "letterhead",
+              "htmlHash": "html_hash",
+              "pdfHash": "pdf_hash",
+              "pdfPath": "pdf_path",
+              "byteSize": "byte_size",
+              "renderer": "renderer",
+              "printedBy": "printed_by",
+              "printedAt": "printed_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "print_formats.read",
+          "manage": "print_formats.manage",
+          "print": "print_formats.print"
+        }
+      }
     }
   ],
   "manifests": [
@@ -32074,6 +32317,86 @@ export const PRESET_CATALOG: PresetCatalog = {
           ]
         }
       }
+    },
+    {
+      "name": "document-lifecycle",
+      "sql": [
+        "document-lifecycle"
+      ],
+      "category": "commerce",
+      "client": {
+        "export": "documentLifecycleBlock",
+        "subpath": "better-supabase/blocks/document-lifecycle"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityLists": {
+        "lifecycle_document": {
+          "sorts": [
+            "createdAt"
+          ],
+          "facets": [
+            "documentType",
+            "docstatus"
+          ],
+          "filters": [
+            "documentType",
+            "docstatus",
+            "amendedFrom"
+          ],
+          "search": [
+            "name"
+          ]
+        }
+      }
+    },
+    {
+      "name": "document-links",
+      "sql": [
+        "document-links"
+      ],
+      "category": "commerce",
+      "client": {
+        "export": "documentLinksBlock",
+        "subpath": "better-supabase/blocks/document-links"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityLists": {
+        "document_link": {
+          "sorts": [
+            "createdAt"
+          ],
+          "facets": [
+            "sourceType",
+            "targetType"
+          ],
+          "filters": [
+            "sourceType",
+            "sourceId",
+            "targetType",
+            "targetId",
+            "live"
+          ],
+          "search": [
+            "sourceId",
+            "targetId"
+          ]
+        }
+      }
+    },
+    {
+      "name": "print-formats",
+      "sql": [
+        "print-formats"
+      ],
+      "category": "commerce",
+      "client": {
+        "export": "printFormatsBlock",
+        "subpath": "better-supabase/blocks/print-formats"
+      },
+      "consumes": {},
+      "provides": []
     },
     {
       "name": "shifts",

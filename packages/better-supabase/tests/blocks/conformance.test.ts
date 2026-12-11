@@ -90,6 +90,10 @@ const NO_FIELDS: readonly string[] = [
   "data-lifecycle",
   // Deadlines are computed from facts by rule sets; app data goes on the subject.
   "deadlines",
+  // Lifecycle rows only track the state of the app's own document.
+  "document-lifecycle",
+  // Links and closures are fixed bookkeeping between the app's documents.
+  "document-links",
   // Templates, text blocks and snapshots are fixed records; per-template data
   // has no place, the variables come from the documents.
   "document-templates",
@@ -166,6 +170,9 @@ const NO_FIELDS: readonly string[] = [
   "periods",
   // Role and catalog rows are the access model; the client reads permission keys.
   "permissions",
+  // Letterheads, formats and printed snapshots are fixed records of the print
+  // engine; the document body and its data stay with the app.
+  "print-formats",
   // Updates and initiatives are fixed records the module's functions write.
   // App data lives on the project.
   "projects",

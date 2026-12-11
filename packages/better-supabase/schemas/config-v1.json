@@ -2287,6 +2287,8 @@
               "deadlines",
               "deals",
               "dispatch",
+              "document-lifecycle",
+              "document-links",
               "document-templates",
               "documents",
               "domains",
@@ -2358,6 +2360,7 @@
               "pgtap",
               "pipelines",
               "posts",
+              "print-formats",
               "profiles",
               "projects",
               "promotions",
@@ -2491,6 +2494,8 @@
                   "deadlines",
                   "deals",
                   "dispatch",
+                  "document-lifecycle",
+                  "document-links",
                   "document-templates",
                   "documents",
                   "domains",
@@ -2562,6 +2567,7 @@
                   "pgtap",
                   "pipelines",
                   "posts",
+                  "print-formats",
                   "profiles",
                   "projects",
                   "promotions",
@@ -2794,6 +2800,12 @@
             "dispatch": {
               "$ref": "#/$defs/blocks/dispatch"
             },
+            "document-lifecycle": {
+              "$ref": "#/$defs/blocks/document-lifecycle"
+            },
+            "document-links": {
+              "$ref": "#/$defs/blocks/document-links"
+            },
             "document-templates": {
               "$ref": "#/$defs/blocks/document-templates"
             },
@@ -3006,6 +3018,9 @@
             },
             "posts": {
               "$ref": "#/$defs/blocks/posts"
+            },
+            "print-formats": {
+              "$ref": "#/$defs/blocks/print-formats"
             },
             "profiles": {
               "$ref": "#/$defs/blocks/profiles"
@@ -6447,6 +6462,28 @@
           }
         }
       },
+      "document-lifecycle": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          }
+        }
+      },
+      "document-links": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          }
+        }
+      },
       "document-templates": {
         "$ref": "#/$defs/moduleConfig",
         "type": "object",
@@ -8205,6 +8242,17 @@
                 "default": 20000
               }
             }
+          }
+        }
+      },
+      "print-formats": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
           }
         }
       },

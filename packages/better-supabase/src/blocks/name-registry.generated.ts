@@ -883,6 +883,32 @@ export interface BlockNameRegistry {
     };
     readonly primary: "work_order";
   };
+  readonly "document-lifecycle": {
+    readonly tables: {
+      readonly "states": "id" | "tenant" | "documentType" | "documentId" | "docstatus" | "name" | "rootName" | "amendment" | "amendedFrom" | "submittedAt" | "submittedBy" | "cancelledAt" | "cancelledBy" | "cancelReason" | "createdAt" | "updatedAt";
+    };
+    readonly functions: "amend_document" | "cancel_document" | "get_lifecycle_document" | "lifecycle_child_guard" | "lifecycle_guard" | "lifecycle_host" | "lifecycle_settings" | "list_lifecycle_documents" | "submit_document";
+    readonly actions: "read" | "submit" | "cancel" | "amend";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "lifecycle_document": "id" | "tenant_id" | "document_type" | "document_id" | "docstatus" | "name" | "root_name" | "amendment" | "amended_from" | "submitted_at" | "submitted_by" | "cancelled_at" | "cancelled_by" | "cancel_reason" | "created_at" | "updated_at";
+    };
+    readonly primary: "lifecycle_document";
+  };
+  readonly "document-links": {
+    readonly tables: {
+      readonly "links": "id" | "tenant" | "sourceType" | "sourceId" | "sourceLine" | "targetType" | "targetId" | "targetLine" | "quantity" | "amount" | "createdBy" | "createdAt" | "releasedAt" | "releasedBy" | "releaseReason";
+      readonly "closures": "id" | "tenant" | "documentType" | "documentId" | "closedAt" | "closedBy" | "closeReason" | "reopenedAt" | "reopenedBy";
+    };
+    readonly functions: "assert_document_cancellable" | "assert_document_not_pending" | "assert_document_openable" | "build_target" | "close_document" | "copy_document" | "document_links_cancel_guard" | "document_links_check" | "document_links_guard" | "get_document_closure" | "get_document_lines" | "link_documents" | "link_header_tenant" | "link_line_quantity" | "link_tolerance" | "list_document_links" | "release_document_links" | "release_links_for" | "reopen_document";
+    readonly actions: "read" | "link" | "close";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "document_link": "id" | "tenant_id" | "source_type" | "source_id" | "source_line_id" | "target_type" | "target_id" | "target_line_id" | "quantity" | "amount" | "created_by" | "created_at" | "released_at" | "released_by" | "release_reason";
+      readonly "document_closure": "id" | "tenant_id" | "document_type" | "document_id" | "closed_at" | "closed_by" | "close_reason" | "reopened_at" | "reopened_by";
+    };
+    readonly primary: "document_link";
+  };
   readonly "document-templates": {
     readonly tables: {
       readonly "templates": "id" | "tenant" | "legalEntity" | "documentType" | "language" | "name" | "body" | "version" | "active" | "createdBy" | "createdAt" | "updatedAt";
@@ -1923,6 +1949,22 @@ export interface BlockNameRegistry {
       readonly "post": "id" | "tenant_id" | "board_id" | "author_id" | "title" | "body" | "status" | "moderation_status" | "pinned_at" | "locked_at" | "archived_at" | "merged_into_id" | "reply_count" | "last_activity_at" | "created_at" | "updated_at";
     };
     readonly primary: "post";
+  };
+  readonly "print-formats": {
+    readonly tables: {
+      readonly "letterheads": "id" | "tenant" | "legalEntity" | "name" | "logoPath" | "senderName" | "address" | "registration" | "taxId" | "bank" | "footer" | "version" | "active" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "formats": "id" | "tenant" | "legalEntity" | "documentType" | "locale" | "name" | "letterhead" | "paper" | "orientation" | "margins" | "css" | "version" | "active" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "printed": "id" | "tenant" | "documentType" | "documentId" | "legalEntity" | "locale" | "formatId" | "formatVersion" | "format" | "letterhead" | "htmlHash" | "pdfHash" | "pdfPath" | "byteSize" | "renderer" | "printedBy" | "printedAt";
+    };
+    readonly functions: "list_letterheads" | "list_print_formats" | "list_printed_documents" | "printed_documents_guard" | "record_printed_document" | "resolve_print_format" | "upsert_letterhead" | "upsert_print_format";
+    readonly actions: "read" | "manage" | "print";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "letterhead": "id" | "tenant_id" | "legal_entity_id" | "name" | "logo_path" | "sender_name" | "address" | "registration" | "tax_id" | "bank" | "footer" | "version" | "active" | "created_by" | "created_at" | "updated_at";
+      readonly "print_format": "id" | "tenant_id" | "legal_entity_id" | "document_type" | "locale" | "name" | "letterhead_id" | "paper" | "orientation" | "margins" | "css" | "version" | "active" | "created_by" | "created_at" | "updated_at";
+      readonly "printed_document": "id" | "tenant_id" | "document_type" | "document_id" | "legal_entity_id" | "locale" | "format_id" | "format_version" | "format" | "letterhead" | "html_hash" | "pdf_hash" | "pdf_path" | "byte_size" | "renderer" | "printed_by" | "printed_at";
+    };
+    readonly primary: "letterhead";
   };
   readonly "profiles": {
     readonly tables: {

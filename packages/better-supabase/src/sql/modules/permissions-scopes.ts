@@ -383,4 +383,12 @@ export const MODULE_PERMISSION_SCOPES: {
   financing: { read: "tenant", manage: "tenant" },
   subscriptions: { read: "tenant", manage: "tenant", collect: "tenant" },
   "stored-value": { read: "tenant", manage: "tenant", redeem: "tenant" },
+  "document-lifecycle": {
+    read: "tenant",
+    submit: "tenant",
+    cancel: "tenant",
+    amend: "tenant",
+  },
+  "document-links": { read: "tenant", link: "tenant", close: "tenant" },
+  "print-formats": { read: "tenant", manage: "tenant", print: "tenant" },
 };
