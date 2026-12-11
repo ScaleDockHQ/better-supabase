@@ -1634,6 +1634,16 @@
       "types": "./dist/blocks/financing/index.d.ts",
       "default": "./dist/blocks/financing/index.js"
     },
+    "./blocks/reports": {
+      "@better-supabase/source": "./src/blocks/reports/index.ts",
+      "types": "./dist/blocks/reports/index.d.ts",
+      "default": "./dist/blocks/reports/index.js"
+    },
+    "./blocks/sync": {
+      "@better-supabase/source": "./src/blocks/sync/index.ts",
+      "types": "./dist/blocks/sync/index.d.ts",
+      "default": "./dist/blocks/sync/index.js"
+    },
     "./blocks/rentals": {
       "@better-supabase/source": "./src/blocks/rentals/index.ts",
       "types": "./dist/blocks/rentals/index.d.ts",
@@ -2925,6 +2935,14 @@
       "./blocks/financing": {
         "types": "./dist/blocks/financing/index.d.ts",
         "default": "./dist/blocks/financing/index.js"
+      },
+      "./blocks/reports": {
+        "types": "./dist/blocks/reports/index.d.ts",
+        "default": "./dist/blocks/reports/index.js"
+      },
+      "./blocks/sync": {
+        "types": "./dist/blocks/sync/index.d.ts",
+        "default": "./dist/blocks/sync/index.js"
       },
       "./blocks/rentals": {
         "types": "./dist/blocks/rentals/index.d.ts",

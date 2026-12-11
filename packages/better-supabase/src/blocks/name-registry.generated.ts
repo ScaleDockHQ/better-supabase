@@ -2196,6 +2196,24 @@ export interface BlockNameRegistry {
     };
     readonly primary: "rental";
   };
+  readonly "reports": {
+    readonly tables: {
+      readonly "reports": "id" | "tenant" | "name" | "description" | "entity" | "definition" | "visibility" | "owner" | "createdAt" | "updatedAt";
+      readonly "dashboards": "id" | "tenant" | "name" | "description" | "visibility" | "owner" | "createdAt" | "updatedAt";
+      readonly "panels": "id" | "tenant" | "dashboard" | "position" | "kind" | "title" | "report" | "definition" | "options" | "width";
+      readonly "exports": "id" | "tenant" | "report" | "definition" | "extraFilter" | "format" | "status" | "requestedBy" | "rowCount" | "filePath" | "error" | "createdAt" | "finishedAt";
+    };
+    readonly functions: "check_report_definition" | "compile_report" | "complete_report_export" | "delete_report" | "delete_report_dashboard" | "fail_report_export" | "get_report" | "get_report_dashboard" | "get_report_export" | "list_report_dashboards" | "list_reports" | "report_entities" | "report_filter_sql" | "report_literal" | "request_report_export" | "run_report" | "run_report_dashboard" | "run_report_export" | "run_saved_report" | "save_report" | "save_report_dashboard";
+    readonly actions: "read" | "write" | "manage" | "export";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "report": "id" | "tenant_id" | "name" | "description" | "entity" | "definition" | "visibility" | "owner_id" | "created_at" | "updated_at";
+      readonly "report_dashboard": "id" | "tenant_id" | "name" | "description" | "visibility" | "owner_id" | "created_at" | "updated_at";
+      readonly "report_panel": "id" | "tenant_id" | "dashboard_id" | "position" | "kind" | "title" | "report_id" | "definition" | "options" | "width";
+      readonly "report_export": "id" | "tenant_id" | "report_id" | "definition" | "extra_filter" | "format" | "status" | "requested_by" | "row_count" | "file_path" | "error" | "created_at" | "finished_at";
+    };
+    readonly primary: "report";
+  };
   readonly "reserved-slugs": {
     readonly tables: {
       readonly "slugs": "slug" | "reason";
@@ -2550,6 +2568,24 @@ export interface BlockNameRegistry {
       readonly "subscription_plan": "id" | "tenant_id" | "code" | "name" | "description" | "currency" | "price" | "interval_unit" | "interval_count" | "billing_mode" | "align_to_period_start" | "grace_days" | "close_after_days" | "terms_days" | "active" | "metadata" | "created_at" | "updated_at";
     };
     readonly primary: "subscription";
+  };
+  readonly "sync": {
+    readonly tables: {
+      readonly "connections": "id" | "tenant" | "provider" | "name" | "status" | "credentialRef" | "scopes" | "settings" | "conflictPolicy" | "termsAcceptedAt" | "termsAcceptedBy" | "blockedUntil" | "lastSyncedAt" | "lastError" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "idMaps": "id" | "tenant" | "connection" | "entity" | "localId" | "remoteId" | "remoteVersion" | "contentHash" | "syncedAt";
+      readonly "states": "id" | "tenant" | "connection" | "entity" | "localId" | "direction" | "status" | "payloadHash" | "attempts" | "maxAttempts" | "nextAttemptAt" | "claim" | "leaseUntil" | "remoteId" | "lastError" | "lastErrorCode" | "syncedAt" | "createdAt" | "updatedAt";
+      readonly "cursors": "tenant" | "connection" | "stream" | "cursor" | "updatedAt";
+      readonly "webhookKeys": "tenant" | "connection" | "key" | "receivedAt";
+    };
+    readonly functions: "advance_sync_cursor" | "claim_sync_states" | "complete_sync_state" | "connect_sync" | "delete_sync_connection" | "due_sync_connections" | "fail_sync_state" | "get_sync_connection" | "get_sync_credential" | "get_sync_cursor" | "get_sync_state" | "link_sync_id" | "list_sync_connections" | "list_sync_states" | "lookup_sync_id" | "record_sync_webhook" | "report_sync_connection_error" | "request_sync" | "resolve_sync_state" | "set_sync_connection_status";
+    readonly actions: "read" | "request" | "manage";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "sync_connection": "id" | "tenant_id" | "provider" | "name" | "status" | "credential_ref" | "scopes" | "settings" | "conflict_policy" | "terms_accepted_at" | "terms_accepted_by" | "blocked_until" | "last_synced_at" | "last_error" | "created_by" | "created_at" | "updated_at";
+      readonly "sync_id_map": "id" | "tenant_id" | "connection_id" | "entity" | "local_id" | "remote_id" | "remote_version" | "content_hash" | "synced_at";
+      readonly "sync_state": "id" | "tenant_id" | "connection_id" | "entity" | "local_id" | "direction" | "status" | "payload_hash" | "attempts" | "max_attempts" | "next_attempt_at" | "claim" | "lease_expires_at" | "remote_id" | "last_error" | "last_error_code" | "synced_at" | "created_at" | "updated_at";
+    };
+    readonly primary: "sync_connection";
   };
   readonly "tags": {
     readonly tables: {

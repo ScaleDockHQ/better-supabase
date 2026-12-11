@@ -154,6 +154,7 @@ import { REFERRALS } from "./modules/referrals.ts";
 import { RELATIONS } from "./modules/relations.ts";
 import { REMINDERS } from "./modules/reminders.ts";
 import { RENTALS } from "./modules/rentals.ts";
+import { REPORTS } from "./modules/reports.ts";
 import { RESERVED_SLUGS } from "./modules/reserved-slugs.ts";
 import { REVIEWS } from "./modules/reviews.ts";
 import { RFQS } from "./modules/rfqs.ts";
@@ -182,6 +183,7 @@ import { STREAMS } from "./modules/streams.ts";
 import { SUBJECTS } from "./modules/subjects.ts";
 import { SUBSCRIPTIONS } from "./modules/subscriptions.ts";
 import { SUPPORT_SESSIONS } from "./modules/support.ts";
+import { SYNC } from "./modules/sync.ts";
 import { TAGS } from "./modules/tags.ts";
 import { WORK_ITEMS } from "./modules/tasks.ts";
 import { TAX } from "./modules/tax.ts";
@@ -498,6 +500,8 @@ export const SQL_MODULES: Readonly<Record<string, BlockSql>> =
       built(DOCUMENT_LIFECYCLE),
       built(DOCUMENT_LINKS),
       built(PRINT_FORMATS),
+      built(REPORTS),
+      built(SYNC),
     ].map((module) => [module.name, module]),
   );
 

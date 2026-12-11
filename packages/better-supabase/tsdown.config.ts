@@ -113,6 +113,8 @@ const entries = [
   "blocks/billable-time/index",
   "blocks/leases/index",
   "blocks/financing/index",
+  "blocks/reports/index",
+  "blocks/sync/index",
   "blocks/rentals/index",
   "blocks/stored-value/index",
   "blocks/subscriptions/index",

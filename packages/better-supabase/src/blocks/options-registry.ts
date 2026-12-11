@@ -104,6 +104,7 @@ import type { ReferralsSqlOptions } from "./referrals/options.ts";
 import type { RelationsSqlOptions } from "./relations/options.ts";
 import type { RemindersSqlOptions } from "./reminders/options.ts";
 import type { RentalsSqlOptions } from "./rentals/options.ts";
+import type { ReportsSqlOptions } from "./reports/options.ts";
 import type { ReservedSlugsSqlOptions } from "./reserved-slugs/options.ts";
 import type { ReviewsSqlOptions } from "./reviews/options.ts";
 import type { RisksSqlOptions } from "./risks/options.ts";
@@ -125,6 +126,7 @@ import type { StoredValueSqlOptions } from "./stored-value/options.ts";
 import type { StreamsSqlOptions } from "./streams/options.ts";
 import type { SubjectsSqlOptions } from "./subjects/options.ts";
 import type { SubscriptionsSqlOptions } from "./subscriptions/options.ts";
+import type { SyncSqlOptions } from "./sync/options.ts";
 import type { TagsSqlOptions } from "./tags/options.ts";
 import type { TasksSqlOptions } from "./tasks/options.ts";
 import type { TeamsSqlOptions } from "./teams/options.ts";
@@ -250,6 +252,7 @@ import { referralsSqlOptions } from "./referrals/options.ts";
 import { relationsSqlOptions } from "./relations/options.ts";
 import { remindersSqlOptions } from "./reminders/options.ts";
 import { rentalsSqlOptions } from "./rentals/options.ts";
+import { reportsSqlOptions } from "./reports/options.ts";
 import { reservedSlugsSqlOptions } from "./reserved-slugs/options.ts";
 import { reviewsSqlOptions } from "./reviews/options.ts";
 import { risksSqlOptions } from "./risks/options.ts";
@@ -271,6 +274,7 @@ import { storedValueSqlOptions } from "./stored-value/options.ts";
 import { streamsSqlOptions } from "./streams/options.ts";
 import { subjectsSqlOptions } from "./subjects/options.ts";
 import { subscriptionsSqlOptions } from "./subscriptions/options.ts";
+import { syncSqlOptions } from "./sync/options.ts";
 import { tagsSqlOptions } from "./tags/options.ts";
 import { tasksSqlOptions } from "./tasks/options.ts";
 import { teamsSqlOptions } from "./teams/options.ts";
@@ -404,6 +408,7 @@ export interface BlockOptionsRegistry {
   readonly rentals: RentalsSqlOptions;
   readonly subscriptions: SubscriptionsSqlOptions;
   readonly "stored-value": StoredValueSqlOptions;
+  readonly reports: ReportsSqlOptions;
   readonly leave: LeaveSqlOptions;
   readonly ledger: None;
   readonly "legal-entities": LegalEntitiesSqlOptions;
@@ -473,6 +478,7 @@ export interface BlockOptionsRegistry {
   readonly "state-machine": StateMachineSqlOptions;
   readonly streams: StreamsSqlOptions;
   readonly subjects: SubjectsSqlOptions;
+  readonly sync: SyncSqlOptions;
   readonly tags: TagsSqlOptions;
   readonly tasks: TasksSqlOptions;
   readonly teams: TeamsSqlOptions;
@@ -595,6 +601,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   rentals: rentalsSqlOptions,
   subscriptions: subscriptionsSqlOptions,
   "stored-value": storedValueSqlOptions,
+  reports: reportsSqlOptions,
   leave: leaveSqlOptions,
   ledger: NO_OPTIONS,
   identities: identitiesSqlOptions,
@@ -676,6 +683,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   "state-machine": stateMachineSqlOptions,
   streams: streamsSqlOptions,
   subjects: subjectsSqlOptions,
+  sync: syncSqlOptions,
   tags: tagsSqlOptions,
   tasks: tasksSqlOptions,
   teams: teamsSqlOptions,

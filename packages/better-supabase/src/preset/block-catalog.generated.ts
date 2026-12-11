@@ -5881,6 +5881,70 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "subpath": "better-supabase/blocks/print-formats",
       "react": null,
       "docs": "/docs/blocks/print-formats"
+    },
+    {
+      "name": "reports",
+      "title": "Reports",
+      "category": "Admin & compliance",
+      "description": "Report definitions as plain JSON over declared entities (filter tree, row and column groupings with date buckets, measures, sort, limit), compiled to SQL that runs with the caller's row level security, pivots, dashboards of number cards and charts, and exports through the queue that run as the requester.",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "queue",
+        "outbox",
+        "audit"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "report.created",
+        "report.deleted",
+        "report.updated",
+        "report_dashboard.created",
+        "report_dashboard.deleted",
+        "report_dashboard.updated",
+        "report_export.completed",
+        "report_export.failed",
+        "report_export.requested"
+      ],
+      "subpath": "better-supabase/blocks/reports",
+      "react": null,
+      "docs": "/docs/blocks/reports"
+    },
+    {
+      "name": "sync",
+      "title": "Sync",
+      "category": "Admin & compliance",
+      "description": "Outbound sync to outside systems such as accounting packages: connections with credentials held by reference, id maps between local and remote records, a status per record with leases, retries with backoff and rate limit holds, pull cursors and webhook de-duplication, behind a provider port.",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "queue",
+        "outbox",
+        "audit",
+        "credentials"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "sync_connection.created",
+        "sync_connection.deleted",
+        "sync_connection.updated",
+        "sync_state.conflicted",
+        "sync_state.failed",
+        "sync_state.synced"
+      ],
+      "subpath": "better-supabase/blocks/sync",
+      "react": null,
+      "docs": "/docs/blocks/sync"
     }
   ],
   "presets": [
@@ -8131,7 +8195,10 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "rentals",
         "financing",
         "subscriptions",
-        "stored-value"
+        "stored-value",
+        "document-lifecycle",
+        "document-links",
+        "print-formats"
       ]
     }
   ]

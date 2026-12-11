@@ -13,6 +13,8 @@
     "sso",
     "teams",
     "metrics",
+    "reports",
+    "sync",
     "created-by",
     "access-requests",
     "identities",

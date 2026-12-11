@@ -68,6 +68,8 @@ const PURE_BARRELS = [
   "blocks/billable-time",
   "blocks/leases",
   "blocks/financing",
+  "blocks/reports",
+  "blocks/sync",
   "blocks/rentals",
   "blocks/stored-value",
   "blocks/subscriptions",

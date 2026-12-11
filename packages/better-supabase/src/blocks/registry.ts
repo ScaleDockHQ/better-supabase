@@ -155,6 +155,7 @@ import { referralsBlock } from "./referrals/manifest.ts";
 import { relationsBlock } from "./relations/manifest.ts";
 import { remindersBlock } from "./reminders/manifest.ts";
 import { rentalsBlock } from "./rentals/manifest.ts";
+import { reportsBlock } from "./reports/manifest.ts";
 import { reservedSlugsBlock } from "./reserved-slugs/manifest.ts";
 import { reviewsBlock } from "./reviews/manifest.ts";
 import { rfqsBlock } from "./rfqs/manifest.ts";
@@ -186,6 +187,7 @@ import { streamsBlock } from "./streams/manifest.ts";
 import { subjectsBlock } from "./subjects/manifest.ts";
 import { subscriptionsBlock } from "./subscriptions/manifest.ts";
 import { supportBlock } from "./support/manifest.ts";
+import { syncBlock } from "./sync/manifest.ts";
 import { tagsBlock } from "./tags/manifest.ts";
 import { tasksBlock } from "./tasks/manifest.ts";
 import { taxBlock } from "./tax/manifest.ts";
@@ -280,6 +282,8 @@ export const BLOCK_MANIFESTS: readonly AnyBlock[] = [
   rentalsBlock,
   subscriptionsBlock,
   storedValueBlock,
+  reportsBlock,
+  syncBlock,
   expensesBlock,
   donationsBlock,
   dispatchBlock,

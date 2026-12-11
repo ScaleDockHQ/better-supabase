@@ -735,6 +735,8 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1365](1365-pdf-print-engine-behind-a-renderer-port.md)                              | The PDF print engine renders behind a port, prints a document again from its issued letterhead and records every PDF                                                                       |
 | [1366](1366-documents-submit-cancel-and-amend-through-a-side-table.md)               | Documents submit, cancel and amend through a side table, and a submitted record is read-only for every role                                                                                |
 | [1367](1367-document-links-carry-open-quantity-per-line.md)                          | Document links carry the open quantity of every line, copy through app build functions and close apart from cancel                                                                         |
+| [1370](1370-reports-compile-declared-entities-and-run-as-the-caller.md)              | Reports compile declared entities to SQL that runs as the caller, with dashboards and exports that run as the requester                                                                    |
+| [1371](1371-sync-keeps-state-and-retries-and-leaves-the-system-to-a-provider.md)     | Sync keeps connections, id maps and per-record status with retries in SQL, and leaves each outside system to a provider port                                                               |
 
 ## Archive
 
