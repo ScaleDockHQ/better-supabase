@@ -381,4 +381,5 @@ export const MODULE_PERMISSION_SCOPES: {
   tax: { read: "tenant", manage: "tenant" },
   rentals: { read: "tenant", manage: "tenant" },
   financing: { read: "tenant", manage: "tenant" },
+  connections: { read: "tenant", manage: "tenant" },
 };

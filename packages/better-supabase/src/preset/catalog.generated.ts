@@ -13256,6 +13256,62 @@ export const PRESET_CATALOG: PresetCatalog = {
           "manage": "financing.manage"
         }
       }
+    },
+    {
+      "name": "connections",
+      "title": "Connections",
+      "category": "automation",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit"
+      ],
+      "manifest": "connections",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "connection": {
+            "table": "connections",
+            "singular": "connection",
+            "primary": true
+          }
+        },
+        "tables": {
+          "connections": {
+            "name": "connections",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "user": "user_id",
+              "provider": "provider",
+              "accountId": "account_id",
+              "label": "label",
+              "scopes": "scopes",
+              "status": "status",
+              "credentialRef": "credential_ref",
+              "tokenExpiresAt": "expires_at",
+              "refreshClaim": "refresh_claim",
+              "refreshLeaseUntil": "refresh_lease_until",
+              "lastRefreshedAt": "last_refreshed_at",
+              "lastError": "last_error",
+              "lastErrorAt": "last_error_at",
+              "metadata": "metadata",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "connections.read",
+          "manage": "connections.manage"
+        }
+      }
     }
   ],
   "manifests": [
@@ -15865,6 +15921,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "CalendarEventStatus"
+        },
+        {
+          "name": "CalendarEventTarget"
         },
         {
           "name": "CalendarFeedData",
@@ -20424,6 +20483,98 @@ export const PRESET_CATALOG: PresetCatalog = {
           "search": [
             "title"
           ]
+        }
+      }
+    },
+    {
+      "name": "connections",
+      "sql": [
+        "connections"
+      ],
+      "category": "automation",
+      "client": {
+        "export": "connectionsBlock",
+        "subpath": "better-supabase/blocks/connections"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityTypes": [
+        {
+          "name": "ChangedConnectionMapping"
+        },
+        {
+          "name": "ClaimedConnectionRefresh"
+        },
+        {
+          "name": "ClaimedConnectionSync"
+        },
+        {
+          "name": "Connection",
+          "fields": true
+        },
+        {
+          "name": "ConnectionEventData"
+        },
+        {
+          "name": "ConnectionInput",
+          "fields": true
+        },
+        {
+          "name": "ConnectionMapping"
+        },
+        {
+          "name": "ConnectionMappingWrite"
+        },
+        {
+          "name": "ConnectionRefresher"
+        },
+        {
+          "name": "ConnectionRefreshOutcome"
+        },
+        {
+          "name": "ConnectionRefreshResult"
+        },
+        {
+          "name": "ConnectionRetry"
+        },
+        {
+          "name": "Connections",
+          "fields": true
+        },
+        {
+          "name": "ConnectionsEvents"
+        },
+        {
+          "name": "ConnectionsOptions"
+        },
+        {
+          "name": "ConnectionStatus"
+        },
+        {
+          "name": "ConnectionSync"
+        },
+        {
+          "name": "ConnectionSyncStatus"
+        },
+        {
+          "name": "DueConnectionSync"
+        },
+        {
+          "name": "PendingConnectionItem"
+        }
+      ],
+      "events": {
+        "type": "ConnectionsEvents",
+        "types": [
+          "connection.created",
+          "connection.updated",
+          "connection.deleted"
+        ]
+      },
+      "entityPermissions": {
+        "connection": {
+          "read": "connections.read",
+          "manage": "connections.manage"
         }
       }
     },

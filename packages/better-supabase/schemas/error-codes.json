@@ -1562,6 +1562,22 @@
     "message": "policy not found"
   },
   {
+    "code": "CONNECTION_FORBIDDEN",
+    "message": "not allowed to disconnect this account"
+  },
+  {
+    "code": "CONNECTION_INVALID",
+    "message": "status must be active, reauthorize or disabled"
+  },
+  {
+    "code": "CONNECTION_NOT_FOUND",
+    "message": "connection not found"
+  },
+  {
+    "code": "CONNECTION_SYNC_INVALID",
+    "message": "lease_seconds must be between 1 and 86400"
+  },
+  {
     "code": "CONSENT_ALREADY_WITHDRAWN",
     "message": "the consent is already withdrawn"
   },

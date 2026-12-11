@@ -156,6 +156,10 @@
     "security-definer-functions": 96,
     "row-triggers": 24
   },
+  "connections": {
+    "security-definer-functions": 12,
+    "row-triggers": 18
+  },
   "connectors": {
     "security-definer-functions": 66,
     "row-triggers": 6

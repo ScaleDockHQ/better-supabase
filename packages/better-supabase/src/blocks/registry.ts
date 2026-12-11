@@ -42,6 +42,7 @@ import { commentsBlock } from "./comments/manifest.ts";
 import { commerceBlock } from "./commerce/manifest.ts";
 import { commissionsBlock } from "./commissions/manifest.ts";
 import { complianceBlock } from "./compliance/manifest.ts";
+import { connectionsBlock } from "./connections/manifest.ts";
 import { connectorsBlock } from "./connectors/manifest.ts";
 import { consentsBlock } from "./consents/manifest.ts";
 import { contactsBlock } from "./contacts/manifest.ts";
@@ -273,6 +274,7 @@ export const BLOCK_MANIFESTS: readonly AnyBlock[] = [
   leasesBlock,
   financingBlock,
   rentalsBlock,
+  connectionsBlock,
   expensesBlock,
   donationsBlock,
   dispatchBlock,

@@ -1624,6 +1624,11 @@
       "types": "./dist/blocks/rentals/index.d.ts",
       "default": "./dist/blocks/rentals/index.js"
     },
+    "./blocks/connections": {
+      "@better-supabase/source": "./src/blocks/connections/index.ts",
+      "types": "./dist/blocks/connections/index.d.ts",
+      "default": "./dist/blocks/connections/index.js"
+    },
     "./blocks/expenses": {
       "@better-supabase/source": "./src/blocks/expenses/index.ts",
       "types": "./dist/blocks/expenses/index.d.ts",
@@ -2892,6 +2897,10 @@
       "./blocks/rentals": {
         "types": "./dist/blocks/rentals/index.d.ts",
         "default": "./dist/blocks/rentals/index.js"
+      },
+      "./blocks/connections": {
+        "types": "./dist/blocks/connections/index.d.ts",
+        "default": "./dist/blocks/connections/index.js"
       },
       "./blocks/expenses": {
         "types": "./dist/blocks/expenses/index.d.ts",

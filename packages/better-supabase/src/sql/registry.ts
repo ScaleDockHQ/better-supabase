@@ -49,6 +49,7 @@ import { COLLECTIONS } from "./modules/collections.ts";
 import { COMMENTS } from "./modules/comments.ts";
 import { COMMISSIONS } from "./modules/commissions.ts";
 import { COMPLIANCE } from "./modules/compliance.ts";
+import { CONNECTIONS } from "./modules/connections.ts";
 import { CONNECTORS } from "./modules/connectors.ts";
 import { CONSENTS } from "./modules/consents.ts";
 import { PARTIES } from "./modules/contacts.ts";
@@ -488,6 +489,7 @@ export const SQL_MODULES: Readonly<Record<string, BlockSql>> =
       built(RECORD_SHARES),
       built(RENTALS),
       built(FINANCING),
+      built(CONNECTIONS),
     ].map((module) => [module.name, module]),
   );
 

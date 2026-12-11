@@ -47,6 +47,7 @@ import { billableTimeBlock } from "better-supabase/blocks/billable-time";
 import { leasesBlock } from "better-supabase/blocks/leases";
 import { financingBlock } from "better-supabase/blocks/financing";
 import { rentalsBlock } from "better-supabase/blocks/rentals";
+import { connectionsBlock } from "better-supabase/blocks/connections";
 import { expensesBlock } from "better-supabase/blocks/expenses";
 import { donationsBlock } from "better-supabase/blocks/donations";
 import { dispatchBlock } from "better-supabase/blocks/dispatch";
@@ -220,6 +221,7 @@ export const blockSet = defineBlocks(blockConfig, {
   leases: leasesBlock,
   financing: financingBlock,
   rentals: rentalsBlock,
+  connections: connectionsBlock,
   expenses: expensesBlock,
   donations: donationsBlock,
   dispatch: dispatchBlock,

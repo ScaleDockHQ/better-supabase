@@ -2273,6 +2273,7 @@
               "comments",
               "commissions",
               "compliance",
+              "connections",
               "connectors",
               "consents",
               "contacts",
@@ -2475,6 +2476,7 @@
                   "comments",
                   "commissions",
                   "compliance",
+                  "connections",
                   "connectors",
                   "consents",
                   "contacts",
@@ -2747,6 +2749,9 @@
             },
             "compliance": {
               "$ref": "#/$defs/blocks/compliance"
+            },
+            "connections": {
+              "$ref": "#/$defs/blocks/connections"
             },
             "connectors": {
               "$ref": "#/$defs/blocks/connectors"
@@ -6198,6 +6203,17 @@
         }
       },
       "compliance": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          }
+        }
+      },
+      "connections": {
         "$ref": "#/$defs/moduleConfig",
         "type": "object",
         "properties": {
