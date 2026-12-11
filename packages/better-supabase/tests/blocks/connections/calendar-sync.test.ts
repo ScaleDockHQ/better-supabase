@@ -91,14 +91,14 @@ function fakeConnections(start: { cursor?: string; fullResync?: boolean }) {
           const found = mappings.get(item.externalId);
 
           return found?.subjectId === undefined ||
-            found.deletedAt !== undefined ||
+            found.removedAt !== undefined ||
             found.etag !== (item.etag ?? undefined)
             ? [
                 {
                   externalId: item.externalId,
                   subjectType: found?.subjectType,
                   subjectId: found?.subjectId,
-                  deleted: found?.deletedAt !== undefined,
+                  deleted: found?.removedAt !== undefined,
                 },
               ]
             : [];
@@ -116,7 +116,7 @@ function fakeConnections(start: { cursor?: string; fullResync?: boolean }) {
           subjectId: item.subjectId ?? found?.subjectId,
           etag: item.etag ?? undefined,
           lastSeenAt: at,
-          deletedAt: item.deleted === true ? at : undefined,
+          removedAt: item.deleted === true ? at : undefined,
         });
       }
 
@@ -134,7 +134,7 @@ function fakeConnections(start: { cursor?: string; fullResync?: boolean }) {
       AsyncResult.ok(
         [...mappings.values()].filter(
           (mapping) =>
-            mapping.deletedAt === undefined &&
+            mapping.removedAt === undefined &&
             Temporal.Instant.compare(mapping.lastSeenAt, seenBefore) < 0,
         ),
       ),
@@ -344,7 +344,7 @@ describe("syncCalendar", () => {
       deleted: 1,
       fullResync: false,
     });
-    expect(fake.mappings.get("series-x")?.deletedAt).toBeDefined();
+    expect(fake.mappings.get("series-x")?.removedAt).toBeDefined();
 
     cal.calls.length = 0;
     await syncCalendar(
@@ -361,7 +361,7 @@ describe("syncCalendar", () => {
     ).orThrow();
 
     expect(cal.calls).toEqual(["purge l1"]);
-    expect(fake.mappings.get("a")?.deletedAt).toBeDefined();
+    expect(fake.mappings.get("a")?.removedAt).toBeDefined();
   });
 
   it("lists everything again after 410 Gone and deletes what the provider dropped", async () => {

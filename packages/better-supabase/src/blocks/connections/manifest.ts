@@ -20,6 +20,8 @@ export const connectionsBlock: BlockOf<
     connection: {
       mutability: "editable",
       emits: { create: true, update: true, delete: true },
+      expectedVersion: true,
+      idempotent: ["create"],
       permissions: { read: "connections.read", manage: "connections.manage" },
     },
   },

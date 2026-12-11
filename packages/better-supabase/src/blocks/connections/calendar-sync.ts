@@ -344,7 +344,7 @@ export function syncCalendar(
         }),
       )) {
         if (
-          mapping.deletedAt === undefined &&
+          mapping.removedAt === undefined &&
           mapping.subjectId !== undefined
         ) {
           series.set(mapping.externalId, mapping.subjectId);

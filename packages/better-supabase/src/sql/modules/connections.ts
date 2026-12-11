@@ -107,7 +107,7 @@ const NAMES: BlockSqlNames = {
         subjectId: "subject_id",
         etag: "etag",
         lastSeenAt: "last_seen_at",
-        deletedAt: "deleted_at",
+        removedAt: "removed_at",
         createdAt: "created_at",
         updatedAt: "updated_at",
       },
@@ -225,7 +225,7 @@ create table if not exists ${mappings} (
   ${m("lastSeenAt")} timestamptz not null default now(),
   -- When the provider deleted the item; the row stays so a late update of
   -- the same id is recognized.
-  ${m("deletedAt")} timestamptz,
+  ${m("removedAt")} timestamptz,
   ${m("createdAt")} timestamptz not null default now(),
   ${m("updatedAt")} timestamptz not null default now(),
   unique (${m("connection")}, ${m("resource")}, ${m("externalId")}),

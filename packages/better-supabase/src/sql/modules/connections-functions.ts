@@ -1,5 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { STALE_WRITE, STALE_WRITE_SQLSTATE } from "../../core/stale-write.ts";
 import {
   fail,
   serviceGrant,
@@ -36,7 +37,7 @@ export function connectionsFunctions(ctx: BlockSqlContext): string {
     `jsonb_build_object('id', ${row}.${s("id")}, 'organizationId', ${row}.${s("tenant")}, 'connectionId', ${row}.${s("connection")}, 'resource', ${row}.${s("resource")}, 'targetType', ${row}.${s("targetType")}, 'targetId', ${row}.${s("targetId")}, 'cursor', ${row}.${s("cursor")}, 'fullResync', ${row}.${s("fullResync")}, 'status', ${row}.${s("status")}, 'lastRunAt', ${row}.${s("lastRunAt")}, 'lastSuccessAt', ${row}.${s("lastSuccessAt")}, 'lastError', ${row}.${s("lastError")}, 'lastErrorAt', ${row}.${s("lastErrorAt")}, 'failures', ${row}.${s("failures")}, 'nextAttemptAt', ${row}.${s("nextAttemptAt")}, 'disabledAt', ${row}.${s("disabledAt")})`;
 
   const mappingJson = (row: string): string =>
-    `jsonb_build_object('externalId', ${row}.${m("externalId")}, 'subjectType', ${row}.${m("subjectType")}, 'subjectId', ${row}.${m("subjectId")}, 'etag', ${row}.${m("etag")}, 'lastSeenAt', ${row}.${m("lastSeenAt")}, 'deletedAt', ${row}.${m("deletedAt")})`;
+    `jsonb_build_object('externalId', ${row}.${m("externalId")}, 'subjectType', ${row}.${m("subjectType")}, 'subjectId', ${row}.${m("subjectId")}, 'etag', ${row}.${m("etag")}, 'lastSeenAt', ${row}.${m("lastSeenAt")}, 'removedAt', ${row}.${m("removedAt")})`;
 
   const connectionEvent = (type: string, row: string): string =>
     ctx.record({
@@ -69,6 +70,7 @@ declare
   v_user uuid := nullif(v_item ->> 'userId', '')::uuid;
   v_row ${connections}%rowtype;
   v_created boolean;
+  v_seen timestamptz;
 begin
   if v_item ? 'status' and v_item ->> 'status' not in ('active', 'reauthorize', 'disabled') then
     ${fail("CONNECTION_INVALID", "status must be active, reauthorize or disabled", "22023")}
@@ -76,11 +78,15 @@ begin
   if v_item ? 'credentialRef' and jsonb_typeof(v_item -> 'credentialRef') not in ('object', 'null') then
     ${fail("CONNECTION_INVALID", "credentialRef must be an object", "22023")}
   end if;
-  v_created := not exists (
-    select 1 from ${connections} y
+  select y.${c("updatedAt")} into v_seen from ${connections} y
     where y.${c("tenant")} = upsert_connection.tenant and y.${c("provider")} = upsert_connection.provider
       and y.${c("accountId")} = upsert_connection.account_id and y.${c("user")} is not distinct from v_user
-  );
+    for update;
+  v_created := not found;
+  -- expectedVersion is the updatedAt the caller read; a new account has none.
+  if v_item ? 'expectedVersion' and not v_created and v_seen is distinct from (v_item ->> 'expectedVersion')::timestamptz then
+    ${fail(STALE_WRITE, "the connection changed since it was read", STALE_WRITE_SQLSTATE)}
+  end if;
   insert into ${connections} as x (${c("tenant")}, ${c("user")}, ${c("provider")}, ${c("accountId")}, ${c("label")}, ${c("scopes")}, ${c("status")}, ${c("credentialRef")}, ${c("tokenExpiresAt")}, ${c("metadata")}, ${c("createdBy")})
   values (upsert_connection.tenant, v_user, upsert_connection.provider, upsert_connection.account_id,
     nullif(v_item ->> 'label', ''),
@@ -474,7 +480,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('externalId', i.external_id, 'subjectType', x.${m("subjectType")}, 'subjectId', x.${m("subjectId")}, 'deletedAt', x.${m("deletedAt")}) order by i.position), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('externalId', i.external_id, 'subjectType', x.${m("subjectType")}, 'subjectId', x.${m("subjectId")}, 'removedAt', x.${m("removedAt")}) order by i.position), '[]'::jsonb)
   from (
     select distinct on (e.item ->> 'externalId') e.item ->> 'externalId' as external_id, e.item ->> 'etag' as etag, e.position
     from jsonb_array_elements(coalesce(changed_connection_mappings.items, '[]'::jsonb)) with ordinality as e(item, position)
@@ -485,7 +491,7 @@ as $$
     on x.${m("connection")} = changed_connection_mappings.connection_id
     and x.${m("resource")} = coalesce(changed_connection_mappings.resource, '')
     and x.${m("externalId")} = i.external_id
-  where x.${m("id")} is null or x.${m("subjectId")} is null or x.${m("deletedAt")} is not null
+  where x.${m("id")} is null or x.${m("subjectId")} is null or x.${m("removedAt")} is not null
     or x.${m("etag")} is distinct from i.etag
 $$;
 ${serviceGrant(`${fn("changed_connection_mappings")}(uuid, text, jsonb)`)}
@@ -522,13 +528,13 @@ begin
   ),
   previous as materialized (
     select x.${m("externalId")} as external_id, x.${m("etag")} as etag, x.${m("subjectType")} as subject_type,
-      x.${m("subjectId")} as subject_id, x.${m("deletedAt")} as deleted_at
+      x.${m("subjectId")} as subject_id, x.${m("removedAt")} as removed_at
     from ${mappings} x join input i on i.external_id = x.${m("externalId")}
     where x.${m("connection")} = upsert_connection_mappings.connection_id
       and x.${m("resource")} = coalesce(upsert_connection_mappings.resource, '')
   ),
   written as (
-    insert into ${mappings} as x (${m("tenant")}, ${m("connection")}, ${m("resource")}, ${m("externalId")}, ${m("subjectType")}, ${m("subjectId")}, ${m("etag")}, ${m("lastSeenAt")}, ${m("deletedAt")})
+    insert into ${mappings} as x (${m("tenant")}, ${m("connection")}, ${m("resource")}, ${m("externalId")}, ${m("subjectType")}, ${m("subjectId")}, ${m("etag")}, ${m("lastSeenAt")}, ${m("removedAt")})
     select v_tenant, upsert_connection_mappings.connection_id, coalesce(upsert_connection_mappings.resource, ''), i.external_id,
       i.subject_type, i.subject_id, i.etag, now(), case when i.deleted then now() end
     from input i
@@ -537,11 +543,11 @@ begin
       ${m("subjectId")} = coalesce(excluded.${m("subjectId")}, x.${m("subjectId")}),
       ${m("etag")} = excluded.${m("etag")},
       ${m("lastSeenAt")} = now(),
-      ${m("deletedAt")} = case when excluded.${m("deletedAt")} is null then null else coalesce(x.${m("deletedAt")}, excluded.${m("deletedAt")}) end,
+      ${m("removedAt")} = case when excluded.${m("removedAt")} is null then null else coalesce(x.${m("removedAt")}, excluded.${m("removedAt")}) end,
       ${m("updatedAt")} = now()
     returning x.*
   )
-  select coalesce(jsonb_agg(${mappingJson("w")} || jsonb_build_object('created', p.external_id is null, 'deleted', w.${m("deletedAt")} is not null) order by w.${m("externalId")}), '[]'::jsonb)
+  select coalesce(jsonb_agg(${mappingJson("w")} || jsonb_build_object('created', p.external_id is null, 'deleted', w.${m("removedAt")} is not null) order by w.${m("externalId")}), '[]'::jsonb)
     into v_changed
   from written w
   left join previous p on p.external_id = w.${m("externalId")}
@@ -549,7 +555,7 @@ begin
     or p.etag is distinct from w.${m("etag")}
     or p.subject_id is distinct from w.${m("subjectId")}
     or p.subject_type is distinct from w.${m("subjectType")}
-    or (p.deleted_at is null) <> (w.${m("deletedAt")} is null);
+    or (p.removed_at is null) <> (w.${m("removedAt")} is null);
   return v_changed;
 end;
 $$;
@@ -585,7 +591,7 @@ as $$
   from ${mappings} x
   where x.${m("connection")} = stale_connection_mappings.connection_id
     and x.${m("resource")} = coalesce(stale_connection_mappings.resource, '')
-    and x.${m("deletedAt")} is null
+    and x.${m("removedAt")} is null
     and x.${m("lastSeenAt")} < stale_connection_mappings.seen_before
 $$;
 ${serviceGrant(`${fn("stale_connection_mappings")}(uuid, text, timestamptz)`)}

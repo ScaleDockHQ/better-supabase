@@ -20,7 +20,7 @@ Each file lists the blocks of one category with their client, entities, permissi
 | [Scheduling](catalog-scheduling.md) | 5 |
 | [Content & files](catalog-content-and-files.md) | 9 |
 | [AI](catalog-ai.md) | 12 |
-| [Automation](catalog-automation.md) | 12 |
+| [Automation](catalog-automation.md) | 13 |
 | [Developer platform](catalog-developer-platform.md) | 9 |
 | [Admin & compliance](catalog-admin-and-compliance.md) | 6 |
 | [Database primitives](catalog-database-primitives.md) | 13 |

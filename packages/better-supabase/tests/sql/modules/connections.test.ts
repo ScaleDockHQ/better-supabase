@@ -79,6 +79,12 @@ begin
   if (better_supabase.upsert_connection('${TENANT_A}', 'google', 'a@example.com', '{"label":"Work"}') ->> 'created')::boolean then
     raise exception 'the same account connected twice';
   end if;
+  begin
+    perform better_supabase.upsert_connection('${TENANT_A}', 'google', 'a@example.com', '{"label":"Old","expectedVersion":"2000-01-01T00:00:00Z"}');
+    raise exception 'a stale expectedVersion was accepted';
+  exception when sqlstate 'BS409' then
+    null;
+  end;
   if jsonb_array_length(better_supabase.due_connection_refreshes(300, 10)) <> 1 then
     raise exception 'the expired token is not due';
   end if;

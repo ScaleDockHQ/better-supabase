@@ -18,7 +18,7 @@ better-supabase add connections
 | --------------------- | -------------------------------------------------------------------------------------------------------- |
 | `connections`         | The tenant, the member for a personal account, provider, account id, scopes, status and `credential_ref` |
 | `connection_syncs`    | One row per connection and resource: cursor, full resync flag, lease, health and next attempt            |
-| `connection_mappings` | One row per connection, resource and external id: the local record, etag, last seen and deleted at       |
+| `connection_mappings` | One row per connection, resource and external id: the local record, etag, last seen and removed at       |
 
 A connection is `active`, `reauthorize` (the provider refused a refresh and a
 person has to connect the account again) or `disabled`. One tenant connects

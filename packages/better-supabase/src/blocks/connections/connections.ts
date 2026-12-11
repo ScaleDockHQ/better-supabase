@@ -6,6 +6,7 @@ import type {
 import type { BlockHooks } from "../../core/block-hooks.ts";
 import type { BlockTransport } from "../../core/block-transport.ts";
 import type { DbError, ErrorMapper } from "../../core/errors.ts";
+import type { IdempotencyClaims } from "../../core/idempotent-write.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type {
@@ -18,6 +19,7 @@ import type { BlockTemporalOptions } from "../shared.ts";
 import { blockFields } from "../../core/block-fields.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
 import { dbError } from "../../core/errors.ts";
+import { idempotentCall } from "../../core/idempotent-write.ts";
 import { AsyncResult } from "../../core/result.ts";
 import { revokeIfConfigured } from "../../credentials/compose.ts";
 import {
@@ -84,6 +86,13 @@ export interface ConnectionInput<F extends object = Record<never, never>> {
   readonly createdBy?: string;
   /** The extra columns to set, keyed by database name; others keep their value. */
   readonly fields?: Partial<F>;
+  /**
+   * The connection's `updatedAt` as you read it. The write is refused with a
+   * `STALE_WRITE` conflict when the connection changed since (ADR 0809).
+   */
+  readonly expectedVersion?: Temporal.Instant | undefined;
+  /** Runs a retried connect once; needs the `idempotency` option. */
+  readonly idempotencyKey?: string | undefined;
 }
 
 /**
@@ -137,7 +146,8 @@ export interface ConnectionMapping {
   readonly subjectId: string | undefined;
   readonly etag: string | undefined;
   readonly lastSeenAt: Temporal.Instant;
-  readonly deletedAt: Temporal.Instant | undefined;
+  /** When the provider reported the external item deleted. */
+  readonly removedAt: Temporal.Instant | undefined;
 }
 
 /** A mapping `upsertMappings` changed. */
@@ -191,10 +201,10 @@ export interface ConnectionRefreshResult {
  */
 export interface ConnectionRefresher {
   readonly apiVersion?: 1;
-  refresh(
-    connection: Connection,
-    options: { readonly signal?: AbortSignal },
-  ): AsyncResult<ConnectionRefreshResult>;
+  refresh(input: {
+    readonly connection: Connection;
+    readonly signal?: AbortSignal;
+  }): AsyncResult<ConnectionRefreshResult>;
 }
 
 /** How `refresh` ended. */
@@ -233,6 +243,8 @@ export interface ConnectionsOptions<
   readonly credentials?: CredentialProvider;
   /** The backoff `failSync` applies. */
   readonly retry?: ConnectionRetry;
+  /** Claims `connect({ idempotencyKey })`: `createIdempotency(...)`. */
+  readonly idempotency?: IdempotencyClaims | undefined;
 }
 
 export interface Connections<F extends object = Record<never, never>> {
@@ -425,7 +437,7 @@ function mappingOf(value: unknown): ConnectionMapping {
     subjectId: optionalText(row["subjectId"]),
     etag: optionalText(row["etag"]),
     lastSeenAt: instantOf(row["lastSeenAt"]),
-    deletedAt: optionalInstant(row["deletedAt"]),
+    removedAt: optionalInstant(row["removedAt"]),
   };
 }
 
@@ -468,7 +480,7 @@ export function credentialRefresher(
 ): ConnectionRefresher {
   return {
     apiVersion: 1,
-    refresh: (connection, { signal }) => {
+    refresh: ({ connection, signal }) => {
       const ref = connection.credentialRef;
 
       if (ref === undefined) {
@@ -531,36 +543,45 @@ export function createConnections<
     connect: (input) =>
       fields
         .args(input.fields)
-        .andThen((extra) =>
-          service(
-            "upsert_connection",
-            {
-              tenant: input.organizationId,
-              provider: input.provider,
-              account_id: input.accountId,
-              connection: {
-                ...(input.userId === undefined ? {} : { userId: input.userId }),
-                ...(input.label === undefined ? {} : { label: input.label }),
-                ...(input.scopes === undefined ? {} : { scopes: input.scopes }),
-                ...(input.status === undefined ? {} : { status: input.status }),
-                ...(input.credentialRef === undefined
-                  ? {}
-                  : { credentialRef: input.credentialRef }),
-                ...(input.tokenExpiresAt === undefined
-                  ? {}
-                  : { tokenExpiresAt: instantArg(input.tokenExpiresAt) }),
-                ...(input.metadata === undefined
-                  ? {}
-                  : { metadata: input.metadata }),
-                ...(input.createdBy === undefined
-                  ? {}
-                  : { createdBy: input.createdBy }),
-                ...(extra === undefined ? {} : { fields: extra }),
-              },
+        .andThen((extra) => {
+          const sent = {
+            tenant: input.organizationId,
+            provider: input.provider,
+            account_id: input.accountId,
+            connection: {
+              ...(input.userId === undefined ? {} : { userId: input.userId }),
+              ...(input.label === undefined ? {} : { label: input.label }),
+              ...(input.scopes === undefined ? {} : { scopes: input.scopes }),
+              ...(input.status === undefined ? {} : { status: input.status }),
+              ...(input.credentialRef === undefined
+                ? {}
+                : { credentialRef: input.credentialRef }),
+              ...(input.tokenExpiresAt === undefined
+                ? {}
+                : { tokenExpiresAt: instantArg(input.tokenExpiresAt) }),
+              ...(input.metadata === undefined
+                ? {}
+                : { metadata: input.metadata }),
+              ...(input.createdBy === undefined
+                ? {}
+                : { createdBy: input.createdBy }),
+              ...(extra === undefined ? {} : { fields: extra }),
+              ...(input.expectedVersion === undefined
+                ? {}
+                : { expectedVersion: instantArg(input.expectedVersion) }),
             },
-            connectionOf,
-          ),
-        )
+          };
+
+          return idempotentCall({
+            claims: options.idempotency,
+            key: input.idempotencyKey,
+            scope: input.organizationId,
+            name: "upsert_connection",
+            args: sent,
+            run: () => service("upsert_connection", sent, (value) => value),
+            decode: connectionOf,
+          });
+        })
         .andThen(fields.row),
     get,
     list: (organizationId) =>
@@ -605,10 +626,10 @@ export function createConnections<
         }
 
         return AsyncResult.from(async () => {
-          const refreshed = await checked.refresh(
-            claimed,
-            signal === undefined ? {} : { signal },
-          );
+          const refreshed = await checked.refresh({
+            connection: claimed,
+            ...(signal === undefined ? {} : { signal }),
+          });
 
           if (!refreshed.ok) {
             const failed = await service(
@@ -736,7 +757,7 @@ export function createConnections<
             externalId: textOf(row["externalId"]),
             subjectType: optionalText(row["subjectType"]),
             subjectId: optionalText(row["subjectId"]),
-            deleted: optionalText(row["deletedAt"]) !== undefined,
+            deleted: optionalText(row["removedAt"]) !== undefined,
           })),
       ),
     upsertMappings: ({ connectionId, resource, items }) =>

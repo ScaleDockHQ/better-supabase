@@ -140,6 +140,35 @@ describe("connections", () => {
     expect(connection.tokenExpiresAt?.toString()).toBe(AT);
   });
 
+  it("sends expectedVersion and asks for the idempotency option with a key", async () => {
+    const service = fakeTransport({ upsert_connection: ROW });
+    const connections = createConnections({ transport: service.transport });
+
+    await connections
+      .connect({
+        organizationId: "org",
+        provider: "google",
+        accountId: "a@example.com",
+        expectedVersion: Temporal.Instant.from(AT),
+      })
+      .orThrow();
+
+    expect(service.calls[0]?.[1]["connection"]).toEqual({
+      expectedVersion: "2026-12-01T10:00:00Z",
+    });
+
+    const keyed = await connections.connect({
+      organizationId: "org",
+      provider: "google",
+      accountId: "a@example.com",
+      idempotencyKey: "k",
+    });
+
+    expect(keyed.ok ? undefined : keyed.error.hint).toBe(
+      "IDEMPOTENCY_NOT_CONFIGURED",
+    );
+  });
+
   it("answers not_found for a connection the caller can't see", async () => {
     const connections = createConnections({
       transport: fakeTransport({ get_connection: null }).transport,

@@ -198,6 +198,7 @@ describe("drive module", () => {
       "record-shares",
       "rentals",
       "financing",
+      "connections",
     ]);
   });
 

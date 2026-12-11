@@ -314,7 +314,7 @@ may be your own enum or domain.
 - `connections`
   - `better_supabase.connections`: `id`, `tenant_id`, `user_id`, `provider`, `account_id`, `label`, `scopes`, `status`, `credential_ref`, `expires_at`, `refresh_claim`, `refresh_lease_until`, `last_refreshed_at`, `last_error`, `last_error_at`, `metadata`, `created_by`, `created_at`, `updated_at`
   - `better_supabase.connection_syncs`: `id`, `tenant_id`, `connection_id`, `resource`, `target_type`, `target_id`, `cursor`, `full_resync`, `status`, `claim`, `lease_until`, `last_run_at`, `last_success_at`, `last_error`, `last_error_at`, `failures`, `next_attempt_at`, `disabled_at`, `created_at`, `updated_at`
-  - `better_supabase.connection_mappings`: `id`, `tenant_id`, `connection_id`, `resource`, `external_id`, `subject_type`, `subject_id`, `etag`, `last_seen_at`, `deleted_at`, `created_at`, `updated_at`
+  - `better_supabase.connection_mappings`: `id`, `tenant_id`, `connection_id`, `resource`, `external_id`, `subject_type`, `subject_id`, `etag`, `last_seen_at`, `removed_at`, `created_at`, `updated_at`
 - `connectors`
   - `better_supabase.connector_servers`: `id`, `tenant_id`, `name`, `url`, `auth_type`, `credential_ref`; typed: `transport`, `auth_type`
   - `better_supabase.connector_grants`: `id`, `user_id`, `server_id`, `tenant_id`, `credential_ref`, `revoked_at`
