@@ -13291,6 +13291,58 @@ export const PRESET_CATALOG: PresetCatalog = {
           "manage": "financing.manage"
         }
       }
+    },
+    {
+      "name": "project-budgets",
+      "title": "Project budgets",
+      "category": "commerce",
+      "requires": [
+        "memberships",
+        "permissions",
+        "tasks",
+        "time-entries",
+        "billable-time"
+      ],
+      "integrates": [
+        "outbox",
+        "audit"
+      ],
+      "manifest": "project-budgets",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "project_budget": {
+            "table": "budgets",
+            "singular": "project_budget"
+          }
+        },
+        "tables": {
+          "budgets": {
+            "name": "project_budgets",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "project": "project_id",
+              "name": "name",
+              "currency": "currency",
+              "hoursBudget": "hours_budget",
+              "amountBudget": "amount_budget",
+              "warnBps": "warn_bps",
+              "stopBps": "stop_bps",
+              "mode": "mode",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "project_budgets.read",
+          "manage": "project_budgets.manage"
+        }
+      }
     }
   ],
   "manifests": [
@@ -19902,6 +19954,158 @@ export const PRESET_CATALOG: PresetCatalog = {
           "search": [
             "title"
           ]
+        }
+      }
+    },
+    {
+      "name": "project-budgets",
+      "sql": [
+        "project-budgets"
+      ],
+      "category": "commerce",
+      "client": {
+        "export": "projectBudgetsBlock",
+        "subpath": "better-supabase/blocks/project-budgets"
+      },
+      "consumes": {},
+      "provides": [],
+      "entitySchemas": {
+        "project_budget": {
+          "input": {
+            "title": "ProjectBudgetInput",
+            "fields": {
+              "projectId": {
+                "kind": "uuid"
+              },
+              "name": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "currency": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 3,
+                "maxLength": 3
+              },
+              "hours": {
+                "kind": "number",
+                "optional": true,
+                "minimum": 0
+              },
+              "amount": {
+                "kind": "custom",
+                "optional": true
+              },
+              "warnBps": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 1,
+                "maximum": 100000
+              },
+              "stopBps": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 1,
+                "maximum": 100000
+              },
+              "mode": {
+                "kind": "enum",
+                "values": [
+                  "ignore",
+                  "warn",
+                  "stop"
+                ],
+                "optional": true
+              },
+              "lines": {
+                "kind": "json",
+                "optional": true,
+                "description": "The budget's lines: `{ kind, label, taskId or userId, hours, amount }`. Replaces the ones it had."
+              },
+              "fields": {
+                "kind": "json",
+                "optional": true,
+                "description": "The extra columns to set."
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "ProjectBudgetInput",
+              "type": "object",
+              "properties": {
+                "projectId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "currency": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 3
+                },
+                "hours": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "amount": {
+                  "title": "Money",
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "The amount in minor units."
+                    },
+                    "currency": {
+                      "type": "string",
+                      "minLength": 3,
+                      "maxLength": 3
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency"
+                  ],
+                  "additionalProperties": false
+                },
+                "warnBps": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000
+                },
+                "stopBps": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "ignore",
+                    "warn",
+                    "stop"
+                  ]
+                },
+                "lines": {
+                  "description": "The budget's lines: `{ kind, label, taskId or userId, hours, amount }`. Replaces the ones it had."
+                },
+                "fields": {
+                  "description": "The extra columns to set."
+                }
+              },
+              "required": [
+                "projectId"
+              ],
+              "additionalProperties": false
+            },
+            "export": "projectBudgetInputSchema"
+          }
         }
       }
     },

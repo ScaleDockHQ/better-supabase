@@ -110,7 +110,7 @@ export type {
 
 export type {
   AccountingConsolidation,
-  AccountingConsolidationSettings,
+  AccountingConsolidationSetup,
   AccountingEntity,
   ConsolidationGroup,
   ConsolidationLine,

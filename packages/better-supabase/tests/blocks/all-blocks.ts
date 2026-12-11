@@ -130,6 +130,7 @@ import type { pipelinesBlock } from "../../src/blocks/pipelines/manifest.ts";
 import type { postsBlock } from "../../src/blocks/posts/manifest.ts";
 import type { procurementBlock } from "../../src/blocks/procurement/manifest.ts";
 import type { profilesBlock } from "../../src/blocks/profiles/manifest.ts";
+import type { projectBudgetsBlock } from "../../src/blocks/project-budgets/manifest.ts";
 import type { projectsBlock } from "../../src/blocks/projects/manifest.ts";
 import type { promotionsBlock } from "../../src/blocks/promotions/manifest.ts";
 import type { promptsBlock } from "../../src/blocks/prompts/manifest.ts";
@@ -275,6 +276,7 @@ export type AllBlocks = {
   readonly "billable-time": typeof billableTimeBlock;
   readonly leases: typeof leasesBlock;
   readonly financing: typeof financingBlock;
+  readonly "project-budgets": typeof projectBudgetsBlock;
   readonly rentals: typeof rentalsBlock;
   readonly expenses: typeof expensesBlock;
   readonly donations: typeof donationsBlock;

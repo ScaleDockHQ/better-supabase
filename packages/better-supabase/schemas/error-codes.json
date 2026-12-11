@@ -5047,6 +5047,22 @@
     "message": "Not allowed to read the members"
   },
   {
+    "code": "PROJECT_BUDGET_FORBIDDEN",
+    "message": "not allowed to manage project budgets"
+  },
+  {
+    "code": "PROJECT_BUDGET_NOT_FOUND",
+    "message": "the project has no budget"
+  },
+  {
+    "code": "PROJECT_BUDGET_PROJECT_NOT_FOUND",
+    "message": "no such project you can read"
+  },
+  {
+    "code": "PROJECT_BUDGET_STOPPED",
+    "message": "the project budget is used up"
+  },
+  {
     "code": "PROJECT_NOT_FOUND",
     "message": "project not found"
   },

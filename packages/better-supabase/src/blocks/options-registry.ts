@@ -356,6 +356,7 @@ export interface BlockOptionsRegistry {
   readonly "field-encryption": FieldEncryptionSqlOptions;
   readonly "field-history": FieldHistorySqlOptions;
   readonly financing: None;
+  readonly "project-budgets": None;
   readonly forecasts: None;
   readonly forms: FormsSqlOptions;
   readonly goals: None;
@@ -558,6 +559,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   "field-encryption": fieldEncryptionSqlOptions,
   "field-history": fieldHistorySqlOptions,
   financing: NO_OPTIONS,
+  "project-budgets": NO_OPTIONS,
   forecasts: NO_OPTIONS,
   forms: formsSqlOptions,
   goals: NO_OPTIONS,

@@ -133,6 +133,7 @@ import { PGTAP } from "./modules/pgtap.ts";
 import { PIPELINES } from "./modules/pipelines.ts";
 import { POSTS } from "./modules/posts.ts";
 import { PROFILES } from "./modules/profiles.ts";
+import { PROJECT_BUDGETS } from "./modules/project-budgets.ts";
 import { PROJECTS } from "./modules/projects.ts";
 import { PROMOTIONS } from "./modules/promotions.ts";
 import { PROMPTS } from "./modules/prompts.ts";
@@ -488,6 +489,7 @@ export const SQL_MODULES: Readonly<Record<string, BlockSql>> =
       built(RECORD_SHARES),
       built(RENTALS),
       built(FINANCING),
+      built(PROJECT_BUDGETS),
     ].map((module) => [module.name, module]),
   );
 

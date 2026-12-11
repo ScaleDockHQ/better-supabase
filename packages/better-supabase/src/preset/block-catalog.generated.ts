@@ -5716,6 +5716,35 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "subpath": "better-supabase/blocks/financing",
       "react": null,
       "docs": "/docs/blocks/financing"
+    },
+    {
+      "name": "project-budgets",
+      "title": "Project budgets",
+      "category": "Billing & commerce",
+      "description": "Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.",
+      "requires": [
+        "memberships",
+        "permissions",
+        "tasks",
+        "time-entries",
+        "billable-time"
+      ],
+      "integrates": [
+        "outbox",
+        "audit"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "project_budget.created",
+        "project_budget.deleted",
+        "project_budget.updated"
+      ],
+      "subpath": "better-supabase/blocks/project-budgets",
+      "react": null,
+      "docs": "/docs/blocks/sql"
     }
   ],
   "presets": [

@@ -1619,6 +1619,11 @@
       "types": "./dist/blocks/financing/index.d.ts",
       "default": "./dist/blocks/financing/index.js"
     },
+    "./blocks/project-budgets": {
+      "@better-supabase/source": "./src/blocks/project-budgets/index.ts",
+      "types": "./dist/blocks/project-budgets/index.d.ts",
+      "default": "./dist/blocks/project-budgets/index.js"
+    },
     "./blocks/rentals": {
       "@better-supabase/source": "./src/blocks/rentals/index.ts",
       "types": "./dist/blocks/rentals/index.d.ts",
@@ -2888,6 +2893,10 @@
       "./blocks/financing": {
         "types": "./dist/blocks/financing/index.d.ts",
         "default": "./dist/blocks/financing/index.js"
+      },
+      "./blocks/project-budgets": {
+        "types": "./dist/blocks/project-budgets/index.d.ts",
+        "default": "./dist/blocks/project-budgets/index.js"
       },
       "./blocks/rentals": {
         "types": "./dist/blocks/rentals/index.d.ts",

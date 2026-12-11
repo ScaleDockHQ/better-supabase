@@ -2359,6 +2359,7 @@
               "pipelines",
               "posts",
               "profiles",
+              "project-budgets",
               "projects",
               "promotions",
               "prompts",
@@ -2561,6 +2562,7 @@
                   "pipelines",
                   "posts",
                   "profiles",
+                  "project-budgets",
                   "projects",
                   "promotions",
                   "prompts",
@@ -3005,6 +3007,9 @@
             },
             "profiles": {
               "$ref": "#/$defs/blocks/profiles"
+            },
+            "project-budgets": {
+              "$ref": "#/$defs/blocks/project-budgets"
             },
             "projects": {
               "$ref": "#/$defs/blocks/projects"
@@ -8268,6 +8273,17 @@
                 "default": 3
               }
             }
+          }
+        }
+      },
+      "project-budgets": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
           }
         }
       },

@@ -24,7 +24,7 @@ const RATE_TYPES: readonly ConsolidationRateType[] = [
 ];
 
 /** How an organization consolidates. */
-export interface AccountingConsolidationSettings {
+export interface AccountingConsolidationSetup {
   readonly organizationId: string;
   readonly presentationCurrency: string;
   /** The equity account that takes the translation difference. */
@@ -193,11 +193,11 @@ export interface AccountingConsolidation {
     presentationCurrency: string;
     translationAccountId?: string;
     rateTypes?: Readonly<Partial<Record<AccountType, ConsolidationRateType>>>;
-  }): AsyncResult<AccountingConsolidationSettings>;
+  }): AsyncResult<AccountingConsolidationSetup>;
   /** The settings, or `undefined` before `setupConsolidation`. */
   consolidationSettings(
     organizationId: string,
-  ): AsyncResult<AccountingConsolidationSettings | undefined>;
+  ): AsyncResult<AccountingConsolidationSetup | undefined>;
   /** Adds or changes an entity. Needs `accounting.manage`. */
   saveEntity(input: {
     organizationId: string;
@@ -264,10 +264,7 @@ export interface AccountingConsolidation {
   }): AsyncResult<ConsolidationReport>;
 }
 
-function settingsOf(
-  value: unknown,
-  fn: string,
-): AccountingConsolidationSettings {
+function settingsOf(value: unknown, fn: string): AccountingConsolidationSetup {
   const row = recordOf(value, fn);
   const types = isRecord(row["rateTypes"]) ? row["rateTypes"] : {};
 

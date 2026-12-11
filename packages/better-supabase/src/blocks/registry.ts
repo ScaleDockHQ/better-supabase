@@ -131,6 +131,7 @@ import { pipelinesBlock } from "./pipelines/manifest.ts";
 import { postsBlock } from "./posts/manifest.ts";
 import { procurementBlock } from "./procurement/manifest.ts";
 import { profilesBlock } from "./profiles/manifest.ts";
+import { projectBudgetsBlock } from "./project-budgets/manifest.ts";
 import { projectsBlock } from "./projects/manifest.ts";
 import { promotionsBlock } from "./promotions/manifest.ts";
 import { promptsBlock } from "./prompts/manifest.ts";
@@ -272,6 +273,7 @@ export const BLOCK_MANIFESTS: readonly AnyBlock[] = [
   billableTimeBlock,
   leasesBlock,
   financingBlock,
+  projectBudgetsBlock,
   rentalsBlock,
   expensesBlock,
   donationsBlock,

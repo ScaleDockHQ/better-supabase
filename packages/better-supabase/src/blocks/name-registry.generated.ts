@@ -1943,6 +1943,19 @@ export interface BlockNameRegistry {
     readonly entities: {};
     readonly primary: never;
   };
+  readonly "project-budgets": {
+    readonly tables: {
+      readonly "budgets": "id" | "tenant" | "project" | "name" | "currency" | "hoursBudget" | "amountBudget" | "warnBps" | "stopBps" | "mode" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "budgetLines": "id" | "tenant" | "budget" | "position" | "kind" | "label" | "task" | "user" | "hours" | "amount";
+    };
+    readonly functions: "check_project_budget" | "delete_project_budget" | "get_project_budget" | "list_project_budgets" | "project_billing_preview" | "project_budget_figures" | "project_profitability" | "project_unbilled_ageing" | "save_project_budget";
+    readonly actions: "read" | "manage";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "project_budget": "id" | "tenant_id" | "project_id" | "name" | "currency" | "hours_budget" | "amount_budget" | "warn_bps" | "stop_bps" | "mode" | "created_by" | "created_at" | "updated_at";
+    };
+    readonly primary: never;
+  };
   readonly "projects": {
     readonly tables: {
       readonly "updates": "id" | "tenant" | "project" | "author" | "health" | "body" | "scope" | "started" | "completed" | "createdAt";

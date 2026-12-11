@@ -507,6 +507,11 @@
     "security-definer-functions": 30,
     "row-triggers": 6
   },
+  "project-budgets": {
+    "security-definer-functions": 54,
+    "row-triggers": 6,
+    "fractional-number-column": 4
+  },
   "projects": {
     "security-definer-functions": 36,
     "row-triggers": 6
