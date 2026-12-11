@@ -41,6 +41,7 @@ async function run(check: string): Promise<void> {
         .map((file) => file.contents),
       `create or replace function better_supabase.can(scope text, scope_id uuid, permission text)
 returns boolean language sql stable as $$ select true $$;`,
+      "grant usage on schema auth to authenticated;",
       check,
     ],
   });
@@ -128,6 +129,14 @@ begin
   v_totals := better_supabase.task_material_totals(v_task);
   if v_totals <> '{"lines": 3, "amount": 3649, "tax": 539, "cost": 1600, "unbilledAmount": 2650}'::jsonb then
     raise exception 'totals %', v_totals;
+  end if;
+  perform set_config('request.jwt.claims', '{"role":"authenticated","sub":"22222222-2222-4222-8222-222222222222"}', true);
+  set local role authenticated;
+  v_totals := better_supabase.task_material_totals(v_task);
+  reset role;
+  perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
+  if v_totals <> '{"lines": 3, "amount": 3649, "tax": 539, "cost": 1600, "unbilledAmount": 2650}'::jsonb then
+    raise exception 'totals as a member %', v_totals;
   end if;
   begin
     perform better_supabase.mark_task_materials_invoiced(v_task, array[v_a, v_c], 'INV-1');

@@ -463,12 +463,13 @@ ${userGrant(`${fn("mark_task_materials_invoiced")}(uuid, uuid[], text)`)}
   return `${mark}
 -- The priced material lines of one work item, in cents: amount (quantity times
 -- unit amount), tax, cost and the billable amount not yet invoiced. Lines
--- without a unit amount count only in lines. Needs tasks.read.
+-- without a unit amount count only in lines. Needs tasks.read. It runs as the
+-- caller, so the tables' read policies apply as well.
 create or replace function ${fn("task_material_totals")}(task uuid)
 returns jsonb
 language sql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
   select jsonb_build_object(

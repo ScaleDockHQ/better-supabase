@@ -1,6 +1,6 @@
 -- better-supabase module: tasks
 -- @bsb-block tasks@11 managed
--- @bsb-hash sha256:3a8cdd9783fbd90bd39796af48ef2b9b7627d72dd6bd4573fcbe28de01332d06
+-- @bsb-hash sha256:0fd23bd9d03cdd632e9b8435e3125fcddc5472f2a187c152badbe6545c6eff37
 -- @bsb-names tasks task=work_item/work_items project=work_project/work_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -382,12 +382,13 @@ grant execute on function "better_supabase"."mark_work_item_materials_invoiced"(
 
 -- The priced material lines of one work item, in cents: amount (quantity times
 -- unit amount), tax, cost and the billable amount not yet invoiced. Lines
--- without a unit amount count only in lines. Needs tasks.read.
+-- without a unit amount count only in lines. Needs tasks.read. It runs as the
+-- caller, so the tables' read policies apply as well.
 create or replace function "better_supabase"."work_item_material_totals"(task uuid)
 returns jsonb
 language sql
 stable
-security definer
+security invoker
 set search_path = ''
 as $$
   select jsonb_build_object(

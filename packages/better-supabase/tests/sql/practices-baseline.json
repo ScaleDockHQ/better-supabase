@@ -667,7 +667,7 @@
     "row-triggers": 6
   },
   "tasks": {
-    "security-definer-functions": 297,
+    "security-definer-functions": 303,
     "row-triggers": 50,
     "fractional-number-column": 10
   },
