@@ -1,6 +1,6 @@
 -- better-supabase module: drive
--- @bsb-block drive@2 managed
--- @bsb-hash sha256:83f650268b66be0224ee0b36135c50d87f2874966f9f5208f892194e3000659a
+-- @bsb-block drive@3 managed
+-- @bsb-hash sha256:e0f6c90844eecfb4431d97ea74a4cf3610cfc83354de757cc73bd90205c2ca47
 -- Folders and files on the attachments module: access granted to users, teams or roles and inherited down the tree, enforced by storage policies too; moves and renames with a name-conflict policy; revisions through versions, a bin through trash, starred and recent items through share-links' user state, and folder share links.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -301,6 +301,26 @@ create policy bsb_file_node_select on "large_app"."file_node"
   for select to authenticated
   using ("id" = any(array(select "better_supabase"."drive_readable_ids"())));
 
+-- Stores every name in NFC and refuses control and format characters (bidi
+-- overrides, zero width spaces), whichever writer sets it, so the sibling
+-- index compares names as people read them.
+create or replace function "better_supabase"."drive_node_name"()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new."name" := normalize(new."name", NFC);
+  if regexp_replace(regexp_replace(new."name", '(?<=[\u00A9\u00AE\u203C\u2049\u2122\u2139\u2190-\u2BFF\u3030\u303D\u3297\u3299\U0001F000-\U0001FAFF\uFE0F])\u200D(?=[\u00A9\u00AE\u203C\u2049\u2122\u2139\u2190-\u2BFF\u3030\u303D\u3297\u3299\U0001F000-\U0001FAFF])', '', 'g'), '\U0001F3F4[\U000E0020-\U000E007E]+\U000E007F', '', 'g') ~ '[\u0001-\u001F\u007F-\u009F\u00AD\u0600-\u0605\u061C\u06DD\u070F\u0890-\u0891\u08E2\u180E\u200B-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB\U000110BD\U000110CD\U00013430-\U0001343F\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0001\U000E0020-\U000E007F]' then
+    raise exception 'a file name can''t hold control or format characters such as bidi overrides' using errcode = '22023', hint = 'DRIVE_NAME_INVALID';
+  end if;
+  return new;
+end;
+$$;
+create trigger "bsb_drive_node_name"
+  before insert or update of "name" on "large_app"."file_node"
+  for each row execute function "better_supabase"."drive_node_name"();
+
 create or replace function "better_supabase"."drive_clean_name"(name text)
 returns text
 language plpgsql
@@ -529,8 +549,10 @@ revoke execute on function "better_supabase"."drive_get"(uuid) from public, anon
 grant execute on function "better_supabase"."drive_get"(uuid) to authenticated, service_role;
 
 -- A folder's children, folders first, then by name. Without parent, the
--- root items of drive, or of every drive the caller can read.
-create or replace function "better_supabase"."drive_list"(tenant uuid, parent uuid default null, page_size integer default 100, skip integer default 0, drive uuid default null)
+-- root items of drive, or of every drive the caller can read. after, the id of
+-- the previous page's last item, pages by keyset; there is no offset.
+
+create or replace function "better_supabase"."drive_list"(tenant uuid, parent uuid default null, page_size integer default 100, after uuid default null, drive uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -538,6 +560,9 @@ security definer
 set search_path = ''
 as $$
 #variable_conflict use_column
+declare
+  v_folder boolean;
+  v_name text;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', drive_list.tenant, 'drive.read'), false)) then
     raise exception 'not allowed to read this organization''s drive' using errcode = '42501', hint = 'DRIVE_FORBIDDEN';
@@ -548,21 +573,31 @@ begin
   ) then
     raise exception 'drive item not found' using errcode = 'P0002', hint = 'DRIVE_NOT_FOUND';
   end if;
+  if drive_list.after is not null then
+    select x."kind" = 'folder', lower(x."name") into v_folder, v_name
+    from "large_app"."file_node" x
+    where x."id" = drive_list.after and x."organization_id" = drive_list.tenant;
+    if not found then
+      raise exception 'after is the id of the last item of the previous page' using errcode = '22023', hint = 'DRIVE_CURSOR_INVALID';
+    end if;
+  end if;
   return (
     select coalesce(jsonb_agg(("better_supabase"."drive_node_json"(c.r) || jsonb_build_object('role', "better_supabase"."drive_role"((c.r)."id"), 'readOnly', (false or false), 'held', "better_supabase"."drive_node_held"((c.r)."id"))) order by ((c.r)."kind" = 'folder') desc, lower((c.r)."name"), (c.r)."id"), '[]'::jsonb)
     from (
       select x as r from "large_app"."file_node" x
       where x."organization_id" = drive_list.tenant and x."parent_id" is not distinct from drive_list.parent
         and (drive_list.parent is not null or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'viewer'))
+        and (drive_list.after is null
+          or (x."kind" = 'folder') < v_folder
+          or ((x."kind" = 'folder') = v_folder and (lower(x."name"), x."id") > (v_name, drive_list.after)))
       order by (x."kind" = 'folder') desc, lower(x."name"), x."id"
       limit least(greatest(coalesce(drive_list.page_size, 100), 1), 500)
-      offset greatest(coalesce(drive_list.skip, 0), 0)
     ) c
   );
 end;
 $$;
-revoke execute on function "better_supabase"."drive_list"(uuid, uuid, integer, integer, uuid) from public, anon;
-grant execute on function "better_supabase"."drive_list"(uuid, uuid, integer, integer, uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."drive_list"(uuid, uuid, integer, uuid, uuid) from public, anon;
+grant execute on function "better_supabase"."drive_list"(uuid, uuid, integer, uuid, uuid) to authenticated, service_role;
 
 -- Nodes whose name, or stored text, contains the query, that the caller can
 -- read, folders first then by name. An empty query returns nothing.

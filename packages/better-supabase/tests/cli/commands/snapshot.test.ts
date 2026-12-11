@@ -424,4 +424,70 @@ describe("serializeSnapshot", () => {
     ).toBe(true);
     expect(text.endsWith("}\n")).toBe(true);
   });
+
+  it("writes one line per entry and reads back the same snapshot", async () => {
+    const snapshot = await parseSnapshot(fixture);
+    const text = serializeSnapshot(snapshot);
+    const lines = text.split("\n");
+
+    const entries =
+      snapshot.generator.functions.length + snapshot.generator.columns.length;
+
+    expect(
+      lines.filter((line) => line.startsWith("      {")).length,
+    ).toBeGreaterThanOrEqual(entries);
+    expect(lines).toContain('  "generator": {');
+    expect(lines).toContain('    "functions": [');
+
+    const read = await parseSnapshot(JSON.parse(text));
+
+    expect(read.generator.functions.map((fn) => fn.complete_statement)).toEqual(
+      snapshot.generator.functions.map(() => ""),
+    );
+    expect({
+      ...read,
+      generator: {
+        ...read.generator,
+        functions: read.generator.functions.map(
+          ({ complete_statement: _empty, ...fn }) => fn,
+        ),
+      },
+    }).toEqual({
+      ...snapshot,
+      $schema: read.$schema,
+      generator: {
+        ...snapshot.generator,
+        functions: snapshot.generator.functions.map(
+          ({ complete_statement: _dropped, ...fn }) => fn,
+        ),
+      },
+    });
+  });
+
+  it("keeps every function definition and is under two thirds of an indented file", async () => {
+    const read = await parseSnapshot(fixture);
+
+    // The database returns each function twice: its body and the whole statement.
+    const snapshot = {
+      ...read,
+      generator: {
+        ...read.generator,
+        functions: read.generator.functions.map((fn) => ({
+          ...fn,
+          complete_statement: `CREATE OR REPLACE FUNCTION ${fn.schema}.${fn.name}() AS $function$${fn.definition}$function$`,
+        })),
+      },
+    };
+
+    const text = serializeSnapshot(snapshot);
+
+    expect(text.length * 3).toBeLessThan(
+      2 * JSON.stringify(snapshot, null, 2).length,
+    );
+
+    for (const fn of snapshot.generator.functions) {
+      expect(text).toContain(JSON.stringify(fn.definition));
+      expect(text).not.toContain(JSON.stringify(fn.complete_statement));
+    }
+  });
 });

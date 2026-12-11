@@ -1,6 +1,6 @@
 -- better-supabase module: audit
 -- @bsb-block audit@17 managed
--- @bsb-hash sha256:b2133d90c7cfe2bd98ade37bc064786791ef6a208380ddda9060d27038be5e49
+-- @bsb-hash sha256:523cab740e2d2571e321216e6a5ce6483958e81737b4106d03bdeebf03dc4a6d
 -- Records inserts, updates and deletes with the actor and changed columns for tables you register, plus semantic events through audit_event(), with redaction, an append-only guard, a tenant read policy and per-tenant retention as options.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -204,11 +204,17 @@ begin
   ))
   into changed_values
   from unnest(coalesce(changed_columns, array(select jsonb_object_keys(coalesce(new_row, old_row))))) k;
-  insert into "large_app"."audit_logs" ("target_id", "actor_id", "organization_id", "event_type", "category", "outcome", "source", "target_type")
+  insert into "large_app"."audit_logs" ("target_id", "actor_id", "organization_id", "safe_metadata", "event_type", "category", "outcome", "source", "target_type")
   values (
     (select string_agg(row_data ->> k.name, ',' order by k.ord) from unnest(entry.key_columns) with ordinality k(name, ord)),
     coalesce(auth.uid(), better_supabase.acting_member()),
     row_tenant,
+    case when v_jwt -> 'act' is not null or nullif(v_jwt ->> 'client_id', '') is not null
+      then jsonb_build_object('actor', jsonb_strip_nulls(jsonb_build_object(
+        'kind', coalesce(v_jwt -> 'act' ->> 'kind', 'oauth-client'),
+        'id', coalesce(v_jwt -> 'act' ->> 'sub', v_jwt ->> 'client_id'),
+        'clientId', nullif(v_jwt ->> 'client_id', ''))))
+      else '{}'::jsonb end,
     coalesce(entry.event_prefix, tg_table_name) || '.' || case tg_op when 'INSERT' then 'created' when 'UPDATE' then case when entry.archive_column is null then 'updated' when (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'archived' when (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'restored' else 'updated' end else 'deleted' end,
     case (coalesce(entry.category, 'data')) when 'membership' then 'users' when 'access' then 'permissions' when 'configuration' then 'settings' when 'integration' then 'integrations' when 'ai' then 'system' else (coalesce(entry.category, 'data')) end,
     'success',
@@ -306,10 +312,16 @@ begin
         )) from unnest(coalesce(r.changed_columns, array(select jsonb_object_keys(coalesce(r.new_row, r.old_row))))) k) as changed_values
       from redacted r
     ), logged as (
-      insert into "large_app"."audit_logs" ("target_id", "actor_id", "organization_id", "event_type", "category", "outcome", "source", "target_type")
+      insert into "large_app"."audit_logs" ("target_id", "actor_id", "organization_id", "safe_metadata", "event_type", "category", "outcome", "source", "target_type")
       select (select string_agg(row_data ->> k.name, ',' order by k.ord) from unnest(entry.key_columns) with ordinality k(name, ord)),
     coalesce(auth.uid(), better_supabase.acting_member()),
     row_tenant,
+    case when v_jwt -> 'act' is not null or nullif(v_jwt ->> 'client_id', '') is not null
+      then jsonb_build_object('actor', jsonb_strip_nulls(jsonb_build_object(
+        'kind', coalesce(v_jwt -> 'act' ->> 'kind', 'oauth-client'),
+        'id', coalesce(v_jwt -> 'act' ->> 'sub', v_jwt ->> 'client_id'),
+        'clientId', nullif(v_jwt ->> 'client_id', ''))))
+      else '{}'::jsonb end,
     coalesce(entry.event_prefix, tg_table_name) || '.' || case op when 'insert' then 'created' when 'update' then case when entry.archive_column is null then 'updated' when (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'archived' when (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'restored' else 'updated' end else 'deleted' end,
     case (coalesce(entry.category, 'data')) when 'membership' then 'users' when 'access' then 'permissions' when 'configuration' then 'settings' when 'integration' then 'integrations' when 'ai' then 'system' else (coalesce(entry.category, 'data')) end,
     'success',
@@ -356,10 +368,16 @@ begin
         )) from unnest(coalesce(r.changed_columns, array(select jsonb_object_keys(coalesce(r.new_row, r.old_row))))) k) as changed_values
       from redacted r
     ), logged as (
-      insert into "large_app"."audit_logs" ("target_id", "actor_id", "organization_id", "event_type", "category", "outcome", "source", "target_type")
+      insert into "large_app"."audit_logs" ("target_id", "actor_id", "organization_id", "safe_metadata", "event_type", "category", "outcome", "source", "target_type")
       select (select string_agg(row_data ->> k.name, ',' order by k.ord) from unnest(entry.key_columns) with ordinality k(name, ord)),
     coalesce(auth.uid(), better_supabase.acting_member()),
     row_tenant,
+    case when v_jwt -> 'act' is not null or nullif(v_jwt ->> 'client_id', '') is not null
+      then jsonb_build_object('actor', jsonb_strip_nulls(jsonb_build_object(
+        'kind', coalesce(v_jwt -> 'act' ->> 'kind', 'oauth-client'),
+        'id', coalesce(v_jwt -> 'act' ->> 'sub', v_jwt ->> 'client_id'),
+        'clientId', nullif(v_jwt ->> 'client_id', ''))))
+      else '{}'::jsonb end,
     coalesce(entry.event_prefix, tg_table_name) || '.' || case op when 'insert' then 'created' when 'update' then case when entry.archive_column is null then 'updated' when (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'archived' when (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'restored' else 'updated' end else 'deleted' end,
     case (coalesce(entry.category, 'data')) when 'membership' then 'users' when 'access' then 'permissions' when 'configuration' then 'settings' when 'integration' then 'integrations' when 'ai' then 'system' else (coalesce(entry.category, 'data')) end,
     'success',
@@ -408,10 +426,16 @@ begin
         )) from unnest(coalesce(r.changed_columns, array(select jsonb_object_keys(coalesce(r.new_row, r.old_row))))) k) as changed_values
       from redacted r
     ), logged as (
-      insert into "large_app"."audit_logs" ("target_id", "actor_id", "organization_id", "event_type", "category", "outcome", "source", "target_type")
+      insert into "large_app"."audit_logs" ("target_id", "actor_id", "organization_id", "safe_metadata", "event_type", "category", "outcome", "source", "target_type")
       select (select string_agg(row_data ->> k.name, ',' order by k.ord) from unnest(entry.key_columns) with ordinality k(name, ord)),
     coalesce(auth.uid(), better_supabase.acting_member()),
     row_tenant,
+    case when v_jwt -> 'act' is not null or nullif(v_jwt ->> 'client_id', '') is not null
+      then jsonb_build_object('actor', jsonb_strip_nulls(jsonb_build_object(
+        'kind', coalesce(v_jwt -> 'act' ->> 'kind', 'oauth-client'),
+        'id', coalesce(v_jwt -> 'act' ->> 'sub', v_jwt ->> 'client_id'),
+        'clientId', nullif(v_jwt ->> 'client_id', ''))))
+      else '{}'::jsonb end,
     coalesce(entry.event_prefix, tg_table_name) || '.' || case op when 'insert' then 'created' when 'update' then case when entry.archive_column is null then 'updated' when (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'archived' when (case when entry.archive_value is null then coalesce(old_row ->> entry.archive_column, 'false') <> 'false' else old_row ->> entry.archive_column is not distinct from entry.archive_value end) and not (case when entry.archive_value is null then coalesce(new_row ->> entry.archive_column, 'false') <> 'false' else new_row ->> entry.archive_column is not distinct from entry.archive_value end) then 'restored' else 'updated' end else 'deleted' end,
     case (coalesce(entry.category, 'data')) when 'membership' then 'users' when 'access' then 'permissions' when 'configuration' then 'settings' when 'integration' then 'integrations' when 'ai' then 'system' else (coalesce(entry.category, 'data')) end,
     'success',
@@ -1523,9 +1547,8 @@ grant execute on function better_supabase.audit_events_tenants(interval) to serv
 -- A page of the entries the caller can read, newest first unless ascending:
 -- the read policy decides (security invoker). Each filter takes several
 -- values; search matches the event type, summary, labels, record and table.
--- Page with the last entry's occurred_at and id as cursor_at and cursor_id,
--- or open page N with skip (an offset) and count_audit_events for the total.
--- skip is ignored with a cursor, so keyset pages never scan skipped rows.
+-- Page with the last entry's occurred_at and id as cursor_at and cursor_id
+-- (keyset, there is no offset); count_audit_events gives the total.
 
 create or replace function "better_supabase"."list_audit_events"(
   for_tenants uuid[] default null,
@@ -1545,7 +1568,6 @@ create or replace function "better_supabase"."list_audit_events"(
   cursor_id text default null,
   max_items integer default 50,
   ascending boolean default false,
-  skip integer default 0,
   entry_fields text default 'full'
 )
 returns jsonb
@@ -1557,7 +1579,6 @@ as $$
 declare
   v_where text := 'true';
   v_order text := case when ascending then 'asc' else 'desc' end;
-  v_skip text := '';
   v_entry text;
   result jsonb;
 begin
@@ -1606,8 +1627,6 @@ begin
       then $q$ and (l."occurred_at", l."id"::text) > ($14, $15)$q$
       else $q$ and (l."occurred_at", l."id"::text) < ($14, $15)$q$
     end;
-  elsif coalesce(skip, 0) > 0 then
-    v_skip := ' offset $17';
   end if;
   -- Only the filters passed reach the query, so the planner sees no
   -- "is null or" branches and can use the (tenant, occurred_at) index.
@@ -1617,15 +1636,15 @@ begin
     from "large_app"."audit_logs" l
     where $q$ || v_where || $q$
     order by l."occurred_at" $q$ || v_order || $q$, l."id"::text $q$ || v_order || $q$
-    limit $16$q$ || v_skip || $q$
+    limit $16
   ) x$q$
   into result
-  using for_tenants, for_event_types, for_actors, for_target_types, for_records, for_categories, for_outcomes, search, for_sources, for_actor_kinds, for_correlation_ids, since, until, cursor_at, cursor_id, least(greatest(coalesce(max_items, 50), 1), 1000), greatest(coalesce(skip, 0), 0);
+  using for_tenants, for_event_types, for_actors, for_target_types, for_records, for_categories, for_outcomes, search, for_sources, for_actor_kinds, for_correlation_ids, since, until, cursor_at, cursor_id, least(greatest(coalesce(max_items, 50), 1), 1000);
   return result;
 end;
 $$;
-revoke execute on function "better_supabase"."list_audit_events"(uuid[], text[], uuid[], text[], text[], text[], text[], text, text[], text[], text[], timestamptz, timestamptz, timestamptz, text, integer, boolean, integer, text) from public, anon;
-grant execute on function "better_supabase"."list_audit_events"(uuid[], text[], uuid[], text[], text[], text[], text[], text, text[], text[], text[], timestamptz, timestamptz, timestamptz, text, integer, boolean, integer, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_audit_events"(uuid[], text[], uuid[], text[], text[], text[], text[], text, text[], text[], text[], timestamptz, timestamptz, timestamptz, text, integer, boolean, text) from public, anon;
+grant execute on function "better_supabase"."list_audit_events"(uuid[], text[], uuid[], text[], text[], text[], text[], text, text[], text[], text[], timestamptz, timestamptz, timestamptz, text, integer, boolean, text) to authenticated, service_role;
 create or replace function "better_supabase"."count_audit_events"(
   for_tenants uuid[] default null,
   for_event_types text[] default null,

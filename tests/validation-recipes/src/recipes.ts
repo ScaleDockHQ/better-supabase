@@ -241,7 +241,7 @@ begin
   if exists (
     select 1 from better_supabase.promotions p
     where p.id = promotion and p.kind = 'percentage'
-      and p.percent > ${String(PROMOTION_APPROVAL_ABOVE)}
+      and p.discount_bps > ${String(PROMOTION_APPROVAL_ABOVE * 100)}
   ) and not better_supabase.is_approved('promotion', promotion::text, 'activate') then
     raise exception 'a discount above ${String(PROMOTION_APPROVAL_ABOVE)} percent needs an approved activate request'
       using errcode = '42501', hint = 'PROMOTION_APPROVAL_REQUIRED';

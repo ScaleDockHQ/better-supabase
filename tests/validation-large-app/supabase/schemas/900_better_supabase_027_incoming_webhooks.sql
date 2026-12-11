@@ -1,6 +1,6 @@
 -- better-supabase module: incoming-webhooks
 -- @bsb-block incoming-webhooks@5 managed
--- @bsb-hash sha256:bc22d21dfccc0007e1b74479c941db3d72655202cce1390db2c3c46a8d0294cc
+-- @bsb-hash sha256:2a75332bd1fe446a7888a45d9d55fdd43e177364013fb5d11d6e04ccf39f24e6
 -- Per-tenant trigger URLs with a hashed token, optional Standard Webhooks or HMAC verification, a body size limit, receive counters and the last status; deliveries go to the webhook inbox with the endpoint's tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -50,14 +50,26 @@ $$;
 revoke execute on function "better_supabase"."incoming_webhook_subject_readable"(text, text, uuid) from public, anon;
 grant execute on function "better_supabase"."incoming_webhook_subject_readable"(text, text, uuid) to authenticated, service_role;
 -- A tenant's endpoints, or one subject's, without secrets; runs as the caller.
-create or replace function "better_supabase"."list_incoming_webhooks"(tenant uuid, subject_type text default null, subject_id text default null, page_size integer default null, skip integer default 0, newest_first boolean default false)
+-- after is the id of the last endpoint of the previous page, and the page
+-- continues strictly after it (keyset, no offset).
+create or replace function "better_supabase"."list_incoming_webhooks"(tenant uuid, subject_type text default null, subject_id text default null, page_size integer default null, after uuid default null, newest_first boolean default false)
 returns jsonb
-language sql
+language plpgsql
 stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(page.item order by page.n), '[]'::jsonb)
+declare
+  v_at "large_app"."inbound_webhooks"."created_at"%type;
+begin
+  if list_incoming_webhooks.after is not null then
+    select e."created_at" into v_at from "large_app"."inbound_webhooks" e
+    where e."organization_id" = list_incoming_webhooks.tenant and e."id" = list_incoming_webhooks.after;
+    if not found then
+      raise exception 'after is the id of the last endpoint of the previous page' using errcode = '22023', hint = 'INCOMING_WEBHOOK_CURSOR_INVALID';
+    end if;
+  end if;
+  return (select coalesce(jsonb_agg(page.item order by page.n), '[]'::jsonb)
   from (
     select jsonb_build_object(
       'id', e."id",
@@ -79,13 +91,16 @@ as $$
     from "large_app"."inbound_webhooks" e
     where e."organization_id" = list_incoming_webhooks.tenant
     and list_incoming_webhooks.subject_type is null and list_incoming_webhooks.subject_id is null
+      and (list_incoming_webhooks.after is null
+        or (list_incoming_webhooks.newest_first and (e."created_at", e."id") < (v_at, list_incoming_webhooks.after))
+        or (not list_incoming_webhooks.newest_first and (e."created_at", e."id") > (v_at, list_incoming_webhooks.after)))
     order by case when list_incoming_webhooks.newest_first then e."created_at" end desc, case when list_incoming_webhooks.newest_first then e."id" end desc, e."created_at", e."id"
     limit case when list_incoming_webhooks.page_size is null then null else least(greatest(coalesce(list_incoming_webhooks.page_size, 50), 1), 500) end
-    offset greatest(coalesce(list_incoming_webhooks.skip, 0), 0)
-  ) page
+  ) page);
+end;
 $$;
-revoke execute on function "better_supabase"."list_incoming_webhooks"(uuid, text, text, integer, integer, boolean) from public, anon;
-grant execute on function "better_supabase"."list_incoming_webhooks"(uuid, text, text, integer, integer, boolean) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_incoming_webhooks"(uuid, text, text, integer, uuid, boolean) from public, anon;
+grant execute on function "better_supabase"."list_incoming_webhooks"(uuid, text, text, integer, uuid, boolean) to authenticated, service_role;
 -- Creates an endpoint and returns it with its token (and the signing secret
 -- for standard-webhooks and hmac-sha256), shown once.
 create or replace function "better_supabase"."create_incoming_webhook"(
@@ -140,7 +155,7 @@ begin
     case when secret is null then null else vault.create_secret(secret, 'webhook-in:' || v_id::text || ':' || gen_random_uuid()::text, 'better-supabase incoming webhook secret') end,
     case verify
       when 'hmac-sha256' then coalesce(signature_header, null, 'x-signature')
-      when 'shared-secret' then coalesce(signature_header, null, 'x-webhook-secret')
+      when 'shared-secret' then coalesce(signature_header, null, 'webhook-secret')
     end,
     coalesce(metadata, '{}'),
     auth.uid())
@@ -307,7 +322,7 @@ begin
     "vault_secret_id" = case when v_verify = previous."verification" then e."vault_secret_id" else case when v_secret is null then null else vault.create_secret(v_secret, 'webhook-in:' || e."id"::text || ':' || gen_random_uuid()::text, 'better-supabase incoming webhook secret') end end,
     "signature_header" = case v_verify
       when 'hmac-sha256' then coalesce(update_incoming_webhook.signature_header, case when v_verify = previous."verification" then e."signature_header" end, 'x-signature')
-      when 'shared-secret' then coalesce(update_incoming_webhook.signature_header, case when v_verify = previous."verification" then e."signature_header" end, 'x-webhook-secret')
+      when 'shared-secret' then coalesce(update_incoming_webhook.signature_header, case when v_verify = previous."verification" then e."signature_header" end, 'webhook-secret')
     end
   where e."id" = endpoint
   returning * into updated;
