@@ -58,6 +58,7 @@ import { invoiceTaskMaterials } from "./invoices-task-materials.ts";
 import { cloneInvoice, invoiceTemplatesOn } from "./invoices-templates.ts";
 import { createTerms, discountIssue, lineMatrix } from "./invoices-terms.ts";
 import { sequenceEntry } from "./numbering-entities.ts";
+import { documentDiscountsField } from "./promotions-documents.ts";
 
 /**
  * Invoice columns a config opts into by naming them in
@@ -947,6 +948,7 @@ ${updateInvoiceSql()}${lineItemsSql(
       totals: !n.appTotals,
       parentHas: has,
       positionKey: ctx.flag("linePositionKey", true),
+      ...documentDiscountsField(ctx, "invoice"),
     },
     {
       setter: "set_invoice_lines",

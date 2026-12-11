@@ -16,12 +16,14 @@ const schemaFile = (name: string, api: NonNullable<BlockConfig["api"]>) =>
   )!.contents;
 
 // list_roles and set_permission_override exist only under the catalog model,
-// and the approval policy functions only with tenant policies.
+// the approval policy functions only with tenant policies, and the document
+// discount functions of promotions only once options.documents names a document type.
 const MODULE_OPTIONS: Readonly<Record<string, Record<string, unknown>>> = {
   permissions: { model: "catalog" },
   approvals: { options: { tenantPolicies: true } },
   "legal-entities": { options: { on: ["invoices"] } },
   profiles: { options: { emailReadPermission: "members.read_emails" } },
+  promotions: { options: { documents: ["quote", "invoice"] } },
 };
 
 // Record access requests exist only next to a subject with a team, project
@@ -38,6 +40,7 @@ const MODULE_BLOCKS: Readonly<Record<string, readonly string[]>> = {
   orders: ["catalog", "inventory"],
   shipments: ["inventory"],
   "legal-entities": ["invoices"],
+  promotions: ["quotes", "invoices"],
 };
 
 const TEAM_SUBJECT = {

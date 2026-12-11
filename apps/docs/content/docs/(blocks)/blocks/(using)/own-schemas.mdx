@@ -717,6 +717,7 @@ may be your own enum or domain.
   - `better_supabase.promotion_codes`: `id`, `tenant_id`, `promotion_id`, `code`, `usage_limit`, `redemptions`, `created_at`
   - `better_supabase.cart_promotion_codes`: `tenant_id`, `cart_id`, `code_id`, `created_at`
   - `better_supabase.promotion_redemptions`: `id`, `tenant_id`, `promotion_id`, `code_id`, `order_id`, `customer_id`, `currency`, `amount`, `status`, `created_at`; typed: `status`
+  - `better_supabase.document_discounts`: `id`, `tenant_id`, `subject_type`, `subject_id`, `kind`, `discount_bps`, `currency`, `amount`, `promotion_id`, `code_id`, `sequence`, `created_at`; typed: `kind`
 - `prompts`
   - `better_supabase.prompt_versions`: `id`, `tenant_id`, `name`, `version`, `template`, `variables`
   - `better_supabase.prompt_labels`: `tenant_id`, `name`, `label`, `version`

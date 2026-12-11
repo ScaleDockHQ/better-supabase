@@ -411,6 +411,17 @@ invoice's `lines` return it, a credit note copies it and `fromQuote` carries it
 from the quote line. The kind only labels the line: the totals still count
 `discountBps` and `discountAmount`.
 
+### Promotion codes and document discounts
+
+With the [promotions block](/docs/blocks/promotions) and
+`options.documents: ["invoice"]` on it, a draft invoice takes labeled
+percentage or fixed discounts on the whole invoice and promotion codes
+(`setDocumentDiscounts` and `applyDocumentCode` on the promotions client).
+They apply after the invoice's own `discountBps` and `discountAmount`,
+before tax, and count in `discountTotal`; an issued invoice refuses them
+with `PROMOTIONS_DOCUMENT_LOCKED`. An invoice from a quote doesn't copy the
+quote's document discounts yet.
+
 ## Purchase bills
 
 The same table keeps the bills an organization receives from its suppliers.

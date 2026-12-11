@@ -1,6 +1,6 @@
 -- better-supabase module: invoices
 -- @bsb-block invoices@6 managed
--- @bsb-hash sha256:9b4ad2b46dd9b8c76fcc2ac8cf81c7a4a15f9fcea5c9a2702ed3dffbdc452255
+-- @bsb-hash sha256:b645e5613518a46c1cc13d07013033b8492c6d6e509125566174683b73d0cd30
 -- Invoices an organization sends its own customers and bills from its suppliers: drafts with lines, a gapless number per direction on issue, payments, credit notes, void and write-off, overdue and aging per currency, credit limits, the three-way match of a purchase bill, party payments split over invoices with the rest kept as credit, dunning levels, and invoices from accepted quotes.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -969,6 +969,7 @@ declare
   v_subtotal bigint;
   v_tax bigint;
   v_total bigint;
+  v_document record;
 begin
   select x."tenant_id", x."prices_include_tax", x."discount_bps", x."discount_amount", coalesce((select z."credit_restriction_bps" from "better_supabase"."payment_terms" z where z."id" = x."payment_terms_id"), 0)
     into v_tenant, v_inclusive, v_record_bps, v_record_amount, v_restriction
@@ -981,6 +982,16 @@ begin
     when v_net > 0 then least(v_net, round(v_net * coalesce(v_record_bps, 0) / 10000.0)::bigint + coalesce(v_record_amount, 0))
     else 0
   end;
+  for v_document in select x."kind" as kind, coalesce(x."discount_bps", 0) as bps, coalesce(x."amount", 0) as amount
+    from "better_supabase"."document_discounts" x
+    where x."subject_id" = set_invoice_lines_recount.parent and x."subject_type" = 'invoice'
+    order by x."sequence", x."created_at", x."id" loop
+    exit when v_record_discount >= v_net;
+    v_record_discount := v_record_discount + least(v_net - v_record_discount, case v_document.kind
+      when 'percentage' then round((v_net - v_record_discount) * v_document.bps / 10000.0)::bigint
+      else v_document.amount
+    end);
+  end loop;
   with grouped as (
     select l."tax_rate_bps" as rate, l."tax_code" as code, sum(round(l."quantity" * l."unit_amount") - (round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0) + least(coalesce(l."discount_amount", 0), greatest(round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0), 0)))) as amount,
       sum(round((round(l."quantity" * l."unit_amount") - (round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0) + least(coalesce(l."discount_amount", 0), greatest(round(l."quantity" * l."unit_amount") - round(round(l."quantity" * l."unit_amount") * l."discount_bps" / 10000.0), 0)))) * (10000 - v_restriction) * l."tax_rate_bps" / (10000.0 * (case when v_inclusive then 10000.0 + l."tax_rate_bps" else 10000.0 end)))) as tax
