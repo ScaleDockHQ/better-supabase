@@ -415,9 +415,9 @@ describe.skipIf(!live)("work items", () => {
         hint(await items.create({ organizationId: org, input: { title: "" } })),
       ).toBe("TASK_TITLE_REQUIRED");
       await s.as(other);
-      expect(await items.remove(item.id).orThrow()).toBe(false);
+      expect(await items.purge(item.id).orThrow()).toBe(false);
       await s.as(dev);
-      expect(await items.remove(item.id).orThrow()).toBe(true);
+      expect(await items.purge(item.id).orThrow()).toBe(true);
     } finally {
       await s.close();
     }

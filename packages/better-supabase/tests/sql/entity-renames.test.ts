@@ -106,6 +106,9 @@ describe("blocks.<name>.entities in the SQL", () => {
     tasks: ["'projectId'", "'iterationId'"],
     // The obligation list filters by `contractId`, a key the client sends.
     contracts: ["'contractId'"],
+    // Work order progress, parts, bookings and postings carry `workOrderId`,
+    // a key the dispatch client reads.
+    dispatch: ["'workOrderId'"],
     // The enrollment list filters by `sequenceId`, a key the client sends.
     sequences: ["'sequenceId'"],
     // The gift list filters by `pledgeId`, a key the client sends.
