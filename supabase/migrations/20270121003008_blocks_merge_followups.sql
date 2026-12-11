@@ -1,5 +1,8 @@
 SET local check_function_bodies = off;
 
+-- The foreign key indexes at the end lock existing tables; don't queue behind a long query.
+set lock_timeout = '5s';
+
 CREATE OR REPLACE FUNCTION better_supabase.approval_eligible_ids_in (
   tenants uuid[]  DEFAULT NULL::uuid[],
   outside boolean DEFAULT false
