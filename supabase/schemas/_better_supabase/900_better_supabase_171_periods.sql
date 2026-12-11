@@ -1,6 +1,6 @@
 -- better-supabase module: periods
 -- @bsb-block periods@1 managed
--- @bsb-hash sha256:bb2d8ee09a41b9fa0706a452145b077475c674f3c2ec2b40074d980ee45822e4
+-- @bsb-hash sha256:0ec2c70ba885ab0de98b74412b48aa5fc96117cf4d35bbdabab4245900efc134
 -- Dated periods per kind with open, closing, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -209,14 +209,14 @@ begin
     return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status", 'closedAt', v_row."closed_at", 'closedBy', v_row."closed_by", 'createdAt', v_row."created_at");
   end if;
   update "better_supabase"."periods" x set "status" = 'closing' where x."id" = v_row."id" returning * into v_row;
-  perform "better_supabase".emit_event('period.closing', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status"), 'periods/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/periods');
+  perform "better_supabase".emit_event('period.close_started', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status"), 'periods/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/periods');
   perform better_supabase.audit_event(
-    event_type => 'period.closing',
+    event_type => 'period.close_started',
     category => 'data',
     target_type => 'period',
     record_id => v_row."id"::text,
     target_label => v_row."kind" || ' ' || v_row."starts_on"::text,
-    summary => 'period closing',
+    summary => 'period close started',
     tenant => (v_row."tenant_id")::uuid,
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status")
   );
@@ -258,14 +258,14 @@ begin
     for update
   loop
     update "better_supabase"."periods" x set "status" = 'closing' where x."id" = v_row."id" returning * into v_row;
-    perform "better_supabase".emit_event('period.closing', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status"), 'periods/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/periods');
+    perform "better_supabase".emit_event('period.close_started', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status"), 'periods/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/periods');
   perform better_supabase.audit_event(
-    event_type => 'period.closing',
+    event_type => 'period.close_started',
     category => 'data',
     target_type => 'period',
     record_id => v_row."id"::text,
     target_label => v_row."kind" || ' ' || v_row."starts_on"::text,
-    summary => 'period closing',
+    summary => 'period close started',
     tenant => (v_row."tenant_id")::uuid,
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'kind', v_row."kind", 'startsOn', v_row."starts_on", 'endsOn', v_row."ends_on", 'status', v_row."status")
   );

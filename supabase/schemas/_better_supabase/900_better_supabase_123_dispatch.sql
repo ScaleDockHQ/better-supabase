@@ -1,6 +1,6 @@
 -- better-supabase module: dispatch
 -- @bsb-block dispatch@1 managed
--- @bsb-hash sha256:ca04e0a07fe7254dd2621ff4c3946e6d3fa548448caf005933ff7fb7b371682a
+-- @bsb-hash sha256:637d1bcf8e9515a40d82dc99c46c1700ab42f51fc7f688cb2d3efb25957b33af
 -- Field service work orders at asset locations: a schedule board of technicians' slots, a status lifecycle from scheduled to done, day routes with ordered stops, and the parts each job used, linked to assets or inventory when those blocks are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -171,6 +171,7 @@ create table "better_supabase"."dispatch_bookings" (
 );
 create index "dispatch_bookings_order_idx" on "better_supabase"."dispatch_bookings" ("work_order_id", "starts_at");
 create index "dispatch_bookings_slot_idx" on "better_supabase"."dispatch_bookings" ("technician_id", "starts_at") where "status" in ('scheduled', 'en_route', 'on_site');
+create index "dispatch_bookings_technician_idx" on "better_supabase"."dispatch_bookings" ("technician_id") where "technician_id" is not null;
 create index "dispatch_bookings_tenant_idx" on "better_supabase"."dispatch_bookings" ("tenant_id", "starts_at");
 alter table "better_supabase"."dispatch_bookings" enable row level security;
 revoke all on "better_supabase"."dispatch_bookings" from public, anon, authenticated;

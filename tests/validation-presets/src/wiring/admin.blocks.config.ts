@@ -175,6 +175,7 @@ export const permissions = {
   "saved-views": {
     read: "saved_views.read",
     share: "saved_views.share",
+    publish: "saved_views.publish",
   },
   settings: {
     read: "settings.read",
@@ -192,4 +193,4 @@ export const permissions = {
  * the `permission` of actions and routes.
  * @public
  */
-export type PermissionKey = "api_keys.manage" | "api_keys.own" | "approvals.manage" | "approvals.read" | "approvals.request" | "audit.read" | "audit.revert" | "billing.commission.status" | "billing.contracts.accept" | "billing.contracts.offer" | "billing.manage" | "billing.read" | "bulk_actions.run" | "enrollments.enroll" | "enrollments.manage" | "enrollments.read" | "flags.manage" | "members.invite" | "members.read" | "members.remove" | "members.update_role" | "metrics.manage" | "metrics.read" | "notifications.read" | "notifications.send" | "onboarding.complete" | "onboarding.read" | "organization.delete" | "organization.transfer_ownership" | "organization.update" | "saved_views.read" | "saved_views.share" | "settings.manage" | "settings.read" | "settings.update" | "teams.manage" | "teams.read";
+export type PermissionKey = "api_keys.manage" | "api_keys.own" | "approvals.manage" | "approvals.read" | "approvals.request" | "audit.read" | "audit.revert" | "billing.commission.status" | "billing.contracts.accept" | "billing.contracts.offer" | "billing.manage" | "billing.read" | "bulk_actions.run" | "enrollments.enroll" | "enrollments.manage" | "enrollments.read" | "flags.manage" | "members.invite" | "members.read" | "members.remove" | "members.update_role" | "metrics.manage" | "metrics.read" | "notifications.read" | "notifications.send" | "onboarding.complete" | "onboarding.read" | "organization.delete" | "organization.transfer_ownership" | "organization.update" | "saved_views.publish" | "saved_views.read" | "saved_views.share" | "settings.manage" | "settings.read" | "settings.update" | "teams.manage" | "teams.read";

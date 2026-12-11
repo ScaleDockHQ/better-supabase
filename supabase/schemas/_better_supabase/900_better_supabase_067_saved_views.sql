@@ -1,6 +1,6 @@
 -- better-supabase module: saved-views
 -- @bsb-block saved-views@3 managed
--- @bsb-hash sha256:9a5593ea5d611598b240a5c8bf9ea4117e56aef94807d2f00ea0c9457e859306
+-- @bsb-hash sha256:4d7780bc23ea40a0e47286b970513e46df24bddc8eb0304ccaa02e0953a4518b
 -- Named, ranked list states (filters, sort, columns, grouping, density) for one user, a team or the whole tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1088,7 +1088,7 @@ begin
     raise exception 'saved view not found' using errcode = 'P0002', hint = 'SAVED_VIEW_NOT_FOUND';
   end if;
   perform better_supabase.audit_event(
-    event_type => 'saved_view.run',
+    event_type => 'saved_view.queried',
     category => 'read',
     target_type => 'saved_view',
     record_id => log_view_run.view_id::text,

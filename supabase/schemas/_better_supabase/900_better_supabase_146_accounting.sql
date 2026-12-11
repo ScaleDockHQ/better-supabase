@@ -1,6 +1,6 @@
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:a034e5ad8d7d7777613e87a4c4e7aaf102260fe7660131b732232b241baa6b39
+-- @bsb-hash sha256:818ff60dabf718b385c16057f797bce0e19ae61eafbfe64b18474882de3d11b2
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -406,6 +406,7 @@ create table "better_supabase"."accounting_dimension_defaults" (
   unique ("tenant_id", "source_kind", "source_key", "dimension_id")
 );
 create index "accounting_dimension_defaults_value_idx" on "better_supabase"."accounting_dimension_defaults" ("value_id");
+create index "accounting_dimension_defaults_dimension_idx" on "better_supabase"."accounting_dimension_defaults" ("dimension_id");
 alter table "better_supabase"."accounting_dimension_defaults" enable row level security;
 revoke all on "better_supabase"."accounting_dimension_defaults" from public, anon, authenticated;
 grant select on "better_supabase"."accounting_dimension_defaults" to authenticated;
@@ -428,6 +429,8 @@ create table "better_supabase"."accounting_dimension_rules" (
   constraint bsb_accounting_dimension_rules_check check (("mode" = 'same_code') = ("value_id" is not null)),
   unique ("tenant_id", "scope_kind", "scope_key", "dimension_id")
 );
+create index "accounting_dimension_rules_dimension_idx" on "better_supabase"."accounting_dimension_rules" ("dimension_id");
+create index "accounting_dimension_rules_value_idx" on "better_supabase"."accounting_dimension_rules" ("value_id") where "value_id" is not null;
 alter table "better_supabase"."accounting_dimension_rules" enable row level security;
 revoke all on "better_supabase"."accounting_dimension_rules" from public, anon, authenticated;
 grant select on "better_supabase"."accounting_dimension_rules" to authenticated;
@@ -446,6 +449,7 @@ create table "better_supabase"."accounting_dimension_blocks" (
   constraint bsb_accounting_dimension_blocks_check check ("value_a_id" < "value_b_id"),
   unique ("tenant_id", "value_a_id", "value_b_id")
 );
+create index "accounting_dimension_blocks_value_a_idx" on "better_supabase"."accounting_dimension_blocks" ("value_a_id");
 create index "accounting_dimension_blocks_value_b_idx" on "better_supabase"."accounting_dimension_blocks" ("value_b_id");
 alter table "better_supabase"."accounting_dimension_blocks" enable row level security;
 revoke all on "better_supabase"."accounting_dimension_blocks" from public, anon, authenticated;
@@ -472,6 +476,8 @@ create table "better_supabase"."accounting_allocation_rules" (
   "updated_at" timestamptz not null default now(),
   unique ("tenant_id", "name")
 );
+create index "accounting_allocation_rules_source_account_idx" on "better_supabase"."accounting_allocation_rules" ("source_account_id");
+create index "accounting_allocation_rules_dimension_idx" on "better_supabase"."accounting_allocation_rules" ("dimension_id");
 alter table "better_supabase"."accounting_allocation_rules" enable row level security;
 revoke all on "better_supabase"."accounting_allocation_rules" from public, anon, authenticated;
 grant select on "better_supabase"."accounting_allocation_rules" to authenticated;
@@ -509,6 +515,7 @@ create table "better_supabase"."accounting_allocation_runs" (
   "created_at" timestamptz not null default now(),
   unique ("rule_id", "period_id")
 );
+create index "accounting_allocation_runs_period_idx" on "better_supabase"."accounting_allocation_runs" ("period_id");
 create index "accounting_allocation_runs_entry_idx" on "better_supabase"."accounting_allocation_runs" ("entry_id") where "entry_id" is not null;
 alter table "better_supabase"."accounting_allocation_runs" enable row level security;
 revoke all on "better_supabase"."accounting_allocation_runs" from public, anon, authenticated;
@@ -1193,6 +1200,10 @@ create table "better_supabase"."accounting_posting_setup" (
   "updated_at" timestamptz not null default now(),
   primary key ("tenant_id", "customer_group", "product_group")
 );
+create index "accounting_posting_setup_sales_account_idx" on "better_supabase"."accounting_posting_setup" ("sales_account_id") where "sales_account_id" is not null;
+create index "accounting_posting_setup_sales_discount_account_idx" on "better_supabase"."accounting_posting_setup" ("sales_discount_account_id") where "sales_discount_account_id" is not null;
+create index "accounting_posting_setup_cogs_account_idx" on "better_supabase"."accounting_posting_setup" ("cogs_account_id") where "cogs_account_id" is not null;
+create index "accounting_posting_setup_purchase_account_idx" on "better_supabase"."accounting_posting_setup" ("purchase_account_id") where "purchase_account_id" is not null;
 alter table "better_supabase"."accounting_posting_setup" enable row level security;
 revoke all on "better_supabase"."accounting_posting_setup" from public, anon, authenticated;
 grant select on "better_supabase"."accounting_posting_setup" to authenticated;

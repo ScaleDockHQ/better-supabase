@@ -1,6 +1,6 @@
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:3e51eb1ad95991d5eb61fb4c0edfd753b8cb32c97e1dce0039029e86987db310
+-- @bsb-hash sha256:2b6547437c42f53c3ca181e4bc7ca7608486773098b68a9c7008d076705b0042
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1681,9 +1681,9 @@ begin
     v_covered := entitlement_price.override = 'covered';
     v_price := case when v_covered then 0 else entitlement_price.list_price end;
     v_reason := 'overridden to ' || entitlement_price.override || ' (' || coalesce(v_reason, 'no coverage') || ')';
-    perform "better_supabase".emit_event('contract_coverage.overridden', jsonb_build_object('organizationId', entitlement_price.tenant, 'coverageId', v_ent -> 'coverageId', 'line', entitlement_price.line, 'override', entitlement_price.override), 'coverages/' || coalesce(v_ent ->> 'coverageId', 'none'), (entitlement_price.tenant::text)::text, null, 'better-supabase/contracts');
+    perform "better_supabase".emit_event('contract_coverage.override_applied', jsonb_build_object('organizationId', entitlement_price.tenant, 'coverageId', v_ent -> 'coverageId', 'line', entitlement_price.line, 'override', entitlement_price.override), 'coverages/' || coalesce(v_ent ->> 'coverageId', 'none'), (entitlement_price.tenant::text)::text, null, 'better-supabase/contracts');
   perform better_supabase.audit_event(
-    event_type => 'contract_coverage.overridden',
+    event_type => 'contract_coverage.override_applied',
     category => 'billing',
     target_type => 'contract_coverage',
     record_id => coalesce(v_ent ->> 'coverageId', 'none'),

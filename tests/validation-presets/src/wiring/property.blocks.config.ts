@@ -153,6 +153,8 @@ export const blockConfig = {
         list_task_checklist: "list_maintenance_request_checklist",
         list_tasks: "list_maintenance_requests",
         page_tasks: "page_maintenance_requests",
+        purge_task: "purge_maintenance_request",
+        purge_tasks: "purge_maintenance_requests",
         release_task_claim: "release_maintenance_request_claim",
         release_task_hold: "release_maintenance_request_hold",
         renew_task_claim: "renew_maintenance_request_claim",
