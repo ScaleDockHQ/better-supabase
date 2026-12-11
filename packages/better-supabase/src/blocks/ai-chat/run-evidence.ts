@@ -117,10 +117,11 @@ export interface AiRunEvidence {
       event: AiRunEventInput;
     }): AsyncResult<AiRunEvent>;
     /** The run's events after `after` (a sequence), at most `limit` (200). */
-    list(
-      runId: string,
-      options?: { readonly after?: number; readonly limit?: number },
-    ): AsyncResult<readonly AiRunEvent[]>;
+    list(input: {
+      readonly runId: string;
+      readonly after?: number;
+      readonly limit?: number;
+    }): AsyncResult<readonly AiRunEvent[]>;
   };
   readonly handoffs: {
     /**
@@ -131,7 +132,9 @@ export interface AiRunEvidence {
       runId: string;
       handoff: AiRunHandoffInput;
     }): AsyncResult<AiRunHandoff>;
-    list(runId: string): AsyncResult<readonly AiRunHandoff[]>;
+    list(input: {
+      readonly runId: string;
+    }): AsyncResult<readonly AiRunHandoff[]>;
   };
 }
 
@@ -235,10 +238,10 @@ export function aiRunEvidence(
           },
           eventOf,
         ),
-      list: (runId, listOptions) =>
+      list: ({ runId, after, limit }) =>
         call(
           "list_ai_run_events",
-          { run: runId, after: listOptions?.after, size: listOptions?.limit },
+          { run: runId, after, size: limit },
           (value) => recordsOf(value, "list_ai_run_events").map(eventOf),
         ),
     },
@@ -263,7 +266,7 @@ export function aiRunEvidence(
           },
           handoffOf,
         ),
-      list: (runId) =>
+      list: ({ runId }) =>
         call("list_ai_run_handoffs", { run: runId }, (value) =>
           recordsOf(value, "list_ai_run_handoffs").map(handoffOf),
         ),

@@ -555,7 +555,7 @@ await runs.events
 await runs.handoffs
   .record({ runId, handoff: { toAgentId: "billing", reason: "invoice" } })
   .orThrow();
-const events = await runs.events.list(runId, { after: 0 }).orThrow();
+const events = await runs.events.list({ runId, after: 0 }).orThrow();
 ```
 
 | Method                             | Does                                                           |
