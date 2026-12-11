@@ -142,6 +142,27 @@ const blockEntries = {
       ),
     }),
   ),
+  subjectColumns: v.optional(
+    v.record(
+      v.string(),
+      v.record(
+        v.string(),
+        v.union([
+          v.string(),
+          v.strictObject({
+            column: v.string(),
+            table: v.optional(v.string()),
+            id: v.optional(v.string()),
+            idType: v.optional(
+              v.picklist(["uuid", "bigint", "integer", "text"]),
+            ),
+            onDelete: v.optional(v.picklist(["cascade", "restrict"])),
+            sameTenant: v.optional(v.boolean()),
+          }),
+        ]),
+      ),
+    ),
+  ),
   functions: v.optional(stringRecord),
   permissions: v.optional(stringRecord),
   names: v.optional(
