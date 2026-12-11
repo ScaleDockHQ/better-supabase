@@ -340,7 +340,9 @@ ${userGrant(`${fn("unpack_template")}(uuid, uuid, ${id})`)}
 /**
  * Copies one row and the rows that reference it, clearing `template_id` unless
  * overrides sets it, and recording `source_template_id` when the source is a
- * template. Used by app tables tagged `@bsb template`.
+ * template. Used by app tables tagged `@bsb template`. Only a child's plain
+ * single-column key counts: a composite key (a tenant-matched one) or a
+ * generated column (a block's typed subject column) is not a parent line.
  */
 function cloneRowSql(fn: (name: string) => string): string {
   return `
@@ -379,6 +381,7 @@ begin
     from pg_catalog.pg_constraint c
     join pg_catalog.pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
     where c.confrelid = target and c.contype = 'f' and c.conrelid <> target
+      and cardinality(c.conkey) = 1 and a.attgenerated = ''
   loop
     execute format(
       'insert into %s select (jsonb_populate_record(null::%s, to_jsonb(x) || jsonb_build_object(%L, $1, ''id'', gen_random_uuid()))).* from %s x where x.%I = $2',

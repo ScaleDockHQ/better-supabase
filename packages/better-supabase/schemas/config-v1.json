@@ -4461,6 +4461,47 @@
           "additionalProperties": false,
           "description": "Index names this block should not create, when one of your indexes already covers them. skip lists create index names, such as invoices_tenant_status_idx. A name the module does not create is an error."
         },
+        "subjectColumns": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "column": {
+                      "type": "string"
+                    },
+                    "table": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "idType": {
+                      "enum": ["uuid", "bigint", "integer", "text"],
+                      "type": "string"
+                    },
+                    "onDelete": {
+                      "enum": ["cascade", "restrict"],
+                      "type": "string"
+                    },
+                    "sameTenant": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["column"],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          },
+          "description": "Typed columns for the subjects of a block table that keeps a subject_type and subject_id pair, by logical table and then by subject type, such as { shipments: { order: \"order_id\" } }. Each adds a stored generated column with a foreign key to the subject's table and an index. A type in recordTypes takes its table, id column and id type from there."
+        },
         "functions": {
           "type": "object",
           "additionalProperties": {
@@ -4797,6 +4838,46 @@
           },
           "additionalProperties": false,
           "description": "Index names this block should not create, when one of your indexes already covers them. skip lists create index names, such as invoices_tenant_status_idx. A name the module does not create is an error."
+        },
+        "subjectColumns": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "column": {
+                      "type": "string"
+                    },
+                    "table": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "idType": {
+                      "enum": ["uuid", "bigint", "integer", "text"],
+                      "type": "string"
+                    },
+                    "onDelete": {
+                      "enum": ["cascade", "restrict"],
+                      "type": "string"
+                    },
+                    "sameTenant": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": ["column"],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          }
         },
         "functions": {
           "type": "object",
