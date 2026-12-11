@@ -4042,6 +4042,7 @@
         "SEPA_"
       ],
       "billable-time": [
+        "CHARGE_",
         "INVOICE_"
       ],
       "catalog": [
@@ -4060,6 +4061,9 @@
         "DELIVERY_",
         "PARTY_",
         "PAYMENT_"
+      ],
+      "contracts": [
+        "COVERAGE_"
       ],
       "dam": [
         "C2PA_"
@@ -4130,6 +4134,9 @@
       ],
       "quotes": [
         "LINES_"
+      ],
+      "saved-views": [
+        "MISSING_CREDENTIALS"
       ],
       "sso": [
         "SCIM_"
