@@ -175,6 +175,7 @@ const entries = [
   "blocks/document-templates/index",
   "blocks/document-lifecycle/index",
   "blocks/document-links/index",
+  "blocks/print-formats/index",
   "blocks/funding/index",
   "blocks/payroll-export/index",
   "blocks/shifts/index",

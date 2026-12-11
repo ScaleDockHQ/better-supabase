@@ -13391,6 +13391,113 @@ export const PRESET_CATALOG: PresetCatalog = {
           "close": "document_links.close"
         }
       }
+    },
+    {
+      "name": "print-formats",
+      "title": "Print formats",
+      "category": "commerce",
+      "requires": [
+        "memberships",
+        "permissions",
+        "legal-entities"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "document-templates"
+      ],
+      "manifest": "print-formats",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "letterhead": {
+            "table": "letterheads",
+            "singular": "letterhead",
+            "primary": true
+          },
+          "print_format": {
+            "table": "formats",
+            "singular": "print_format"
+          },
+          "printed_document": {
+            "table": "printed",
+            "singular": "printed_document"
+          }
+        },
+        "tables": {
+          "letterheads": {
+            "name": "letterheads",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "legalEntity": "legal_entity_id",
+              "name": "name",
+              "logoPath": "logo_path",
+              "senderName": "sender_name",
+              "address": "address",
+              "registration": "registration",
+              "taxId": "tax_id",
+              "bank": "bank",
+              "footer": "footer",
+              "version": "version",
+              "active": "active",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "formats": {
+            "name": "print_formats",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "legalEntity": "legal_entity_id",
+              "documentType": "document_type",
+              "locale": "locale",
+              "name": "name",
+              "letterhead": "letterhead_id",
+              "paper": "paper",
+              "orientation": "orientation",
+              "margins": "margins",
+              "css": "css",
+              "version": "version",
+              "active": "active",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "printed": {
+            "name": "printed_documents",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "documentType": "document_type",
+              "documentId": "document_id",
+              "legalEntity": "legal_entity_id",
+              "locale": "locale",
+              "formatId": "format_id",
+              "formatVersion": "format_version",
+              "format": "format",
+              "letterhead": "letterhead",
+              "htmlHash": "html_hash",
+              "pdfHash": "pdf_hash",
+              "pdfPath": "pdf_path",
+              "byteSize": "byte_size",
+              "renderer": "renderer",
+              "printedBy": "printed_by",
+              "printedAt": "printed_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "print_formats.read",
+          "manage": "print_formats.manage",
+          "print": "print_formats.print"
+        }
+      }
     }
   ],
   "manifests": [
@@ -31484,6 +31591,19 @@ export const PRESET_CATALOG: PresetCatalog = {
           ]
         }
       }
+    },
+    {
+      "name": "print-formats",
+      "sql": [
+        "print-formats"
+      ],
+      "category": "commerce",
+      "client": {
+        "export": "printFormatsBlock",
+        "subpath": "better-supabase/blocks/print-formats"
+      },
+      "consumes": {},
+      "provides": []
     },
     {
       "name": "shifts",

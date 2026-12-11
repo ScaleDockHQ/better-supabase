@@ -134,6 +134,7 @@ import { ACCESS } from "./modules/permissions.ts";
 import { PGTAP } from "./modules/pgtap.ts";
 import { PIPELINES } from "./modules/pipelines.ts";
 import { POSTS } from "./modules/posts.ts";
+import { PRINT_FORMATS } from "./modules/print-formats.ts";
 import { PROFILES } from "./modules/profiles.ts";
 import { PROJECTS } from "./modules/projects.ts";
 import { PROMOTIONS } from "./modules/promotions.ts";
@@ -492,6 +493,7 @@ export const SQL_MODULES: Readonly<Record<string, BlockSql>> =
       built(FINANCING),
       built(DOCUMENT_LIFECYCLE),
       built(DOCUMENT_LINKS),
+      built(PRINT_FORMATS),
     ].map((module) => [module.name, module]),
   );
 

@@ -111,6 +111,7 @@ const PURE_BARRELS = [
   "blocks/document-templates",
   "blocks/document-lifecycle",
   "blocks/document-links",
+  "blocks/print-formats",
   "blocks/funding",
   "blocks/payroll-export",
   "blocks/shifts",

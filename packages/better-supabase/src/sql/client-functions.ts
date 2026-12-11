@@ -188,6 +188,8 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
     "activate_lease create_lease get_lease list_lease_charges list_leases post_due_rent record_rent_payment renew_lease terminate_lease",
   "document-links":
     "close_document copy_document get_document_closure get_document_lines link_documents list_document_links release_document_links reopen_document",
+  "print-formats":
+    "list_letterheads list_print_formats list_printed_documents record_printed_document resolve_print_format upsert_letterhead upsert_print_format",
   "document-lifecycle":
     "amend_document cancel_document get_lifecycle_document list_lifecycle_documents submit_document",
   financing:

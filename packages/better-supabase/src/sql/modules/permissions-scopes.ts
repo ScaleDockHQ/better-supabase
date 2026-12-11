@@ -388,4 +388,5 @@ export const MODULE_PERMISSION_SCOPES: {
     amend: "tenant",
   },
   "document-links": { read: "tenant", link: "tenant", close: "tenant" },
+  "print-formats": { read: "tenant", manage: "tenant", print: "tenant" },
 };

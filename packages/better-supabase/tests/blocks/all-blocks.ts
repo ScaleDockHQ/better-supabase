@@ -130,6 +130,7 @@ import type { permissionsBlock } from "../../src/blocks/permissions/manifest.ts"
 import type { pgtapBlock } from "../../src/blocks/pgtap/manifest.ts";
 import type { pipelinesBlock } from "../../src/blocks/pipelines/manifest.ts";
 import type { postsBlock } from "../../src/blocks/posts/manifest.ts";
+import type { printFormatsBlock } from "../../src/blocks/print-formats/manifest.ts";
 import type { procurementBlock } from "../../src/blocks/procurement/manifest.ts";
 import type { profilesBlock } from "../../src/blocks/profiles/manifest.ts";
 import type { projectsBlock } from "../../src/blocks/projects/manifest.ts";
@@ -329,6 +330,7 @@ export type AllBlocks = {
   readonly "document-templates": typeof documentTemplatesBlock;
   readonly "document-lifecycle": typeof documentLifecycleBlock;
   readonly "document-links": typeof documentLinksBlock;
+  readonly "print-formats": typeof printFormatsBlock;
   readonly funding: typeof fundingBlock;
   readonly "payroll-export": typeof payrollExportBlock;
   readonly courses: typeof coursesBlock;

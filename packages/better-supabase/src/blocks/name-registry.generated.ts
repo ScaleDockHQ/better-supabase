@@ -1950,6 +1950,22 @@ export interface BlockNameRegistry {
     };
     readonly primary: "post";
   };
+  readonly "print-formats": {
+    readonly tables: {
+      readonly "letterheads": "id" | "tenant" | "legalEntity" | "name" | "logoPath" | "senderName" | "address" | "registration" | "taxId" | "bank" | "footer" | "version" | "active" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "formats": "id" | "tenant" | "legalEntity" | "documentType" | "locale" | "name" | "letterhead" | "paper" | "orientation" | "margins" | "css" | "version" | "active" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "printed": "id" | "tenant" | "documentType" | "documentId" | "legalEntity" | "locale" | "formatId" | "formatVersion" | "format" | "letterhead" | "htmlHash" | "pdfHash" | "pdfPath" | "byteSize" | "renderer" | "printedBy" | "printedAt";
+    };
+    readonly functions: "list_letterheads" | "list_print_formats" | "list_printed_documents" | "printed_documents_guard" | "record_printed_document" | "resolve_print_format" | "upsert_letterhead" | "upsert_print_format";
+    readonly actions: "read" | "manage" | "print";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "letterhead": "id" | "tenant_id" | "legal_entity_id" | "name" | "logo_path" | "sender_name" | "address" | "registration" | "tax_id" | "bank" | "footer" | "version" | "active" | "created_by" | "created_at" | "updated_at";
+      readonly "print_format": "id" | "tenant_id" | "legal_entity_id" | "document_type" | "locale" | "name" | "letterhead_id" | "paper" | "orientation" | "margins" | "css" | "version" | "active" | "created_by" | "created_at" | "updated_at";
+      readonly "printed_document": "id" | "tenant_id" | "document_type" | "document_id" | "legal_entity_id" | "locale" | "format_id" | "format_version" | "format" | "letterhead" | "html_hash" | "pdf_hash" | "pdf_path" | "byte_size" | "renderer" | "printed_by" | "printed_at";
+    };
+    readonly primary: "letterhead";
+  };
   readonly "profiles": {
     readonly tables: {
       readonly "profiles": "key" | "email" | "username" | "fullName" | "firstName" | "lastName" | "avatar" | "avatarPath" | "locale" | "activeTenant" | "activeTeam" | "onboarding" | "disabledAt" | "createdAt" | "updatedAt";

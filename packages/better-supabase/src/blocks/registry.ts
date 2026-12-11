@@ -131,6 +131,7 @@ import { permissionsBlock } from "./permissions/manifest.ts";
 import { pgtapBlock } from "./pgtap/manifest.ts";
 import { pipelinesBlock } from "./pipelines/manifest.ts";
 import { postsBlock } from "./posts/manifest.ts";
+import { printFormatsBlock } from "./print-formats/manifest.ts";
 import { procurementBlock } from "./procurement/manifest.ts";
 import { profilesBlock } from "./profiles/manifest.ts";
 import { projectsBlock } from "./projects/manifest.ts";
@@ -318,6 +319,7 @@ export const BLOCK_MANIFESTS: readonly AnyBlock[] = [
   documentTemplatesBlock,
   documentLifecycleBlock,
   documentLinksBlock,
+  printFormatsBlock,
   shiftsBlock,
   consentsBlock,
   observationsBlock,

@@ -2360,6 +2360,7 @@
               "pgtap",
               "pipelines",
               "posts",
+              "print-formats",
               "profiles",
               "projects",
               "promotions",
@@ -2564,6 +2565,7 @@
                   "pgtap",
                   "pipelines",
                   "posts",
+                  "print-formats",
                   "profiles",
                   "projects",
                   "promotions",
@@ -3012,6 +3014,9 @@
             },
             "posts": {
               "$ref": "#/$defs/blocks/posts"
+            },
+            "print-formats": {
+              "$ref": "#/$defs/blocks/print-formats"
             },
             "profiles": {
               "$ref": "#/$defs/blocks/profiles"
@@ -8227,6 +8232,17 @@
                 "default": 20000
               }
             }
+          }
+        }
+      },
+      "print-formats": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
           }
         }
       },

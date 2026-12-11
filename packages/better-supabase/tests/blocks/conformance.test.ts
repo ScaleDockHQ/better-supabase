@@ -170,6 +170,9 @@ const NO_FIELDS: readonly string[] = [
   "periods",
   // Role and catalog rows are the access model; the client reads permission keys.
   "permissions",
+  // Letterheads, formats and printed snapshots are fixed records of the print
+  // engine; the document body and its data stay with the app.
+  "print-formats",
   // Updates and initiatives are fixed records the module's functions write.
   // App data lives on the project.
   "projects",

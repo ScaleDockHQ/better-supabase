@@ -5745,7 +5745,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/document-lifecycle",
       "react": null,
-      "docs": "/docs/blocks/sql"
+      "docs": "/docs/blocks/document-lifecycle"
     },
     {
       "name": "document-links",
@@ -5777,7 +5777,35 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/document-links",
       "react": null,
-      "docs": "/docs/blocks/sql"
+      "docs": "/docs/blocks/document-links"
+    },
+    {
+      "name": "print-formats",
+      "title": "Print formats",
+      "category": "Billing & commerce",
+      "description": "A letterhead per legal entity, a print format per document type, entity and locale with paper, margins and CSS, and a PDF print engine behind a renderer port (a headless browser, React PDF or a PDF service). Every PDF is recorded with the format and letterhead as they were and the SHA-256 of its HTML and file, so editing a letterhead never changes a document that was already issued.",
+      "requires": [
+        "memberships",
+        "permissions",
+        "legal-entities"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "document-templates"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "letterhead.saved",
+        "print_format.saved",
+        "printed_document.created"
+      ],
+      "subpath": "better-supabase/blocks/print-formats",
+      "react": null,
+      "docs": "/docs/blocks/print-formats"
     }
   ],
   "presets": [
@@ -8026,7 +8054,9 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "rls-guard",
         "record-shares",
         "rentals",
-        "financing"
+        "financing",
+        "document-lifecycle",
+        "document-links"
       ]
     }
   ]

@@ -103,6 +103,7 @@ export const DEFAULT_ROLES: Readonly<Record<string, readonly string[]>> = {
     "financing.*",
     "document_lifecycle.*",
     "document_links.*",
+    "print_formats.*",
     "expenses.*",
     "donations.*",
     "dispatch.*",
@@ -247,6 +248,7 @@ export const DEFAULT_ROLES: Readonly<Record<string, readonly string[]>> = {
     "financing.read",
     "document_lifecycle.read",
     "document_links.read",
+    "print_formats.read",
     "expenses.submit",
     "dispatch.read",
     "dispatch.work",
@@ -760,6 +762,9 @@ export const OPERATIONS = {
   "document-links.read": "document_links.read",
   "document-links.link": "document_links.link",
   "document-links.close": "document_links.close",
+  "print-formats.read": "print_formats.read",
+  "print-formats.manage": "print_formats.manage",
+  "print-formats.print": "print_formats.print",
 } as const;
 
 /** An operation name, `<module>.<action>`. */

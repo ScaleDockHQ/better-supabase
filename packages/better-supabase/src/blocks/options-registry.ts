@@ -319,6 +319,7 @@ export interface BlockOptionsRegistry {
   readonly "document-templates": DocumentTemplatesSqlOptions;
   readonly "document-lifecycle": None;
   readonly "document-links": None;
+  readonly "print-formats": None;
   readonly "payroll-export": PayrollExportSqlOptions;
   readonly "billable-time": None;
   readonly billing: BillingSqlOptions;
@@ -522,6 +523,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   "document-templates": documentTemplatesSqlOptions,
   "document-lifecycle": NO_OPTIONS,
   "document-links": NO_OPTIONS,
+  "print-formats": NO_OPTIONS,
   "payroll-export": payrollExportSqlOptions,
   "billable-time": NO_OPTIONS,
   billing: billingSqlOptions,
