@@ -31,7 +31,7 @@
     "security-definer-functions": 24
   },
   "ai-chat": {
-    "security-definer-functions": 422,
+    "security-definer-functions": 452,
     "row-triggers": 48,
     "fractional-number-column": 2
   },

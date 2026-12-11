@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@8 managed
--- @bsb-hash sha256:0a5efd215c901998744c73a910bcc9084d10551bf86e78f76fbf4dbd432c3749
+-- @bsb-hash sha256:ef832e07bad24d53341d50b8e1b99de7b141fe1ada492c09c777c0dc18275812
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -171,6 +171,10 @@ create table "better_supabase"."ai_runs" (
   "reasoning_tokens" bigint constraint bsb_ai_runs_reasoning_tokens_check check ("reasoning_tokens" >= 0),
   "cost_micro_usd" bigint constraint bsb_ai_runs_cost_micro_usd_check check ("cost_micro_usd" >= 0),
   "error" text,
+  "parent_run_id" uuid references "better_supabase"."ai_runs" ("id") on delete set null,
+  "actor_kind" text constraint bsb_ai_runs_actor_kind_check check ("actor_kind" in ('user', 'agent', 'service', 'workflow', 'schedule')),
+  "actor_id" text constraint bsb_ai_runs_actor_id_check check (length("actor_id") <= 200),
+  "agent_id" text constraint bsb_ai_runs_agent_id_check check (length("agent_id") <= 200),
   "started_at" timestamptz not null default now(),
   "ended_at" timestamptz
 );
@@ -179,6 +183,8 @@ create index ai_runs_owner_idx on "better_supabase"."ai_runs" ("owner_id");
 create index ai_runs_tenant_idx on "better_supabase"."ai_runs" ("tenant_id", "started_at" desc);
 create index ai_runs_generation_idx on "better_supabase"."ai_runs" ("provider_generation_id") where "provider_generation_id" is not null;
 create index ai_runs_external_idx on "better_supabase"."ai_runs" ("engine", "external_run_id") where "external_run_id" is not null;
+create index ai_runs_parent_idx on "better_supabase"."ai_runs" ("parent_run_id") where "parent_run_id" is not null;
+create index ai_runs_agent_idx on "better_supabase"."ai_runs" ("agent_id", "started_at" desc) where "agent_id" is not null;
 alter table "better_supabase"."ai_runs" enable row level security;
 revoke all on "better_supabase"."ai_runs" from public, anon, authenticated;
 grant all on "better_supabase"."ai_runs" to service_role;
@@ -458,6 +464,62 @@ grant all on "better_supabase"."ai_harness_sessions" to service_role;
 -- Resume state can carry harness credentials and sandbox ids, so only the
 -- service role reads it, through get_ai_harness_session.
 
+
+-- What a run did, in order: tool calls, their results, errors, status
+-- changes and handoffs, one row per event with a sequence per run. Only the
+-- server records events; event_key makes a retried record a no-op.
+create table "better_supabase"."ai_run_events" (
+  "id" uuid primary key default gen_random_uuid(),
+  "run_id" uuid not null references "better_supabase"."ai_runs" ("id") on delete cascade,
+  "tenant_id" uuid,
+  "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete set null,
+  "owner_id" uuid not null,
+  "seq" integer not null constraint bsb_ai_run_events_seq_check check ("seq" > 0),
+  "kind" text not null constraint bsb_ai_run_events_kind_check check ("kind" ~ '^[a-z][a-z0-9_.-]{0,99}$'),
+  "event_key" text constraint bsb_ai_run_events_event_key_check check (length("event_key") >= 1 and length("event_key") <= 200),
+  "agent_id" text constraint bsb_ai_run_events_agent_id_check check (length("agent_id") <= 200),
+  "tool" text constraint bsb_ai_run_events_tool_check check (length("tool") <= 200),
+  "tool_call_id" text constraint bsb_ai_run_events_tool_call_id_check check (length("tool_call_id") <= 200),
+  "payload" jsonb not null default '{}' constraint bsb_ai_run_events_payload_check check (jsonb_typeof("payload") = 'object'),
+  "created_at" timestamptz not null default now(),
+  unique ("run_id", "seq")
+);
+create unique index ai_run_events_key_idx on "better_supabase"."ai_run_events" ("run_id", "event_key") where "event_key" is not null;
+create index ai_run_events_owner_idx on "better_supabase"."ai_run_events" ("owner_id");
+create index ai_run_events_tenant_idx on "better_supabase"."ai_run_events" ("tenant_id", "created_at" desc);
+create index ai_run_events_chat_idx on "better_supabase"."ai_run_events" ("chat_id");
+create index ai_run_events_tool_call_idx on "better_supabase"."ai_run_events" ("run_id", "tool_call_id");
+alter table "better_supabase"."ai_run_events" enable row level security;
+revoke all on "better_supabase"."ai_run_events" from public, anon, authenticated;
+grant all on "better_supabase"."ai_run_events" to service_role;
+grant select on "better_supabase"."ai_run_events" to authenticated;
+create policy bsb_ai_run_events_owner_read on "better_supabase"."ai_run_events"
+  for select to authenticated
+  using ("owner_id" = (select auth.uid()));
+
+-- An agent handing a run over to another agent. record_ai_run_handoff also
+-- records a handoff event, so the handoff has its place in the run's order.
+create table "better_supabase"."ai_run_handoffs" (
+  "id" uuid primary key default gen_random_uuid(),
+  "run_id" uuid not null references "better_supabase"."ai_runs" ("id") on delete cascade,
+  "tenant_id" uuid,
+  "owner_id" uuid not null,
+  "from_agent_id" text constraint bsb_ai_run_handoffs_from_agent_id_check check (length("from_agent_id") <= 200),
+  "to_agent_id" text not null constraint bsb_ai_run_handoffs_to_agent_id_check check (length("to_agent_id") >= 1 and length("to_agent_id") <= 200),
+  "reason" text constraint bsb_ai_run_handoffs_reason_check check (length("reason") <= 2000),
+  "metadata" jsonb not null default '{}' constraint bsb_ai_run_handoffs_metadata_check check (jsonb_typeof("metadata") = 'object'),
+  "created_at" timestamptz not null default now()
+);
+create index ai_run_handoffs_run_idx on "better_supabase"."ai_run_handoffs" ("run_id", "created_at");
+create index ai_run_handoffs_owner_idx on "better_supabase"."ai_run_handoffs" ("owner_id");
+create index ai_run_handoffs_tenant_idx on "better_supabase"."ai_run_handoffs" ("tenant_id", "created_at" desc);
+alter table "better_supabase"."ai_run_handoffs" enable row level security;
+revoke all on "better_supabase"."ai_run_handoffs" from public, anon, authenticated;
+grant all on "better_supabase"."ai_run_handoffs" to service_role;
+grant select on "better_supabase"."ai_run_handoffs" to authenticated;
+create policy bsb_ai_run_handoffs_owner_read on "better_supabase"."ai_run_handoffs"
+  for select to authenticated
+  using ("owner_id" = (select auth.uid()));
 
 -- Whether the caller may read a chat: its owner, the service role, a member
 -- with 'ai_chat.read' when the chat is visible to the organization, or someone
@@ -3062,7 +3124,7 @@ begin
   ) then
     raise exception 'No run %', get_ai_run.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
   end if;
-  return jsonb_build_object('id', v_run."id", 'chat_id', v_run."chat_id", 'owner_id', v_run."owner_id", 'assistant_message_id', v_run."assistant_message_id", 'stream_id', v_run."stream_id", 'engine', v_run."engine", 'external_run_id', v_run."external_run_id", 'organization_id', v_run."tenant_id", 'model', v_run."model", 'status', v_run."status", 'usage', v_run."usage", 'provider', v_run."provider", 'response_model', v_run."response_model", 'finish_reason', v_run."finish_reason", 'input_tokens', v_run."input_tokens", 'output_tokens', v_run."output_tokens", 'cache_read_tokens', v_run."cache_read_tokens", 'cache_write_tokens', v_run."cache_write_tokens", 'reasoning_tokens', v_run."reasoning_tokens", 'cost_micro_usd', v_run."cost_micro_usd", 'error', v_run."error", 'started_at', v_run."started_at", 'ended_at', v_run."ended_at");
+  return jsonb_build_object('id', v_run."id", 'chat_id', v_run."chat_id", 'owner_id', v_run."owner_id", 'assistant_message_id', v_run."assistant_message_id", 'stream_id', v_run."stream_id", 'engine', v_run."engine", 'external_run_id', v_run."external_run_id", 'organization_id', v_run."tenant_id", 'model', v_run."model", 'status', v_run."status", 'usage', v_run."usage", 'provider', v_run."provider", 'response_model', v_run."response_model", 'finish_reason', v_run."finish_reason", 'input_tokens', v_run."input_tokens", 'output_tokens', v_run."output_tokens", 'cache_read_tokens', v_run."cache_read_tokens", 'cache_write_tokens', v_run."cache_write_tokens", 'reasoning_tokens', v_run."reasoning_tokens", 'cost_micro_usd', v_run."cost_micro_usd", 'error', v_run."error", 'started_at', v_run."started_at", 'ended_at', v_run."ended_at", 'parent_run_id', v_run."parent_run_id", 'actor_kind', v_run."actor_kind", 'actor_id', v_run."actor_id", 'agent_id', v_run."agent_id");
 end;
 $$;
 revoke execute on function "better_supabase"."get_ai_run"(uuid) from public, anon;
@@ -3082,7 +3144,7 @@ begin
     raise exception 'No chat %', list_ai_runs.chat using errcode = 'P0002', hint = 'AI_CHAT_NOT_FOUND';
   end if;
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'chat_id', y."chat_id", 'owner_id', y."owner_id", 'assistant_message_id', y."assistant_message_id", 'stream_id', y."stream_id", 'engine', y."engine", 'external_run_id', y."external_run_id", 'organization_id', y."tenant_id", 'model', y."model", 'status', y."status", 'usage', y."usage", 'provider', y."provider", 'response_model', y."response_model", 'finish_reason', y."finish_reason", 'input_tokens', y."input_tokens", 'output_tokens', y."output_tokens", 'cache_read_tokens', y."cache_read_tokens", 'cache_write_tokens', y."cache_write_tokens", 'reasoning_tokens', y."reasoning_tokens", 'cost_micro_usd', y."cost_micro_usd", 'error', y."error", 'started_at', y."started_at", 'ended_at', y."ended_at") order by y."started_at" desc), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'chat_id', y."chat_id", 'owner_id', y."owner_id", 'assistant_message_id', y."assistant_message_id", 'stream_id', y."stream_id", 'engine', y."engine", 'external_run_id', y."external_run_id", 'organization_id', y."tenant_id", 'model', y."model", 'status', y."status", 'usage', y."usage", 'provider', y."provider", 'response_model', y."response_model", 'finish_reason', y."finish_reason", 'input_tokens', y."input_tokens", 'output_tokens', y."output_tokens", 'cache_read_tokens', y."cache_read_tokens", 'cache_write_tokens', y."cache_write_tokens", 'reasoning_tokens', y."reasoning_tokens", 'cost_micro_usd', y."cost_micro_usd", 'error', y."error", 'started_at', y."started_at", 'ended_at', y."ended_at", 'parent_run_id', y."parent_run_id", 'actor_kind', y."actor_kind", 'actor_id', y."actor_id", 'agent_id', y."agent_id") order by y."started_at" desc), '[]'::jsonb)
     from (
       select * from "better_supabase"."ai_runs" x
       where (
@@ -3515,6 +3577,229 @@ $$;
 revoke execute on function "better_supabase"."unlock_ai_harness_session"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."unlock_ai_harness_session"(uuid, text, text) to service_role;
 
+-- Sets a run's parent run (a run an agent started from another), who started
+-- it (actor_kind and actor_id) and the agent that runs it (agent_id), the
+-- service role only. A key left out of fields keeps its value; null clears it.
+create or replace function "better_supabase"."update_ai_run"(run uuid, fields jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_run "better_supabase"."ai_runs";
+  v_parent "better_supabase"."ai_runs";
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = update_ai_run.run for update;
+  if not found then
+    raise exception 'No run %', update_ai_run.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  if jsonb_typeof(update_ai_run.fields) is distinct from 'object' then
+    raise exception 'fields must be an object' using errcode = '22023', hint = 'AI_RUN_INVALID';
+  end if;
+  if update_ai_run.fields ->> 'parent_run_id' is not null then
+    select * into v_parent from "better_supabase"."ai_runs" x where x."id" = (update_ai_run.fields ->> 'parent_run_id')::uuid;
+    if not found then
+      raise exception 'No run %', update_ai_run.fields ->> 'parent_run_id' using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+    end if;
+    if v_parent."tenant_id" is distinct from v_run."tenant_id" then
+      raise exception 'A parent run belongs to the run''s organization' using errcode = '22023', hint = 'AI_RUN_INVALID';
+    end if;
+    if exists (
+      with recursive up (id, parent, depth) as (
+        select v_parent."id", v_parent."parent_run_id", 1
+        union all
+        select x."id", x."parent_run_id", up.depth + 1
+        from "better_supabase"."ai_runs" x join up on x."id" = up.parent
+        where up.depth < 100
+      )
+      select 1 from up where up.id = v_run."id"
+    ) then
+      raise exception 'A run can''t be its own ancestor' using errcode = '22023', hint = 'AI_RUN_INVALID';
+    end if;
+  end if;
+  if update_ai_run.fields ->> 'actor_kind' is not null and update_ai_run.fields ->> 'actor_kind' not in ('user', 'agent', 'service', 'workflow', 'schedule') then
+    raise exception 'An actor kind is user, agent, service, workflow or schedule, not %', update_ai_run.fields ->> 'actor_kind' using errcode = '22023', hint = 'AI_RUN_INVALID';
+  end if;
+  update "better_supabase"."ai_runs" x set
+    "parent_run_id" = case when update_ai_run.fields ? 'parent_run_id' then (update_ai_run.fields ->> 'parent_run_id')::uuid else x."parent_run_id" end,
+    "actor_kind" = case when update_ai_run.fields ? 'actor_kind' then (update_ai_run.fields ->> 'actor_kind') else x."actor_kind" end,
+    "actor_id" = case when update_ai_run.fields ? 'actor_id' then (update_ai_run.fields ->> 'actor_id') else x."actor_id" end,
+    "agent_id" = case when update_ai_run.fields ? 'agent_id' then (update_ai_run.fields ->> 'agent_id') else x."agent_id" end,
+    "id" = x."id"
+  where x."id" = v_run."id"
+  returning * into v_run;
+  return jsonb_build_object('id', v_run."id", 'parent_run_id', v_run."parent_run_id", 'actor_kind', v_run."actor_kind", 'actor_id', v_run."actor_id", 'agent_id', v_run."agent_id");
+end;
+$$;
+revoke execute on function "better_supabase"."update_ai_run"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."update_ai_run"(uuid, jsonb) to service_role;
+
+-- Appends one event to a run (the service role only). event holds kind (such
+-- as tool_call, tool_result, error, status or handoff), payload, and
+-- optionally key, agent_id, tool and tool_call_id. The event gets the run's
+-- next sequence; a retry with the same key returns the stored event.
+create or replace function "better_supabase"."record_ai_run_event"(run uuid, event jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_run "better_supabase"."ai_runs";
+  v_row "better_supabase"."ai_run_events";
+  v_seq integer;
+  v_kind text := record_ai_run_event.event ->> 'kind';
+  v_payload jsonb := coalesce(record_ai_run_event.event -> 'payload', '{}'::jsonb);
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  -- The lock on the run orders its events.
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = record_ai_run_event.run for update;
+  if not found then
+    raise exception 'No run %', record_ai_run_event.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  if v_kind is null or v_kind !~ '^[a-z][a-z0-9_.-]{0,99}$' or jsonb_typeof(v_payload) <> 'object' then
+    raise exception 'An event needs a lowercase kind and an object payload' using errcode = '22023', hint = 'AI_RUN_EVENT_INVALID';
+  end if;
+  if record_ai_run_event.event ->> 'key' is not null then
+    select * into v_row from "better_supabase"."ai_run_events" x where x."run_id" = v_run."id" and x."event_key" = record_ai_run_event.event ->> 'key';
+    if found then
+      return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'chat_id', v_row."chat_id", 'seq', v_row."seq", 'kind', v_row."kind", 'event_key', v_row."event_key", 'agent_id', v_row."agent_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'payload', v_row."payload", 'created_at', v_row."created_at");
+    end if;
+  end if;
+  select coalesce(max(x."seq"), 0) + 1 into v_seq from "better_supabase"."ai_run_events" x where x."run_id" = v_run."id";
+  insert into "better_supabase"."ai_run_events" ("run_id", "tenant_id", "chat_id", "owner_id", "seq", "kind", "event_key", "agent_id", "tool", "tool_call_id", "payload")
+  values (
+    v_run."id", v_run."tenant_id", v_run."chat_id", v_run."owner_id", v_seq, v_kind,
+    record_ai_run_event.event ->> 'key', record_ai_run_event.event ->> 'agent_id', record_ai_run_event.event ->> 'tool', record_ai_run_event.event ->> 'tool_call_id',
+    v_payload
+  )
+  returning * into v_row;
+  if v_run."chat_id" is not null then
+    perform "better_supabase"."ai_chat_notify"(v_run."chat_id", null, 'run.event', jsonb_build_object('runId', v_run."id", 'seq', v_row."seq", 'kind', v_row."kind"), false);
+  end if;
+  return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'chat_id', v_row."chat_id", 'seq', v_row."seq", 'kind', v_row."kind", 'event_key', v_row."event_key", 'agent_id', v_row."agent_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'payload', v_row."payload", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."record_ai_run_event"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_ai_run_event"(uuid, jsonb) to service_role;
+
+-- A run's events in sequence order, after the sequence after (exclusive),
+-- at most size (200 by default, 1000 at most).
+create or replace function "better_supabase"."list_ai_run_events"(run uuid, after integer default null, size integer default 200)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_run "better_supabase"."ai_runs";
+begin
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = list_ai_run_events.run;
+  if not found or not (
+    coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
+    or v_run."owner_id" = (select auth.uid())
+    or (v_run."chat_id" is not null and "better_supabase"."ai_chat_can_read"(v_run."chat_id"))
+  ) then
+    raise exception 'No run %', list_ai_run_events.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'run_id', y."run_id", 'chat_id', y."chat_id", 'seq', y."seq", 'kind', y."kind", 'event_key', y."event_key", 'agent_id', y."agent_id", 'tool', y."tool", 'tool_call_id', y."tool_call_id", 'payload', y."payload", 'created_at', y."created_at") order by y."seq"), '[]'::jsonb)
+    from (
+      select * from "better_supabase"."ai_run_events" x
+      where x."run_id" = v_run."id"
+        and (list_ai_run_events.after is null or x."seq" > list_ai_run_events.after)
+      order by x."seq"
+      limit least(greatest(coalesce(list_ai_run_events.size, 200), 1), 1000)
+    ) y
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_ai_run_events"(uuid, integer, integer) from public, anon;
+grant execute on function "better_supabase"."list_ai_run_events"(uuid, integer, integer) to authenticated, service_role;
+
+-- Records that the run's agent handed it to another agent (the service role
+-- only): handoff holds to_agent_id, and optionally from_agent_id (the run's
+-- agent by default), reason and metadata. The run's agent becomes the target,
+-- and a handoff event takes the next sequence.
+create or replace function "better_supabase"."record_ai_run_handoff"(run uuid, handoff jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_run "better_supabase"."ai_runs";
+  v_row "better_supabase"."ai_run_handoffs";
+  v_from text;
+  v_metadata jsonb := coalesce(record_ai_run_handoff.handoff -> 'metadata', '{}'::jsonb);
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = record_ai_run_handoff.run;
+  if not found then
+    raise exception 'No run %', record_ai_run_handoff.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  v_from := coalesce(record_ai_run_handoff.handoff ->> 'from_agent_id', v_run."agent_id");
+  if nullif(record_ai_run_handoff.handoff ->> 'to_agent_id', '') is null or jsonb_typeof(v_metadata) <> 'object'
+    or record_ai_run_handoff.handoff ->> 'to_agent_id' is not distinct from v_from then
+    raise exception 'A handoff needs a to_agent_id other than the agent handing over, and an object metadata' using errcode = '22023', hint = 'AI_RUN_HANDOFF_INVALID';
+  end if;
+  insert into "better_supabase"."ai_run_handoffs" ("run_id", "tenant_id", "owner_id", "from_agent_id", "to_agent_id", "reason", "metadata")
+  values (
+    v_run."id", v_run."tenant_id", v_run."owner_id", v_from,
+    record_ai_run_handoff.handoff ->> 'to_agent_id', record_ai_run_handoff.handoff ->> 'reason', v_metadata
+  )
+  returning * into v_row;
+  update "better_supabase"."ai_runs" x set "agent_id" = v_row."to_agent_id" where x."id" = v_run."id";
+  perform "better_supabase"."record_ai_run_event"(v_run."id", jsonb_build_object(
+    'kind', 'handoff', 'agent_id', v_from,
+    'payload', jsonb_build_object('handoffId', v_row."id", 'fromAgentId', v_from, 'toAgentId', v_row."to_agent_id")
+  ));
+  return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'from_agent_id', v_row."from_agent_id", 'to_agent_id', v_row."to_agent_id", 'reason', v_row."reason", 'metadata', v_row."metadata", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."record_ai_run_handoff"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_ai_run_handoff"(uuid, jsonb) to service_role;
+
+-- A run's handoffs, oldest first.
+create or replace function "better_supabase"."list_ai_run_handoffs"(run uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_run "better_supabase"."ai_runs";
+begin
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = list_ai_run_handoffs.run;
+  if not found or not (
+    coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
+    or v_run."owner_id" = (select auth.uid())
+    or (v_run."chat_id" is not null and "better_supabase"."ai_chat_can_read"(v_run."chat_id"))
+  ) then
+    raise exception 'No run %', list_ai_run_handoffs.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'run_id', x."run_id", 'from_agent_id', x."from_agent_id", 'to_agent_id', x."to_agent_id", 'reason', x."reason", 'metadata', x."metadata", 'created_at', x."created_at") order by x."created_at", x."id"), '[]'::jsonb)
+    from "better_supabase"."ai_run_handoffs" x where x."run_id" = v_run."id"
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_ai_run_handoffs"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_ai_run_handoffs"(uuid) to authenticated, service_role;
+
 -- A chat's readers join ai-chat:{chatId}; each user joins
 -- ai-chats:{userId} for their sidebar. Payloads carry ids only.
 create policy bsb_ai_chat_receive on realtime.messages
@@ -3597,6 +3882,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."ai_tool_approvals" a
 create policy bsb_tenant_scope_delete on "better_supabase"."ai_tool_approvals" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."ai_run_events" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("owner_id" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_run_events" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."ai_run_events" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_run_events" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."ai_run_handoffs" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("owner_id" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_run_handoffs" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."ai_run_handoffs" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_run_handoffs" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."ai_sandboxes" as restrictive
   for select to public
   using (
@@ -3654,7 +3971,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@8 managed
--- @bsb-hash sha256:8362fc0a47bb1028123646185115e56405b6fc56975fc912ba8f9391f8e49010
+-- @bsb-hash sha256:9966dfc0522a775f8dbe11c170e1aa99d0b6681ceb0b8d3914416668546f0537
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3824,6 +4141,10 @@ create table "better_supabase"."ai_runs" (
   "reasoning_tokens" bigint constraint bsb_ai_runs_reasoning_tokens_check check ("reasoning_tokens" >= 0),
   "cost_micro_usd" bigint constraint bsb_ai_runs_cost_micro_usd_check check ("cost_micro_usd" >= 0),
   "error" text,
+  "parent_run_id" uuid references "better_supabase"."ai_runs" ("id") on delete set null,
+  "actor_kind" text constraint bsb_ai_runs_actor_kind_check check ("actor_kind" in ('user', 'agent', 'service', 'workflow', 'schedule')),
+  "actor_id" text constraint bsb_ai_runs_actor_id_check check (length("actor_id") <= 200),
+  "agent_id" text constraint bsb_ai_runs_agent_id_check check (length("agent_id") <= 200),
   "started_at" timestamptz not null default now(),
   "ended_at" timestamptz
 );
@@ -3832,6 +4153,8 @@ create index ai_runs_owner_idx on "better_supabase"."ai_runs" ("owner_id");
 create index ai_runs_tenant_idx on "better_supabase"."ai_runs" ("tenant_id", "started_at" desc);
 create index ai_runs_generation_idx on "better_supabase"."ai_runs" ("provider_generation_id") where "provider_generation_id" is not null;
 create index ai_runs_external_idx on "better_supabase"."ai_runs" ("engine", "external_run_id") where "external_run_id" is not null;
+create index ai_runs_parent_idx on "better_supabase"."ai_runs" ("parent_run_id") where "parent_run_id" is not null;
+create index ai_runs_agent_idx on "better_supabase"."ai_runs" ("agent_id", "started_at" desc) where "agent_id" is not null;
 alter table "better_supabase"."ai_runs" enable row level security;
 revoke all on "better_supabase"."ai_runs" from public, anon, authenticated;
 grant all on "better_supabase"."ai_runs" to service_role;
@@ -4111,6 +4434,62 @@ grant all on "better_supabase"."ai_harness_sessions" to service_role;
 -- Resume state can carry harness credentials and sandbox ids, so only the
 -- service role reads it, through get_ai_harness_session.
 
+
+-- What a run did, in order: tool calls, their results, errors, status
+-- changes and handoffs, one row per event with a sequence per run. Only the
+-- server records events; event_key makes a retried record a no-op.
+create table "better_supabase"."ai_run_events" (
+  "id" uuid primary key default gen_random_uuid(),
+  "run_id" uuid not null references "better_supabase"."ai_runs" ("id") on delete cascade,
+  "tenant_id" uuid,
+  "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete set null,
+  "owner_id" uuid not null,
+  "seq" integer not null constraint bsb_ai_run_events_seq_check check ("seq" > 0),
+  "kind" text not null constraint bsb_ai_run_events_kind_check check ("kind" ~ '^[a-z][a-z0-9_.-]{0,99}$'),
+  "event_key" text constraint bsb_ai_run_events_event_key_check check (length("event_key") >= 1 and length("event_key") <= 200),
+  "agent_id" text constraint bsb_ai_run_events_agent_id_check check (length("agent_id") <= 200),
+  "tool" text constraint bsb_ai_run_events_tool_check check (length("tool") <= 200),
+  "tool_call_id" text constraint bsb_ai_run_events_tool_call_id_check check (length("tool_call_id") <= 200),
+  "payload" jsonb not null default '{}' constraint bsb_ai_run_events_payload_check check (jsonb_typeof("payload") = 'object'),
+  "created_at" timestamptz not null default now(),
+  unique ("run_id", "seq")
+);
+create unique index ai_run_events_key_idx on "better_supabase"."ai_run_events" ("run_id", "event_key") where "event_key" is not null;
+create index ai_run_events_owner_idx on "better_supabase"."ai_run_events" ("owner_id");
+create index ai_run_events_tenant_idx on "better_supabase"."ai_run_events" ("tenant_id", "created_at" desc);
+create index ai_run_events_chat_idx on "better_supabase"."ai_run_events" ("chat_id");
+create index ai_run_events_tool_call_idx on "better_supabase"."ai_run_events" ("run_id", "tool_call_id");
+alter table "better_supabase"."ai_run_events" enable row level security;
+revoke all on "better_supabase"."ai_run_events" from public, anon, authenticated;
+grant all on "better_supabase"."ai_run_events" to service_role;
+grant select on "better_supabase"."ai_run_events" to authenticated;
+create policy bsb_ai_run_events_owner_read on "better_supabase"."ai_run_events"
+  for select to authenticated
+  using ("owner_id" = (select auth.uid()));
+
+-- An agent handing a run over to another agent. record_ai_run_handoff also
+-- records a handoff event, so the handoff has its place in the run's order.
+create table "better_supabase"."ai_run_handoffs" (
+  "id" uuid primary key default gen_random_uuid(),
+  "run_id" uuid not null references "better_supabase"."ai_runs" ("id") on delete cascade,
+  "tenant_id" uuid,
+  "owner_id" uuid not null,
+  "from_agent_id" text constraint bsb_ai_run_handoffs_from_agent_id_check check (length("from_agent_id") <= 200),
+  "to_agent_id" text not null constraint bsb_ai_run_handoffs_to_agent_id_check check (length("to_agent_id") >= 1 and length("to_agent_id") <= 200),
+  "reason" text constraint bsb_ai_run_handoffs_reason_check check (length("reason") <= 2000),
+  "metadata" jsonb not null default '{}' constraint bsb_ai_run_handoffs_metadata_check check (jsonb_typeof("metadata") = 'object'),
+  "created_at" timestamptz not null default now()
+);
+create index ai_run_handoffs_run_idx on "better_supabase"."ai_run_handoffs" ("run_id", "created_at");
+create index ai_run_handoffs_owner_idx on "better_supabase"."ai_run_handoffs" ("owner_id");
+create index ai_run_handoffs_tenant_idx on "better_supabase"."ai_run_handoffs" ("tenant_id", "created_at" desc);
+alter table "better_supabase"."ai_run_handoffs" enable row level security;
+revoke all on "better_supabase"."ai_run_handoffs" from public, anon, authenticated;
+grant all on "better_supabase"."ai_run_handoffs" to service_role;
+grant select on "better_supabase"."ai_run_handoffs" to authenticated;
+create policy bsb_ai_run_handoffs_owner_read on "better_supabase"."ai_run_handoffs"
+  for select to authenticated
+  using ("owner_id" = (select auth.uid()));
 
 -- Whether the caller may read a chat: its owner, the service role, a member
 -- with 'ai_chat.read' when the chat is visible to the organization, or someone
@@ -6645,7 +7024,7 @@ begin
   ) then
     raise exception 'No run %', get_ai_run.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
   end if;
-  return jsonb_build_object('id', v_run."id", 'chat_id', v_run."chat_id", 'owner_id', v_run."owner_id", 'assistant_message_id', v_run."assistant_message_id", 'stream_id', v_run."stream_id", 'engine', v_run."engine", 'external_run_id', v_run."external_run_id", 'organization_id', v_run."tenant_id", 'model', v_run."model", 'status', v_run."status", 'usage', v_run."usage", 'provider', v_run."provider", 'response_model', v_run."response_model", 'finish_reason', v_run."finish_reason", 'input_tokens', v_run."input_tokens", 'output_tokens', v_run."output_tokens", 'cache_read_tokens', v_run."cache_read_tokens", 'cache_write_tokens', v_run."cache_write_tokens", 'reasoning_tokens', v_run."reasoning_tokens", 'cost_micro_usd', v_run."cost_micro_usd", 'error', v_run."error", 'started_at', v_run."started_at", 'ended_at', v_run."ended_at");
+  return jsonb_build_object('id', v_run."id", 'chat_id', v_run."chat_id", 'owner_id', v_run."owner_id", 'assistant_message_id', v_run."assistant_message_id", 'stream_id', v_run."stream_id", 'engine', v_run."engine", 'external_run_id', v_run."external_run_id", 'organization_id', v_run."tenant_id", 'model', v_run."model", 'status', v_run."status", 'usage', v_run."usage", 'provider', v_run."provider", 'response_model', v_run."response_model", 'finish_reason', v_run."finish_reason", 'input_tokens', v_run."input_tokens", 'output_tokens', v_run."output_tokens", 'cache_read_tokens', v_run."cache_read_tokens", 'cache_write_tokens', v_run."cache_write_tokens", 'reasoning_tokens', v_run."reasoning_tokens", 'cost_micro_usd', v_run."cost_micro_usd", 'error', v_run."error", 'started_at', v_run."started_at", 'ended_at', v_run."ended_at", 'parent_run_id', v_run."parent_run_id", 'actor_kind', v_run."actor_kind", 'actor_id', v_run."actor_id", 'agent_id', v_run."agent_id", 'agent_name', (select ag."name" from "better_supabase"."agents" ag where ag."id"::text = v_run."agent_id" and ag."tenant_id" = v_run."tenant_id"));
 end;
 $$;
 revoke execute on function "better_supabase"."get_ai_run"(uuid) from public, anon;
@@ -6665,7 +7044,7 @@ begin
     raise exception 'No chat %', list_ai_runs.chat using errcode = 'P0002', hint = 'AI_CHAT_NOT_FOUND';
   end if;
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'chat_id', y."chat_id", 'owner_id', y."owner_id", 'assistant_message_id', y."assistant_message_id", 'stream_id', y."stream_id", 'engine', y."engine", 'external_run_id', y."external_run_id", 'organization_id', y."tenant_id", 'model', y."model", 'status', y."status", 'usage', y."usage", 'provider', y."provider", 'response_model', y."response_model", 'finish_reason', y."finish_reason", 'input_tokens', y."input_tokens", 'output_tokens', y."output_tokens", 'cache_read_tokens', y."cache_read_tokens", 'cache_write_tokens', y."cache_write_tokens", 'reasoning_tokens', y."reasoning_tokens", 'cost_micro_usd', y."cost_micro_usd", 'error', y."error", 'started_at', y."started_at", 'ended_at', y."ended_at") order by y."started_at" desc), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'chat_id', y."chat_id", 'owner_id', y."owner_id", 'assistant_message_id', y."assistant_message_id", 'stream_id', y."stream_id", 'engine', y."engine", 'external_run_id', y."external_run_id", 'organization_id', y."tenant_id", 'model', y."model", 'status', y."status", 'usage', y."usage", 'provider', y."provider", 'response_model', y."response_model", 'finish_reason', y."finish_reason", 'input_tokens', y."input_tokens", 'output_tokens', y."output_tokens", 'cache_read_tokens', y."cache_read_tokens", 'cache_write_tokens', y."cache_write_tokens", 'reasoning_tokens', y."reasoning_tokens", 'cost_micro_usd', y."cost_micro_usd", 'error', y."error", 'started_at', y."started_at", 'ended_at', y."ended_at", 'parent_run_id', y."parent_run_id", 'actor_kind', y."actor_kind", 'actor_id', y."actor_id", 'agent_id', y."agent_id", 'agent_name', (select ag."name" from "better_supabase"."agents" ag where ag."id"::text = y."agent_id" and ag."tenant_id" = y."tenant_id")) order by y."started_at" desc), '[]'::jsonb)
     from (
       select * from "better_supabase"."ai_runs" x
       where (
@@ -7098,6 +7477,229 @@ $$;
 revoke execute on function "better_supabase"."unlock_ai_harness_session"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."unlock_ai_harness_session"(uuid, text, text) to service_role;
 
+-- Sets a run's parent run (a run an agent started from another), who started
+-- it (actor_kind and actor_id) and the agent that runs it (agent_id), the
+-- service role only. A key left out of fields keeps its value; null clears it.
+create or replace function "better_supabase"."update_ai_run"(run uuid, fields jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_run "better_supabase"."ai_runs";
+  v_parent "better_supabase"."ai_runs";
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = update_ai_run.run for update;
+  if not found then
+    raise exception 'No run %', update_ai_run.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  if jsonb_typeof(update_ai_run.fields) is distinct from 'object' then
+    raise exception 'fields must be an object' using errcode = '22023', hint = 'AI_RUN_INVALID';
+  end if;
+  if update_ai_run.fields ->> 'parent_run_id' is not null then
+    select * into v_parent from "better_supabase"."ai_runs" x where x."id" = (update_ai_run.fields ->> 'parent_run_id')::uuid;
+    if not found then
+      raise exception 'No run %', update_ai_run.fields ->> 'parent_run_id' using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+    end if;
+    if v_parent."tenant_id" is distinct from v_run."tenant_id" then
+      raise exception 'A parent run belongs to the run''s organization' using errcode = '22023', hint = 'AI_RUN_INVALID';
+    end if;
+    if exists (
+      with recursive up (id, parent, depth) as (
+        select v_parent."id", v_parent."parent_run_id", 1
+        union all
+        select x."id", x."parent_run_id", up.depth + 1
+        from "better_supabase"."ai_runs" x join up on x."id" = up.parent
+        where up.depth < 100
+      )
+      select 1 from up where up.id = v_run."id"
+    ) then
+      raise exception 'A run can''t be its own ancestor' using errcode = '22023', hint = 'AI_RUN_INVALID';
+    end if;
+  end if;
+  if update_ai_run.fields ->> 'actor_kind' is not null and update_ai_run.fields ->> 'actor_kind' not in ('user', 'agent', 'service', 'workflow', 'schedule') then
+    raise exception 'An actor kind is user, agent, service, workflow or schedule, not %', update_ai_run.fields ->> 'actor_kind' using errcode = '22023', hint = 'AI_RUN_INVALID';
+  end if;
+  update "better_supabase"."ai_runs" x set
+    "parent_run_id" = case when update_ai_run.fields ? 'parent_run_id' then (update_ai_run.fields ->> 'parent_run_id')::uuid else x."parent_run_id" end,
+    "actor_kind" = case when update_ai_run.fields ? 'actor_kind' then (update_ai_run.fields ->> 'actor_kind') else x."actor_kind" end,
+    "actor_id" = case when update_ai_run.fields ? 'actor_id' then (update_ai_run.fields ->> 'actor_id') else x."actor_id" end,
+    "agent_id" = case when update_ai_run.fields ? 'agent_id' then (update_ai_run.fields ->> 'agent_id') else x."agent_id" end,
+    "id" = x."id"
+  where x."id" = v_run."id"
+  returning * into v_run;
+  return jsonb_build_object('id', v_run."id", 'parent_run_id', v_run."parent_run_id", 'actor_kind', v_run."actor_kind", 'actor_id', v_run."actor_id", 'agent_id', v_run."agent_id");
+end;
+$$;
+revoke execute on function "better_supabase"."update_ai_run"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."update_ai_run"(uuid, jsonb) to service_role;
+
+-- Appends one event to a run (the service role only). event holds kind (such
+-- as tool_call, tool_result, error, status or handoff), payload, and
+-- optionally key, agent_id, tool and tool_call_id. The event gets the run's
+-- next sequence; a retry with the same key returns the stored event.
+create or replace function "better_supabase"."record_ai_run_event"(run uuid, event jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_run "better_supabase"."ai_runs";
+  v_row "better_supabase"."ai_run_events";
+  v_seq integer;
+  v_kind text := record_ai_run_event.event ->> 'kind';
+  v_payload jsonb := coalesce(record_ai_run_event.event -> 'payload', '{}'::jsonb);
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  -- The lock on the run orders its events.
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = record_ai_run_event.run for update;
+  if not found then
+    raise exception 'No run %', record_ai_run_event.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  if v_kind is null or v_kind !~ '^[a-z][a-z0-9_.-]{0,99}$' or jsonb_typeof(v_payload) <> 'object' then
+    raise exception 'An event needs a lowercase kind and an object payload' using errcode = '22023', hint = 'AI_RUN_EVENT_INVALID';
+  end if;
+  if record_ai_run_event.event ->> 'key' is not null then
+    select * into v_row from "better_supabase"."ai_run_events" x where x."run_id" = v_run."id" and x."event_key" = record_ai_run_event.event ->> 'key';
+    if found then
+      return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'chat_id', v_row."chat_id", 'seq', v_row."seq", 'kind', v_row."kind", 'event_key', v_row."event_key", 'agent_id', v_row."agent_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'payload', v_row."payload", 'created_at', v_row."created_at");
+    end if;
+  end if;
+  select coalesce(max(x."seq"), 0) + 1 into v_seq from "better_supabase"."ai_run_events" x where x."run_id" = v_run."id";
+  insert into "better_supabase"."ai_run_events" ("run_id", "tenant_id", "chat_id", "owner_id", "seq", "kind", "event_key", "agent_id", "tool", "tool_call_id", "payload")
+  values (
+    v_run."id", v_run."tenant_id", v_run."chat_id", v_run."owner_id", v_seq, v_kind,
+    record_ai_run_event.event ->> 'key', record_ai_run_event.event ->> 'agent_id', record_ai_run_event.event ->> 'tool', record_ai_run_event.event ->> 'tool_call_id',
+    v_payload
+  )
+  returning * into v_row;
+  if v_run."chat_id" is not null then
+    perform "better_supabase"."ai_chat_notify"(v_run."chat_id", null, 'run.event', jsonb_build_object('runId', v_run."id", 'seq', v_row."seq", 'kind', v_row."kind"), false);
+  end if;
+  return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'chat_id', v_row."chat_id", 'seq', v_row."seq", 'kind', v_row."kind", 'event_key', v_row."event_key", 'agent_id', v_row."agent_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'payload', v_row."payload", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."record_ai_run_event"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_ai_run_event"(uuid, jsonb) to service_role;
+
+-- A run's events in sequence order, after the sequence after (exclusive),
+-- at most size (200 by default, 1000 at most).
+create or replace function "better_supabase"."list_ai_run_events"(run uuid, after integer default null, size integer default 200)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_run "better_supabase"."ai_runs";
+begin
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = list_ai_run_events.run;
+  if not found or not (
+    coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
+    or v_run."owner_id" = (select auth.uid())
+    or (v_run."chat_id" is not null and "better_supabase"."ai_chat_can_read"(v_run."chat_id"))
+  ) then
+    raise exception 'No run %', list_ai_run_events.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'run_id', y."run_id", 'chat_id', y."chat_id", 'seq', y."seq", 'kind', y."kind", 'event_key', y."event_key", 'agent_id', y."agent_id", 'tool', y."tool", 'tool_call_id', y."tool_call_id", 'payload', y."payload", 'created_at', y."created_at") order by y."seq"), '[]'::jsonb)
+    from (
+      select * from "better_supabase"."ai_run_events" x
+      where x."run_id" = v_run."id"
+        and (list_ai_run_events.after is null or x."seq" > list_ai_run_events.after)
+      order by x."seq"
+      limit least(greatest(coalesce(list_ai_run_events.size, 200), 1), 1000)
+    ) y
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_ai_run_events"(uuid, integer, integer) from public, anon;
+grant execute on function "better_supabase"."list_ai_run_events"(uuid, integer, integer) to authenticated, service_role;
+
+-- Records that the run's agent handed it to another agent (the service role
+-- only): handoff holds to_agent_id, and optionally from_agent_id (the run's
+-- agent by default), reason and metadata. The run's agent becomes the target,
+-- and a handoff event takes the next sequence.
+create or replace function "better_supabase"."record_ai_run_handoff"(run uuid, handoff jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_run "better_supabase"."ai_runs";
+  v_row "better_supabase"."ai_run_handoffs";
+  v_from text;
+  v_metadata jsonb := coalesce(record_ai_run_handoff.handoff -> 'metadata', '{}'::jsonb);
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = record_ai_run_handoff.run;
+  if not found then
+    raise exception 'No run %', record_ai_run_handoff.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  v_from := coalesce(record_ai_run_handoff.handoff ->> 'from_agent_id', v_run."agent_id");
+  if nullif(record_ai_run_handoff.handoff ->> 'to_agent_id', '') is null or jsonb_typeof(v_metadata) <> 'object'
+    or record_ai_run_handoff.handoff ->> 'to_agent_id' is not distinct from v_from then
+    raise exception 'A handoff needs a to_agent_id other than the agent handing over, and an object metadata' using errcode = '22023', hint = 'AI_RUN_HANDOFF_INVALID';
+  end if;
+  insert into "better_supabase"."ai_run_handoffs" ("run_id", "tenant_id", "owner_id", "from_agent_id", "to_agent_id", "reason", "metadata")
+  values (
+    v_run."id", v_run."tenant_id", v_run."owner_id", v_from,
+    record_ai_run_handoff.handoff ->> 'to_agent_id', record_ai_run_handoff.handoff ->> 'reason', v_metadata
+  )
+  returning * into v_row;
+  update "better_supabase"."ai_runs" x set "agent_id" = v_row."to_agent_id" where x."id" = v_run."id";
+  perform "better_supabase"."record_ai_run_event"(v_run."id", jsonb_build_object(
+    'kind', 'handoff', 'agent_id', v_from,
+    'payload', jsonb_build_object('handoffId', v_row."id", 'fromAgentId', v_from, 'toAgentId', v_row."to_agent_id")
+  ));
+  return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'from_agent_id', v_row."from_agent_id", 'to_agent_id', v_row."to_agent_id", 'reason', v_row."reason", 'metadata', v_row."metadata", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."record_ai_run_handoff"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_ai_run_handoff"(uuid, jsonb) to service_role;
+
+-- A run's handoffs, oldest first.
+create or replace function "better_supabase"."list_ai_run_handoffs"(run uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_run "better_supabase"."ai_runs";
+begin
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = list_ai_run_handoffs.run;
+  if not found or not (
+    coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
+    or v_run."owner_id" = (select auth.uid())
+    or (v_run."chat_id" is not null and "better_supabase"."ai_chat_can_read"(v_run."chat_id"))
+  ) then
+    raise exception 'No run %', list_ai_run_handoffs.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'run_id', x."run_id", 'from_agent_id', x."from_agent_id", 'to_agent_id', x."to_agent_id", 'reason', x."reason", 'metadata', x."metadata", 'created_at', x."created_at") order by x."created_at", x."id"), '[]'::jsonb)
+    from "better_supabase"."ai_run_handoffs" x where x."run_id" = v_run."id"
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_ai_run_handoffs"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_ai_run_handoffs"(uuid) to authenticated, service_role;
+
 -- A chat's readers join ai-chat:{chatId}; each user joins
 -- ai-chats:{userId} for their sidebar. Payloads carry ids only.
 create policy bsb_ai_chat_receive on realtime.messages
@@ -7180,6 +7782,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."ai_tool_approvals" a
 create policy bsb_tenant_scope_delete on "better_supabase"."ai_tool_approvals" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."ai_run_events" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("owner_id" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_run_events" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."ai_run_events" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_run_events" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."ai_run_handoffs" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("owner_id" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_run_handoffs" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."ai_run_handoffs" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_run_handoffs" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."ai_sandboxes" as restrictive
   for select to public
   using (
@@ -7241,7 +7875,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@8 managed
--- @bsb-hash sha256:36e59cbcdaf2ba46484c6c08b93788739a16da9976eda0782a1af36b15cd1b9b
+-- @bsb-hash sha256:001f9293f636b2307764c5efdd1a0c232dadc2577e44b04716ddd7ff23fadc98
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7416,6 +8050,10 @@ create table "app_private"."ai_runs" (
   "reasoning_tokens" bigint constraint bsb_ai_runs_reasoning_tokens_check check ("reasoning_tokens" >= 0),
   "cost_micro_usd" bigint constraint bsb_ai_runs_cost_micro_usd_check check ("cost_micro_usd" >= 0),
   "error" text,
+  "parent_run_id" uuid references "app_private"."ai_runs" ("id") on delete set null,
+  "actor_kind" text constraint bsb_ai_runs_actor_kind_check check ("actor_kind" in ('user', 'agent', 'service', 'workflow', 'schedule')),
+  "actor_id" text constraint bsb_ai_runs_actor_id_check check (length("actor_id") <= 200),
+  "agent_id" text constraint bsb_ai_runs_agent_id_check check (length("agent_id") <= 200),
   "started_at" timestamptz not null default now(),
   "ended_at" timestamptz
 );
@@ -7424,6 +8062,8 @@ create index ai_runs_owner_idx on "app_private"."ai_runs" ("owner_id");
 create index ai_runs_tenant_idx on "app_private"."ai_runs" ("tenant_id", "started_at" desc);
 create index ai_runs_generation_idx on "app_private"."ai_runs" ("provider_generation_id") where "provider_generation_id" is not null;
 create index ai_runs_external_idx on "app_private"."ai_runs" ("engine", "external_run_id") where "external_run_id" is not null;
+create index ai_runs_parent_idx on "app_private"."ai_runs" ("parent_run_id") where "parent_run_id" is not null;
+create index ai_runs_agent_idx on "app_private"."ai_runs" ("agent_id", "started_at" desc) where "agent_id" is not null;
 alter table "app_private"."ai_runs" enable row level security;
 revoke all on "app_private"."ai_runs" from public, anon, authenticated;
 grant all on "app_private"."ai_runs" to service_role;
@@ -7703,6 +8343,62 @@ grant all on "app_private"."ai_harness_sessions" to service_role;
 -- Resume state can carry harness credentials and sandbox ids, so only the
 -- service role reads it, through get_ai_harness_session.
 
+
+-- What a run did, in order: tool calls, their results, errors, status
+-- changes and handoffs, one row per event with a sequence per run. Only the
+-- server records events; event_key makes a retried record a no-op.
+create table "app_private"."ai_run_events" (
+  "id" uuid primary key default gen_random_uuid(),
+  "run_id" uuid not null references "app_private"."ai_runs" ("id") on delete cascade,
+  "tenant_id" uuid,
+  "chat_id" uuid references "app_private"."ai_chats" ("id") on delete set null,
+  "owner_id" uuid not null,
+  "seq" integer not null constraint bsb_ai_run_events_seq_check check ("seq" > 0),
+  "kind" text not null constraint bsb_ai_run_events_kind_check check ("kind" ~ '^[a-z][a-z0-9_.-]{0,99}$'),
+  "event_key" text constraint bsb_ai_run_events_event_key_check check (length("event_key") >= 1 and length("event_key") <= 200),
+  "agent_id" text constraint bsb_ai_run_events_agent_id_check check (length("agent_id") <= 200),
+  "tool" text constraint bsb_ai_run_events_tool_check check (length("tool") <= 200),
+  "tool_call_id" text constraint bsb_ai_run_events_tool_call_id_check check (length("tool_call_id") <= 200),
+  "payload" jsonb not null default '{}' constraint bsb_ai_run_events_payload_check check (jsonb_typeof("payload") = 'object'),
+  "created_at" timestamptz not null default now(),
+  unique ("run_id", "seq")
+);
+create unique index ai_run_events_key_idx on "app_private"."ai_run_events" ("run_id", "event_key") where "event_key" is not null;
+create index ai_run_events_owner_idx on "app_private"."ai_run_events" ("owner_id");
+create index ai_run_events_tenant_idx on "app_private"."ai_run_events" ("tenant_id", "created_at" desc);
+create index ai_run_events_chat_idx on "app_private"."ai_run_events" ("chat_id");
+create index ai_run_events_tool_call_idx on "app_private"."ai_run_events" ("run_id", "tool_call_id");
+alter table "app_private"."ai_run_events" enable row level security;
+revoke all on "app_private"."ai_run_events" from public, anon, authenticated;
+grant all on "app_private"."ai_run_events" to service_role;
+grant select on "app_private"."ai_run_events" to authenticated;
+create policy bsb_ai_run_events_owner_read on "app_private"."ai_run_events"
+  for select to authenticated
+  using ("owner_id" = (select auth.uid()));
+
+-- An agent handing a run over to another agent. record_ai_run_handoff also
+-- records a handoff event, so the handoff has its place in the run's order.
+create table "app_private"."ai_run_handoffs" (
+  "id" uuid primary key default gen_random_uuid(),
+  "run_id" uuid not null references "app_private"."ai_runs" ("id") on delete cascade,
+  "tenant_id" uuid,
+  "owner_id" uuid not null,
+  "from_agent_id" text constraint bsb_ai_run_handoffs_from_agent_id_check check (length("from_agent_id") <= 200),
+  "to_agent_id" text not null constraint bsb_ai_run_handoffs_to_agent_id_check check (length("to_agent_id") >= 1 and length("to_agent_id") <= 200),
+  "reason" text constraint bsb_ai_run_handoffs_reason_check check (length("reason") <= 2000),
+  "metadata" jsonb not null default '{}' constraint bsb_ai_run_handoffs_metadata_check check (jsonb_typeof("metadata") = 'object'),
+  "created_at" timestamptz not null default now()
+);
+create index ai_run_handoffs_run_idx on "app_private"."ai_run_handoffs" ("run_id", "created_at");
+create index ai_run_handoffs_owner_idx on "app_private"."ai_run_handoffs" ("owner_id");
+create index ai_run_handoffs_tenant_idx on "app_private"."ai_run_handoffs" ("tenant_id", "created_at" desc);
+alter table "app_private"."ai_run_handoffs" enable row level security;
+revoke all on "app_private"."ai_run_handoffs" from public, anon, authenticated;
+grant all on "app_private"."ai_run_handoffs" to service_role;
+grant select on "app_private"."ai_run_handoffs" to authenticated;
+create policy bsb_ai_run_handoffs_owner_read on "app_private"."ai_run_handoffs"
+  for select to authenticated
+  using ("owner_id" = (select auth.uid()));
 
 -- Whether the caller may read a chat: its owner, the service role, a member
 -- with 'ai_chat.read' when the chat is visible to the organization, or someone
@@ -10307,7 +11003,7 @@ begin
   ) then
     raise exception 'No run %', get_ai_run.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
   end if;
-  return jsonb_build_object('id', v_run."id", 'chat_id', v_run."chat_id", 'owner_id', v_run."owner_id", 'assistant_message_id', v_run."assistant_message_id", 'stream_id', v_run."stream_id", 'engine', v_run."engine", 'external_run_id', v_run."external_run_id", 'organization_id', v_run."tenant_id", 'model', v_run."model", 'status', v_run."status", 'usage', v_run."usage", 'provider', v_run."provider", 'response_model', v_run."response_model", 'finish_reason', v_run."finish_reason", 'input_tokens', v_run."input_tokens", 'output_tokens', v_run."output_tokens", 'cache_read_tokens', v_run."cache_read_tokens", 'cache_write_tokens', v_run."cache_write_tokens", 'reasoning_tokens', v_run."reasoning_tokens", 'cost_micro_usd', v_run."cost_micro_usd", 'error', v_run."error", 'started_at', v_run."started_at", 'ended_at', v_run."ended_at");
+  return jsonb_build_object('id', v_run."id", 'chat_id', v_run."chat_id", 'owner_id', v_run."owner_id", 'assistant_message_id', v_run."assistant_message_id", 'stream_id', v_run."stream_id", 'engine', v_run."engine", 'external_run_id', v_run."external_run_id", 'organization_id', v_run."tenant_id", 'model', v_run."model", 'status', v_run."status", 'usage', v_run."usage", 'provider', v_run."provider", 'response_model', v_run."response_model", 'finish_reason', v_run."finish_reason", 'input_tokens', v_run."input_tokens", 'output_tokens', v_run."output_tokens", 'cache_read_tokens', v_run."cache_read_tokens", 'cache_write_tokens', v_run."cache_write_tokens", 'reasoning_tokens', v_run."reasoning_tokens", 'cost_micro_usd', v_run."cost_micro_usd", 'error', v_run."error", 'started_at', v_run."started_at", 'ended_at', v_run."ended_at", 'parent_run_id', v_run."parent_run_id", 'actor_kind', v_run."actor_kind", 'actor_id', v_run."actor_id", 'agent_id', v_run."agent_id");
 end;
 $$;
 revoke execute on function "app_private"."get_ai_run"(uuid) from public, anon;
@@ -10327,7 +11023,7 @@ begin
     raise exception 'No chat %', list_ai_runs.chat using errcode = 'P0002', hint = 'AI_CHAT_NOT_FOUND';
   end if;
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'chat_id', y."chat_id", 'owner_id', y."owner_id", 'assistant_message_id', y."assistant_message_id", 'stream_id', y."stream_id", 'engine', y."engine", 'external_run_id', y."external_run_id", 'organization_id', y."tenant_id", 'model', y."model", 'status', y."status", 'usage', y."usage", 'provider', y."provider", 'response_model', y."response_model", 'finish_reason', y."finish_reason", 'input_tokens', y."input_tokens", 'output_tokens', y."output_tokens", 'cache_read_tokens', y."cache_read_tokens", 'cache_write_tokens', y."cache_write_tokens", 'reasoning_tokens', y."reasoning_tokens", 'cost_micro_usd', y."cost_micro_usd", 'error', y."error", 'started_at', y."started_at", 'ended_at', y."ended_at") order by y."started_at" desc), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'chat_id', y."chat_id", 'owner_id', y."owner_id", 'assistant_message_id', y."assistant_message_id", 'stream_id', y."stream_id", 'engine', y."engine", 'external_run_id', y."external_run_id", 'organization_id', y."tenant_id", 'model', y."model", 'status', y."status", 'usage', y."usage", 'provider', y."provider", 'response_model', y."response_model", 'finish_reason', y."finish_reason", 'input_tokens', y."input_tokens", 'output_tokens', y."output_tokens", 'cache_read_tokens', y."cache_read_tokens", 'cache_write_tokens', y."cache_write_tokens", 'reasoning_tokens', y."reasoning_tokens", 'cost_micro_usd', y."cost_micro_usd", 'error', y."error", 'started_at', y."started_at", 'ended_at', y."ended_at", 'parent_run_id', y."parent_run_id", 'actor_kind', y."actor_kind", 'actor_id', y."actor_id", 'agent_id', y."agent_id") order by y."started_at" desc), '[]'::jsonb)
     from (
       select * from "app_private"."ai_runs" x
       where (
@@ -10760,6 +11456,229 @@ $$;
 revoke execute on function "app_private"."unlock_ai_harness_session"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "app_private"."unlock_ai_harness_session"(uuid, text, text) to service_role;
 
+-- Sets a run's parent run (a run an agent started from another), who started
+-- it (actor_kind and actor_id) and the agent that runs it (agent_id), the
+-- service role only. A key left out of fields keeps its value; null clears it.
+create or replace function "app_private"."update_ai_run"(run uuid, fields jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_run "app_private"."ai_runs";
+  v_parent "app_private"."ai_runs";
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  select * into v_run from "app_private"."ai_runs" x where x."id" = update_ai_run.run for update;
+  if not found then
+    raise exception 'No run %', update_ai_run.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  if jsonb_typeof(update_ai_run.fields) is distinct from 'object' then
+    raise exception 'fields must be an object' using errcode = '22023', hint = 'AI_RUN_INVALID';
+  end if;
+  if update_ai_run.fields ->> 'parent_run_id' is not null then
+    select * into v_parent from "app_private"."ai_runs" x where x."id" = (update_ai_run.fields ->> 'parent_run_id')::uuid;
+    if not found then
+      raise exception 'No run %', update_ai_run.fields ->> 'parent_run_id' using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+    end if;
+    if v_parent."tenant_id" is distinct from v_run."tenant_id" then
+      raise exception 'A parent run belongs to the run''s organization' using errcode = '22023', hint = 'AI_RUN_INVALID';
+    end if;
+    if exists (
+      with recursive up (id, parent, depth) as (
+        select v_parent."id", v_parent."parent_run_id", 1
+        union all
+        select x."id", x."parent_run_id", up.depth + 1
+        from "app_private"."ai_runs" x join up on x."id" = up.parent
+        where up.depth < 100
+      )
+      select 1 from up where up.id = v_run."id"
+    ) then
+      raise exception 'A run can''t be its own ancestor' using errcode = '22023', hint = 'AI_RUN_INVALID';
+    end if;
+  end if;
+  if update_ai_run.fields ->> 'actor_kind' is not null and update_ai_run.fields ->> 'actor_kind' not in ('user', 'agent', 'service', 'workflow', 'schedule') then
+    raise exception 'An actor kind is user, agent, service, workflow or schedule, not %', update_ai_run.fields ->> 'actor_kind' using errcode = '22023', hint = 'AI_RUN_INVALID';
+  end if;
+  update "app_private"."ai_runs" x set
+    "parent_run_id" = case when update_ai_run.fields ? 'parent_run_id' then (update_ai_run.fields ->> 'parent_run_id')::uuid else x."parent_run_id" end,
+    "actor_kind" = case when update_ai_run.fields ? 'actor_kind' then (update_ai_run.fields ->> 'actor_kind') else x."actor_kind" end,
+    "actor_id" = case when update_ai_run.fields ? 'actor_id' then (update_ai_run.fields ->> 'actor_id') else x."actor_id" end,
+    "agent_id" = case when update_ai_run.fields ? 'agent_id' then (update_ai_run.fields ->> 'agent_id') else x."agent_id" end,
+    "id" = x."id"
+  where x."id" = v_run."id"
+  returning * into v_run;
+  return jsonb_build_object('id', v_run."id", 'parent_run_id', v_run."parent_run_id", 'actor_kind', v_run."actor_kind", 'actor_id', v_run."actor_id", 'agent_id', v_run."agent_id");
+end;
+$$;
+revoke execute on function "app_private"."update_ai_run"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "app_private"."update_ai_run"(uuid, jsonb) to service_role;
+
+-- Appends one event to a run (the service role only). event holds kind (such
+-- as tool_call, tool_result, error, status or handoff), payload, and
+-- optionally key, agent_id, tool and tool_call_id. The event gets the run's
+-- next sequence; a retry with the same key returns the stored event.
+create or replace function "app_private"."record_ai_run_event"(run uuid, event jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_run "app_private"."ai_runs";
+  v_row "app_private"."ai_run_events";
+  v_seq integer;
+  v_kind text := record_ai_run_event.event ->> 'kind';
+  v_payload jsonb := coalesce(record_ai_run_event.event -> 'payload', '{}'::jsonb);
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  -- The lock on the run orders its events.
+  select * into v_run from "app_private"."ai_runs" x where x."id" = record_ai_run_event.run for update;
+  if not found then
+    raise exception 'No run %', record_ai_run_event.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  if v_kind is null or v_kind !~ '^[a-z][a-z0-9_.-]{0,99}$' or jsonb_typeof(v_payload) <> 'object' then
+    raise exception 'An event needs a lowercase kind and an object payload' using errcode = '22023', hint = 'AI_RUN_EVENT_INVALID';
+  end if;
+  if record_ai_run_event.event ->> 'key' is not null then
+    select * into v_row from "app_private"."ai_run_events" x where x."run_id" = v_run."id" and x."event_key" = record_ai_run_event.event ->> 'key';
+    if found then
+      return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'chat_id', v_row."chat_id", 'seq', v_row."seq", 'kind', v_row."kind", 'event_key', v_row."event_key", 'agent_id', v_row."agent_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'payload', v_row."payload", 'created_at', v_row."created_at");
+    end if;
+  end if;
+  select coalesce(max(x."seq"), 0) + 1 into v_seq from "app_private"."ai_run_events" x where x."run_id" = v_run."id";
+  insert into "app_private"."ai_run_events" ("run_id", "tenant_id", "chat_id", "owner_id", "seq", "kind", "event_key", "agent_id", "tool", "tool_call_id", "payload")
+  values (
+    v_run."id", v_run."tenant_id", v_run."chat_id", v_run."owner_id", v_seq, v_kind,
+    record_ai_run_event.event ->> 'key', record_ai_run_event.event ->> 'agent_id', record_ai_run_event.event ->> 'tool', record_ai_run_event.event ->> 'tool_call_id',
+    v_payload
+  )
+  returning * into v_row;
+  if v_run."chat_id" is not null then
+    perform "app_private"."ai_chat_notify"(v_run."chat_id", null, 'run.event', jsonb_build_object('runId', v_run."id", 'seq', v_row."seq", 'kind', v_row."kind"), false);
+  end if;
+  return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'chat_id', v_row."chat_id", 'seq', v_row."seq", 'kind', v_row."kind", 'event_key', v_row."event_key", 'agent_id', v_row."agent_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'payload', v_row."payload", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "app_private"."record_ai_run_event"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "app_private"."record_ai_run_event"(uuid, jsonb) to service_role;
+
+-- A run's events in sequence order, after the sequence after (exclusive),
+-- at most size (200 by default, 1000 at most).
+create or replace function "app_private"."list_ai_run_events"(run uuid, after integer default null, size integer default 200)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_run "app_private"."ai_runs";
+begin
+  select * into v_run from "app_private"."ai_runs" x where x."id" = list_ai_run_events.run;
+  if not found or not (
+    coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
+    or v_run."owner_id" = (select auth.uid())
+    or (v_run."chat_id" is not null and "app_private"."ai_chat_can_read"(v_run."chat_id"))
+  ) then
+    raise exception 'No run %', list_ai_run_events.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'run_id', y."run_id", 'chat_id', y."chat_id", 'seq', y."seq", 'kind', y."kind", 'event_key', y."event_key", 'agent_id', y."agent_id", 'tool', y."tool", 'tool_call_id', y."tool_call_id", 'payload', y."payload", 'created_at', y."created_at") order by y."seq"), '[]'::jsonb)
+    from (
+      select * from "app_private"."ai_run_events" x
+      where x."run_id" = v_run."id"
+        and (list_ai_run_events.after is null or x."seq" > list_ai_run_events.after)
+      order by x."seq"
+      limit least(greatest(coalesce(list_ai_run_events.size, 200), 1), 1000)
+    ) y
+  );
+end;
+$$;
+revoke execute on function "app_private"."list_ai_run_events"(uuid, integer, integer) from public, anon;
+grant execute on function "app_private"."list_ai_run_events"(uuid, integer, integer) to authenticated, service_role;
+
+-- Records that the run's agent handed it to another agent (the service role
+-- only): handoff holds to_agent_id, and optionally from_agent_id (the run's
+-- agent by default), reason and metadata. The run's agent becomes the target,
+-- and a handoff event takes the next sequence.
+create or replace function "app_private"."record_ai_run_handoff"(run uuid, handoff jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_run "app_private"."ai_runs";
+  v_row "app_private"."ai_run_handoffs";
+  v_from text;
+  v_metadata jsonb := coalesce(record_ai_run_handoff.handoff -> 'metadata', '{}'::jsonb);
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  select * into v_run from "app_private"."ai_runs" x where x."id" = record_ai_run_handoff.run;
+  if not found then
+    raise exception 'No run %', record_ai_run_handoff.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  v_from := coalesce(record_ai_run_handoff.handoff ->> 'from_agent_id', v_run."agent_id");
+  if nullif(record_ai_run_handoff.handoff ->> 'to_agent_id', '') is null or jsonb_typeof(v_metadata) <> 'object'
+    or record_ai_run_handoff.handoff ->> 'to_agent_id' is not distinct from v_from then
+    raise exception 'A handoff needs a to_agent_id other than the agent handing over, and an object metadata' using errcode = '22023', hint = 'AI_RUN_HANDOFF_INVALID';
+  end if;
+  insert into "app_private"."ai_run_handoffs" ("run_id", "tenant_id", "owner_id", "from_agent_id", "to_agent_id", "reason", "metadata")
+  values (
+    v_run."id", v_run."tenant_id", v_run."owner_id", v_from,
+    record_ai_run_handoff.handoff ->> 'to_agent_id', record_ai_run_handoff.handoff ->> 'reason', v_metadata
+  )
+  returning * into v_row;
+  update "app_private"."ai_runs" x set "agent_id" = v_row."to_agent_id" where x."id" = v_run."id";
+  perform "app_private"."record_ai_run_event"(v_run."id", jsonb_build_object(
+    'kind', 'handoff', 'agent_id', v_from,
+    'payload', jsonb_build_object('handoffId', v_row."id", 'fromAgentId', v_from, 'toAgentId', v_row."to_agent_id")
+  ));
+  return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'from_agent_id', v_row."from_agent_id", 'to_agent_id', v_row."to_agent_id", 'reason', v_row."reason", 'metadata', v_row."metadata", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "app_private"."record_ai_run_handoff"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "app_private"."record_ai_run_handoff"(uuid, jsonb) to service_role;
+
+-- A run's handoffs, oldest first.
+create or replace function "app_private"."list_ai_run_handoffs"(run uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_run "app_private"."ai_runs";
+begin
+  select * into v_run from "app_private"."ai_runs" x where x."id" = list_ai_run_handoffs.run;
+  if not found or not (
+    coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
+    or v_run."owner_id" = (select auth.uid())
+    or (v_run."chat_id" is not null and "app_private"."ai_chat_can_read"(v_run."chat_id"))
+  ) then
+    raise exception 'No run %', list_ai_run_handoffs.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'run_id', x."run_id", 'from_agent_id', x."from_agent_id", 'to_agent_id', x."to_agent_id", 'reason', x."reason", 'metadata', x."metadata", 'created_at', x."created_at") order by x."created_at", x."id"), '[]'::jsonb)
+    from "app_private"."ai_run_handoffs" x where x."run_id" = v_run."id"
+  );
+end;
+$$;
+revoke execute on function "app_private"."list_ai_run_handoffs"(uuid) from public, anon;
+grant execute on function "app_private"."list_ai_run_handoffs"(uuid) to authenticated, service_role;
+
 -- A chat's readers join ai-chat:{chatId}; each user joins
 -- ai-chats:{userId} for their sidebar. Payloads carry ids only.
 create policy bsb_ai_chat_receive on realtime.messages
@@ -10842,6 +11761,38 @@ create policy bsb_tenant_scope_update on "app_private"."ai_tool_approvals" as re
 create policy bsb_tenant_scope_delete on "app_private"."ai_tool_approvals" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."ai_run_events" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("owner_id" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."ai_run_events" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."ai_run_events" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."ai_run_events" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "app_private"."ai_run_handoffs" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("owner_id" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "app_private"."ai_run_handoffs" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "app_private"."ai_run_handoffs" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "app_private"."ai_run_handoffs" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "app_private"."ai_sandboxes" as restrictive
   for select to public
   using (
@@ -10899,7 +11850,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@8 managed
--- @bsb-hash sha256:06078cda240b5d6df3fe4c3308df8217ce8fc1dd17d64567fd69d0c0922eea20
+-- @bsb-hash sha256:933bb4c1b1b0831bc33d013568544163b741ed2f40d8d725bda5ab3b4f31df30
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11069,6 +12020,10 @@ create table "better_supabase"."ai_runs" (
   "reasoning_tokens" bigint constraint bsb_ai_runs_reasoning_tokens_check check ("reasoning_tokens" >= 0),
   "cost_micro_usd" bigint constraint bsb_ai_runs_cost_micro_usd_check check ("cost_micro_usd" >= 0),
   "error" text,
+  "parent_run_id" uuid references "better_supabase"."ai_runs" ("id") on delete set null,
+  "actor_kind" text constraint bsb_ai_runs_actor_kind_check check ("actor_kind" in ('user', 'agent', 'service', 'workflow', 'schedule')),
+  "actor_id" text constraint bsb_ai_runs_actor_id_check check (length("actor_id") <= 200),
+  "agent_id" text constraint bsb_ai_runs_agent_id_check check (length("agent_id") <= 200),
   "started_at" timestamptz not null default now(),
   "ended_at" timestamptz
 );
@@ -11077,6 +12032,8 @@ create index ai_runs_owner_idx on "better_supabase"."ai_runs" ("owner_id");
 create index ai_runs_tenant_idx on "better_supabase"."ai_runs" ("tenant_id", "started_at" desc);
 create index ai_runs_generation_idx on "better_supabase"."ai_runs" ("provider_generation_id") where "provider_generation_id" is not null;
 create index ai_runs_external_idx on "better_supabase"."ai_runs" ("engine", "external_run_id") where "external_run_id" is not null;
+create index ai_runs_parent_idx on "better_supabase"."ai_runs" ("parent_run_id") where "parent_run_id" is not null;
+create index ai_runs_agent_idx on "better_supabase"."ai_runs" ("agent_id", "started_at" desc) where "agent_id" is not null;
 alter table "better_supabase"."ai_runs" enable row level security;
 revoke all on "better_supabase"."ai_runs" from public, anon, authenticated;
 grant all on "better_supabase"."ai_runs" to service_role;
@@ -11356,6 +12313,62 @@ grant all on "better_supabase"."ai_harness_sessions" to service_role;
 -- Resume state can carry harness credentials and sandbox ids, so only the
 -- service role reads it, through get_ai_harness_session.
 
+
+-- What a run did, in order: tool calls, their results, errors, status
+-- changes and handoffs, one row per event with a sequence per run. Only the
+-- server records events; event_key makes a retried record a no-op.
+create table "better_supabase"."ai_run_events" (
+  "id" uuid primary key default gen_random_uuid(),
+  "run_id" uuid not null references "better_supabase"."ai_runs" ("id") on delete cascade,
+  "tenant_id" uuid,
+  "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete set null,
+  "owner_id" uuid not null,
+  "seq" integer not null constraint bsb_ai_run_events_seq_check check ("seq" > 0),
+  "kind" text not null constraint bsb_ai_run_events_kind_check check ("kind" ~ '^[a-z][a-z0-9_.-]{0,99}$'),
+  "event_key" text constraint bsb_ai_run_events_event_key_check check (length("event_key") >= 1 and length("event_key") <= 200),
+  "agent_id" text constraint bsb_ai_run_events_agent_id_check check (length("agent_id") <= 200),
+  "tool" text constraint bsb_ai_run_events_tool_check check (length("tool") <= 200),
+  "tool_call_id" text constraint bsb_ai_run_events_tool_call_id_check check (length("tool_call_id") <= 200),
+  "payload" jsonb not null default '{}' constraint bsb_ai_run_events_payload_check check (jsonb_typeof("payload") = 'object'),
+  "created_at" timestamptz not null default now(),
+  unique ("run_id", "seq")
+);
+create unique index ai_run_events_key_idx on "better_supabase"."ai_run_events" ("run_id", "event_key") where "event_key" is not null;
+create index ai_run_events_owner_idx on "better_supabase"."ai_run_events" ("owner_id");
+create index ai_run_events_tenant_idx on "better_supabase"."ai_run_events" ("tenant_id", "created_at" desc);
+create index ai_run_events_chat_idx on "better_supabase"."ai_run_events" ("chat_id");
+create index ai_run_events_tool_call_idx on "better_supabase"."ai_run_events" ("run_id", "tool_call_id");
+alter table "better_supabase"."ai_run_events" enable row level security;
+revoke all on "better_supabase"."ai_run_events" from public, anon, authenticated;
+grant all on "better_supabase"."ai_run_events" to service_role;
+grant select on "better_supabase"."ai_run_events" to authenticated;
+create policy bsb_ai_run_events_owner_read on "better_supabase"."ai_run_events"
+  for select to authenticated
+  using ("owner_id" = (select auth.uid()));
+
+-- An agent handing a run over to another agent. record_ai_run_handoff also
+-- records a handoff event, so the handoff has its place in the run's order.
+create table "better_supabase"."ai_run_handoffs" (
+  "id" uuid primary key default gen_random_uuid(),
+  "run_id" uuid not null references "better_supabase"."ai_runs" ("id") on delete cascade,
+  "tenant_id" uuid,
+  "owner_id" uuid not null,
+  "from_agent_id" text constraint bsb_ai_run_handoffs_from_agent_id_check check (length("from_agent_id") <= 200),
+  "to_agent_id" text not null constraint bsb_ai_run_handoffs_to_agent_id_check check (length("to_agent_id") >= 1 and length("to_agent_id") <= 200),
+  "reason" text constraint bsb_ai_run_handoffs_reason_check check (length("reason") <= 2000),
+  "metadata" jsonb not null default '{}' constraint bsb_ai_run_handoffs_metadata_check check (jsonb_typeof("metadata") = 'object'),
+  "created_at" timestamptz not null default now()
+);
+create index ai_run_handoffs_run_idx on "better_supabase"."ai_run_handoffs" ("run_id", "created_at");
+create index ai_run_handoffs_owner_idx on "better_supabase"."ai_run_handoffs" ("owner_id");
+create index ai_run_handoffs_tenant_idx on "better_supabase"."ai_run_handoffs" ("tenant_id", "created_at" desc);
+alter table "better_supabase"."ai_run_handoffs" enable row level security;
+revoke all on "better_supabase"."ai_run_handoffs" from public, anon, authenticated;
+grant all on "better_supabase"."ai_run_handoffs" to service_role;
+grant select on "better_supabase"."ai_run_handoffs" to authenticated;
+create policy bsb_ai_run_handoffs_owner_read on "better_supabase"."ai_run_handoffs"
+  for select to authenticated
+  using ("owner_id" = (select auth.uid()));
 
 -- Whether the caller may read a chat: its owner, the service role, a member
 -- with 'ai_chat.read' when the chat is visible to the organization, or someone
@@ -13960,7 +14973,7 @@ begin
   ) then
     raise exception 'No run %', get_ai_run.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
   end if;
-  return jsonb_build_object('id', v_run."id", 'chat_id', v_run."chat_id", 'owner_id', v_run."owner_id", 'assistant_message_id', v_run."assistant_message_id", 'stream_id', v_run."stream_id", 'engine', v_run."engine", 'external_run_id', v_run."external_run_id", 'organization_id', v_run."tenant_id", 'model', v_run."model", 'status', v_run."status", 'usage', v_run."usage", 'provider', v_run."provider", 'response_model', v_run."response_model", 'finish_reason', v_run."finish_reason", 'input_tokens', v_run."input_tokens", 'output_tokens', v_run."output_tokens", 'cache_read_tokens', v_run."cache_read_tokens", 'cache_write_tokens', v_run."cache_write_tokens", 'reasoning_tokens', v_run."reasoning_tokens", 'cost_micro_usd', v_run."cost_micro_usd", 'error', v_run."error", 'started_at', v_run."started_at", 'ended_at', v_run."ended_at");
+  return jsonb_build_object('id', v_run."id", 'chat_id', v_run."chat_id", 'owner_id', v_run."owner_id", 'assistant_message_id', v_run."assistant_message_id", 'stream_id', v_run."stream_id", 'engine', v_run."engine", 'external_run_id', v_run."external_run_id", 'organization_id', v_run."tenant_id", 'model', v_run."model", 'status', v_run."status", 'usage', v_run."usage", 'provider', v_run."provider", 'response_model', v_run."response_model", 'finish_reason', v_run."finish_reason", 'input_tokens', v_run."input_tokens", 'output_tokens', v_run."output_tokens", 'cache_read_tokens', v_run."cache_read_tokens", 'cache_write_tokens', v_run."cache_write_tokens", 'reasoning_tokens', v_run."reasoning_tokens", 'cost_micro_usd', v_run."cost_micro_usd", 'error', v_run."error", 'started_at', v_run."started_at", 'ended_at', v_run."ended_at", 'parent_run_id', v_run."parent_run_id", 'actor_kind', v_run."actor_kind", 'actor_id', v_run."actor_id", 'agent_id', v_run."agent_id");
 end;
 $$;
 revoke execute on function "better_supabase"."get_ai_run"(uuid) from public, anon;
@@ -13980,7 +14993,7 @@ begin
     raise exception 'No chat %', list_ai_runs.chat using errcode = 'P0002', hint = 'AI_CHAT_NOT_FOUND';
   end if;
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'chat_id', y."chat_id", 'owner_id', y."owner_id", 'assistant_message_id', y."assistant_message_id", 'stream_id', y."stream_id", 'engine', y."engine", 'external_run_id', y."external_run_id", 'organization_id', y."tenant_id", 'model', y."model", 'status', y."status", 'usage', y."usage", 'provider', y."provider", 'response_model', y."response_model", 'finish_reason', y."finish_reason", 'input_tokens', y."input_tokens", 'output_tokens', y."output_tokens", 'cache_read_tokens', y."cache_read_tokens", 'cache_write_tokens', y."cache_write_tokens", 'reasoning_tokens', y."reasoning_tokens", 'cost_micro_usd', y."cost_micro_usd", 'error', y."error", 'started_at', y."started_at", 'ended_at', y."ended_at") order by y."started_at" desc), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'chat_id', y."chat_id", 'owner_id', y."owner_id", 'assistant_message_id', y."assistant_message_id", 'stream_id', y."stream_id", 'engine', y."engine", 'external_run_id', y."external_run_id", 'organization_id', y."tenant_id", 'model', y."model", 'status', y."status", 'usage', y."usage", 'provider', y."provider", 'response_model', y."response_model", 'finish_reason', y."finish_reason", 'input_tokens', y."input_tokens", 'output_tokens', y."output_tokens", 'cache_read_tokens', y."cache_read_tokens", 'cache_write_tokens', y."cache_write_tokens", 'reasoning_tokens', y."reasoning_tokens", 'cost_micro_usd', y."cost_micro_usd", 'error', y."error", 'started_at', y."started_at", 'ended_at', y."ended_at", 'parent_run_id', y."parent_run_id", 'actor_kind', y."actor_kind", 'actor_id', y."actor_id", 'agent_id', y."agent_id") order by y."started_at" desc), '[]'::jsonb)
     from (
       select * from "better_supabase"."ai_runs" x
       where (
@@ -14413,6 +15426,229 @@ $$;
 revoke execute on function "better_supabase"."unlock_ai_harness_session"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."unlock_ai_harness_session"(uuid, text, text) to service_role;
 
+-- Sets a run's parent run (a run an agent started from another), who started
+-- it (actor_kind and actor_id) and the agent that runs it (agent_id), the
+-- service role only. A key left out of fields keeps its value; null clears it.
+create or replace function "better_supabase"."update_ai_run"(run uuid, fields jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_run "better_supabase"."ai_runs";
+  v_parent "better_supabase"."ai_runs";
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = update_ai_run.run for update;
+  if not found then
+    raise exception 'No run %', update_ai_run.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  if jsonb_typeof(update_ai_run.fields) is distinct from 'object' then
+    raise exception 'fields must be an object' using errcode = '22023', hint = 'AI_RUN_INVALID';
+  end if;
+  if update_ai_run.fields ->> 'parent_run_id' is not null then
+    select * into v_parent from "better_supabase"."ai_runs" x where x."id" = (update_ai_run.fields ->> 'parent_run_id')::uuid;
+    if not found then
+      raise exception 'No run %', update_ai_run.fields ->> 'parent_run_id' using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+    end if;
+    if v_parent."tenant_id" is distinct from v_run."tenant_id" then
+      raise exception 'A parent run belongs to the run''s organization' using errcode = '22023', hint = 'AI_RUN_INVALID';
+    end if;
+    if exists (
+      with recursive up (id, parent, depth) as (
+        select v_parent."id", v_parent."parent_run_id", 1
+        union all
+        select x."id", x."parent_run_id", up.depth + 1
+        from "better_supabase"."ai_runs" x join up on x."id" = up.parent
+        where up.depth < 100
+      )
+      select 1 from up where up.id = v_run."id"
+    ) then
+      raise exception 'A run can''t be its own ancestor' using errcode = '22023', hint = 'AI_RUN_INVALID';
+    end if;
+  end if;
+  if update_ai_run.fields ->> 'actor_kind' is not null and update_ai_run.fields ->> 'actor_kind' not in ('user', 'agent', 'service', 'workflow', 'schedule') then
+    raise exception 'An actor kind is user, agent, service, workflow or schedule, not %', update_ai_run.fields ->> 'actor_kind' using errcode = '22023', hint = 'AI_RUN_INVALID';
+  end if;
+  update "better_supabase"."ai_runs" x set
+    "parent_run_id" = case when update_ai_run.fields ? 'parent_run_id' then (update_ai_run.fields ->> 'parent_run_id')::uuid else x."parent_run_id" end,
+    "actor_kind" = case when update_ai_run.fields ? 'actor_kind' then (update_ai_run.fields ->> 'actor_kind') else x."actor_kind" end,
+    "actor_id" = case when update_ai_run.fields ? 'actor_id' then (update_ai_run.fields ->> 'actor_id') else x."actor_id" end,
+    "agent_id" = case when update_ai_run.fields ? 'agent_id' then (update_ai_run.fields ->> 'agent_id') else x."agent_id" end,
+    "id" = x."id"
+  where x."id" = v_run."id"
+  returning * into v_run;
+  return jsonb_build_object('id', v_run."id", 'parent_run_id', v_run."parent_run_id", 'actor_kind', v_run."actor_kind", 'actor_id', v_run."actor_id", 'agent_id', v_run."agent_id");
+end;
+$$;
+revoke execute on function "better_supabase"."update_ai_run"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."update_ai_run"(uuid, jsonb) to service_role;
+
+-- Appends one event to a run (the service role only). event holds kind (such
+-- as tool_call, tool_result, error, status or handoff), payload, and
+-- optionally key, agent_id, tool and tool_call_id. The event gets the run's
+-- next sequence; a retry with the same key returns the stored event.
+create or replace function "better_supabase"."record_ai_run_event"(run uuid, event jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_run "better_supabase"."ai_runs";
+  v_row "better_supabase"."ai_run_events";
+  v_seq integer;
+  v_kind text := record_ai_run_event.event ->> 'kind';
+  v_payload jsonb := coalesce(record_ai_run_event.event -> 'payload', '{}'::jsonb);
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  -- The lock on the run orders its events.
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = record_ai_run_event.run for update;
+  if not found then
+    raise exception 'No run %', record_ai_run_event.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  if v_kind is null or v_kind !~ '^[a-z][a-z0-9_.-]{0,99}$' or jsonb_typeof(v_payload) <> 'object' then
+    raise exception 'An event needs a lowercase kind and an object payload' using errcode = '22023', hint = 'AI_RUN_EVENT_INVALID';
+  end if;
+  if record_ai_run_event.event ->> 'key' is not null then
+    select * into v_row from "better_supabase"."ai_run_events" x where x."run_id" = v_run."id" and x."event_key" = record_ai_run_event.event ->> 'key';
+    if found then
+      return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'chat_id', v_row."chat_id", 'seq', v_row."seq", 'kind', v_row."kind", 'event_key', v_row."event_key", 'agent_id', v_row."agent_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'payload', v_row."payload", 'created_at', v_row."created_at");
+    end if;
+  end if;
+  select coalesce(max(x."seq"), 0) + 1 into v_seq from "better_supabase"."ai_run_events" x where x."run_id" = v_run."id";
+  insert into "better_supabase"."ai_run_events" ("run_id", "tenant_id", "chat_id", "owner_id", "seq", "kind", "event_key", "agent_id", "tool", "tool_call_id", "payload")
+  values (
+    v_run."id", v_run."tenant_id", v_run."chat_id", v_run."owner_id", v_seq, v_kind,
+    record_ai_run_event.event ->> 'key', record_ai_run_event.event ->> 'agent_id', record_ai_run_event.event ->> 'tool', record_ai_run_event.event ->> 'tool_call_id',
+    v_payload
+  )
+  returning * into v_row;
+  if v_run."chat_id" is not null then
+    perform "better_supabase"."ai_chat_notify"(v_run."chat_id", null, 'run.event', jsonb_build_object('runId', v_run."id", 'seq', v_row."seq", 'kind', v_row."kind"), false);
+  end if;
+  return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'chat_id', v_row."chat_id", 'seq', v_row."seq", 'kind', v_row."kind", 'event_key', v_row."event_key", 'agent_id', v_row."agent_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'payload', v_row."payload", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."record_ai_run_event"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_ai_run_event"(uuid, jsonb) to service_role;
+
+-- A run's events in sequence order, after the sequence after (exclusive),
+-- at most size (200 by default, 1000 at most).
+create or replace function "better_supabase"."list_ai_run_events"(run uuid, after integer default null, size integer default 200)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_run "better_supabase"."ai_runs";
+begin
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = list_ai_run_events.run;
+  if not found or not (
+    coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
+    or v_run."owner_id" = (select auth.uid())
+    or (v_run."chat_id" is not null and "better_supabase"."ai_chat_can_read"(v_run."chat_id"))
+  ) then
+    raise exception 'No run %', list_ai_run_events.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'run_id', y."run_id", 'chat_id', y."chat_id", 'seq', y."seq", 'kind', y."kind", 'event_key', y."event_key", 'agent_id', y."agent_id", 'tool', y."tool", 'tool_call_id', y."tool_call_id", 'payload', y."payload", 'created_at', y."created_at") order by y."seq"), '[]'::jsonb)
+    from (
+      select * from "better_supabase"."ai_run_events" x
+      where x."run_id" = v_run."id"
+        and (list_ai_run_events.after is null or x."seq" > list_ai_run_events.after)
+      order by x."seq"
+      limit least(greatest(coalesce(list_ai_run_events.size, 200), 1), 1000)
+    ) y
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_ai_run_events"(uuid, integer, integer) from public, anon;
+grant execute on function "better_supabase"."list_ai_run_events"(uuid, integer, integer) to authenticated, service_role;
+
+-- Records that the run's agent handed it to another agent (the service role
+-- only): handoff holds to_agent_id, and optionally from_agent_id (the run's
+-- agent by default), reason and metadata. The run's agent becomes the target,
+-- and a handoff event takes the next sequence.
+create or replace function "better_supabase"."record_ai_run_handoff"(run uuid, handoff jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_run "better_supabase"."ai_runs";
+  v_row "better_supabase"."ai_run_handoffs";
+  v_from text;
+  v_metadata jsonb := coalesce(record_ai_run_handoff.handoff -> 'metadata', '{}'::jsonb);
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = record_ai_run_handoff.run;
+  if not found then
+    raise exception 'No run %', record_ai_run_handoff.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  v_from := coalesce(record_ai_run_handoff.handoff ->> 'from_agent_id', v_run."agent_id");
+  if nullif(record_ai_run_handoff.handoff ->> 'to_agent_id', '') is null or jsonb_typeof(v_metadata) <> 'object'
+    or record_ai_run_handoff.handoff ->> 'to_agent_id' is not distinct from v_from then
+    raise exception 'A handoff needs a to_agent_id other than the agent handing over, and an object metadata' using errcode = '22023', hint = 'AI_RUN_HANDOFF_INVALID';
+  end if;
+  insert into "better_supabase"."ai_run_handoffs" ("run_id", "tenant_id", "owner_id", "from_agent_id", "to_agent_id", "reason", "metadata")
+  values (
+    v_run."id", v_run."tenant_id", v_run."owner_id", v_from,
+    record_ai_run_handoff.handoff ->> 'to_agent_id', record_ai_run_handoff.handoff ->> 'reason', v_metadata
+  )
+  returning * into v_row;
+  update "better_supabase"."ai_runs" x set "agent_id" = v_row."to_agent_id" where x."id" = v_run."id";
+  perform "better_supabase"."record_ai_run_event"(v_run."id", jsonb_build_object(
+    'kind', 'handoff', 'agent_id', v_from,
+    'payload', jsonb_build_object('handoffId', v_row."id", 'fromAgentId', v_from, 'toAgentId', v_row."to_agent_id")
+  ));
+  return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'from_agent_id', v_row."from_agent_id", 'to_agent_id', v_row."to_agent_id", 'reason', v_row."reason", 'metadata', v_row."metadata", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."record_ai_run_handoff"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_ai_run_handoff"(uuid, jsonb) to service_role;
+
+-- A run's handoffs, oldest first.
+create or replace function "better_supabase"."list_ai_run_handoffs"(run uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_run "better_supabase"."ai_runs";
+begin
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = list_ai_run_handoffs.run;
+  if not found or not (
+    coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
+    or v_run."owner_id" = (select auth.uid())
+    or (v_run."chat_id" is not null and "better_supabase"."ai_chat_can_read"(v_run."chat_id"))
+  ) then
+    raise exception 'No run %', list_ai_run_handoffs.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'run_id', x."run_id", 'from_agent_id', x."from_agent_id", 'to_agent_id', x."to_agent_id", 'reason', x."reason", 'metadata', x."metadata", 'created_at', x."created_at") order by x."created_at", x."id"), '[]'::jsonb)
+    from "better_supabase"."ai_run_handoffs" x where x."run_id" = v_run."id"
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_ai_run_handoffs"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_ai_run_handoffs"(uuid) to authenticated, service_role;
+
 -- A chat's readers join ai-chat:{chatId}; each user joins
 -- ai-chats:{userId} for their sidebar. Payloads carry ids only.
 create policy bsb_ai_chat_receive on realtime.messages
@@ -14493,6 +15729,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."ai_tool_approvals" a
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."ai_tool_approvals" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."ai_run_events" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("owner_id" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_run_events" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."ai_run_events" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_run_events" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."ai_run_handoffs" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("owner_id" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_run_handoffs" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."ai_run_handoffs" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_run_handoffs" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."ai_sandboxes" as restrictive
@@ -15178,6 +16446,53 @@ as $$ select "better_supabase"."unlock_ai_harness_session"($1, $2, $3) $$;
 revoke execute on function "api"."unlock_ai_harness_session"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "api"."unlock_ai_harness_session"(uuid, text, text) to service_role;
 
+create or replace function "api"."update_ai_run"(run uuid, fields jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."update_ai_run"($1, $2) $$;
+revoke execute on function "api"."update_ai_run"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "api"."update_ai_run"(uuid, jsonb) to service_role;
+
+create or replace function "api"."record_ai_run_event"(run uuid, event jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."record_ai_run_event"($1, $2) $$;
+revoke execute on function "api"."record_ai_run_event"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "api"."record_ai_run_event"(uuid, jsonb) to service_role;
+
+create or replace function "api"."list_ai_run_events"(run uuid, after integer default null, size integer default 200)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_ai_run_events"($1, $2, $3) $$;
+revoke execute on function "api"."list_ai_run_events"(uuid, integer, integer) from public, anon;
+grant execute on function "api"."list_ai_run_events"(uuid, integer, integer) to authenticated, service_role;
+
+create or replace function "api"."record_ai_run_handoff"(run uuid, handoff jsonb)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."record_ai_run_handoff"($1, $2) $$;
+revoke execute on function "api"."record_ai_run_handoff"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "api"."record_ai_run_handoff"(uuid, jsonb) to service_role;
+
+create or replace function "api"."list_ai_run_handoffs"(run uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."list_ai_run_handoffs"($1) $$;
+revoke execute on function "api"."list_ai_run_handoffs"(uuid) from public, anon;
+grant execute on function "api"."list_ai_run_handoffs"(uuid) to authenticated, service_role;
+
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block-data ai-chat
@@ -15195,7 +16510,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@8 managed
--- @bsb-hash sha256:9fa345a198d7baa907dec69990194a98d2f501a10f3b21b9c2e095763b3fd105
+-- @bsb-hash sha256:bd7bff7b5fc6e53c26f043d831baef1b40cbed2ea8f9ac23ed4a6ca31fec5237
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15346,6 +16661,10 @@ alter table "better_supabase"."ai_runs" add column if not exists "cache_write_to
 alter table "better_supabase"."ai_runs" add column if not exists "reasoning_tokens" bigint constraint bsb_ai_runs_reasoning_tokens_check check ("reasoning_tokens" >= 0);
 alter table "better_supabase"."ai_runs" add column if not exists "cost_micro_usd" bigint constraint bsb_ai_runs_cost_micro_usd_check check ("cost_micro_usd" >= 0);
 alter table "better_supabase"."ai_runs" add column if not exists "error" text;
+alter table "better_supabase"."ai_runs" add column if not exists "parent_run_id" uuid references "better_supabase"."ai_runs" ("id") on delete set null;
+alter table "better_supabase"."ai_runs" add column if not exists "actor_kind" text constraint bsb_ai_runs_actor_kind_check check ("actor_kind" in ('user', 'agent', 'service', 'workflow', 'schedule'));
+alter table "better_supabase"."ai_runs" add column if not exists "actor_id" text constraint bsb_ai_runs_actor_id_check check (length("actor_id") <= 200);
+alter table "better_supabase"."ai_runs" add column if not exists "agent_id" text constraint bsb_ai_runs_agent_id_check check (length("agent_id") <= 200);
 alter table "better_supabase"."ai_runs" add column if not exists "started_at" timestamptz not null default now();
 alter table "better_supabase"."ai_runs" add column if not exists "ended_at" timestamptz;
 create index if not exists ai_runs_chat_idx on "better_supabase"."ai_runs" ("chat_id", "started_at" desc);
@@ -15353,6 +16672,8 @@ create index if not exists ai_runs_owner_idx on "better_supabase"."ai_runs" ("ow
 create index if not exists ai_runs_tenant_idx on "better_supabase"."ai_runs" ("tenant_id", "started_at" desc);
 create index if not exists ai_runs_generation_idx on "better_supabase"."ai_runs" ("provider_generation_id") where "provider_generation_id" is not null;
 create index if not exists ai_runs_external_idx on "better_supabase"."ai_runs" ("engine", "external_run_id") where "external_run_id" is not null;
+create index if not exists ai_runs_parent_idx on "better_supabase"."ai_runs" ("parent_run_id") where "parent_run_id" is not null;
+create index if not exists ai_runs_agent_idx on "better_supabase"."ai_runs" ("agent_id", "started_at" desc) where "agent_id" is not null;
 alter table "better_supabase"."ai_runs" enable row level security;
 grant all on "better_supabase"."ai_runs" to service_role;
 grant select on "better_supabase"."ai_runs" to authenticated;
@@ -15609,6 +16930,57 @@ alter table "better_supabase"."ai_harness_sessions" enable row level security;
 grant all on "better_supabase"."ai_harness_sessions" to service_role;
 -- Resume state can carry harness credentials and sandbox ids, so only the
 -- service role reads it, through get_ai_harness_session.
+
+-- What a run did, in order: tool calls, their results, errors, status
+-- changes and handoffs, one row per event with a sequence per run. Only the
+-- server records events; event_key makes a retried record a no-op.
+-- better_supabase.ai_run_events is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."ai_run_events" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."ai_run_events" add column if not exists "run_id" uuid references "better_supabase"."ai_runs" ("id") on delete cascade;
+alter table "better_supabase"."ai_run_events" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."ai_run_events" add column if not exists "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete set null;
+alter table "better_supabase"."ai_run_events" add column if not exists "owner_id" uuid;
+alter table "better_supabase"."ai_run_events" add column if not exists "seq" integer constraint bsb_ai_run_events_seq_check check ("seq" > 0);
+alter table "better_supabase"."ai_run_events" add column if not exists "kind" text constraint bsb_ai_run_events_kind_check check ("kind" ~ '^[a-z][a-z0-9_.-]{0,99}$');
+alter table "better_supabase"."ai_run_events" add column if not exists "event_key" text constraint bsb_ai_run_events_event_key_check check (length("event_key") >= 1 and length("event_key") <= 200);
+alter table "better_supabase"."ai_run_events" add column if not exists "agent_id" text constraint bsb_ai_run_events_agent_id_check check (length("agent_id") <= 200);
+alter table "better_supabase"."ai_run_events" add column if not exists "tool" text constraint bsb_ai_run_events_tool_check check (length("tool") <= 200);
+alter table "better_supabase"."ai_run_events" add column if not exists "tool_call_id" text constraint bsb_ai_run_events_tool_call_id_check check (length("tool_call_id") <= 200);
+alter table "better_supabase"."ai_run_events" add column if not exists "payload" jsonb not null default '{}' constraint bsb_ai_run_events_payload_check check (jsonb_typeof("payload") = 'object');
+alter table "better_supabase"."ai_run_events" add column if not exists "created_at" timestamptz not null default now();
+create unique index if not exists ai_run_events_key_idx on "better_supabase"."ai_run_events" ("run_id", "event_key") where "event_key" is not null;
+create index if not exists ai_run_events_owner_idx on "better_supabase"."ai_run_events" ("owner_id");
+create index if not exists ai_run_events_tenant_idx on "better_supabase"."ai_run_events" ("tenant_id", "created_at" desc);
+create index if not exists ai_run_events_chat_idx on "better_supabase"."ai_run_events" ("chat_id");
+create index if not exists ai_run_events_tool_call_idx on "better_supabase"."ai_run_events" ("run_id", "tool_call_id");
+alter table "better_supabase"."ai_run_events" enable row level security;
+grant all on "better_supabase"."ai_run_events" to service_role;
+grant select on "better_supabase"."ai_run_events" to authenticated;
+create policy bsb_ai_run_events_select on "better_supabase"."ai_run_events"
+  for select to authenticated
+  using ("owner_id" = (select auth.uid()));
+
+-- An agent handing a run over to another agent. record_ai_run_handoff also
+-- records a handoff event, so the handoff has its place in the run's order.
+-- better_supabase.ai_run_handoffs is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."ai_run_handoffs" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."ai_run_handoffs" add column if not exists "run_id" uuid references "better_supabase"."ai_runs" ("id") on delete cascade;
+alter table "better_supabase"."ai_run_handoffs" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."ai_run_handoffs" add column if not exists "owner_id" uuid;
+alter table "better_supabase"."ai_run_handoffs" add column if not exists "from_agent_id" text constraint bsb_ai_run_handoffs_from_agent_id_check check (length("from_agent_id") <= 200);
+alter table "better_supabase"."ai_run_handoffs" add column if not exists "to_agent_id" text constraint bsb_ai_run_handoffs_to_agent_id_check check (length("to_agent_id") >= 1 and length("to_agent_id") <= 200);
+alter table "better_supabase"."ai_run_handoffs" add column if not exists "reason" text constraint bsb_ai_run_handoffs_reason_check check (length("reason") <= 2000);
+alter table "better_supabase"."ai_run_handoffs" add column if not exists "metadata" jsonb not null default '{}' constraint bsb_ai_run_handoffs_metadata_check check (jsonb_typeof("metadata") = 'object');
+alter table "better_supabase"."ai_run_handoffs" add column if not exists "created_at" timestamptz not null default now();
+create index if not exists ai_run_handoffs_run_idx on "better_supabase"."ai_run_handoffs" ("run_id", "created_at");
+create index if not exists ai_run_handoffs_owner_idx on "better_supabase"."ai_run_handoffs" ("owner_id");
+create index if not exists ai_run_handoffs_tenant_idx on "better_supabase"."ai_run_handoffs" ("tenant_id", "created_at" desc);
+alter table "better_supabase"."ai_run_handoffs" enable row level security;
+grant all on "better_supabase"."ai_run_handoffs" to service_role;
+grant select on "better_supabase"."ai_run_handoffs" to authenticated;
+create policy bsb_ai_run_handoffs_select on "better_supabase"."ai_run_handoffs"
+  for select to authenticated
+  using ("owner_id" = (select auth.uid()));
 
 -- Whether the caller may read a chat: its owner, the service role, a member
 -- with 'ai_chat.read' when the chat is visible to the organization, or someone
@@ -18211,7 +19583,7 @@ begin
   ) then
     raise exception 'No run %', get_ai_run.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
   end if;
-  return jsonb_build_object('id', v_run."id", 'chat_id', v_run."chat_id", 'owner_id', v_run."owner_id", 'assistant_message_id', v_run."assistant_message_id", 'stream_id', v_run."stream_id", 'engine', v_run."engine", 'external_run_id', v_run."external_run_id", 'organization_id', v_run."tenant_id", 'model', v_run."model", 'status', v_run."status", 'usage', v_run."usage", 'provider', v_run."provider", 'response_model', v_run."response_model", 'finish_reason', v_run."finish_reason", 'input_tokens', v_run."input_tokens", 'output_tokens', v_run."output_tokens", 'cache_read_tokens', v_run."cache_read_tokens", 'cache_write_tokens', v_run."cache_write_tokens", 'reasoning_tokens', v_run."reasoning_tokens", 'cost_micro_usd', v_run."cost_micro_usd", 'error', v_run."error", 'started_at', v_run."started_at", 'ended_at', v_run."ended_at");
+  return jsonb_build_object('id', v_run."id", 'chat_id', v_run."chat_id", 'owner_id', v_run."owner_id", 'assistant_message_id', v_run."assistant_message_id", 'stream_id', v_run."stream_id", 'engine', v_run."engine", 'external_run_id', v_run."external_run_id", 'organization_id', v_run."tenant_id", 'model', v_run."model", 'status', v_run."status", 'usage', v_run."usage", 'provider', v_run."provider", 'response_model', v_run."response_model", 'finish_reason', v_run."finish_reason", 'input_tokens', v_run."input_tokens", 'output_tokens', v_run."output_tokens", 'cache_read_tokens', v_run."cache_read_tokens", 'cache_write_tokens', v_run."cache_write_tokens", 'reasoning_tokens', v_run."reasoning_tokens", 'cost_micro_usd', v_run."cost_micro_usd", 'error', v_run."error", 'started_at', v_run."started_at", 'ended_at', v_run."ended_at", 'parent_run_id', v_run."parent_run_id", 'actor_kind', v_run."actor_kind", 'actor_id', v_run."actor_id", 'agent_id', v_run."agent_id");
 end;
 $$;
 revoke execute on function "better_supabase"."get_ai_run"(uuid) from public, anon;
@@ -18231,7 +19603,7 @@ begin
     raise exception 'No chat %', list_ai_runs.chat using errcode = 'P0002', hint = 'AI_CHAT_NOT_FOUND';
   end if;
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'chat_id', y."chat_id", 'owner_id', y."owner_id", 'assistant_message_id', y."assistant_message_id", 'stream_id', y."stream_id", 'engine', y."engine", 'external_run_id', y."external_run_id", 'organization_id', y."tenant_id", 'model', y."model", 'status', y."status", 'usage', y."usage", 'provider', y."provider", 'response_model', y."response_model", 'finish_reason', y."finish_reason", 'input_tokens', y."input_tokens", 'output_tokens', y."output_tokens", 'cache_read_tokens', y."cache_read_tokens", 'cache_write_tokens', y."cache_write_tokens", 'reasoning_tokens', y."reasoning_tokens", 'cost_micro_usd', y."cost_micro_usd", 'error', y."error", 'started_at', y."started_at", 'ended_at', y."ended_at") order by y."started_at" desc), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'chat_id', y."chat_id", 'owner_id', y."owner_id", 'assistant_message_id', y."assistant_message_id", 'stream_id', y."stream_id", 'engine', y."engine", 'external_run_id', y."external_run_id", 'organization_id', y."tenant_id", 'model', y."model", 'status', y."status", 'usage', y."usage", 'provider', y."provider", 'response_model', y."response_model", 'finish_reason', y."finish_reason", 'input_tokens', y."input_tokens", 'output_tokens', y."output_tokens", 'cache_read_tokens', y."cache_read_tokens", 'cache_write_tokens', y."cache_write_tokens", 'reasoning_tokens', y."reasoning_tokens", 'cost_micro_usd', y."cost_micro_usd", 'error', y."error", 'started_at', y."started_at", 'ended_at', y."ended_at", 'parent_run_id', y."parent_run_id", 'actor_kind', y."actor_kind", 'actor_id', y."actor_id", 'agent_id', y."agent_id") order by y."started_at" desc), '[]'::jsonb)
     from (
       select * from "better_supabase"."ai_runs" x
       where (
@@ -18664,6 +20036,229 @@ $$;
 revoke execute on function "better_supabase"."unlock_ai_harness_session"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."unlock_ai_harness_session"(uuid, text, text) to service_role;
 
+-- Sets a run's parent run (a run an agent started from another), who started
+-- it (actor_kind and actor_id) and the agent that runs it (agent_id), the
+-- service role only. A key left out of fields keeps its value; null clears it.
+create or replace function "better_supabase"."update_ai_run"(run uuid, fields jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_run "better_supabase"."ai_runs";
+  v_parent "better_supabase"."ai_runs";
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = update_ai_run.run for update;
+  if not found then
+    raise exception 'No run %', update_ai_run.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  if jsonb_typeof(update_ai_run.fields) is distinct from 'object' then
+    raise exception 'fields must be an object' using errcode = '22023', hint = 'AI_RUN_INVALID';
+  end if;
+  if update_ai_run.fields ->> 'parent_run_id' is not null then
+    select * into v_parent from "better_supabase"."ai_runs" x where x."id" = (update_ai_run.fields ->> 'parent_run_id')::uuid;
+    if not found then
+      raise exception 'No run %', update_ai_run.fields ->> 'parent_run_id' using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+    end if;
+    if v_parent."tenant_id" is distinct from v_run."tenant_id" then
+      raise exception 'A parent run belongs to the run''s organization' using errcode = '22023', hint = 'AI_RUN_INVALID';
+    end if;
+    if exists (
+      with recursive up (id, parent, depth) as (
+        select v_parent."id", v_parent."parent_run_id", 1
+        union all
+        select x."id", x."parent_run_id", up.depth + 1
+        from "better_supabase"."ai_runs" x join up on x."id" = up.parent
+        where up.depth < 100
+      )
+      select 1 from up where up.id = v_run."id"
+    ) then
+      raise exception 'A run can''t be its own ancestor' using errcode = '22023', hint = 'AI_RUN_INVALID';
+    end if;
+  end if;
+  if update_ai_run.fields ->> 'actor_kind' is not null and update_ai_run.fields ->> 'actor_kind' not in ('user', 'agent', 'service', 'workflow', 'schedule') then
+    raise exception 'An actor kind is user, agent, service, workflow or schedule, not %', update_ai_run.fields ->> 'actor_kind' using errcode = '22023', hint = 'AI_RUN_INVALID';
+  end if;
+  update "better_supabase"."ai_runs" x set
+    "parent_run_id" = case when update_ai_run.fields ? 'parent_run_id' then (update_ai_run.fields ->> 'parent_run_id')::uuid else x."parent_run_id" end,
+    "actor_kind" = case when update_ai_run.fields ? 'actor_kind' then (update_ai_run.fields ->> 'actor_kind') else x."actor_kind" end,
+    "actor_id" = case when update_ai_run.fields ? 'actor_id' then (update_ai_run.fields ->> 'actor_id') else x."actor_id" end,
+    "agent_id" = case when update_ai_run.fields ? 'agent_id' then (update_ai_run.fields ->> 'agent_id') else x."agent_id" end,
+    "id" = x."id"
+  where x."id" = v_run."id"
+  returning * into v_run;
+  return jsonb_build_object('id', v_run."id", 'parent_run_id', v_run."parent_run_id", 'actor_kind', v_run."actor_kind", 'actor_id', v_run."actor_id", 'agent_id', v_run."agent_id");
+end;
+$$;
+revoke execute on function "better_supabase"."update_ai_run"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."update_ai_run"(uuid, jsonb) to service_role;
+
+-- Appends one event to a run (the service role only). event holds kind (such
+-- as tool_call, tool_result, error, status or handoff), payload, and
+-- optionally key, agent_id, tool and tool_call_id. The event gets the run's
+-- next sequence; a retry with the same key returns the stored event.
+create or replace function "better_supabase"."record_ai_run_event"(run uuid, event jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_run "better_supabase"."ai_runs";
+  v_row "better_supabase"."ai_run_events";
+  v_seq integer;
+  v_kind text := record_ai_run_event.event ->> 'kind';
+  v_payload jsonb := coalesce(record_ai_run_event.event -> 'payload', '{}'::jsonb);
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  -- The lock on the run orders its events.
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = record_ai_run_event.run for update;
+  if not found then
+    raise exception 'No run %', record_ai_run_event.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  if v_kind is null or v_kind !~ '^[a-z][a-z0-9_.-]{0,99}$' or jsonb_typeof(v_payload) <> 'object' then
+    raise exception 'An event needs a lowercase kind and an object payload' using errcode = '22023', hint = 'AI_RUN_EVENT_INVALID';
+  end if;
+  if record_ai_run_event.event ->> 'key' is not null then
+    select * into v_row from "better_supabase"."ai_run_events" x where x."run_id" = v_run."id" and x."event_key" = record_ai_run_event.event ->> 'key';
+    if found then
+      return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'chat_id', v_row."chat_id", 'seq', v_row."seq", 'kind', v_row."kind", 'event_key', v_row."event_key", 'agent_id', v_row."agent_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'payload', v_row."payload", 'created_at', v_row."created_at");
+    end if;
+  end if;
+  select coalesce(max(x."seq"), 0) + 1 into v_seq from "better_supabase"."ai_run_events" x where x."run_id" = v_run."id";
+  insert into "better_supabase"."ai_run_events" ("run_id", "tenant_id", "chat_id", "owner_id", "seq", "kind", "event_key", "agent_id", "tool", "tool_call_id", "payload")
+  values (
+    v_run."id", v_run."tenant_id", v_run."chat_id", v_run."owner_id", v_seq, v_kind,
+    record_ai_run_event.event ->> 'key', record_ai_run_event.event ->> 'agent_id', record_ai_run_event.event ->> 'tool', record_ai_run_event.event ->> 'tool_call_id',
+    v_payload
+  )
+  returning * into v_row;
+  if v_run."chat_id" is not null then
+    perform "better_supabase"."ai_chat_notify"(v_run."chat_id", null, 'run.event', jsonb_build_object('runId', v_run."id", 'seq', v_row."seq", 'kind', v_row."kind"), false);
+  end if;
+  return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'chat_id', v_row."chat_id", 'seq', v_row."seq", 'kind', v_row."kind", 'event_key', v_row."event_key", 'agent_id', v_row."agent_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'payload', v_row."payload", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."record_ai_run_event"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_ai_run_event"(uuid, jsonb) to service_role;
+
+-- A run's events in sequence order, after the sequence after (exclusive),
+-- at most size (200 by default, 1000 at most).
+create or replace function "better_supabase"."list_ai_run_events"(run uuid, after integer default null, size integer default 200)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_run "better_supabase"."ai_runs";
+begin
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = list_ai_run_events.run;
+  if not found or not (
+    coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
+    or v_run."owner_id" = (select auth.uid())
+    or (v_run."chat_id" is not null and "better_supabase"."ai_chat_can_read"(v_run."chat_id"))
+  ) then
+    raise exception 'No run %', list_ai_run_events.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'run_id', y."run_id", 'chat_id', y."chat_id", 'seq', y."seq", 'kind', y."kind", 'event_key', y."event_key", 'agent_id', y."agent_id", 'tool', y."tool", 'tool_call_id', y."tool_call_id", 'payload', y."payload", 'created_at', y."created_at") order by y."seq"), '[]'::jsonb)
+    from (
+      select * from "better_supabase"."ai_run_events" x
+      where x."run_id" = v_run."id"
+        and (list_ai_run_events.after is null or x."seq" > list_ai_run_events.after)
+      order by x."seq"
+      limit least(greatest(coalesce(list_ai_run_events.size, 200), 1), 1000)
+    ) y
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_ai_run_events"(uuid, integer, integer) from public, anon;
+grant execute on function "better_supabase"."list_ai_run_events"(uuid, integer, integer) to authenticated, service_role;
+
+-- Records that the run's agent handed it to another agent (the service role
+-- only): handoff holds to_agent_id, and optionally from_agent_id (the run's
+-- agent by default), reason and metadata. The run's agent becomes the target,
+-- and a handoff event takes the next sequence.
+create or replace function "better_supabase"."record_ai_run_handoff"(run uuid, handoff jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_run "better_supabase"."ai_runs";
+  v_row "better_supabase"."ai_run_handoffs";
+  v_from text;
+  v_metadata jsonb := coalesce(record_ai_run_handoff.handoff -> 'metadata', '{}'::jsonb);
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = record_ai_run_handoff.run;
+  if not found then
+    raise exception 'No run %', record_ai_run_handoff.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  v_from := coalesce(record_ai_run_handoff.handoff ->> 'from_agent_id', v_run."agent_id");
+  if nullif(record_ai_run_handoff.handoff ->> 'to_agent_id', '') is null or jsonb_typeof(v_metadata) <> 'object'
+    or record_ai_run_handoff.handoff ->> 'to_agent_id' is not distinct from v_from then
+    raise exception 'A handoff needs a to_agent_id other than the agent handing over, and an object metadata' using errcode = '22023', hint = 'AI_RUN_HANDOFF_INVALID';
+  end if;
+  insert into "better_supabase"."ai_run_handoffs" ("run_id", "tenant_id", "owner_id", "from_agent_id", "to_agent_id", "reason", "metadata")
+  values (
+    v_run."id", v_run."tenant_id", v_run."owner_id", v_from,
+    record_ai_run_handoff.handoff ->> 'to_agent_id', record_ai_run_handoff.handoff ->> 'reason', v_metadata
+  )
+  returning * into v_row;
+  update "better_supabase"."ai_runs" x set "agent_id" = v_row."to_agent_id" where x."id" = v_run."id";
+  perform "better_supabase"."record_ai_run_event"(v_run."id", jsonb_build_object(
+    'kind', 'handoff', 'agent_id', v_from,
+    'payload', jsonb_build_object('handoffId', v_row."id", 'fromAgentId', v_from, 'toAgentId', v_row."to_agent_id")
+  ));
+  return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'from_agent_id', v_row."from_agent_id", 'to_agent_id', v_row."to_agent_id", 'reason', v_row."reason", 'metadata', v_row."metadata", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."record_ai_run_handoff"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_ai_run_handoff"(uuid, jsonb) to service_role;
+
+-- A run's handoffs, oldest first.
+create or replace function "better_supabase"."list_ai_run_handoffs"(run uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_run "better_supabase"."ai_runs";
+begin
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = list_ai_run_handoffs.run;
+  if not found or not (
+    coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
+    or v_run."owner_id" = (select auth.uid())
+    or (v_run."chat_id" is not null and "better_supabase"."ai_chat_can_read"(v_run."chat_id"))
+  ) then
+    raise exception 'No run %', list_ai_run_handoffs.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'run_id', x."run_id", 'from_agent_id', x."from_agent_id", 'to_agent_id', x."to_agent_id", 'reason', x."reason", 'metadata', x."metadata", 'created_at', x."created_at") order by x."created_at", x."id"), '[]'::jsonb)
+    from "better_supabase"."ai_run_handoffs" x where x."run_id" = v_run."id"
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_ai_run_handoffs"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_ai_run_handoffs"(uuid) to authenticated, service_role;
+
 -- A chat's readers join ai-chat:{chatId}; each user joins
 -- ai-chats:{userId} for their sidebar. Payloads carry ids only.
 create policy bsb_ai_chat_receive on realtime.messages
@@ -18746,6 +20341,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."ai_tool_approvals" a
 create policy bsb_tenant_scope_delete on "better_supabase"."ai_tool_approvals" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."ai_run_events" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("owner_id" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_run_events" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."ai_run_events" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_run_events" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."ai_run_handoffs" as restrictive
+  for select to public
+  using (
+    "tenant_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("owner_id" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_run_handoffs" as restrictive
+  for insert to public
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."ai_run_handoffs" as restrictive
+  for update to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_run_handoffs" as restrictive
+  for delete to public
+  using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."ai_sandboxes" as restrictive
   for select to public
   using (
@@ -18803,7 +20430,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@8 managed
--- @bsb-hash sha256:7cd8c51d5283ea2d650b21d7309f0d6ac6b75a1a987e5138df790dfa40a5bf3d
+-- @bsb-hash sha256:3ff8967f41a26414493932db38685d8a9e9f83f7cc88884a7f41bf6d8399dc5c
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -18973,6 +20600,10 @@ create table "better_supabase"."ai_runs" (
   "reasoning_tokens" bigint constraint bsb_ai_runs_reasoning_tokens_check check ("reasoning_tokens" >= 0),
   "cost_micro_usd" bigint constraint bsb_ai_runs_cost_micro_usd_check check ("cost_micro_usd" >= 0),
   "error" text,
+  "parent_run_id" uuid references "better_supabase"."ai_runs" ("id") on delete set null,
+  "actor_kind" text constraint bsb_ai_runs_actor_kind_check check ("actor_kind" in ('user', 'agent', 'service', 'workflow', 'schedule')),
+  "actor_id" text constraint bsb_ai_runs_actor_id_check check (length("actor_id") <= 200),
+  "agent_id" text constraint bsb_ai_runs_agent_id_check check (length("agent_id") <= 200),
   "started_at" timestamptz not null default now(),
   "ended_at" timestamptz
 );
@@ -18981,6 +20612,8 @@ create index ai_runs_owner_idx on "better_supabase"."ai_runs" ("owner_id");
 create index ai_runs_tenant_idx on "better_supabase"."ai_runs" ("org_id", "started_at" desc);
 create index ai_runs_generation_idx on "better_supabase"."ai_runs" ("provider_generation_id") where "provider_generation_id" is not null;
 create index ai_runs_external_idx on "better_supabase"."ai_runs" ("engine", "external_run_id") where "external_run_id" is not null;
+create index ai_runs_parent_idx on "better_supabase"."ai_runs" ("parent_run_id") where "parent_run_id" is not null;
+create index ai_runs_agent_idx on "better_supabase"."ai_runs" ("agent_id", "started_at" desc) where "agent_id" is not null;
 alter table "better_supabase"."ai_runs" enable row level security;
 revoke all on "better_supabase"."ai_runs" from public, anon, authenticated;
 grant all on "better_supabase"."ai_runs" to service_role;
@@ -19260,6 +20893,62 @@ grant all on "better_supabase"."ai_harness_sessions" to service_role;
 -- Resume state can carry harness credentials and sandbox ids, so only the
 -- service role reads it, through get_ai_harness_session.
 
+
+-- What a run did, in order: tool calls, their results, errors, status
+-- changes and handoffs, one row per event with a sequence per run. Only the
+-- server records events; event_key makes a retried record a no-op.
+create table "better_supabase"."ai_run_events" (
+  "id" uuid primary key default gen_random_uuid(),
+  "run_id" uuid not null references "better_supabase"."ai_runs" ("id") on delete cascade,
+  "org_id" uuid,
+  "chat_id" uuid references "better_supabase"."ai_chats" ("id") on delete set null,
+  "owner_id" uuid not null,
+  "seq" integer not null constraint bsb_ai_run_events_seq_check check ("seq" > 0),
+  "kind" text not null constraint bsb_ai_run_events_kind_check check ("kind" ~ '^[a-z][a-z0-9_.-]{0,99}$'),
+  "event_key" text constraint bsb_ai_run_events_event_key_check check (length("event_key") >= 1 and length("event_key") <= 200),
+  "agent_id" text constraint bsb_ai_run_events_agent_id_check check (length("agent_id") <= 200),
+  "tool" text constraint bsb_ai_run_events_tool_check check (length("tool") <= 200),
+  "tool_call_id" text constraint bsb_ai_run_events_tool_call_id_check check (length("tool_call_id") <= 200),
+  "payload" jsonb not null default '{}' constraint bsb_ai_run_events_payload_check check (jsonb_typeof("payload") = 'object'),
+  "created_at" timestamptz not null default now(),
+  unique ("run_id", "seq")
+);
+create unique index ai_run_events_key_idx on "better_supabase"."ai_run_events" ("run_id", "event_key") where "event_key" is not null;
+create index ai_run_events_owner_idx on "better_supabase"."ai_run_events" ("owner_id");
+create index ai_run_events_tenant_idx on "better_supabase"."ai_run_events" ("org_id", "created_at" desc);
+create index ai_run_events_chat_idx on "better_supabase"."ai_run_events" ("chat_id");
+create index ai_run_events_tool_call_idx on "better_supabase"."ai_run_events" ("run_id", "tool_call_id");
+alter table "better_supabase"."ai_run_events" enable row level security;
+revoke all on "better_supabase"."ai_run_events" from public, anon, authenticated;
+grant all on "better_supabase"."ai_run_events" to service_role;
+grant select on "better_supabase"."ai_run_events" to authenticated;
+create policy bsb_ai_run_events_owner_read on "better_supabase"."ai_run_events"
+  for select to authenticated
+  using ("owner_id" = (select auth.uid()));
+
+-- An agent handing a run over to another agent. record_ai_run_handoff also
+-- records a handoff event, so the handoff has its place in the run's order.
+create table "better_supabase"."ai_run_handoffs" (
+  "id" uuid primary key default gen_random_uuid(),
+  "run_id" uuid not null references "better_supabase"."ai_runs" ("id") on delete cascade,
+  "org_id" uuid,
+  "owner_id" uuid not null,
+  "from_agent_id" text constraint bsb_ai_run_handoffs_from_agent_id_check check (length("from_agent_id") <= 200),
+  "to_agent_id" text not null constraint bsb_ai_run_handoffs_to_agent_id_check check (length("to_agent_id") >= 1 and length("to_agent_id") <= 200),
+  "reason" text constraint bsb_ai_run_handoffs_reason_check check (length("reason") <= 2000),
+  "metadata" jsonb not null default '{}' constraint bsb_ai_run_handoffs_metadata_check check (jsonb_typeof("metadata") = 'object'),
+  "created_at" timestamptz not null default now()
+);
+create index ai_run_handoffs_run_idx on "better_supabase"."ai_run_handoffs" ("run_id", "created_at");
+create index ai_run_handoffs_owner_idx on "better_supabase"."ai_run_handoffs" ("owner_id");
+create index ai_run_handoffs_tenant_idx on "better_supabase"."ai_run_handoffs" ("org_id", "created_at" desc);
+alter table "better_supabase"."ai_run_handoffs" enable row level security;
+revoke all on "better_supabase"."ai_run_handoffs" from public, anon, authenticated;
+grant all on "better_supabase"."ai_run_handoffs" to service_role;
+grant select on "better_supabase"."ai_run_handoffs" to authenticated;
+create policy bsb_ai_run_handoffs_owner_read on "better_supabase"."ai_run_handoffs"
+  for select to authenticated
+  using ("owner_id" = (select auth.uid()));
 
 -- Whether the caller may read a chat: its owner, the service role, a member
 -- with 'ai_chat.read' when the chat is visible to the organization, or someone
@@ -21864,7 +23553,7 @@ begin
   ) then
     raise exception 'No run %', get_ai_run.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
   end if;
-  return jsonb_build_object('id', v_run."id", 'chat_id', v_run."chat_id", 'owner_id', v_run."owner_id", 'assistant_message_id', v_run."assistant_message_id", 'stream_id', v_run."stream_id", 'engine', v_run."engine", 'external_run_id', v_run."external_run_id", 'organization_id', v_run."org_id", 'model', v_run."model", 'status', v_run."status", 'usage', v_run."usage", 'provider', v_run."provider", 'response_model', v_run."response_model", 'finish_reason', v_run."finish_reason", 'input_tokens', v_run."input_tokens", 'output_tokens', v_run."output_tokens", 'cache_read_tokens', v_run."cache_read_tokens", 'cache_write_tokens', v_run."cache_write_tokens", 'reasoning_tokens', v_run."reasoning_tokens", 'cost_micro_usd', v_run."cost_micro_usd", 'error', v_run."error", 'started_at', v_run."started_at", 'ended_at', v_run."ended_at");
+  return jsonb_build_object('id', v_run."id", 'chat_id', v_run."chat_id", 'owner_id', v_run."owner_id", 'assistant_message_id', v_run."assistant_message_id", 'stream_id', v_run."stream_id", 'engine', v_run."engine", 'external_run_id', v_run."external_run_id", 'organization_id', v_run."org_id", 'model', v_run."model", 'status', v_run."status", 'usage', v_run."usage", 'provider', v_run."provider", 'response_model', v_run."response_model", 'finish_reason', v_run."finish_reason", 'input_tokens', v_run."input_tokens", 'output_tokens', v_run."output_tokens", 'cache_read_tokens', v_run."cache_read_tokens", 'cache_write_tokens', v_run."cache_write_tokens", 'reasoning_tokens', v_run."reasoning_tokens", 'cost_micro_usd', v_run."cost_micro_usd", 'error', v_run."error", 'started_at', v_run."started_at", 'ended_at', v_run."ended_at", 'parent_run_id', v_run."parent_run_id", 'actor_kind', v_run."actor_kind", 'actor_id', v_run."actor_id", 'agent_id', v_run."agent_id");
 end;
 $$;
 revoke execute on function "better_supabase"."get_ai_run"(uuid) from public, anon;
@@ -21884,7 +23573,7 @@ begin
     raise exception 'No chat %', list_ai_runs.chat using errcode = 'P0002', hint = 'AI_CHAT_NOT_FOUND';
   end if;
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'chat_id', y."chat_id", 'owner_id', y."owner_id", 'assistant_message_id', y."assistant_message_id", 'stream_id', y."stream_id", 'engine', y."engine", 'external_run_id', y."external_run_id", 'organization_id', y."org_id", 'model', y."model", 'status', y."status", 'usage', y."usage", 'provider', y."provider", 'response_model', y."response_model", 'finish_reason', y."finish_reason", 'input_tokens', y."input_tokens", 'output_tokens', y."output_tokens", 'cache_read_tokens', y."cache_read_tokens", 'cache_write_tokens', y."cache_write_tokens", 'reasoning_tokens', y."reasoning_tokens", 'cost_micro_usd', y."cost_micro_usd", 'error', y."error", 'started_at', y."started_at", 'ended_at', y."ended_at") order by y."started_at" desc), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'chat_id', y."chat_id", 'owner_id', y."owner_id", 'assistant_message_id', y."assistant_message_id", 'stream_id', y."stream_id", 'engine', y."engine", 'external_run_id', y."external_run_id", 'organization_id', y."org_id", 'model', y."model", 'status', y."status", 'usage', y."usage", 'provider', y."provider", 'response_model', y."response_model", 'finish_reason', y."finish_reason", 'input_tokens', y."input_tokens", 'output_tokens', y."output_tokens", 'cache_read_tokens', y."cache_read_tokens", 'cache_write_tokens', y."cache_write_tokens", 'reasoning_tokens', y."reasoning_tokens", 'cost_micro_usd', y."cost_micro_usd", 'error', y."error", 'started_at', y."started_at", 'ended_at', y."ended_at", 'parent_run_id', y."parent_run_id", 'actor_kind', y."actor_kind", 'actor_id', y."actor_id", 'agent_id', y."agent_id") order by y."started_at" desc), '[]'::jsonb)
     from (
       select * from "better_supabase"."ai_runs" x
       where (
@@ -22317,6 +24006,229 @@ $$;
 revoke execute on function "better_supabase"."unlock_ai_harness_session"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."unlock_ai_harness_session"(uuid, text, text) to service_role;
 
+-- Sets a run's parent run (a run an agent started from another), who started
+-- it (actor_kind and actor_id) and the agent that runs it (agent_id), the
+-- service role only. A key left out of fields keeps its value; null clears it.
+create or replace function "better_supabase"."update_ai_run"(run uuid, fields jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_run "better_supabase"."ai_runs";
+  v_parent "better_supabase"."ai_runs";
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = update_ai_run.run for update;
+  if not found then
+    raise exception 'No run %', update_ai_run.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  if jsonb_typeof(update_ai_run.fields) is distinct from 'object' then
+    raise exception 'fields must be an object' using errcode = '22023', hint = 'AI_RUN_INVALID';
+  end if;
+  if update_ai_run.fields ->> 'parent_run_id' is not null then
+    select * into v_parent from "better_supabase"."ai_runs" x where x."id" = (update_ai_run.fields ->> 'parent_run_id')::uuid;
+    if not found then
+      raise exception 'No run %', update_ai_run.fields ->> 'parent_run_id' using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+    end if;
+    if v_parent."org_id" is distinct from v_run."org_id" then
+      raise exception 'A parent run belongs to the run''s organization' using errcode = '22023', hint = 'AI_RUN_INVALID';
+    end if;
+    if exists (
+      with recursive up (id, parent, depth) as (
+        select v_parent."id", v_parent."parent_run_id", 1
+        union all
+        select x."id", x."parent_run_id", up.depth + 1
+        from "better_supabase"."ai_runs" x join up on x."id" = up.parent
+        where up.depth < 100
+      )
+      select 1 from up where up.id = v_run."id"
+    ) then
+      raise exception 'A run can''t be its own ancestor' using errcode = '22023', hint = 'AI_RUN_INVALID';
+    end if;
+  end if;
+  if update_ai_run.fields ->> 'actor_kind' is not null and update_ai_run.fields ->> 'actor_kind' not in ('user', 'agent', 'service', 'workflow', 'schedule') then
+    raise exception 'An actor kind is user, agent, service, workflow or schedule, not %', update_ai_run.fields ->> 'actor_kind' using errcode = '22023', hint = 'AI_RUN_INVALID';
+  end if;
+  update "better_supabase"."ai_runs" x set
+    "parent_run_id" = case when update_ai_run.fields ? 'parent_run_id' then (update_ai_run.fields ->> 'parent_run_id')::uuid else x."parent_run_id" end,
+    "actor_kind" = case when update_ai_run.fields ? 'actor_kind' then (update_ai_run.fields ->> 'actor_kind') else x."actor_kind" end,
+    "actor_id" = case when update_ai_run.fields ? 'actor_id' then (update_ai_run.fields ->> 'actor_id') else x."actor_id" end,
+    "agent_id" = case when update_ai_run.fields ? 'agent_id' then (update_ai_run.fields ->> 'agent_id') else x."agent_id" end,
+    "id" = x."id"
+  where x."id" = v_run."id"
+  returning * into v_run;
+  return jsonb_build_object('id', v_run."id", 'parent_run_id', v_run."parent_run_id", 'actor_kind', v_run."actor_kind", 'actor_id', v_run."actor_id", 'agent_id', v_run."agent_id");
+end;
+$$;
+revoke execute on function "better_supabase"."update_ai_run"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."update_ai_run"(uuid, jsonb) to service_role;
+
+-- Appends one event to a run (the service role only). event holds kind (such
+-- as tool_call, tool_result, error, status or handoff), payload, and
+-- optionally key, agent_id, tool and tool_call_id. The event gets the run's
+-- next sequence; a retry with the same key returns the stored event.
+create or replace function "better_supabase"."record_ai_run_event"(run uuid, event jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_run "better_supabase"."ai_runs";
+  v_row "better_supabase"."ai_run_events";
+  v_seq integer;
+  v_kind text := record_ai_run_event.event ->> 'kind';
+  v_payload jsonb := coalesce(record_ai_run_event.event -> 'payload', '{}'::jsonb);
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  -- The lock on the run orders its events.
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = record_ai_run_event.run for update;
+  if not found then
+    raise exception 'No run %', record_ai_run_event.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  if v_kind is null or v_kind !~ '^[a-z][a-z0-9_.-]{0,99}$' or jsonb_typeof(v_payload) <> 'object' then
+    raise exception 'An event needs a lowercase kind and an object payload' using errcode = '22023', hint = 'AI_RUN_EVENT_INVALID';
+  end if;
+  if record_ai_run_event.event ->> 'key' is not null then
+    select * into v_row from "better_supabase"."ai_run_events" x where x."run_id" = v_run."id" and x."event_key" = record_ai_run_event.event ->> 'key';
+    if found then
+      return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'chat_id', v_row."chat_id", 'seq', v_row."seq", 'kind', v_row."kind", 'event_key', v_row."event_key", 'agent_id', v_row."agent_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'payload', v_row."payload", 'created_at', v_row."created_at");
+    end if;
+  end if;
+  select coalesce(max(x."seq"), 0) + 1 into v_seq from "better_supabase"."ai_run_events" x where x."run_id" = v_run."id";
+  insert into "better_supabase"."ai_run_events" ("run_id", "org_id", "chat_id", "owner_id", "seq", "kind", "event_key", "agent_id", "tool", "tool_call_id", "payload")
+  values (
+    v_run."id", v_run."org_id", v_run."chat_id", v_run."owner_id", v_seq, v_kind,
+    record_ai_run_event.event ->> 'key', record_ai_run_event.event ->> 'agent_id', record_ai_run_event.event ->> 'tool', record_ai_run_event.event ->> 'tool_call_id',
+    v_payload
+  )
+  returning * into v_row;
+  if v_run."chat_id" is not null then
+    perform "better_supabase"."ai_chat_notify"(v_run."chat_id", null, 'run.event', jsonb_build_object('runId', v_run."id", 'seq', v_row."seq", 'kind', v_row."kind"), false);
+  end if;
+  return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'chat_id', v_row."chat_id", 'seq', v_row."seq", 'kind', v_row."kind", 'event_key', v_row."event_key", 'agent_id', v_row."agent_id", 'tool', v_row."tool", 'tool_call_id', v_row."tool_call_id", 'payload', v_row."payload", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."record_ai_run_event"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_ai_run_event"(uuid, jsonb) to service_role;
+
+-- A run's events in sequence order, after the sequence after (exclusive),
+-- at most size (200 by default, 1000 at most).
+create or replace function "better_supabase"."list_ai_run_events"(run uuid, after integer default null, size integer default 200)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_run "better_supabase"."ai_runs";
+begin
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = list_ai_run_events.run;
+  if not found or not (
+    coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
+    or v_run."owner_id" = (select auth.uid())
+    or (v_run."chat_id" is not null and "better_supabase"."ai_chat_can_read"(v_run."chat_id"))
+  ) then
+    raise exception 'No run %', list_ai_run_events.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'run_id', y."run_id", 'chat_id', y."chat_id", 'seq', y."seq", 'kind', y."kind", 'event_key', y."event_key", 'agent_id', y."agent_id", 'tool', y."tool", 'tool_call_id', y."tool_call_id", 'payload', y."payload", 'created_at', y."created_at") order by y."seq"), '[]'::jsonb)
+    from (
+      select * from "better_supabase"."ai_run_events" x
+      where x."run_id" = v_run."id"
+        and (list_ai_run_events.after is null or x."seq" > list_ai_run_events.after)
+      order by x."seq"
+      limit least(greatest(coalesce(list_ai_run_events.size, 200), 1), 1000)
+    ) y
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_ai_run_events"(uuid, integer, integer) from public, anon;
+grant execute on function "better_supabase"."list_ai_run_events"(uuid, integer, integer) to authenticated, service_role;
+
+-- Records that the run's agent handed it to another agent (the service role
+-- only): handoff holds to_agent_id, and optionally from_agent_id (the run's
+-- agent by default), reason and metadata. The run's agent becomes the target,
+-- and a handoff event takes the next sequence.
+create or replace function "better_supabase"."record_ai_run_handoff"(run uuid, handoff jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_run "better_supabase"."ai_runs";
+  v_row "better_supabase"."ai_run_handoffs";
+  v_from text;
+  v_metadata jsonb := coalesce(record_ai_run_handoff.handoff -> 'metadata', '{}'::jsonb);
+begin
+  if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
+    raise exception 'Only the server records this' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
+  end if;
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = record_ai_run_handoff.run;
+  if not found then
+    raise exception 'No run %', record_ai_run_handoff.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  v_from := coalesce(record_ai_run_handoff.handoff ->> 'from_agent_id', v_run."agent_id");
+  if nullif(record_ai_run_handoff.handoff ->> 'to_agent_id', '') is null or jsonb_typeof(v_metadata) <> 'object'
+    or record_ai_run_handoff.handoff ->> 'to_agent_id' is not distinct from v_from then
+    raise exception 'A handoff needs a to_agent_id other than the agent handing over, and an object metadata' using errcode = '22023', hint = 'AI_RUN_HANDOFF_INVALID';
+  end if;
+  insert into "better_supabase"."ai_run_handoffs" ("run_id", "org_id", "owner_id", "from_agent_id", "to_agent_id", "reason", "metadata")
+  values (
+    v_run."id", v_run."org_id", v_run."owner_id", v_from,
+    record_ai_run_handoff.handoff ->> 'to_agent_id', record_ai_run_handoff.handoff ->> 'reason', v_metadata
+  )
+  returning * into v_row;
+  update "better_supabase"."ai_runs" x set "agent_id" = v_row."to_agent_id" where x."id" = v_run."id";
+  perform "better_supabase"."record_ai_run_event"(v_run."id", jsonb_build_object(
+    'kind', 'handoff', 'agent_id', v_from,
+    'payload', jsonb_build_object('handoffId', v_row."id", 'fromAgentId', v_from, 'toAgentId', v_row."to_agent_id")
+  ));
+  return jsonb_build_object('id', v_row."id", 'run_id', v_row."run_id", 'from_agent_id', v_row."from_agent_id", 'to_agent_id', v_row."to_agent_id", 'reason', v_row."reason", 'metadata', v_row."metadata", 'created_at', v_row."created_at");
+end;
+$$;
+revoke execute on function "better_supabase"."record_ai_run_handoff"(uuid, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_ai_run_handoff"(uuid, jsonb) to service_role;
+
+-- A run's handoffs, oldest first.
+create or replace function "better_supabase"."list_ai_run_handoffs"(run uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_run "better_supabase"."ai_runs";
+begin
+  select * into v_run from "better_supabase"."ai_runs" x where x."id" = list_ai_run_handoffs.run;
+  if not found or not (
+    coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
+    or v_run."owner_id" = (select auth.uid())
+    or (v_run."chat_id" is not null and "better_supabase"."ai_chat_can_read"(v_run."chat_id"))
+  ) then
+    raise exception 'No run %', list_ai_run_handoffs.run using errcode = 'P0002', hint = 'AI_RUN_NOT_FOUND';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'run_id', x."run_id", 'from_agent_id', x."from_agent_id", 'to_agent_id', x."to_agent_id", 'reason', x."reason", 'metadata', x."metadata", 'created_at', x."created_at") order by x."created_at", x."id"), '[]'::jsonb)
+    from "better_supabase"."ai_run_handoffs" x where x."run_id" = v_run."id"
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."list_ai_run_handoffs"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_ai_run_handoffs"(uuid) to authenticated, service_role;
+
 -- A chat's readers join ai-chat:{chatId}; each user joins
 -- ai-chats:{userId} for their sidebar. Payloads carry ids only.
 create policy bsb_ai_chat_receive on realtime.messages
@@ -22397,6 +24309,38 @@ create policy bsb_tenant_scope_update on "better_supabase"."ai_tool_approvals" a
   using ("org_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "better_supabase"."ai_tool_approvals" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."ai_run_events" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("owner_id" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_run_events" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."ai_run_events" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_run_events" as restrictive
+  for delete to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_select on "better_supabase"."ai_run_handoffs" as restrictive
+  for select to public
+  using (
+    "org_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("owner_id" = (select auth.uid()))
+  );
+create policy bsb_tenant_scope_insert on "better_supabase"."ai_run_handoffs" as restrictive
+  for insert to public
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_update on "better_supabase"."ai_run_handoffs" as restrictive
+  for update to public
+  using ("org_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("org_id" = any(array(select better_supabase.member_organization_ids())));
+create policy bsb_tenant_scope_delete on "better_supabase"."ai_run_handoffs" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_select on "better_supabase"."ai_sandboxes" as restrictive

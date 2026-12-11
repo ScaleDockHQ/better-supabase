@@ -1319,7 +1319,8 @@ export const PRESET_CATALOG: PresetCatalog = {
         "approvals",
         "data-lifecycle",
         "teams",
-        "usage"
+        "usage",
+        "agents"
       ],
       "manifest": "ai-chat",
       "scopes": [

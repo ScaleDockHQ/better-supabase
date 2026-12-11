@@ -15,25 +15,27 @@ here; another SDK can do the same through the same methods.
 better-supabase add ai-chat   # adds tenant, access and streams as well
 ```
 
-| Table                  | Holds                                                                                                                                      |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `ai_projects`          | Folders of chats with shared instructions, per owner and tenant                                                                            |
-| `ai_chats`             | `title`, `model`, `visibility`, `pinned`, `archived_at`, `temporary`, the leaf and the active stream                                       |
-| `ai_chat_participants` | Who a chat is shared with: users, teams, customers and external emails, as viewers or editors                                              |
-| `ai_chat_links`        | The live link of a chat: one salt per chat, rotatable                                                                                      |
-| `ai_messages`          | The tree: `parent_id`, `role`, `author_id`, `parts` in the message format below, `native`, `status`                                        |
-| `ai_runs`              | One row per answer: tenant, model, provider, response model, finish reason, token counts, the gateway's generation id and cost, the engine |
-| `ai_run_steps`         | The progress of a long run, one row per step key                                                                                           |
-| `ai_harness_sessions`  | What a coding-agent harness keeps per chat: resume state, continue state and a lock (experimental)                                         |
-| `ai_sandboxes`         | Every sandbox or container a chat or harness started: provider, id, status, idle seconds, last use                                         |
-| `ai_tool_approvals`    | Approval requests for tool calls, the tenant, the decision, when it was used and its approval request                                      |
-| `ai_tool_policies`     | `auto`, `ask` or `deny` per tool and tenant                                                                                                |
-| `ai_pending_inputs`    | Questions a run asks the user, and the answer                                                                                              |
-| `ai_message_sources`   | Cited sources per message; only `http` and `https` URLs are kept                                                                           |
-| `ai_message_feedback`  | Thumbs up or down per message and user                                                                                                     |
-| `ai_chat_shares`       | Share links, stored as the SHA-256 of the token                                                                                            |
-| `ai_model_catalog`     | The models the app offers, with pricing and the plans that may use each                                                                    |
-| `ai_moderation_events` | Flags, redactions and blocks with their category and score, kept for `moderationRetention`                                                 |
+| Table                  | Holds                                                                                                                                                                               |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ai_projects`          | Folders of chats with shared instructions, per owner and tenant                                                                                                                     |
+| `ai_chats`             | `title`, `model`, `visibility`, `pinned`, `archived_at`, `temporary`, the leaf and the active stream                                                                                |
+| `ai_chat_participants` | Who a chat is shared with: users, teams, customers and external emails, as viewers or editors                                                                                       |
+| `ai_chat_links`        | The live link of a chat: one salt per chat, rotatable                                                                                                                               |
+| `ai_messages`          | The tree: `parent_id`, `role`, `author_id`, `parts` in the message format below, `native`, `status`                                                                                 |
+| `ai_runs`              | One row per answer: tenant, model, provider, response model, finish reason, token counts, the gateway's generation id and cost, the engine, the parent run, the actor and the agent |
+| `ai_run_steps`         | The progress of a long run, one row per step key                                                                                                                                    |
+| `ai_run_events`        | What a run did, in order: tool calls, results, errors and handoffs, one row per event with a sequence                                                                               |
+| `ai_run_handoffs`      | An agent handing a run to another agent                                                                                                                                             |
+| `ai_harness_sessions`  | What a coding-agent harness keeps per chat: resume state, continue state and a lock (experimental)                                                                                  |
+| `ai_sandboxes`         | Every sandbox or container a chat or harness started: provider, id, status, idle seconds, last use                                                                                  |
+| `ai_tool_approvals`    | Approval requests for tool calls, the tenant, the decision, when it was used and its approval request                                                                               |
+| `ai_tool_policies`     | `auto`, `ask` or `deny` per tool and tenant                                                                                                                                         |
+| `ai_pending_inputs`    | Questions a run asks the user, and the answer                                                                                                                                       |
+| `ai_message_sources`   | Cited sources per message; only `http` and `https` URLs are kept                                                                                                                    |
+| `ai_message_feedback`  | Thumbs up or down per message and user                                                                                                                                              |
+| `ai_chat_shares`       | Share links, stored as the SHA-256 of the token                                                                                                                                     |
+| `ai_model_catalog`     | The models the app offers, with pricing and the plans that may use each                                                                                                             |
+| `ai_moderation_events` | Flags, redactions and blocks with their category and score, kept for `moderationRetention`                                                                                          |
 
 | Permission         | Lets a member                                                            | Default roles              |
 | ------------------ | ------------------------------------------------------------------------ | -------------------------- |
@@ -438,6 +440,69 @@ keys of the same names in the run's `usage` object, which `runRelease`,
 
 Input includes cached tokens and output includes reasoning tokens, as the
 attributes define them.
+
+### Agent runs
+
+A run can name the run it was started from (`parent_run_id`), who started
+it (`actor_kind` and `actor_id`) and the agent that runs it (`agent_id`).
+`runs.update` sets them on the service role; a field left out keeps its
+value and `null` clears it. A parent run belongs to the same organization,
+and a run can't be its own ancestor (`AI_RUN_INVALID`).
+
+```ts
+await runs
+  .update({
+    runId,
+    patch: {
+      parentRunId: orchestratorRunId,
+      actorKind: "agent", // user, agent, service, workflow or schedule
+      actorId: "planner",
+      agentId: agent.id,
+    },
+  })
+  .orThrow();
+```
+
+`runs.events.record` appends what the run did to `ai_run_events`, with the
+run's next sequence. `kind` is lowercase, such as `tool_call`,
+`tool_result`, `error` or `status`, and `payload` is an object. A `key`
+makes the record idempotent: a retry with the same key returns the stored
+event. `runs.handoffs.record` records an agent handing the run to another
+agent in `ai_run_handoffs`, makes the target the run's agent and appends a
+`handoff` event, so the handoff keeps its place in the run's order.
+
+```ts
+await runs.events
+  .record({
+    runId,
+    event: {
+      kind: "tool_call",
+      key: toolCallId,
+      tool: "search",
+      toolCallId,
+      payload: { query },
+    },
+  })
+  .orThrow();
+await runs.handoffs
+  .record({ runId, handoff: { toAgentId: "billing", reason: "invoice" } })
+  .orThrow();
+const events = await runs.events.list(runId, { after: 0 }).orThrow();
+```
+
+| Method                             | Does                                                           |
+| ---------------------------------- | -------------------------------------------------------------- |
+| `update`                           | Sets the parent run, actor and agent (service role)            |
+| `events.record`, `handoffs.record` | Appends an event or a handoff (service role)                   |
+| `events.list`                      | Events after a sequence (`after`), at most `limit` (200, 1000) |
+| `handoffs.list`                    | The run's handoffs, oldest first                               |
+
+Whoever can read a run reads its events and handoffs through these
+methods; through the tables, the run's owner reads them. With the
+[agents](/docs/blocks/agents) block installed, `runs.get` and `runs.list`
+return `agentName`, the name of the agent in the catalog whose id is the
+run's `agent_id` in the run's organization. `agent_id` is text, so a run
+can also name an agent that isn't in the catalog.
 
 ### Harness sessions
 

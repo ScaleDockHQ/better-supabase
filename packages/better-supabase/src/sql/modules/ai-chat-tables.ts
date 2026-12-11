@@ -18,6 +18,17 @@ const AI_RUN_STATES: string = [
   .map(sqlString)
   .join(", ");
 
+/** Who started a run, as `ai_runs.actor_kind` allows it. */
+export const AI_RUN_ACTOR_KINDS = [
+  "user",
+  "agent",
+  "service",
+  "workflow",
+  "schedule",
+] as const;
+
+const AI_RUN_ACTORS: string = AI_RUN_ACTOR_KINDS.map(sqlString).join(", ");
+
 /** The logical tables that read the app columns their schema files add. */
 export const AI_CHAT_EXTRA_OPTIONS = {
   projects: true,
@@ -507,13 +518,13 @@ create table if not exists ${t.runs} (
   ${r.externalRun} text check (length(${r.externalRun}) <= 200),
   ${r.model} text,
   ${r.status} text not null default 'running' check (${r.status} in (${AI_RUN_STATES})),${rOpt("generation", () => "text")}
-  ${r.usage} jsonb not null default '{}' check (jsonb_typeof(${r.usage}) = 'object'),${rOpt("provider", () => "text")}${rOpt("responseModel", () => "text")}${rOpt("finishReason", () => "text")}${RUN_TOKEN_KEYS.map(([column]) => rOpt(column, (name) => `bigint check (${name} >= 0)`)).join("")}${rOpt("cost", (name) => `bigint check (${name} >= 0)`)}${rOpt("error", () => "text")}
+  ${r.usage} jsonb not null default '{}' check (jsonb_typeof(${r.usage}) = 'object'),${rOpt("provider", () => "text")}${rOpt("responseModel", () => "text")}${rOpt("finishReason", () => "text")}${RUN_TOKEN_KEYS.map(([column]) => rOpt(column, (name) => `bigint check (${name} >= 0)`)).join("")}${rOpt("cost", (name) => `bigint check (${name} >= 0)`)}${rOpt("error", () => "text")}${rOpt("parent", () => `uuid references ${t.runs} (${r.id}) on delete set null`)}${rOpt("actorKind", (name) => `text check (${name} in (${AI_RUN_ACTORS}))`)}${rOpt("actor", (name) => `text check (length(${name}) <= 200)`)}${rOpt("agent", (name) => `text check (length(${name}) <= 200)`)}
   ${r.startedAt} timestamptz not null default now(),
   ${r.endedAt} timestamptz
 );
 create index if not exists ai_runs_chat_idx on ${t.runs} (${r.chat}, ${r.startedAt} desc);
 create index if not exists ai_runs_owner_idx on ${t.runs} (${r.owner});${ctx.has("runs", "tenant") ? `\ncreate index if not exists ai_runs_tenant_idx on ${t.runs} (${r.tenant}, ${r.startedAt} desc);` : ""}${ctx.has("runs", "generation") ? `\ncreate index if not exists ai_runs_generation_idx on ${t.runs} (${r.generation}) where ${r.generation} is not null;` : ""}
-create index if not exists ai_runs_external_idx on ${t.runs} (${r.engine}, ${r.externalRun}) where ${r.externalRun} is not null;
+create index if not exists ai_runs_external_idx on ${t.runs} (${r.engine}, ${r.externalRun}) where ${r.externalRun} is not null;${ctx.has("runs", "parent") ? `\ncreate index if not exists ai_runs_parent_idx on ${t.runs} (${r.parent}) where ${r.parent} is not null;` : ""}${ctx.has("runs", "agent") ? `\ncreate index if not exists ai_runs_agent_idx on ${t.runs} (${r.agent}, ${r.startedAt} desc) where ${r.agent} is not null;` : ""}
 ${lockTable(t.runs)}
 grant select on ${t.runs} to authenticated;
 ${renderPolicy(makePolicy({ table: t.runs, name: "ai_runs_owner_read", command: "select", roles: ["authenticated"], using: `${r.owner} = (select auth.uid())` }), { target: t.runs })}${chatTenantTrigger(ctx, names, "runs")}

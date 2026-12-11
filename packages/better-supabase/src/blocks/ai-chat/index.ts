@@ -65,6 +65,17 @@ export {
 } from "./durable.ts";
 
 export type {
+  AiRunActorKind,
+  AiRunEvent,
+  AiRunEventInput,
+  AiRunEvidence,
+  AiRunHandoff,
+  AiRunHandoffInput,
+  AiRunLinks,
+  AiRunLinksPatch,
+} from "./run-evidence.ts";
+
+export type {
   AiSandbox,
   AiSandboxes,
   AiSandboxStatus,
