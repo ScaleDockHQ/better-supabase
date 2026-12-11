@@ -335,8 +335,75 @@ export async function parseSnapshot(
   };
 }
 
+/**
+ * Containers at this depth or shallower spread over lines, so the document and
+ * its `generator` and `extras` sections are indented; every entry inside them
+ * (a function, a column, a table) is one line. A diff still names the entry
+ * that changed, and the file is about half the size of an indented one.
+ */
+const SPREAD_DEPTH = 2;
+
+const isObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * One JSON line; `undefined` is `null`, as `JSON.stringify` writes it in an
+ * array.
+ */
+const oneLine = (value: unknown): string =>
+  value === undefined ? "null" : JSON.stringify(value);
+
+/**
+ * `JSON.stringify` of `value`, with containers down to `SPREAD_DEPTH` spread
+ * over lines.
+ */
+function entryLines(value: unknown, depth: number): string {
+  const pad = "  ".repeat(depth);
+
+  if (depth <= SPREAD_DEPTH && Array.isArray(value) && value.length > 0) {
+    const items = value.map((item: unknown) => `${pad}  ${oneLine(item)}`);
+
+    return `[\n${items.join(",\n")}\n${pad}]`;
+  }
+
+  if (depth <= SPREAD_DEPTH && isObject(value)) {
+    const entries = Object.entries(value).filter(
+      ([, item]) => item !== undefined,
+    );
+
+    if (entries.length > 0) {
+      const lines = entries.map(
+        ([key, item]) =>
+          `${pad}  ${JSON.stringify(key)}: ${entryLines(item, depth + 1)}`,
+      );
+
+      return `{\n${lines.join(",\n")}\n${pad}}`;
+    }
+  }
+
+  return oneLine(value);
+}
+
+/**
+ * The snapshot file: the published `$schema` first, one line per entry, and
+ * each function's `complete_statement` empty. That field repeats `definition`
+ * in a `create function` statement, postgrest-typegen only checks that it is a
+ * string, and nothing here reads it, so it would double the file for nothing.
+ */
 export function serializeSnapshot(snapshot: Snapshot): string {
   const { $schema: _ignored, ...rest } = snapshot;
 
-  return `${JSON.stringify({ $schema: SNAPSHOT_SCHEMA_URL, ...rest }, null, 2)}\n`;
+  const functions = rest.generator.functions.map((fn) => ({
+    ...fn,
+    complete_statement: "",
+  }));
+
+  return `${entryLines(
+    {
+      $schema: SNAPSHOT_SCHEMA_URL,
+      ...rest,
+      generator: { ...rest.generator, functions },
+    },
+    0,
+  )}\n`;
 }

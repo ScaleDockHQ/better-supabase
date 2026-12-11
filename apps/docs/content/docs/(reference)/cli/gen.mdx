@@ -1002,6 +1002,15 @@ from the hashed document. `gen` keeps only the `rpcFunctions` of the schemas
 it generates. A `GeneratorMetadata` document passed to `gen --metadata` is
 stabilized the same way.
 
+The file is written compactly. The document and its `generator` and `extras`
+sections are indented, and each entry in them (a function, a column, a table)
+is one line, so a diff still names the entry that changed. Each function's
+`complete_statement` is written empty: it repeats `definition` inside a
+`create function` statement, and postgrest-typegen only checks that it is a
+string. `definition` stays, because [`doctor`](/docs/cli/doctor) reads
+function bodies. A snapshot of 3,600 functions is about half the size it
+would be indented, and an older indented snapshot still reads as before.
+
 ## From a GeneratorMetadata document
 
 `gen --metadata` generates from the JSON document that
