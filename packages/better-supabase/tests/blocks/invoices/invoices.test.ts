@@ -629,3 +629,61 @@ describe("invoices page and get", () => {
     expect(one.id).toBe("i1");
   });
 });
+
+describe("invoices block, e-invoice fields", () => {
+  it("reads the references, the supply date and line units", async () => {
+    const t = transport({
+      get_invoice: () => ({
+        ...ROW,
+        buyer_reference: "Dept 42",
+        order_reference: "PO-7",
+        supplied_on: "2026-10-01",
+        lines: [{ ...ROW.lines[0], unit: "HUR" }],
+      }),
+    });
+
+    const invoice = await createInvoices({ transport: t }).get("i1").orThrow();
+
+    expect(invoice.buyerReference).toBe("Dept 42");
+    expect(invoice.orderReference).toBe("PO-7");
+    expect(invoice.suppliedOn?.toString()).toBe("2026-10-01");
+    expect(invoice.lines[0]?.unit).toBe("HUR");
+    expect(invoice.fields).toEqual({});
+  });
+
+  it("writes line units as Recommendation 20 codes and refuses others", async () => {
+    const t = transport({
+      set_invoice_lines: () => ({
+        currency: "EUR",
+        listTotal: "100",
+        discountTotal: "0",
+        subtotal: "100",
+        taxTotal: "0",
+        total: "100",
+      }),
+    });
+
+    const invoices = createInvoices({ transport: t });
+
+    await invoices
+      .setLines({
+        invoiceId: "i1",
+        lines: [{ description: "Work", unitAmount: eur(100n), unit: "hours" }],
+      })
+      .orThrow();
+
+    expect(t.calls[0]?.[1]).toMatchObject({
+      lines: [{ description: "Work", unit: "HUR" }],
+    });
+
+    const refused = await invoices.setLines({
+      invoiceId: "i1",
+      lines: [{ description: "Work", unitAmount: eur(100n), unit: "Stunde" }],
+    });
+
+    expect(refused.ok ? undefined : refused.error.hint).toBe(
+      "INVOICE_UNIT_INVALID",
+    );
+    expect(t.calls).toHaveLength(1);
+  });
+});

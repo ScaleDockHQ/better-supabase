@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_105_security_events.sql
 -- better-supabase module: security-events
--- @bsb-block security-events@1 managed
--- @bsb-hash sha256:984510418b715fd107a005f2ee2f2235bf504b176614d62a21fba36c8cd57d72
+-- @bsb-block security-events@2 managed
+-- @bsb-hash sha256:28fc2c6f8297edda8d9ff5fa82b1ddd9078af05e77b287cbde6029fce74db819
 -- OpenID Shared Signals streams: stream configuration and status per receiver, push delivery through a webhooks endpoint with format 'set' (RFC 8935), a poll queue (RFC 8936), SETs held while a stream is paused, and a receiver replay table. Only the service role calls it; createSsfTransmitter() and createSsfReceiver() in better-supabase/blocks/security-events mint and verify the SETs.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -73,6 +73,9 @@ declare
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'only the service role manages shared signals streams' using errcode = '42501', hint = 'SECURITY_EVENT_FORBIDDEN';
+  end if;
+  if create_ssf_stream.tenant is null then
+    raise exception 'a stream needs a tenant; set blocks[''security-events''].options.appWideStreams for streams that get every tenant''s events' using errcode = '22023', hint = 'SSF_TENANT_REQUIRED';
   end if;
   insert into "better_supabase"."ssf_streams" ("id", "tenant", "receiver", "audience", "delivery_method", "events_requested", "events_delivered", "description")
   values (create_ssf_stream.id, create_ssf_stream.tenant, create_ssf_stream.receiver, create_ssf_stream.audience,
@@ -320,8 +323,7 @@ $$;
 revoke execute on function "better_supabase"."set_ssf_stream_status"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."set_ssf_stream_status"(uuid, text, text) to service_role;
 
--- The streams an event of event_type goes to: streams of the tenant and
--- app-wide streams (no tenant) that deliver it and aren't disabled.
+-- The streams an event of event_type goes to: streams of the tenant that deliver it and aren't disabled.
 create or replace function "better_supabase"."ssf_streams_for_event"(tenant text, event_type text)
 returns jsonb
 language plpgsql
@@ -338,7 +340,7 @@ begin
     from "better_supabase"."ssf_streams" s
     where s."status" <> 'disabled'
       and ssf_streams_for_event.event_type = any (s."events_delivered")
-      and (s."tenant" is null or s."tenant" = ssf_streams_for_event.tenant)
+      and s."tenant" = ssf_streams_for_event.tenant
   ), '[]'::jsonb);
 end;
 $$;
@@ -487,21 +489,21 @@ grant execute on function "better_supabase"."purge_shared_signals"(interval) to 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_105_security_events.sql
 -- better-supabase module: security-events
 -- @bsb-block-data security-events
--- @bsb-hash sha256:568fda81d4fdbefffe9626c784a9d5794ce77fd93c3de9c933d0e67de0cfb115
+-- @bsb-hash sha256:f0e78200b8083926917f34cc9027005c6915b954dc965c3a4d782d84ff45ead4
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('security-events', 1, 'managed')
+values ('security-events', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_105_security_events.sql
 -- better-supabase module: security-events
--- @bsb-block security-events@1 managed
--- @bsb-hash sha256:b11a8a2ddc3758979ecbb1f627a0c435833f7480e8ac00a32145ab94adbe1769
+-- @bsb-block security-events@2 managed
+-- @bsb-hash sha256:3295b6dd6c5f1f2258b0832c5c3f3a2a31df73f5280e297fa42e5506fb147067
 -- OpenID Shared Signals streams: stream configuration and status per receiver, push delivery through a webhooks endpoint with format 'set' (RFC 8935), a poll queue (RFC 8936), SETs held while a stream is paused, and a receiver replay table. Only the service role calls it; createSsfTransmitter() and createSsfReceiver() in better-supabase/blocks/security-events mint and verify the SETs.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -573,6 +575,9 @@ declare
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'only the service role manages shared signals streams' using errcode = '42501', hint = 'SECURITY_EVENT_FORBIDDEN';
+  end if;
+  if create_ssf_stream.tenant is null then
+    raise exception 'a stream needs a tenant; set blocks[''security-events''].options.appWideStreams for streams that get every tenant''s events' using errcode = '22023', hint = 'SSF_TENANT_REQUIRED';
   end if;
   insert into "better_supabase"."ssf_streams" ("id", "tenant", "receiver", "audience", "delivery_method", "events_requested", "events_delivered", "description")
   values (create_ssf_stream.id, create_ssf_stream.tenant, create_ssf_stream.receiver, create_ssf_stream.audience,
@@ -858,8 +863,7 @@ $$;
 revoke execute on function "better_supabase"."set_ssf_stream_status"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."set_ssf_stream_status"(uuid, text, text) to service_role;
 
--- The streams an event of event_type goes to: streams of the tenant and
--- app-wide streams (no tenant) that deliver it and aren't disabled.
+-- The streams an event of event_type goes to: streams of the tenant that deliver it and aren't disabled.
 create or replace function "better_supabase"."ssf_streams_for_event"(tenant text, event_type text)
 returns jsonb
 language plpgsql
@@ -876,7 +880,7 @@ begin
     from "better_supabase"."ssf_streams" s
     where s."status" <> 'disabled'
       and ssf_streams_for_event.event_type = any (s."events_delivered")
-      and (s."tenant" is null or s."tenant" = ssf_streams_for_event.tenant)
+      and s."tenant" = ssf_streams_for_event.tenant
   ), '[]'::jsonb);
 end;
 $$;
@@ -1025,21 +1029,21 @@ grant execute on function "better_supabase"."purge_shared_signals"(interval) to 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_105_security_events.sql
 -- better-supabase module: security-events
 -- @bsb-block-data security-events
--- @bsb-hash sha256:568fda81d4fdbefffe9626c784a9d5794ce77fd93c3de9c933d0e67de0cfb115
+-- @bsb-hash sha256:f0e78200b8083926917f34cc9027005c6915b954dc965c3a4d782d84ff45ead4
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('security-events', 1, 'managed')
+values ('security-events', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_105_security_events.sql
 -- better-supabase module: security-events
--- @bsb-block security-events@1 managed
--- @bsb-hash sha256:c633a824bf94609af024ac3b4cbb79381fcdcaab29923cc0a6b52621c9cb73c7
+-- @bsb-block security-events@2 managed
+-- @bsb-hash sha256:46ae23a26781372e37c008c63b8a0d0bd3d0effa5d23691465ff63f96f621d7d
 -- OpenID Shared Signals streams: stream configuration and status per receiver, push delivery through a webhooks endpoint with format 'set' (RFC 8935), a poll queue (RFC 8936), SETs held while a stream is paused, and a receiver replay table. Only the service role calls it; createSsfTransmitter() and createSsfReceiver() in better-supabase/blocks/security-events mint and verify the SETs.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1116,6 +1120,9 @@ declare
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'only the service role manages shared signals streams' using errcode = '42501', hint = 'SECURITY_EVENT_FORBIDDEN';
+  end if;
+  if create_ssf_stream.tenant is null then
+    raise exception 'a stream needs a tenant; set blocks[''security-events''].options.appWideStreams for streams that get every tenant''s events' using errcode = '22023', hint = 'SSF_TENANT_REQUIRED';
   end if;
   insert into "app_private"."ssf_streams" ("id", "tenant", "receiver", "audience", "delivery_method", "events_requested", "events_delivered", "description")
   values (create_ssf_stream.id, create_ssf_stream.tenant, create_ssf_stream.receiver, create_ssf_stream.audience,
@@ -1363,8 +1370,7 @@ $$;
 revoke execute on function "app_private"."set_ssf_stream_status"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "app_private"."set_ssf_stream_status"(uuid, text, text) to service_role;
 
--- The streams an event of event_type goes to: streams of the tenant and
--- app-wide streams (no tenant) that deliver it and aren't disabled.
+-- The streams an event of event_type goes to: streams of the tenant that deliver it and aren't disabled.
 create or replace function "app_private"."ssf_streams_for_event"(tenant text, event_type text)
 returns jsonb
 language plpgsql
@@ -1381,7 +1387,7 @@ begin
     from "app_private"."ssf_streams" s
     where s."status" <> 'disabled'
       and ssf_streams_for_event.event_type = any (s."events_delivered")
-      and (s."tenant" is null or s."tenant" = ssf_streams_for_event.tenant)
+      and s."tenant" = ssf_streams_for_event.tenant
   ), '[]'::jsonb);
 end;
 $$;
@@ -1530,21 +1536,21 @@ grant execute on function "app_private"."purge_shared_signals"(interval) to serv
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_105_security_events.sql
 -- better-supabase module: security-events
 -- @bsb-block-data security-events
--- @bsb-hash sha256:568fda81d4fdbefffe9626c784a9d5794ce77fd93c3de9c933d0e67de0cfb115
+-- @bsb-hash sha256:f0e78200b8083926917f34cc9027005c6915b954dc965c3a4d782d84ff45ead4
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('security-events', 1, 'managed')
+values ('security-events', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_105_security_events.sql
 -- better-supabase module: security-events
--- @bsb-block security-events@1 managed
--- @bsb-hash sha256:7cb8c4279b320b438289b0318799ae3d96ea281183a56a34024716cb053688f1
+-- @bsb-block security-events@2 managed
+-- @bsb-hash sha256:dd66e6f5ad3fa874004da5f2d2e792b3d285795c12bd6a71259eb7b1f1bfadf2
 -- OpenID Shared Signals streams: stream configuration and status per receiver, push delivery through a webhooks endpoint with format 'set' (RFC 8935), a poll queue (RFC 8936), SETs held while a stream is paused, and a receiver replay table. Only the service role calls it; createSsfTransmitter() and createSsfReceiver() in better-supabase/blocks/security-events mint and verify the SETs.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1616,6 +1622,9 @@ declare
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'only the service role manages shared signals streams' using errcode = '42501', hint = 'SECURITY_EVENT_FORBIDDEN';
+  end if;
+  if create_ssf_stream.tenant is null then
+    raise exception 'a stream needs a tenant; set blocks[''security-events''].options.appWideStreams for streams that get every tenant''s events' using errcode = '22023', hint = 'SSF_TENANT_REQUIRED';
   end if;
   insert into "better_supabase"."ssf_streams" ("id", "tenant", "receiver", "audience", "delivery_method", "events_requested", "events_delivered", "description")
   values (create_ssf_stream.id, create_ssf_stream.tenant, create_ssf_stream.receiver, create_ssf_stream.audience,
@@ -1863,8 +1872,7 @@ $$;
 revoke execute on function "better_supabase"."set_ssf_stream_status"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."set_ssf_stream_status"(uuid, text, text) to service_role;
 
--- The streams an event of event_type goes to: streams of the tenant and
--- app-wide streams (no tenant) that deliver it and aren't disabled.
+-- The streams an event of event_type goes to: streams of the tenant that deliver it and aren't disabled.
 create or replace function "better_supabase"."ssf_streams_for_event"(tenant text, event_type text)
 returns jsonb
 language plpgsql
@@ -1881,7 +1889,7 @@ begin
     from "better_supabase"."ssf_streams" s
     where s."status" <> 'disabled'
       and ssf_streams_for_event.event_type = any (s."events_delivered")
-      and (s."tenant" is null or s."tenant" = ssf_streams_for_event.tenant)
+      and s."tenant" = ssf_streams_for_event.tenant
   ), '[]'::jsonb);
 end;
 $$;
@@ -2154,21 +2162,21 @@ grant execute on function "api"."purge_shared_signals"(interval) to service_role
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_105_security_events.sql
 -- better-supabase module: security-events
 -- @bsb-block-data security-events
--- @bsb-hash sha256:568fda81d4fdbefffe9626c784a9d5794ce77fd93c3de9c933d0e67de0cfb115
+-- @bsb-hash sha256:f0e78200b8083926917f34cc9027005c6915b954dc965c3a4d782d84ff45ead4
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('security-events', 1, 'managed')
+values ('security-events', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_105_security_events.sql
 -- better-supabase module: security-events
--- @bsb-block security-events@1 managed
--- @bsb-hash sha256:ea8a8f192f63c5458a6b37b757cca765c2063b098a20eb027327225608e9af40
+-- @bsb-block security-events@2 managed
+-- @bsb-hash sha256:a801301ac61733426aa15ab08209083c6dbe3d956afb523c283bfef6d79859f0
 -- OpenID Shared Signals streams: stream configuration and status per receiver, push delivery through a webhooks endpoint with format 'set' (RFC 8935), a poll queue (RFC 8936), SETs held while a stream is paused, and a receiver replay table. Only the service role calls it; createSsfTransmitter() and createSsfReceiver() in better-supabase/blocks/security-events mint and verify the SETs.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2235,6 +2243,9 @@ declare
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'only the service role manages shared signals streams' using errcode = '42501', hint = 'SECURITY_EVENT_FORBIDDEN';
+  end if;
+  if create_ssf_stream.tenant is null then
+    raise exception 'a stream needs a tenant; set blocks[''security-events''].options.appWideStreams for streams that get every tenant''s events' using errcode = '22023', hint = 'SSF_TENANT_REQUIRED';
   end if;
   insert into "better_supabase"."ssf_streams" ("id", "tenant", "receiver", "audience", "delivery_method", "events_requested", "events_delivered", "description")
   values (create_ssf_stream.id, create_ssf_stream.tenant, create_ssf_stream.receiver, create_ssf_stream.audience,
@@ -2482,8 +2493,7 @@ $$;
 revoke execute on function "better_supabase"."set_ssf_stream_status"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."set_ssf_stream_status"(uuid, text, text) to service_role;
 
--- The streams an event of event_type goes to: streams of the tenant and
--- app-wide streams (no tenant) that deliver it and aren't disabled.
+-- The streams an event of event_type goes to: streams of the tenant that deliver it and aren't disabled.
 create or replace function "better_supabase"."ssf_streams_for_event"(tenant text, event_type text)
 returns jsonb
 language plpgsql
@@ -2500,7 +2510,7 @@ begin
     from "better_supabase"."ssf_streams" s
     where s."status" <> 'disabled'
       and ssf_streams_for_event.event_type = any (s."events_delivered")
-      and (s."tenant" is null or s."tenant" = ssf_streams_for_event.tenant)
+      and s."tenant" = ssf_streams_for_event.tenant
   ), '[]'::jsonb);
 end;
 $$;
@@ -2649,21 +2659,21 @@ grant execute on function "better_supabase"."purge_shared_signals"(interval) to 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_105_security_events.sql
 -- better-supabase module: security-events
 -- @bsb-block-data security-events
--- @bsb-hash sha256:568fda81d4fdbefffe9626c784a9d5794ce77fd93c3de9c933d0e67de0cfb115
+-- @bsb-hash sha256:f0e78200b8083926917f34cc9027005c6915b954dc965c3a4d782d84ff45ead4
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('security-events', 1, 'managed')
+values ('security-events', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_105_security_events.sql
 -- better-supabase module: security-events
--- @bsb-block security-events@1 managed
--- @bsb-hash sha256:31cb46c26fb6a4b4df4584cea386377a9accf4aff184db47f5fc0c9b3617a00c
+-- @bsb-block security-events@2 managed
+-- @bsb-hash sha256:29a4c0e3947eefc6263b9af9e5833911f75d11ef71726261789eaf6c4d8a897b
 -- OpenID Shared Signals streams: stream configuration and status per receiver, push delivery through a webhooks endpoint with format 'set' (RFC 8935), a poll queue (RFC 8936), SETs held while a stream is paused, and a receiver replay table. Only the service role calls it; createSsfTransmitter() and createSsfReceiver() in better-supabase/blocks/security-events mint and verify the SETs.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2735,6 +2745,9 @@ declare
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'only the service role manages shared signals streams' using errcode = '42501', hint = 'SECURITY_EVENT_FORBIDDEN';
+  end if;
+  if create_ssf_stream.tenant is null then
+    raise exception 'a stream needs a tenant; set blocks[''security-events''].options.appWideStreams for streams that get every tenant''s events' using errcode = '22023', hint = 'SSF_TENANT_REQUIRED';
   end if;
   insert into "better_supabase"."ssf_streams" ("id", "org_id", "receiver", "audience", "delivery_method", "events_requested", "events_delivered", "description")
   values (create_ssf_stream.id, create_ssf_stream.tenant, create_ssf_stream.receiver, create_ssf_stream.audience,
@@ -2982,8 +2995,7 @@ $$;
 revoke execute on function "better_supabase"."set_ssf_stream_status"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."set_ssf_stream_status"(uuid, text, text) to service_role;
 
--- The streams an event of event_type goes to: streams of the tenant and
--- app-wide streams (no tenant) that deliver it and aren't disabled.
+-- The streams an event of event_type goes to: streams of the tenant that deliver it and aren't disabled.
 create or replace function "better_supabase"."ssf_streams_for_event"(tenant text, event_type text)
 returns jsonb
 language plpgsql
@@ -3000,7 +3012,7 @@ begin
     from "better_supabase"."ssf_streams" s
     where s."status" <> 'disabled'
       and ssf_streams_for_event.event_type = any (s."events_delivered")
-      and (s."org_id" is null or s."org_id" = ssf_streams_for_event.tenant)
+      and s."org_id" = ssf_streams_for_event.tenant
   ), '[]'::jsonb);
 end;
 $$;
@@ -3149,13 +3161,13 @@ grant execute on function "better_supabase"."purge_shared_signals"(interval) to 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_105_security_events.sql
 -- better-supabase module: security-events
 -- @bsb-block-data security-events
--- @bsb-hash sha256:568fda81d4fdbefffe9626c784a9d5794ce77fd93c3de9c933d0e67de0cfb115
+-- @bsb-hash sha256:f0e78200b8083926917f34cc9027005c6915b954dc965c3a4d782d84ff45ead4
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('security-events', 1, 'managed')
+values ('security-events', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

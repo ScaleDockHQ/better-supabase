@@ -3070,6 +3070,12 @@
         "type": "object",
         "properties": {
           "id": {},
+          "rank": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "score": {
             "type": [
               "number",
@@ -3080,6 +3086,7 @@
         "additionalProperties": false,
         "required": [
           "id",
+          "rank",
           "score"
         ]
       }

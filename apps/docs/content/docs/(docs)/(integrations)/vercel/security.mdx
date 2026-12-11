@@ -188,9 +188,10 @@ The sign-up form calls `initBotId` in an effect instead of
 ## Responses
 
 Every refusal is a `problem+json` body built from a `DbError` (see
-[Problem Details](/docs/auth/problems)), with the request path as `instance`:
+[Problem Details](/docs/auth/problems)), with the request path as `instance`.
+The `DbError`'s `hint` becomes the body's `code`:
 
-| Case                                 | Status | `kind`         | `hint`                    |
+| Case                                 | Status | `kind`         | `code`                    |
 | ------------------------------------ | ------ | -------------- | ------------------------- |
 | BotID reports a bot                  | 403    | `forbidden`    | `BOT_DETECTED`            |
 | `checkBotId` throws, `onError: deny` | 503    | `network`      | `BOT_CHECK_FAILED`        |

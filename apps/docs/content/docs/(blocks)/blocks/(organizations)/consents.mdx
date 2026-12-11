@@ -176,7 +176,8 @@ await db.consents
 - `tcf` is an IAB TCF v2.2 TC string. The database parses the core segment
   (version, created and last updated dates, CMP id, consent language, vendor
   list version, policy version and the purpose consent bits) and keeps the
-  string and its parsed fields as evidence for `consentId`.
+  string and its parsed fields as evidence for `consentId`. A string with a
+  policy version below 4, from before TCF v2.2, is refused.
 - `gpp` is an IAB GPP 1.1 string. The database parses the header (type,
   version and section ids are kept as the raw header) and stores the string.
 
@@ -188,6 +189,74 @@ sections. A string that doesn't parse is refused with `CONSENT_SIGNAL_INVALID`.
 subject, the purpose with its version and legal basis, the consent status and
 dates, the signals recorded for the record and a SHA-256 digest. The same consent and status give the same receipt, so a retry is safe.
 `receipts(subject)` lists them.
+
+### Global Privacy Control
+
+`gpcFromRequest(headers)` tells whether a request carries the signal. It takes
+a `Headers`, a `Request` or a plain header object, and only the value `1`
+counts, as the GPC specification requires. Serve your support statement at
+`/.well-known/gpc.json` with `gpcWellKnownResponse`.
+
+```ts title="proxy.ts"
+import { gpcFromRequest } from "better-supabase/blocks/consents";
+
+if (gpcFromRequest(request)) {
+  await db.consents
+    .recordSignal({
+      subject,
+      kind: "gpc",
+      value: "1",
+      purposeKeys: ["marketing"],
+    })
+    .orThrow();
+}
+```
+
+```ts title="app/.well-known/gpc.json/route.ts"
+import { gpcWellKnownResponse } from "better-supabase/blocks/consents";
+
+export const GET = (): Response =>
+  gpcWellKnownResponse({ lastUpdate: Temporal.PlainDate.from("2026-12-10") });
+```
+
+Set `gpc: false` if the origin does not honor the signal, and change
+`lastUpdate` whenever the statement changes.
+
+### Kantara receipts
+
+`toConsentReceipt(receipt, { format: "kantara-1.1", ... })` turns a receipt into
+a [Kantara Consent Receipt 1.1.0](https://kantarainitiative.org/download/consent-receipt-specification/)
+(`KI-CR-v1.1.0`). The block doesn't store the controller, jurisdiction, policy
+URL, service or termination terms, so you pass them.
+
+```ts
+import { toConsentReceipt } from "better-supabase/blocks/consents";
+
+const kantara = toConsentReceipt(receipt, {
+  format: "kantara-1.1",
+  jurisdiction: "NL",
+  collectionMethod: "web form at signup",
+  piiControllers: [
+    {
+      piiController: "Example B.V.",
+      contact: "Privacy desk",
+      address: { "@type": "PostalAddress", addressCountry: "NL" },
+      email: "privacy@example.com",
+      phone: "tel:+31-20-555-0100",
+    },
+  ],
+  policyUrl: "https://example.com/privacy/v3",
+  service: "Example app",
+  termination: "https://example.com/settings/consents",
+});
+```
+
+A purpose on the `consent` legal basis gets the consent type `EXPLICIT`; any
+other basis is named in `consentType`. Pass `spiCat` for sensitive categories
+and `thirdPartyName` when the data is shared. Only a granted or expired
+consent converts; a refusal or a withdrawal throws a `TypeError`, since the
+format records consent given. Show the person a readable version too, and send
+the JSON over HTTPS only.
 
 ## Guests and representatives
 

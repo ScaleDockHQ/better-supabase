@@ -723,7 +723,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "enabled": "enabled",
               "archived": "archived",
               "rules": "rules",
-              "rolloutPercentage": "rollout_percentage",
+              "rolloutBps": "rollout_bps",
               "rolloutVariants": "rollout_variants",
               "rolloutSchedule": "rollout_schedule",
               "createdAt": "created_at",
@@ -923,6 +923,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "scannedAt": "scanned_at",
               "sha256": "sha256",
               "hashVerifiedAt": "hash_verified_at",
+              "detectedMimeType": "detected_mime_type",
               "metadata": "metadata",
               "version": "version",
               "width": "width",
@@ -973,7 +974,8 @@ export const PRESET_CATALOG: PresetCatalog = {
       ],
       "integrates": [
         "organizations",
-        "data-lifecycle"
+        "data-lifecycle",
+        "sessions"
       ],
       "manifest": "sso",
       "scopes": [
@@ -1556,6 +1558,8 @@ export const PRESET_CATALOG: PresetCatalog = {
               "deletedAt": "archived_at",
               "useCount": "use_count",
               "lastUsedAt": "last_used_at",
+              "origin": "origin",
+              "createdBy": "created_by",
               "tsv": "tsv",
               "createdAt": "created_at",
               "updatedAt": "updated_at"
@@ -1607,6 +1611,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "starters": "starters",
               "visibility": "visibility",
               "publishedAt": "published_at",
+              "publishedVersion": "published_version",
               "installCount": "install_count",
               "ratingCount": "rating_count",
               "ratingSum": "rating_sum",
@@ -1715,6 +1720,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "lastRunAt": "last_run_at",
               "source": "source",
               "externalId": "external_id",
+              "delegation": "delegation",
               "createdAt": "created_at",
               "updatedAt": "updated_at"
             }
@@ -2091,7 +2097,8 @@ export const PRESET_CATALOG: PresetCatalog = {
       "requires": [
         "memberships",
         "permissions",
-        "queue"
+        "queue",
+        "recurrence"
       ],
       "integrates": [
         "notifications",
@@ -3618,7 +3625,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "name": "name",
               "description": "description",
               "kind": "kind",
-              "percent": "percent",
+              "discountBps": "discount_bps",
               "currency": "currency",
               "amount": "amount",
               "minSubtotal": "min_subtotal",
@@ -3883,7 +3890,8 @@ export const PRESET_CATALOG: PresetCatalog = {
         "permissions"
       ],
       "integrates": [
-        "audit"
+        "audit",
+        "organizations"
       ],
       "manifest": "service-accounts",
       "scopes": [
@@ -4598,6 +4606,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "startAt": "start_at",
               "endAt": "end_at",
               "dueAt": "due_at",
+              "dueOn": "due_on",
               "pipeline": "pipeline_id",
               "stage": "stage_id",
               "stageEnteredAt": "stage_entered_at",
@@ -4952,6 +4961,8 @@ export const PRESET_CATALOG: PresetCatalog = {
               "archivedAt": "archived_at",
               "direction": "direction",
               "supplierReference": "supplier_reference",
+              "buyerReference": "buyer_reference",
+              "orderReference": "order_reference",
               "purchaseOrder": "purchase_order_id",
               "dimensions": "dimensions",
               "dunningLevel": "dunning_level",
@@ -5056,6 +5067,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "tenant": "tenant_id",
               "name": "name",
               "holidays": "holidays",
+              "timeZone": "time_zone",
               "createdAt": "created_at",
               "updatedAt": "updated_at"
             }
@@ -8084,7 +8096,8 @@ export const PRESET_CATALOG: PresetCatalog = {
         "tasks",
         "outbox",
         "audit",
-        "consents"
+        "consents",
+        "notifications"
       ],
       "manifest": "sequences",
       "scopes": [
@@ -10469,6 +10482,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "cocNumber": "coc_number",
               "iban": "iban",
               "bic": "bic",
+              "registrationScheme": "registration_scheme",
               "logoAttachment": "logo_attachment_id",
               "defaultCurrency": "default_currency",
               "fiscal": "fiscal",
@@ -11656,7 +11670,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "location": "location_id",
               "everyDays": "every_days",
               "variants": "variant_ids",
-              "varianceLimit": "variance_limit_pct",
+              "varianceLimit": "variance_limit_bps",
               "nextRunOn": "next_run_on",
               "lastRunAt": "last_run_at",
               "lastCount": "last_count_id",
@@ -12635,6 +12649,10 @@ export const PRESET_CATALOG: PresetCatalog = {
           "advisory_vulnerability": {
             "table": "links",
             "singular": "advisory_vulnerability"
+          },
+          "advisory_revision": {
+            "table": "revisions",
+            "singular": "advisory_revision"
           }
         },
         "tables": {
@@ -12667,6 +12685,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "name": "name",
               "vendor": "vendor",
               "description": "description",
+              "vexVersion": "vex_version",
               "archivedAt": "archived_at",
               "createdBy": "created_by",
               "createdAt": "created_at",
@@ -12761,6 +12780,18 @@ export const PRESET_CATALOG: PresetCatalog = {
               "vulnerability": "vulnerability_id",
               "createdAt": "created_at"
             }
+          },
+          "revisions": {
+            "name": "advisory_revisions",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "advisory": "advisory_id",
+              "revision": "revision",
+              "document": "document",
+              "publishedBy": "published_by",
+              "publishedAt": "published_at"
+            }
           }
         },
         "keys": {
@@ -12775,7 +12806,10 @@ export const PRESET_CATALOG: PresetCatalog = {
       "title": "Prompts",
       "category": "ai",
       "requires": [],
-      "integrates": [],
+      "integrates": [
+        "outbox",
+        "audit"
+      ],
       "manifest": "prompts"
     },
     {
@@ -17488,7 +17522,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "data_subject_request.verified",
           "data_subject_request.extended",
           "data_subject_request.fulfilled",
-          "data_subject_request.refused"
+          "data_subject_request.refused",
+          "data_subject_request.restriction_lifted"
         ]
       },
       "entityLists": {
@@ -23794,6 +23829,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "SequenceTaskStep"
         },
         {
+          "name": "SequenceUnsubscribeOptions"
+        },
+        {
           "name": "SequenceWaitStep"
         }
       ],
@@ -24431,7 +24469,16 @@ export const PRESET_CATALOG: PresetCatalog = {
           "fields": true
         },
         {
+          "name": "QualificationBadgeOptions"
+        },
+        {
+          "name": "QualificationBadgeProblem"
+        },
+        {
           "name": "QualificationExpiryEventData"
+        },
+        {
+          "name": "QualificationFromBadgeOptions"
         },
         {
           "name": "QualificationGap"
@@ -27949,10 +27996,11 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "array": true,
                 "optional": true
               },
-              "varianceLimitPct": {
-                "kind": "number",
+              "varianceLimitBps": {
+                "kind": "integer",
                 "optional": true,
-                "minimum": 0
+                "minimum": 0,
+                "maximum": 999900
               },
               "startsOn": {
                 "kind": "string",
@@ -27985,9 +28033,10 @@ export const PRESET_CATALOG: PresetCatalog = {
                     "format": "uuid"
                   }
                 },
-                "varianceLimitPct": {
-                  "type": "number",
-                  "minimum": 0
+                "varianceLimitBps": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 999900
                 },
                 "startsOn": {
                   "type": "string"
@@ -30408,6 +30457,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "LegalEntity"
         },
         {
+          "name": "LegalEntityAddress"
+        },
+        {
           "name": "LegalEntityEventData"
         },
         {
@@ -30447,6 +30499,12 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "kind": "string",
                 "optional": true,
                 "nullable": true
+              },
+              "registrationScheme": {
+                "kind": "string",
+                "optional": true,
+                "nullable": true,
+                "description": "The ISO/IEC 6523 ICD of `cocNumber`'s register: four digits."
               },
               "iban": {
                 "kind": "string",
@@ -30501,6 +30559,13 @@ export const PRESET_CATALOG: PresetCatalog = {
                     "string",
                     "null"
                   ]
+                },
+                "registrationScheme": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The ISO/IEC 6523 ICD of `cocNumber`'s register: four digits."
                 },
                 "iban": {
                   "type": [
@@ -31277,6 +31342,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "ShiftCreatedEventData"
         },
         {
+          "name": "ShiftFeedIcsOptions"
+        },
+        {
           "name": "ShiftHours"
         },
         {
@@ -31730,6 +31798,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "ConsentStatus"
         },
         {
+          "name": "KantaraConsentReceipt"
+        },
+        {
           "name": "RecordConsentInput"
         }
       ],
@@ -31954,6 +32025,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "ObservationIngestResult"
+        },
+        {
+          "name": "ObservationIngestStatus"
         },
         {
           "name": "ObservationInput",
@@ -33584,6 +33658,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "FlagEvaluation"
         },
         {
+          "name": "FlagEvaluationErrorCode"
+        },
+        {
           "name": "FlagInput",
           "fields": true
         },
@@ -33913,6 +33990,12 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "Interview"
+        },
+        {
+          "name": "InterviewAttendee"
+        },
+        {
+          "name": "InterviewIcsOptions"
         }
       ],
       "events": {
@@ -34600,7 +34683,8 @@ export const PRESET_CATALOG: PresetCatalog = {
             "currency",
             "kind",
             "subjectType",
-            "subjectId"
+            "subjectId",
+            "archived"
           ],
           "search": [
             "number"
@@ -34633,6 +34717,12 @@ export const PRESET_CATALOG: PresetCatalog = {
       },
       "consumes": {},
       "provides": [],
+      "events": {
+        "type": "PromptsEvents",
+        "types": [
+          "prompt_label.changed"
+        ]
+      },
       "entityLists": {
         "prompt": {
           "sorts": [
@@ -34837,6 +34927,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "MemoryOptions"
+        },
+        {
+          "name": "MemoryOrigin"
         },
         {
           "name": "MemoryRecord"
@@ -35528,6 +35621,11 @@ export const PRESET_CATALOG: PresetCatalog = {
               "track": {
                 "kind": "boolean",
                 "optional": true
+              },
+              "headers": {
+                "kind": "json",
+                "optional": true,
+                "description": "Extra header fields by name, such as List-Unsubscribe; the ones the message writes itself are refused."
               }
             },
             "jsonSchema": {
@@ -35568,6 +35666,9 @@ export const PRESET_CATALOG: PresetCatalog = {
                 },
                 "track": {
                   "type": "boolean"
+                },
+                "headers": {
+                  "description": "Extra header fields by name, such as List-Unsubscribe; the ones the message writes itself are refused."
                 }
               },
               "required": [
@@ -35948,6 +36049,9 @@ export const PRESET_CATALOG: PresetCatalog = {
         },
         {
           "name": "EnrichmentOptions"
+        },
+        {
+          "name": "EnrichmentPeopleOptions"
         },
         {
           "name": "EnrichmentProvider"
@@ -37802,6 +37906,12 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "CallerReminderEntry"
         },
         {
+          "name": "InvalidReminderRule"
+        },
+        {
+          "name": "PlanReminderOptions"
+        },
+        {
           "name": "ReminderEntry"
         },
         {
@@ -38292,7 +38402,8 @@ export const PRESET_CATALOG: PresetCatalog = {
         "type": "SigningKeysEvents",
         "types": [
           "signing_key.created",
-          "signing_key.retired"
+          "signing_key.retired",
+          "signing_key.revoked"
         ]
       }
     },
@@ -39353,6 +39464,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "TasksEvents"
         },
         {
+          "name": "TasksIcsOptions"
+        },
+        {
           "name": "TasksOptions"
         },
         {
@@ -39430,6 +39544,11 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "kind": "instant",
                 "optional": true
               },
+              "dueOn": {
+                "kind": "plainDate",
+                "optional": true,
+                "description": "The day it is due, with no time or zone."
+              },
               "pipelineId": {
                 "kind": "uuid",
                 "optional": true
@@ -39503,6 +39622,11 @@ export const PRESET_CATALOG: PresetCatalog = {
                 "dueAt": {
                   "type": "string",
                   "format": "date-time"
+                },
+                "dueOn": {
+                  "type": "string",
+                  "format": "date",
+                  "description": "The day it is due, with no time or zone."
                 },
                 "pipelineId": {
                   "type": "string",

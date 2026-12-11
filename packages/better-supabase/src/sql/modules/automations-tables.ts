@@ -223,7 +223,7 @@ ${createTable(ctx, "evaluations", [
   ["evaluatedBy", "uuid"],
   ["evaluatedAt", "timestamptz not null default now()"],
 ])}
-create index if not exists ${sqlIdent(`${ctx.tableName("evaluations").name}_${ctx.naming.rename("rule_idx")}`)} on ${e} (${re("rule")}, ${re("evaluatedAt")} desc);
+create index if not exists ${sqlIdent(`${ctx.tableName("evaluations").name}_${ctx.naming.rename("rule_idx")}`)} on ${e} (${re("rule")}, ${re("evaluatedAt")} desc, ${re("id")} desc);
 create index if not exists ${sqlIdent(`${ctx.tableName("evaluations").name}_tenant_idx`)} on ${e} (${re("tenant")}, ${re("evaluatedAt")} desc);
 ${lockTable(e)}
 

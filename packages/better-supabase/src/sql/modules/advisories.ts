@@ -11,7 +11,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 import { sqlIdent } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { entityType } from "../resolved-names.ts";
-import { lockTable, schemaPreamble } from "../shared.ts";
+import { fail, lockTable, schemaPreamble } from "../shared.ts";
 import { advisoriesFunctions } from "./advisories-functions.ts";
 import {
   ADVISORY_SEVERITIES,
@@ -134,6 +134,7 @@ const NAMES: BlockSqlNames = {
       table: "links",
       singular: "advisory_vulnerability",
     },
+    advisory_revision: { table: "revisions", singular: "advisory_revision" },
   },
   events: EVENTS,
   hooks: [],
@@ -150,6 +151,7 @@ const NAMES: BlockSqlNames = {
         name: "name",
         vendor: "vendor",
         description: "description",
+        vexVersion: "vex_version",
         archivedAt: "archived_at",
         createdBy: "created_by",
         createdAt: "created_at",
@@ -277,12 +279,26 @@ const NAMES: BlockSqlNames = {
         createdAt: "created_at",
       },
     },
+    revisions: {
+      name: "advisory_revisions",
+      app: {},
+      lifecycle: { tenant: "tenant", export: true },
+      columns: {
+        id: "id",
+        tenant: "tenant_id",
+        advisory: "advisory_id",
+        revision: "revision",
+        document: "document",
+        publishedBy: "published_by",
+        publishedAt: "published_at",
+      },
+    },
   },
 };
 
 function tables(ctx: BlockSqlContext): string {
   const q = advisoriesSql(ctx);
-  const { p, v, c, x, s, a, l } = q;
+  const { p, v, c, x, s, a, l, r } = q;
 
   const name = (logical: string, suffix: string): string =>
     sqlIdent(`${ctx.tableName(logical).name}_${suffix}`);
@@ -314,11 +330,14 @@ create table if not exists ${q.products} (
   ${p("name")} text not null check (length(${p("name")}) between 1 and 200),
   ${p("vendor")} text check (${p("vendor")} is null or length(${p("vendor")}) <= 200),
   ${p("description")} text check (${p("description")} is null or length(${p("description")}) <= 5000),
+  -- The OpenVEX document version: one more each time a statement changes.
+  ${p("vexVersion")} integer not null default 0 check (${p("vexVersion")} >= 0),
   ${p("archivedAt")} timestamptz,
   ${p("createdBy")} uuid,
   ${p("createdAt")} timestamptz not null default now(),
   ${p("updatedAt")} timestamptz not null default now()
 );
+alter table ${q.products} add column if not exists ${p("vexVersion")} integer not null default 0 check (${p("vexVersion")} >= 0);
 create unique index if not exists ${name("products", "key_idx")} on ${q.products} (${p("tenant")}, ${p("key")});
 ${guard("products", p("tenant"))}
 
@@ -442,6 +461,35 @@ create table if not exists ${q.links} (
 );
 create index if not exists ${name("links", "vuln_idx")} on ${q.links} (${l("tenant")}, ${l("vulnerability")});
 ${guard("links", l("tenant"))}
+
+-- One immutable snapshot of the CSAF document per publication: the public
+-- handler serves these, so a later edit of the draft never changes what was
+-- published. A new publication adds a revision.
+create table if not exists ${q.revisions} (
+  ${r("id")} uuid primary key default gen_random_uuid(),
+  ${r("tenant")} ${ctx.idType} not null,
+  ${r("advisory")} uuid not null,
+  ${r("revision")} integer not null check (${r("revision")} >= 1),
+  ${r("document")} jsonb not null check (jsonb_typeof(${r("document")}) = 'object'),
+  ${r("publishedBy")} uuid,
+  ${r("publishedAt")} timestamptz not null default now(),
+  unique (${r("advisory")}, ${r("revision")})
+);
+create index if not exists ${name("revisions", "tenant_idx")} on ${q.revisions} (${r("tenant")}, ${r("advisory")}, ${r("revision")} desc);
+${guard("revisions", r("tenant"))}
+create or replace function ${ctx.fn("keep_advisory_revision")}()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  ${fail("ADVISORY_REVISION_IMMUTABLE", "a published revision can't change; publish a new one", "55000")}
+end;
+$$;
+revoke execute on function ${ctx.fn("keep_advisory_revision")}() from public, anon, authenticated;
+drop trigger if exists ${ctx.trigger("advisory_revision_immutable")} on ${q.revisions};
+create trigger ${ctx.trigger("advisory_revision_immutable")} before update on ${q.revisions}
+  for each row execute function ${ctx.fn("keep_advisory_revision")}();
 `;
 }
 
@@ -539,7 +587,7 @@ function contract(): readonly BlockSqlContractFunction[] {
     { name: "get_advisory", args: ["{id}", "uuid"], returns: "jsonb" },
     {
       name: "get_published_advisory",
-      args: ["{id}", "text"],
+      args: ["{id}", "text", "integer"],
       returns: "jsonb",
     },
     { name: "list_published_advisories", args: ["{id}"], returns: "jsonb" },

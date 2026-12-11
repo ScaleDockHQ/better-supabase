@@ -17,6 +17,8 @@ export {
   type ActivityRecordingStatus,
   type NoteTaker,
   type NoteTakerInput,
+  RECORDING_CONSENT_BASES,
+  type RecordingConsentBasis,
   type Transcriber,
   type TranscriberInput,
   type Transcript,

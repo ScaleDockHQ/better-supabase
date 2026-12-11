@@ -20,6 +20,7 @@ import {
   type Tasks as DefaultTasks,
   type TaskSetResult as DefaultTaskSetResult,
   type TasksEvents as DefaultTasksEvents,
+  type TasksIcsOptions as DefaultTasksIcsOptions,
   type TaskState as DefaultTaskState,
   type TaskUpdateOptions as DefaultTaskUpdateOptions,
   type TaskWatcher as DefaultTaskWatcher,
@@ -87,6 +88,9 @@ export type MaintenanceRequestSetResult = RenamedType<DefaultTaskSetResult, Faci
 
 /** @public */
 export type FacilitiesEvents = RenamedEvents<DefaultTasksEvents, FacilitiesRenamesEvents>;
+
+/** @public */
+export type MaintenanceRequestsIcsOptions = RenamedType<DefaultTasksIcsOptions, FacilitiesRenames>;
 
 /** @public */
 export type MaintenanceRequestState = RenamedType<DefaultTaskState, FacilitiesRenames>;

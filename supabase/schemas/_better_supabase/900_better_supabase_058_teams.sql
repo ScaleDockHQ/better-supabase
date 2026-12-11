@@ -1,6 +1,6 @@
 -- better-supabase module: teams
 -- @bsb-block teams@3 managed
--- @bsb-hash sha256:169d17da7890ef441ee2a5b8f823a1dccb70c728556e4930aedcba1fbe8e949c
+-- @bsb-hash sha256:4ce63f11ec4512394ce94632856fa99a4169ce6720e88528d19b6aa6de6e3154
 -- Tenant teams and their members. Inbox assignment uses these rows instead of its own team tables.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -502,7 +502,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -519,8 +518,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_teams.tenant, 'teams.read'), false)) then
     raise exception 'not allowed to read teams' using errcode = '42501', hint = 'TEAM_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'TEAM_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'TEAM_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -591,7 +590,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -627,7 +626,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -663,7 +662,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -699,7 +698,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -735,7 +734,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -771,7 +770,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."slug" ilike v_search or coalesce(x."description", '') ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -875,6 +874,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."team_members" as res
 create policy bsb_tenant_scope_delete on "better_supabase"."team_members" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."teams"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.teams deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"team","event_prefix":"team"}');

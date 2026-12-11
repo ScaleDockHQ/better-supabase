@@ -78,7 +78,11 @@ A rate names one asset (`assetId`) or every asset of a kind (`assetKind`).
 `unit` is `hour`, `day`, `night`, `week` or `month`. A period pays for the
 units it starts, so 25 hours at a day rate is two days. A `night` counts the
 nights slept instead: a 15:00 check-in and an 11:00 check-out the next day is
-one night. A week is 7 days and a month 30.
+one night. Days, weeks and months are counted on the wall clock of
+`options.timeZone` (an IANA name, default `UTC`), so a rental from Friday 10:00
+to Monday 10:00 is 3 days even across a daylight saving change. A week is 7
+days and a month is a calendar month, so 31 January to 28 February is one
+month. Hours are elapsed time.
 
 | Field             | Means                                                                  |
 | ----------------- | ---------------------------------------------------------------------- |
@@ -113,7 +117,7 @@ const free = await rentals
 ```
 
 Without a `rateId`, `quote` picks among the active rates whose season holds
-the start day: the asset's own before those of its kind, a seasonal rate
+the start day in `options.timeZone`: the asset's own before those of its kind, a seasonal rate
 before one for the whole year, then the cheapest for the period. So a six-day
 rental takes a weekly rate when one costs less than six days. `available` is
 `false` when another rental or block holds the asset, turnover included.

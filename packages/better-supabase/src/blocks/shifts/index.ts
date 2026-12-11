@@ -59,3 +59,5 @@ export type {
   ShiftSwapDecidedEventData,
   ShiftSwapRequestedEventData,
 } from "./events.ts";
+
+export { shiftFeedIcs, type ShiftFeedIcsOptions } from "./shifts-ics.ts";

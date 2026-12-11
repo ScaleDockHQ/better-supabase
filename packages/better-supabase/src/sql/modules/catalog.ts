@@ -558,7 +558,7 @@ ${read("variants")}
 create table if not exists ${t("variantValues")} (
   ${c("variantValues", "tenant")} ${ctx.idType} not null,
   ${c("variantValues", "variant")} uuid not null references ${t("variants")} (${c("variants", "id")}) on delete cascade,
-  ${c("variantValues", "value")} uuid not null references ${t("optionValues")} (${c("optionValues", "id")}),
+  ${c("variantValues", "value")} uuid not null references ${t("optionValues")} (${c("optionValues", "id")}) on delete no action,
   primary key (${c("variantValues", "variant")}, ${c("variantValues", "value")})
 );
 create index if not exists ${ctx.naming.rename("product_variant_values_value_idx")} on ${t("variantValues")} (${c("variantValues", "value")});
@@ -597,7 +597,7 @@ ${read("prices")}
 create table if not exists ${t("categories")} (
   ${c("categories", "id")} uuid primary key default gen_random_uuid(),
   ${c("categories", "tenant")} ${ctx.idType} not null,
-  ${c("categories", "parent")} uuid references ${t("categories")} (${c("categories", "id")}),
+  ${c("categories", "parent")} uuid references ${t("categories")} (${c("categories", "id")}) on delete no action,
   ${c("categories", "name")} text not null check (length(${c("categories", "name")}) between 1 and 200),
   ${c("categories", "slug")} text not null check (${c("categories", "slug")} ~ ${SLUG}),
   ${c("categories", "description")} text,

@@ -53,27 +53,33 @@ export interface FlagRule extends FlagCondition {
   readonly segments?: readonly string[];
 }
 
-/** One variant of a weighted split and its share of the rollout, 0 to 100. */
+/**
+ * One variant of a weighted split and its share of the rollout in basis points,
+ * 0 to 10000 (10000 is 100 percent).
+ */
 export interface FlagSplit {
   readonly variant: string;
-  readonly weight: number;
+  readonly weightBps: number;
 }
 
-/** One step of a scheduled rollout: a percentage held for a duration. */
+/**
+ * One step of a scheduled rollout: a share in basis points (0 to 10000) held
+ * for a duration.
+ */
 export interface FlagRolloutStep {
-  readonly percentage: number;
+  readonly bps: number;
   readonly durationSeconds: number;
 }
 
 /**
  * A rollout that grows on its own: nothing before `startAt`, then each step in
- * turn, then `finalPercentage` (default the last step's percentage).
+ * turn, then `finalBps` (default the last step's `bps`).
  */
 export interface FlagRolloutSchedule {
   /** An ISO 8601 instant. */
   readonly startAt: string;
   readonly steps: readonly FlagRolloutStep[];
-  readonly finalPercentage?: number;
+  readonly finalBps?: number;
 }
 
 /**
@@ -112,13 +118,13 @@ export interface FlagDefinition {
   readonly archived?: boolean;
   readonly rules: readonly FlagRule[];
   /**
-   * The share of targets in the rollout, 0 to 100 in steps of 0.01; a
-   * `rolloutSchedule` replaces it.
+   * The share of targets in the rollout in basis points, 0 to 10000 (10000 is
+   * 100 percent); a `rolloutSchedule` replaces it.
    */
-  readonly rolloutPercentage: number;
+  readonly rolloutBps: number;
   /**
    * How the rollout splits between variants. Weights that add up to less than
-   * 100 leave the rest on the default variant.
+   * 10000 basis points leave the rest on the default variant.
    */
   readonly rolloutVariants: readonly FlagSplit[];
   readonly rolloutSchedule?: FlagRolloutSchedule;
@@ -187,7 +193,20 @@ export type FlagErrorCode =
   | "TYPE_MISMATCH"
   | "PARSE_ERROR"
   | "PROVIDER_NOT_READY"
+  | "TARGETING_KEY_MISSING"
+  | "INVALID_CONTEXT"
   | "GENERAL";
+
+/**
+ * Why `evaluateFlag()` answered `ERROR`: a rollout that needs a targeting key
+ * got none (`TARGETING_KEY_MISSING`), the context is malformed
+ * (`INVALID_CONTEXT`), or the definition names a variant it doesn't have
+ * (`GENERAL`).
+ */
+export type FlagEvaluationErrorCode = Extract<
+  FlagErrorCode,
+  "TARGETING_KEY_MISSING" | "INVALID_CONTEXT" | "GENERAL"
+>;
 
 /**
  * The shape of an OpenFeature `ResolutionDetails`. `Code` is the type of
@@ -289,11 +308,11 @@ function ruleMatches(
 }
 
 /**
- * The rollout percentage of `schedule` at `nowMs`: 0 before `startAt`, then
- * each step's percentage for its duration, then `finalPercentage` (default the
- * last step's). `flag_evaluation()` computes the same number.
+ * The rollout share of `schedule` at `nowMs` in basis points: 0 before
+ * `startAt`, then each step's `bps` for its duration, then `finalBps` (default
+ * the last step's). `flag_rollout_bps()` computes the same number.
  */
-export function rolloutPercentageAt(
+export function rolloutBpsAt(
   schedule: FlagRolloutSchedule,
   nowMs: number,
 ): number {
@@ -307,13 +326,13 @@ export function rolloutPercentageAt(
 
   for (const step of schedule.steps) {
     if (elapsed < step.durationSeconds) {
-      return step.percentage;
+      return step.bps;
     }
 
     elapsed -= step.durationSeconds;
   }
 
-  return schedule.finalPercentage ?? schedule.steps.at(-1)?.percentage ?? 0;
+  return schedule.finalBps ?? schedule.steps.at(-1)?.bps ?? 0;
 }
 
 /**
@@ -327,7 +346,7 @@ export function chooseSplitVariant(
   let edge = 0;
 
   for (const split of splits) {
-    edge += split.weight * 100;
+    edge += split.weightBps;
 
     if (bucket < edge) {
       return split.variant;
@@ -337,19 +356,74 @@ export function chooseSplitVariant(
   return undefined;
 }
 
-/** The effective rollout percentage of `flag` at `nowMs`. */
-const percentageOf = (flag: FlagDefinition, nowMs: number): number =>
+/** The effective rollout share of `flag` at `nowMs`, in basis points. */
+const bpsOf = (flag: FlagDefinition, nowMs: number): number =>
   flag.rolloutSchedule === undefined
-    ? flag.rolloutPercentage
-    : rolloutPercentageAt(flag.rolloutSchedule, nowMs);
+    ? flag.rolloutBps
+    : rolloutBpsAt(flag.rolloutSchedule, nowMs);
+
+interface Choice {
+  readonly variant: string;
+  readonly reason: FlagReason;
+  readonly errorCode?: FlagEvaluationErrorCode;
+  readonly errorMessage?: string;
+}
+
+/** An `ERROR` choice: the default variant, with the code and a message. */
+const failed = (
+  flag: FlagDefinition,
+  errorCode: FlagEvaluationErrorCode,
+  errorMessage: string,
+): Choice => ({
+  variant: flag.defaultVariant,
+  reason: "ERROR",
+  errorCode,
+  errorMessage,
+});
+
+/**
+ * Why `context` is malformed, or `undefined`: OpenFeature's targeting key is an
+ * optional string (3.1.1), and custom context values are strings here.
+ */
+function contextProblem(context: FlagContext): string | undefined {
+  const key: unknown = context.targetingKey;
+
+  if (key !== undefined && (typeof key !== "string" || key === "")) {
+    return "targetingKey must be a non-empty string";
+  }
+
+  const tenant: unknown = context.tenant;
+
+  if (tenant !== undefined && typeof tenant !== "string") {
+    return "tenant must be a string";
+  }
+
+  const contexts: unknown = context.contexts;
+
+  if (
+    contexts !== undefined &&
+    (!isRecord(contexts) ||
+      Object.values(contexts).some((value) => typeof value !== "string"))
+  ) {
+    return "contexts must map names to strings";
+  }
+
+  return undefined;
+}
 
 async function chooseVariant(
   flag: FlagDefinition,
   context: FlagContext,
   nowMs: number,
-): Promise<{ variant: string; reason: FlagReason }> {
+): Promise<Choice> {
   if (!flag.enabled || flag.archived === true) {
     return { variant: flag.defaultVariant, reason: "DISABLED" };
+  }
+
+  const problem = contextProblem(context);
+
+  if (problem !== undefined) {
+    return failed(flag, "INVALID_CONTEXT", problem);
   }
 
   const override =
@@ -371,6 +445,7 @@ async function chooseVariant(
 
   let chosen = override?.variant;
   let reason: FlagReason = chosen === undefined ? "DEFAULT" : "TARGETING_MATCH";
+  let source = "An override";
 
   if (chosen === undefined) {
     const rule = flag.rules.find((entry) =>
@@ -380,28 +455,51 @@ async function chooseVariant(
     if (rule) {
       chosen = rule.variant;
       reason = "TARGETING_MATCH";
+      source = "A rule";
     }
   }
 
   const target = context.targetingKey ?? context.tenant;
 
-  if (
-    chosen === undefined &&
-    flag.rolloutVariants.length > 0 &&
-    target !== undefined &&
-    (await flagBucket(flag.key, target)) < percentageOf(flag, nowMs) * 100
-  ) {
-    // A second bucket, so growing the rollout never moves a target between
-    // variants.
-    chosen = chooseSplitVariant(
-      await flagBucket(`${flag.key}/split`, target),
-      flag.rolloutVariants,
-    );
-    reason = "SPLIT";
+  if (chosen === undefined && flag.rolloutVariants.length > 0) {
+    const bps = bpsOf(flag, nowMs);
+
+    if (bps > 0 && target === undefined) {
+      return failed(
+        flag,
+        "TARGETING_KEY_MISSING",
+        `Flag "${flag.key}" rolls out by targeting key, and the context has neither a targetingKey nor a tenant`,
+      );
+    }
+
+    if (target !== undefined && (await flagBucket(flag.key, target)) < bps) {
+      // A second bucket, so growing the rollout never moves a target between
+      // variants.
+      chosen = chooseSplitVariant(
+        await flagBucket(`${flag.key}/split`, target),
+        flag.rolloutVariants,
+      );
+      reason = "SPLIT";
+      source = "The rollout";
+    }
   }
 
-  if (chosen === undefined || !Object.hasOwn(flag.variants, chosen)) {
-    return { variant: flag.defaultVariant, reason: "DEFAULT" };
+  if (chosen !== undefined && !Object.hasOwn(flag.variants, chosen)) {
+    return failed(
+      flag,
+      "GENERAL",
+      `${source} of flag "${flag.key}" names the unknown variant "${chosen}"`,
+    );
+  }
+
+  if (chosen === undefined) {
+    return Object.hasOwn(flag.variants, flag.defaultVariant)
+      ? { variant: flag.defaultVariant, reason: "DEFAULT" }
+      : failed(
+          flag,
+          "GENERAL",
+          `Flag "${flag.key}" has no default variant "${flag.defaultVariant}"`,
+        );
   }
 
   return { variant: chosen, reason };
@@ -415,6 +513,12 @@ export interface FlagEvaluation {
   readonly reason: FlagReason;
   /** Whether `variants` has the chosen variant, so a `null` value is real. */
   readonly found: boolean;
+  /**
+   * Set with reason `ERROR`; `variant` and `value` are then the default
+   * variant's, and the provider answers the caller's default value instead.
+   */
+  readonly errorCode?: FlagEvaluationErrorCode;
+  readonly errorMessage?: string;
 }
 
 export interface EvaluateFlagOptions {
@@ -428,12 +532,8 @@ export async function evaluateFlag(
   context: FlagContext = {},
   options: EvaluateFlagOptions = {},
 ): Promise<FlagEvaluation> {
-  const { variant, reason } = await chooseVariant(
-    flag,
-    context,
-    options.now ?? Date.now(),
-  );
-
+  const choice = await chooseVariant(flag, context, options.now ?? Date.now());
+  const { variant, reason } = choice;
   const found = Object.hasOwn(flag.variants, variant);
 
   return {
@@ -441,6 +541,10 @@ export async function evaluateFlag(
     variant,
     reason,
     found,
+    ...(choice.errorCode !== undefined && {
+      errorCode: choice.errorCode,
+      errorMessage: choice.errorMessage ?? choice.errorCode,
+    }),
   };
 }
 
@@ -515,7 +619,12 @@ function ruleOf(value: unknown): FlagRule | undefined {
 function splitsOf(value: unknown): readonly FlagSplit[] {
   return (Array.isArray(value) ? value : []).flatMap((entry) =>
     isRecord(entry) && typeof entry["variant"] === "string"
-      ? [{ variant: entry["variant"], weight: Number(entry["weight"] ?? 0) }]
+      ? [
+          {
+            variant: entry["variant"],
+            weightBps: Number(entry["weightBps"] ?? 0),
+          },
+        ]
       : [],
   );
 }
@@ -530,19 +639,19 @@ function scheduleOf(value: unknown): FlagRolloutSchedule | undefined {
       isRecord(step)
         ? [
             {
-              percentage: Number(step["percentage"] ?? 0),
+              bps: Number(step["bps"] ?? 0),
               durationSeconds: Number(step["durationSeconds"] ?? 0),
             },
           ]
         : [],
   );
 
-  const final = value["finalPercentage"];
+  const final = value["finalBps"];
 
   return {
     startAt: value["startAt"],
     steps,
-    ...(typeof final === "number" && { finalPercentage: final }),
+    ...(typeof final === "number" && { finalBps: final }),
   };
 }
 
@@ -568,6 +677,12 @@ const withValue = <K extends string, V>(
   // SAFETY: one entry under key, present only when value is.
   (value === undefined ? {} : { [key]: value }) as Partial<Record<K, V>>;
 
+/** The codes an older `ErrorCode` enum may lack; they fall back to `GENERAL`. */
+type OptionalErrorCode =
+  | "PARSE_ERROR"
+  | "TARGETING_KEY_MISSING"
+  | "INVALID_CONTEXT";
+
 /** Parses the rows of `flag_definitions()`. */
 export function flagDefinitionsOf(value: unknown): readonly FlagDefinition[] {
   return recordsOf(value, "flag_definitions").map((row) => ({
@@ -589,7 +704,7 @@ export function flagDefinitionsOf(value: unknown): readonly FlagDefinition[] {
 
       return parsed ? [parsed] : [];
     }),
-    rolloutPercentage: Number(row["rollout_percentage"] ?? 0),
+    rolloutBps: Number(row["rollout_bps"] ?? 0),
     rolloutVariants: splitsOf(row["rollout_variants"]),
     ...withValue("rolloutSchedule", scheduleOf(row["rollout_schedule"])),
     overrides: recordsOf(row["overrides"] ?? [], "flag_definitions").map(
@@ -648,11 +763,12 @@ export interface FlagsProviderOptions<
   /**
    * OpenFeature's `ErrorCode` enum (from `@openfeature/core` or
    * `@openfeature/server-sdk`), so the provider's types match `Provider`. A map
-   * without `PARSE_ERROR` reports an unknown flag type as `GENERAL`.
+   * without `PARSE_ERROR`, `TARGETING_KEY_MISSING` or `INVALID_CONTEXT` reports
+   * that error as `GENERAL`.
    */
   readonly errorCodes?: Readonly<
-    Record<Exclude<FlagErrorCode, "PARSE_ERROR">, Code> &
-      Partial<Record<"PARSE_ERROR", Code>>
+    Record<Exclude<FlagErrorCode, OptionalErrorCode>, Code> &
+      Partial<Record<OptionalErrorCode, Code>>
   >;
   readonly now?: () => number;
   /**
@@ -708,6 +824,8 @@ const DEFAULT_CODES: Readonly<Record<FlagErrorCode, FlagErrorCode>> = {
   TYPE_MISMATCH: "TYPE_MISMATCH",
   PARSE_ERROR: "PARSE_ERROR",
   PROVIDER_NOT_READY: "PROVIDER_NOT_READY",
+  TARGETING_KEY_MISSING: "TARGETING_KEY_MISSING",
+  INVALID_CONTEXT: "INVALID_CONTEXT",
   GENERAL: "GENERAL",
 };
 
@@ -875,7 +993,29 @@ export function createFlagsProvider<Code extends string = FlagErrorCode>(
       };
     }
 
+    // A flag of another type can never satisfy the call, whatever the context,
+    // so the mismatch wins over a missing targeting key.
+    const declared = flag.variants[flag.defaultVariant];
+
+    if (declared !== undefined && !check(declared)) {
+      return {
+        value: defaultValue,
+        reason: "ERROR",
+        errorCode: codes.TYPE_MISMATCH,
+        errorMessage: `Flag "${flagKey}" is a ${flag.type} flag`,
+      };
+    }
+
     const result = await evaluateFlag(flag, context, { now: now() });
+
+    if (result.errorCode !== undefined) {
+      return {
+        value: defaultValue,
+        reason: "ERROR",
+        errorCode: codes[result.errorCode] ?? codes.GENERAL,
+        errorMessage: result.errorMessage ?? result.errorCode,
+      };
+    }
 
     if (!check(result.value)) {
       return {

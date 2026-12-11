@@ -109,7 +109,7 @@ export function timeEntryPageSql(h: TimeEntryPageParts): string {
 -- list), userId${h.employeeMode ? ", employeeId" : ""}, from, to (the first value counts), everyone (true for all
 -- members), archived (true lists only archived entries), search (note), sort
 -- (startedAt, endedAt, seconds, createdAt), direction, facet, count, limit,
--- after, offset, paged, total, totalCap }.
+-- after, paged, total, totalCap }.
 create or replace function ${fn("page_time_entries")}(tenant ${h.idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

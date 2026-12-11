@@ -1,6 +1,6 @@
 -- better-supabase module: numbering
 -- @bsb-block numbering@1 managed
--- @bsb-hash sha256:fc29765f193a20e7bc28e98fdea7379fce8d735693ee0415699c65dcf805d0af
+-- @bsb-hash sha256:63793557ce2c7ce7a3b6d4825363dce44800f358f4a05901dc4575b9a1cbca9e
 -- Gapless numbers per tenant, entity and period. next_number locks the row in the caller's transaction, and a trigger fills the document column so a separate round trip cannot open a gap.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -637,3 +637,10 @@ end;
 $$;
 revoke execute on function "better_supabase"."sync_number_sequences"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."sync_number_sequences"(uuid, text, text) to service_role;
+
+create trigger bsb_updated_at before update on "better_supabase"."number_sequences"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."number_rules"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');

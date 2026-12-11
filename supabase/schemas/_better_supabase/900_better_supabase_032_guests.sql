@@ -1,6 +1,6 @@
 -- better-supabase module: guests
 -- @bsb-block guests@1 managed
--- @bsb-hash sha256:6578e38f38d600d935c695a9a335f4076fbcd8ffc1fdde30ae48ad83982da083
+-- @bsb-hash sha256:e6dbb337887f308b6e8e4d6abdb180c2671de83dd4017fc400ba1ba10215cf14
 -- People outside the organization (clients, contractors) invited by email who read, comment on and upload to the records they are granted, and see the invoices and bookings of the party they act for. Never members, never through an authorization library.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -31,6 +31,7 @@ create table "better_supabase"."guests" (
 create unique index "guests_email_idx" on "better_supabase"."guests" ("tenant_id", lower("email"));
 create unique index "guests_user_idx" on "better_supabase"."guests" ("tenant_id", "user_id") where "user_id" is not null;
 create index "guests_user_id_idx" on "better_supabase"."guests" ("user_id");
+create index "guests_created_idx" on "better_supabase"."guests" ("tenant_id", "created_at" desc, "id" desc);
 alter table "better_supabase"."guests" enable row level security;
 revoke all on "better_supabase"."guests" from public, anon, authenticated;
 grant select on "better_supabase"."guests" to authenticated;
@@ -538,9 +539,10 @@ $$;
 revoke execute on function "better_supabase"."revoke_guest_access"(uuid) from public, anon;
 grant execute on function "better_supabase"."revoke_guest_access"(uuid) to authenticated, service_role;
 
--- A tenant's guests, newest first. status filters; before pages back from a
--- guest's created_at.
-create or replace function "better_supabase"."list_guests"(tenant uuid, status text default null, before timestamptz default null, page_size integer default 50)
+-- A tenant's guests, newest first. status filters; before and before_id (the
+-- last guest's created_at and id) page back.
+
+create or replace function "better_supabase"."list_guests"(tenant uuid, status text default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -559,19 +561,19 @@ begin
       from "better_supabase"."guests" x
       where x."tenant_id" = list_guests.tenant
         and (list_guests.status is null or x."status" = list_guests.status)
-        and (list_guests.before is null or x."created_at" < list_guests.before)
+        and (list_guests.before is null or (x."created_at", x."id") < (list_guests.before, coalesce(list_guests.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       order by x."created_at" desc, x."id" desc
       limit least(greatest(coalesce(list_guests.page_size, 50), 1), 500)
     ) z
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_guests"(uuid, text, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_guests"(uuid, text, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_guests"(uuid, text, timestamptz, uuid, integer) from public, anon;
+grant execute on function "better_supabase"."list_guests"(uuid, text, timestamptz, uuid, integer) to authenticated, service_role;
 
 -- A tenant's guests as a keyset page (ADR 0749, 0949). filters is { status (a
 -- value or a list of them), sort, direction, facet, count, limit, after,
--- offset, paged, total, totalCap }. Needs guests.read.
+-- paged, total, totalCap }. Needs guests.read.
 create or replace function "better_supabase"."page_guests"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -585,7 +587,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -602,8 +603,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_guests.tenant, 'guests.read'), false)) then
     raise exception 'not allowed to read guests' using errcode = '42501', hint = 'GUEST_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'GUEST_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'GUEST_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -658,7 +659,7 @@ begin
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -678,7 +679,7 @@ begin
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -698,7 +699,7 @@ begin
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -718,7 +719,7 @@ begin
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'email' and coalesce(v_dir, 'asc') = 'asc' then
@@ -738,7 +739,7 @@ begin
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."email", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."email" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'email' and coalesce(v_dir, 'asc') = 'desc' then
@@ -758,7 +759,7 @@ begin
         and (v_search is null or x."email" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."email" <= (v_after ->> 0)::text and ((x."email" < (v_after ->> 0)::text) or (x."email" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."email" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -984,6 +985,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."guest_grants" as res
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."guests"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."guest_grants"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.guests deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"guest","event_prefix":"guest"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.guest_grants deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"guest_grant","event_prefix":"guest_grant"}');
@@ -1067,15 +1075,15 @@ as $$ select "better_supabase"."revoke_guest_access"($1) $$;
 revoke execute on function "api"."revoke_guest_access"(uuid) from public, anon;
 grant execute on function "api"."revoke_guest_access"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_guests"(tenant uuid, status text default null, before timestamptz default null, page_size integer default 50)
+create or replace function "api"."list_guests"(tenant uuid, status text default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."list_guests"($1, $2, $3, $4) $$;
-revoke execute on function "api"."list_guests"(uuid, text, timestamptz, integer) from public, anon;
-grant execute on function "api"."list_guests"(uuid, text, timestamptz, integer) to authenticated, service_role;
+as $$ select "better_supabase"."list_guests"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."list_guests"(uuid, text, timestamptz, uuid, integer) from public, anon;
+grant execute on function "api"."list_guests"(uuid, text, timestamptz, uuid, integer) to authenticated, service_role;
 
 create or replace function "api"."page_guests"(tenant uuid, filters jsonb default '{}')
 returns jsonb

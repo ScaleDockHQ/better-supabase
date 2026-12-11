@@ -1,6 +1,6 @@
 -- better-supabase module: employees
--- @bsb-block employees@2 managed
--- @bsb-hash sha256:9e5e4b44be6378444035426ceffdf08aac508799d233719135b531d7c554f71d
+-- @bsb-block employees@4 managed
+-- @bsb-hash sha256:b3cf36a23338b1121e4a19f966f6459e8ac0e1c6ff21df6ad78974daa31f559e
 -- Employees with or without an account, a manager, team, job title, employment type and status, an org chart, offboarding, and private details and contracts behind employees.view_sensitive. With time-entries, time entries carry the employee_id of their member.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -52,7 +52,7 @@ create table "better_supabase"."employee_private_details" (
   "tenant_id" uuid not null,
   "user_id" uuid,
   "national_id" text constraint bsb_employee_private_details_national_id_check check ("national_id" is null or length("national_id") <= 64),
-  "iban" text constraint bsb_employee_private_details_iban_check check ("iban" is null or "iban" ~ '^[A-Z]{2}[0-9]{2}[A-Z0-9]{8,30}$'),
+  "iban" text,
   "birth_date" date,
   "personal_email" text constraint bsb_employee_private_details_personal_email_check check ("personal_email" is null or length("personal_email") <= 320),
   "phone" text constraint bsb_employee_private_details_phone_check check ("phone" is null or length("phone") <= 40),
@@ -100,6 +100,14 @@ create policy bsb_employee_contracts_read on "better_supabase"."employee_contrac
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('employees.read_sensitive'))) or exists (
   select 1 from "better_supabase"."employees" x where x."id" = "employee_id" and x."user_id" = (select auth.uid())));
 
+alter table "better_supabase"."employees" add constraint "bsb_employees_email_lower"
+  check ("email" = lower("email"));
+alter table "better_supabase"."employee_private_details" add constraint "bsb_employees_personal_email_lower"
+  check ("personal_email" = lower("personal_email"));
+alter table "better_supabase"."employee_private_details" add constraint "bsb_employees_phone_e164"
+  check ("phone" ~ '^\+[1-9][0-9]{1,14}$');
+alter table "better_supabase"."employee_private_details" add constraint "bsb_employees_iban_valid"
+  check ("iban" is null or ("iban" = upper("iban") and "iban" !~ '\s' and better_supabase.validate_iban("iban")));
 -- A manager is an employee of the same organization and never one of the
 -- employee's own reports, so the org chart stays a tree.
 create or replace function better_supabase.bsb_employee_manager_guard()
@@ -158,7 +166,7 @@ create trigger "bsb_approval_memo" after insert or update or delete on "better_s
 -- The organization's employees as a keyset page, by name (ADR 1077). Needs
 -- employees.read. filters is { status, employmentType, teamId, managerId,
 -- userId (each a value or a list), search, sort (name, startDate), direction,
--- facet, count, limit, after, offset, paged, total, totalCap }.
+-- facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_employees"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -172,7 +180,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -189,8 +196,8 @@ begin
   if not ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', page_employees.tenant, 'employees.read'), false)) then
     raise exception 'not allowed to read the employees' using errcode = '42501', hint = 'EMPLOYEE_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'EMPLOYEE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'EMPLOYEE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'employmentType', 'teamId') then
@@ -257,7 +264,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -281,7 +288,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -305,7 +312,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -329,7 +336,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startDate' and coalesce(v_dir, 'desc') = 'asc' then
@@ -353,7 +360,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
         and (v_after is null or (coalesce(x."start_date", date '0001-01-01'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."start_date", date '0001-01-01') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startDate' and coalesce(v_dir, 'desc') = 'desc' then
@@ -377,7 +384,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."email" ilike v_search or x."job_title" ilike v_search)
         and (v_after is null or (coalesce(x."start_date", date '0001-01-01') <= (v_after ->> 0)::date and ((coalesce(x."start_date", date '0001-01-01') < (v_after ->> 0)::date) or (coalesce(x."start_date", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."start_date", date '0001-01-01') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -480,7 +487,7 @@ begin
       raise exception 'create the employee, then offboard them' using errcode = '22023', hint = 'EMPLOYEE_STATUS_INVALID';
     end if;
     insert into "better_supabase"."employees" ("tenant_id", "name", "email", "user_id", "job_title", "team_id", "manager_id", "employment_type", "start_date", "end_date", "status", "origin_type", "origin_id", "created_by")
-    values (create_employee.tenant, trim(create_employee.attrs -> 'name' #>> '{}'), nullif(trim(create_employee.attrs -> 'email' #>> '{}'), ''), (create_employee.attrs -> 'userId' #>> '{}')::uuid, nullif(trim(create_employee.attrs -> 'jobTitle' #>> '{}'), ''), (create_employee.attrs -> 'teamId' #>> '{}')::uuid, (create_employee.attrs -> 'managerId' #>> '{}')::uuid, coalesce(nullif(trim(create_employee.attrs -> 'employmentType' #>> '{}'), ''), (array['employee', 'contractor', 'intern', 'temporary']::text[])[1]), (create_employee.attrs -> 'startDate' #>> '{}')::date, (create_employee.attrs -> 'endDate' #>> '{}')::date, v_status, create_employee.attrs -> 'origin' ->> 'type', create_employee.attrs -> 'origin' ->> 'id', auth.uid())
+    values (create_employee.tenant, trim(create_employee.attrs -> 'name' #>> '{}'), lower(nullif(trim(create_employee.attrs -> 'email' #>> '{}'), '')), (create_employee.attrs -> 'userId' #>> '{}')::uuid, nullif(trim(create_employee.attrs -> 'jobTitle' #>> '{}'), ''), (create_employee.attrs -> 'teamId' #>> '{}')::uuid, (create_employee.attrs -> 'managerId' #>> '{}')::uuid, coalesce(nullif(trim(create_employee.attrs -> 'employmentType' #>> '{}'), ''), (array['employee', 'contractor', 'intern', 'temporary']::text[])[1]), (create_employee.attrs -> 'startDate' #>> '{}')::date, (create_employee.attrs -> 'endDate' #>> '{}')::date, v_status, create_employee.attrs -> 'origin' ->> 'type', create_employee.attrs -> 'origin' ->> 'id', auth.uid())
     returning * into v_row;
   exception
     when unique_violation then
@@ -584,7 +591,7 @@ begin
       when 'name' then
         update "better_supabase"."employees" x set "name" = trim(v_change -> 'value' #>> '{}'), "updated_at" = now() where x."id" = v_id returning * into v_row;
       when 'email' then
-        update "better_supabase"."employees" x set "email" = nullif(trim(v_change -> 'value' #>> '{}'), ''), "updated_at" = now() where x."id" = v_id returning * into v_row;
+        update "better_supabase"."employees" x set "email" = lower(nullif(trim(v_change -> 'value' #>> '{}'), '')), "updated_at" = now() where x."id" = v_id returning * into v_row;
       when 'userId' then
         update "better_supabase"."employees" x set "user_id" = (v_change -> 'value' #>> '{}')::uuid, "updated_at" = now() where x."id" = v_id returning * into v_row;
       when 'jobTitle' then
@@ -1107,8 +1114,8 @@ begin
     update "better_supabase"."employee_private_details" x set "national_id" = case when upsert_employee_private_details.attrs ? 'nationalId' then nullif(trim(upsert_employee_private_details.attrs ->> 'nationalId'), '') else x."national_id" end,
       "iban" = case when upsert_employee_private_details.attrs ? 'iban' then nullif(upper(replace(upsert_employee_private_details.attrs ->> 'iban', ' ', '')), '') else x."iban" end,
       "birth_date" = case when upsert_employee_private_details.attrs ? 'birthDate' then (upsert_employee_private_details.attrs ->> 'birthDate')::date else x."birth_date" end,
-      "personal_email" = case when upsert_employee_private_details.attrs ? 'personalEmail' then nullif(trim(upsert_employee_private_details.attrs ->> 'personalEmail'), '') else x."personal_email" end,
-      "phone" = case when upsert_employee_private_details.attrs ? 'phone' then nullif(trim(upsert_employee_private_details.attrs ->> 'phone'), '') else x."phone" end,
+      "personal_email" = case when upsert_employee_private_details.attrs ? 'personalEmail' then lower(nullif(trim(upsert_employee_private_details.attrs ->> 'personalEmail'), '')) else x."personal_email" end,
+      "phone" = case when upsert_employee_private_details.attrs ? 'phone' then nullif(better_supabase.normalize_phone(nullif(trim(upsert_employee_private_details.attrs ->> 'phone'), '')), '') else x."phone" end,
       "address" = case when upsert_employee_private_details.attrs ? 'address' then case when jsonb_typeof(upsert_employee_private_details.attrs -> 'address') = 'null' then null else upsert_employee_private_details.attrs -> 'address' end else x."address" end,
       "emergency_contacts" = case when upsert_employee_private_details.attrs ? 'emergencyContacts' then coalesce(case when jsonb_typeof(upsert_employee_private_details.attrs -> 'emergencyContacts') = 'null' then null else upsert_employee_private_details.attrs -> 'emergencyContacts' end, '[]'::jsonb) else x."emergency_contacts" end,
       "updated_at" = now(),
@@ -1345,6 +1352,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."employee_contracts" 
 -- don't start with it.
 create index "employee_private_details_tenant_idx" on "better_supabase"."employee_private_details" ("tenant_id");
 create index "employee_contracts_tenant_idx" on "better_supabase"."employee_contracts" ("tenant_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."employees"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."employee_private_details"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger "bsb_search_employee_index"
   after insert or delete on "better_supabase"."employees"
   for each row execute function "better_supabase"."search_index_row"('employee', 'id');

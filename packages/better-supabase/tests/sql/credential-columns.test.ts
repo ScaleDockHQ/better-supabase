@@ -15,12 +15,19 @@ const ALLOWED = (name: string): boolean =>
 
 /**
  * Not credentials: the domain and hostname challenges are published in a DNS
- * TXT record, and a chunk's token count is a number.
+ * TXT record, and a chunk's token count and a run's token counts are numbers.
  */
 const KNOWN = new Set([
   '"better_supabase"."sso_domains".verification_token',
   '"better_supabase"."hostnames".verification_token',
   '"better_supabase"."knowledge_chunks".token_count',
+  ...[
+    "input_tokens",
+    "output_tokens",
+    "cache_read_tokens",
+    "cache_write_tokens",
+    "reasoning_tokens",
+  ].map((column) => `"better_supabase"."ai_runs".${column}`),
 ]);
 
 /** Columns named like a token that hold no third-party credential, per module. */
@@ -45,6 +52,9 @@ const NOT_CREDENTIALS: Readonly<Record<string, readonly string[]>> = {
     '"better_supabase"."oauth_clients".token_endpoint_auth_method',
   ],
   push: ['"better_supabase"."push_devices".token'],
+  // An RFC 3161 timestamp token is signed evidence of when a signature was
+  // sealed; anyone may verify it, so it grants nothing.
+  signatures: ["?.timestamp_token"],
   // The installation's token is sealed in Vault; the column holds the Vault
   // secret id. Secret refs are the app's ids for the keys it handed out.
   "vercel-marketplace": ["?.access_token_secret_id", "?.secret_refs"],

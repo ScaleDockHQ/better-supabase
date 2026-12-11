@@ -85,7 +85,10 @@ describe("createTimeline", () => {
     const history = await activity
       .list({
         subject: { type: "quote", id: "q1" },
-        cursor: Temporal.Instant.from("2026-10-07T00:00:00Z"),
+        cursor: {
+          occurredAt: Temporal.Instant.from("2026-10-07T00:00:00Z"),
+          id: "e-9",
+        },
         limit: 2,
         sources: ["event", "audit"],
       })
@@ -117,6 +120,7 @@ describe("createTimeline", () => {
         subject_type: "quote",
         subject_id: "q1",
         before: "2026-10-07T00:00:00Z",
+        before_id: "e-9",
         max_rows: 2,
         sources: ["event", "audit"],
       },

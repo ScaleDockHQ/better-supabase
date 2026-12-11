@@ -24,6 +24,12 @@ import type {
   KnowledgeSearchOptions,
 } from "../../blocks/knowledge/knowledge.ts";
 import type { AnyAuthorizer } from "../../core/authorizer.ts";
+import type {
+  AuthorizationActor,
+  DecisionEvent,
+  DecisionSink,
+  ToolTracer,
+} from "../../core/decision.ts";
 import type { OperationTable } from "../../core/operations.ts";
 import type { RequestContext } from "../../core/plugin.ts";
 import type {
@@ -43,7 +49,10 @@ import type {
   AgentUntrustedCheck,
 } from "./authorization.ts";
 
+import { effectsNeedApproval } from "../../config/authorization.ts";
 import { DbException } from "../../core/db-exception.ts";
+import { emitDecision } from "../../core/decision.ts";
+import { warnOnce } from "../../core/warn-once.ts";
 import { searchTool } from "../embeddings/embeddings.ts";
 import { gatewayOptions } from "../gateway-options.ts";
 import {
@@ -57,9 +66,9 @@ import {
 } from "./authorization.ts";
 
 /**
- * The tools an agent may call: the ones it lists (every tool when it lists
- * none), without the tenant's `deny` tools and, when the session's `actor` is
- * an agent that lists tools, without the ones it wasn't delegated.
+ * The tools an agent may call: the ones it lists (none when it lists none),
+ * without the tenant's `deny` tools and, when the session's `actor` is an
+ * agent, without the ones it wasn't delegated.
  */
 export function agentTools(
   agent: Pick<Agent, "tools">,
@@ -67,11 +76,11 @@ export function agentTools(
   policies: Readonly<Record<string, AiToolPolicy>> = {},
   actor?: SessionActor,
 ): ToolSet {
-  const allowed = agent.tools.length === 0 ? undefined : new Set(agent.tools);
+  const allowed = new Set(agent.tools);
   const tools: ToolSet = {};
 
   for (const [name, tool] of Object.entries(available)) {
-    if (allowed !== undefined && !allowed.has(name)) {
+    if (!allowed.has(name)) {
       continue;
     }
 
@@ -133,7 +142,7 @@ const approvalType = (status: ToolApprovalStatus): keyof typeof APPROVAL_RANK =>
 interface ApprovalChecks {
   readonly actor: SessionActor | undefined;
   readonly approve: AgentToolApprovalFunction | undefined;
-  /** The tenant's `ask` tools and the provider's high-risk ones. */
+  /** The tenant's `ask` tools, the provider's high-risk ones and effects. */
   readonly ask: Readonly<Record<string, "user-approval">>;
   readonly authorizeTool: AgentToolAuthorizer | undefined;
   readonly authorizer: AnyAuthorizer | undefined;
@@ -141,15 +150,55 @@ interface ApprovalChecks {
   readonly untrusted: AgentUntrustedCheck | undefined;
   readonly operation: (name: string) => AgentToolOperation;
   readonly run: AgentRunContext;
+  readonly onDecision: DecisionSink | undefined;
+}
+
+/** The agent of a run as the decision's actor, with the session's chain. */
+function runActor(run: AgentRunContext, actor: SessionActor | undefined) {
+  const chain = actor?.kind === "agent" ? actor.chain : undefined;
+
+  return {
+    kind: "agent",
+    id: run.actor.id,
+    ...(chain === undefined ? {} : { chain }),
+  } as const satisfies AuthorizationActor;
 }
 
 /**
  * The delegation check, the permission check, then the app's `toolApproval`,
  * then the `ask` tools: a tool the session's agent wasn't delegated or a
  * refused permission denies, and otherwise the stricter answer wins (`denied`,
- * then `user-approval`). A function that throws denies the call.
+ * then `user-approval`). A function that throws denies the call. Each call ends
+ * in one decision event for `onDecision`.
  */
 function composedApproval(checks: ApprovalChecks): AgentToolApprovalFunction {
+  const actor = runActor(checks.run, checks.actor);
+  const requestId = checks.context?.requestId;
+
+  const decide = (
+    tool: string,
+    outcome: DecisionEvent["outcome"],
+    reason?: string,
+  ): void => {
+    const { permission } = checks.operation(tool);
+
+    emitDecision(checks.onDecision, {
+      principal: checks.run.userId,
+      actor,
+      permission: typeof permission === "string" ? permission : undefined,
+      outcome,
+      ...(reason === undefined ? {} : { reason }),
+      tool,
+      ...(typeof requestId === "string" ? { requestId } : {}),
+    });
+  };
+
+  const deny = (tool: string, reason: string) => {
+    decide(tool, "denied", reason);
+
+    return { type: "denied", reason } as const;
+  };
+
   return async (options) => {
     const { toolName } = options.toolCall;
     const input: unknown = options.toolCall.input;
@@ -157,13 +206,12 @@ function composedApproval(checks: ApprovalChecks): AgentToolApprovalFunction {
     try {
       assertToolDelegated(checks.actor, toolName);
     } catch (error) {
-      return {
-        type: "denied",
-        reason:
-          error instanceof DbException
-            ? error.error.message
-            : "The tool was not delegated",
-      };
+      return deny(
+        toolName,
+        error instanceof DbException
+          ? error.error.message
+          : "The tool was not delegated",
+      );
     }
 
     let authorizerAsk = false;
@@ -180,7 +228,7 @@ function composedApproval(checks: ApprovalChecks): AgentToolApprovalFunction {
       );
 
       if (outcome === "denied") {
-        return { type: "denied", reason: "The caller may not use this tool" };
+        return deny(toolName, "The caller may not use this tool");
       }
 
       if (outcome === "approval-required") {
@@ -199,7 +247,7 @@ function composedApproval(checks: ApprovalChecks): AgentToolApprovalFunction {
       });
 
       if (!permitted) {
-        return { type: "denied", reason: "The caller may not use this tool" };
+        return deny(toolName, "The caller may not use this tool");
       }
     }
 
@@ -209,16 +257,33 @@ function composedApproval(checks: ApprovalChecks): AgentToolApprovalFunction {
       try {
         status = await checks.approve(options);
       } catch {
-        return { type: "denied", reason: "The tool approval check failed" };
+        return deny(toolName, "The tool approval check failed");
       }
     }
 
     const asked = authorizerAsk || checks.ask[toolName] !== undefined;
 
-    return asked &&
+    const answer =
+      asked &&
       APPROVAL_RANK[approvalType(status)] < APPROVAL_RANK["user-approval"]
-      ? "user-approval"
-      : status;
+        ? "user-approval"
+        : status;
+
+    const type = approvalType(answer);
+
+    decide(
+      toolName,
+      type === "denied"
+        ? "denied"
+        : type === "user-approval"
+          ? "approval-required"
+          : "granted",
+      type === "denied" && typeof answer === "object"
+        ? answer.reason
+        : undefined,
+    );
+
+    return answer;
   };
 }
 
@@ -264,18 +329,41 @@ export interface AgentRuntimeOptions {
    */
   readonly caller?: AgentCaller;
   /**
-   * The session's actor, from `actorOf(claims)`. When it is an agent whose
-   * `act.tools` lists tools, the run gets only those, and a call to any other
-   * is denied (`AGENT_TOOL_NOT_DELEGATED`). A read-only agent makes the run's
+   * The session's actor, from `actorOf(claims)`. When it is an agent, the run
+   * gets only the tools its `act.tools` lists, and a call to any other is
+   * denied (`AGENT_TOOL_NOT_DELEGATED`). A read-only agent makes the run's
    * `act` read-only.
    */
   readonly actor?: SessionActor;
   /**
+   * Lets the run write as the user: its `act` gets `read_only: false`. Off by
+   * default, so `actor_may_write()` refuses the run's database writes unless
+   * the app opts in. A read-only session `actor` keeps the run read-only.
+   */
+  readonly write?: boolean;
+  /**
    * Called before every model call with the model id and the run context.
    * `false` or a throw refuses the run with a `forbidden` error before the
-   * model is called. Every model is allowed without it.
+   * model is called. Defaults to the tenant's model catalog
+   * (`catalogModelAuthorizer(chats)`), so `chats` is required without it; pass
+   * `false` to allow every model.
    */
-  readonly authorizeModel?: AgentModelAuthorizer;
+  readonly authorizeModel?: AgentModelAuthorizer | false;
+  /**
+   * The ai-chat client whose model catalog (`models.allowed`) decides which
+   * models a run may use when `authorizeModel` is unset.
+   */
+  readonly chats?: Pick<AiChat, "models">;
+  /**
+   * Receives a decision event for every tool call (principal, actor,
+   * permission, outcome, reason). It only observes; a throw is dropped.
+   */
+  readonly onDecision?: DecisionSink;
+  /**
+   * Wraps every tool call, such as `traceToolCalls()` from
+   * `better-supabase/otel` for an `execute_tool <name>` span.
+   */
+  readonly traceTool?: ToolTracer;
   /**
    * Drops the knowledge hits the caller may not read, before the reranker,
    * `onHits` and the model see them.
@@ -454,6 +542,56 @@ export interface AgentRuntimeParts {
   readonly checkModel: (model: LanguageModel) => Promise<void>;
 }
 
+/**
+ * The default model check: the tenant's model catalog (`models.allowed` of the
+ * ai-chat block), as the chat route uses it. A model the catalog lists is
+ * allowed, and an empty catalog allows every model. Without `chats` it throws:
+ * pass `chats`, your own `authorizeModel`, or `authorizeModel: false`.
+ */
+export function catalogModelAuthorizer(
+  chats: Pick<AiChat, "models"> | undefined,
+): AgentModelAuthorizer {
+  if (chats === undefined) {
+    throw new TypeError(
+      "createAgentRuntime: pass chats for the model catalog check, your own authorizeModel, or authorizeModel: false to allow every model",
+    );
+  }
+
+  return async (modelId, run) => {
+    const allowed = await chats.models.allowed(run.organizationId ?? null);
+
+    if (!allowed.ok) {
+      return false;
+    }
+
+    return (
+      allowed.data.length === 0 ||
+      allowed.data.some((model) => model.id === modelId)
+    );
+  };
+}
+
+/** Wraps each tool's `execute` in `trace`, keeping the tool otherwise. */
+function traced(tools: ToolSet, trace: ToolTracer): void {
+  for (const [name, tool] of Object.entries(tools)) {
+    const { execute } = tool;
+
+    if (execute === undefined) {
+      continue;
+    }
+
+    tools[name] = {
+      ...tool,
+      execute: (input, call) =>
+        trace({ name, callId: call.toolCallId }, () => {
+          const output: unknown = execute(input, call);
+
+          return Promise.resolve(output);
+        }),
+    };
+  }
+}
+
 /** The tools, approvals, context and attribution of an agent row. */
 export function agentRuntimeParts(
   options: AgentRuntimeOptions,
@@ -477,6 +615,7 @@ export function agentRuntimeParts(
     options.caller,
     [...Object.keys(tools), ...(searchesKnowledge ? ["search_knowledge"] : [])],
     options.actor,
+    options.write === true,
   );
 
   if (searchesKnowledge) {
@@ -512,10 +651,32 @@ export function agentRuntimeParts(
   };
 
   for (const name of Object.keys(tools)) {
-    if (operation(name).risk === "high") {
+    const { risk, effects } = operation(name);
+
+    if (risk === "high" || effectsNeedApproval(effects)) {
       ask[name] = "user-approval";
     }
   }
+
+  if (
+    options.authorizer === undefined &&
+    options.authorizeTool === undefined &&
+    Object.keys(tools).length > 0
+  ) {
+    warnOnce(
+      "agent-runtime-no-authorizer",
+      "createAgentRuntime: no authorizer or authorizeTool is set, so tool calls run without a permission check. Pass the server's authorizer.",
+    );
+  }
+
+  if (options.traceTool !== undefined) {
+    traced(tools, options.traceTool);
+  }
+
+  const authorizeModel =
+    options.authorizeModel === false
+      ? undefined
+      : (options.authorizeModel ?? catalogModelAuthorizer(options.chats));
 
   const instructions = [options.instructions, agent.instructions]
     .filter((text) => text !== undefined && text !== "")
@@ -539,8 +700,6 @@ export function agentRuntimeParts(
           options.gateway?.options,
         );
 
-  const { authorizeModel } = options;
-
   return {
     tools,
     ask,
@@ -551,7 +710,8 @@ export function agentRuntimeParts(
       options.toolApproval === undefined &&
       options.authorizeTool === undefined &&
       options.authorizer === undefined &&
-      options.actor === undefined
+      options.actor === undefined &&
+      options.onDecision === undefined
         ? ask
         : composedApproval({
             actor: options.actor,
@@ -563,6 +723,7 @@ export function agentRuntimeParts(
             untrusted: options.untrusted,
             operation,
             run,
+            onDecision: options.onDecision,
           }),
     withGateway: (providerOptions) =>
       mergeGatewayOptions(providerOptions, gateway),

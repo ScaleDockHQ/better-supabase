@@ -183,6 +183,7 @@ export function importMemories(
           organizationId: options.organizationId,
           content: row.content,
           ns: options.ns,
+          origin: "import",
           sourceMessageId: `import:${options.table}:${row.id}`.slice(0, 200),
           ...(row.category === null ? {} : { category: row.category }),
           ...(row.confidence === null ? {} : { confidence: row.confidence }),

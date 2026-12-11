@@ -1,6 +1,6 @@
 -- better-supabase module: chat-sdk-state
 -- @bsb-block chat-sdk-state@2 managed
--- @bsb-hash sha256:e2b09479817ed6d312b4b230324c9ce66b97a22cbe6317debf9cb50c902d2210
+-- @bsb-hash sha256:080f1553dc97e65c39107c96a8be1a74f0442687a143266af3af9231d0bb67f0
 -- The Chat SDK StateAdapter in Postgres for better-supabase/chat-sdk: thread subscriptions, token locks, a TTL cache, capped lists and per-thread queues under a key prefix, plus the bot installations per workspace with a credential_ref instead of the token. Service role only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -509,3 +509,10 @@ end;
 $$;
 revoke execute on function "better_supabase"."chat_uninstall"(text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."chat_uninstall"(text, text) to service_role;
+
+create trigger bsb_updated_at before update on "better_supabase"."chat_state_locks"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."chat_state_cache"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');

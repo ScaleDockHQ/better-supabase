@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:e13a2c65169db89c66f58d4a9546534907dd745981b0266027744accba57be66
+-- @bsb-hash sha256:3df1d60d7aa0e34113af596532095696bfcb65afd05f78c185efa0728dbecfe2
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15,6 +15,9 @@ create table "better_supabase"."sla_calendars" (
   "tenant_id" uuid not null,
   "name" text not null constraint bsb_sla_calendars_name_check check (length("name") >= 1 and length("name") <= 200),
   "holidays" jsonb not null default '[]'::jsonb constraint bsb_sla_calendars_holidays_check check (jsonb_typeof("holidays") = 'array'),
+  -- The IANA zone its business hours and holidays are in; null uses
+  -- blocks.sla.options.businessHours.timeZone.
+  "time_zone" text constraint bsb_sla_calendars_time_zone_check check ("time_zone" is null or length("time_zone") >= 1 and length("time_zone") <= 64),
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   unique ("tenant_id", "name")
@@ -107,17 +110,19 @@ create policy bsb_sla_clocks_read on "better_supabase"."sla_clocks"
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."sla_clocks"."subject_type", "better_supabase"."sla_clocks"."subject_id", 'read'), false));
 
 -- The time minutes of working time after start: business hours on the
--- configured weekdays in the configured time zone, skipping the holidays
--- (dates in that zone), or plain minutes.
-create or replace function "better_supabase"."sla_due_at"(start timestamptz, minutes integer, business boolean, holidays date[] default null)
+-- configured weekdays in time_zone (a calendar's zone, else the configured
+-- one), skipping the holidays (dates in that zone), or plain minutes.
+
+create or replace function "better_supabase"."sla_due_at"(start timestamptz, minutes integer, business boolean, holidays date[] default null, time_zone text default null)
 returns timestamptz
 language plpgsql
 stable
 set search_path = ''
 as $$
 declare
+  v_zone text := coalesce(sla_due_at.time_zone, 'UTC');
   v_left integer := sla_due_at.minutes;
-  v_local timestamp := sla_due_at.start at time zone 'UTC';
+  v_local timestamp := sla_due_at.start at time zone v_zone;
   v_open timestamp;
   v_close timestamp;
   v_take integer;
@@ -136,7 +141,7 @@ begin
       v_local := v_local + make_interval(mins => v_take);
       v_left := v_left - v_take;
       if v_left <= 0 then
-        return v_local at time zone 'UTC';
+        return v_local at time zone v_zone;
       end if;
     end if;
     v_local := date_trunc('day', v_local) + interval '1 day';
@@ -144,8 +149,8 @@ begin
   raise exception 'no business hours within 400 days' using errcode = '22023', hint = 'SLA_HOURS_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."sla_due_at"(timestamptz, integer, boolean, date[]) from public, anon;
-grant execute on function "better_supabase"."sla_due_at"(timestamptz, integer, boolean, date[]) to authenticated, service_role;
+revoke execute on function "better_supabase"."sla_due_at"(timestamptz, integer, boolean, date[], text) from public, anon;
+grant execute on function "better_supabase"."sla_due_at"(timestamptz, integer, boolean, date[], text) to authenticated, service_role;
 
 -- The dates of a holiday calendar, or null without one.
 create or replace function "better_supabase"."sla_holidays"(calendar uuid)
@@ -159,6 +164,19 @@ as $$
 $$;
 revoke execute on function "better_supabase"."sla_holidays"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."sla_holidays"(uuid) to service_role;
+
+-- The time zone of a holiday calendar, or null for the configured one.
+create or replace function "better_supabase"."sla_time_zone"(calendar uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select (select c."time_zone" from "better_supabase"."sla_calendars" c where c."id" = sla_time_zone.calendar)
+$$;
+revoke execute on function "better_supabase"."sla_time_zone"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."sla_time_zone"(uuid) to service_role;
 
 -- Creates or changes a policy: name, subjectType, priority (null for every
 -- priority), firstResponseMinutes, nextResponseMinutes, resolutionMinutes,
@@ -251,8 +269,10 @@ $$;
 revoke execute on function "better_supabase"."upsert_sla_policy"(uuid, uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."upsert_sla_policy"(uuid, uuid, jsonb) to authenticated, service_role;
 
--- Creates or changes a holiday calendar: attrs is { name, holidays } with
--- holidays as [{ on: 'YYYY-MM-DD', name }]; holidays replaces the list.
+-- Creates or changes a holiday calendar: attrs is { name, holidays, timeZone }
+-- with holidays as [{ on: 'YYYY-MM-DD', name }]; holidays replaces the list.
+-- timeZone is an IANA zone for its business hours, or null for the
+-- configured one.
 create or replace function "better_supabase"."upsert_sla_calendar"(tenant uuid, calendar uuid, attrs jsonb)
 returns jsonb
 language plpgsql
@@ -281,15 +301,21 @@ begin
   ) then
     raise exception 'holidays are a list of { on: YYYY-MM-DD, name }' using errcode = '22023', hint = 'SLA_CALENDAR_INVALID';
   end if;
+  if nullif(upsert_sla_calendar.attrs ->> 'timeZone', '') is not null and not exists (
+    select 1 from pg_catalog.pg_timezone_names z where z.name = upsert_sla_calendar.attrs ->> 'timeZone'
+  ) then
+    raise exception 'timeZone must be an IANA time zone, such as Europe/Amsterdam' using errcode = '22023', hint = 'SLA_CALENDAR_TIME_ZONE_INVALID';
+  end if;
   begin
     if v_id is null then
-      insert into "better_supabase"."sla_calendars" ("tenant_id", "name", "holidays")
-      values (upsert_sla_calendar.tenant, upsert_sla_calendar.attrs ->> 'name', coalesce(upsert_sla_calendar.attrs -> 'holidays', '[]'::jsonb))
+      insert into "better_supabase"."sla_calendars" ("tenant_id", "name", "holidays", "time_zone")
+      values (upsert_sla_calendar.tenant, upsert_sla_calendar.attrs ->> 'name', coalesce(upsert_sla_calendar.attrs -> 'holidays', '[]'::jsonb), nullif(upsert_sla_calendar.attrs ->> 'timeZone', ''))
       returning "id" into v_id;
     else
       update "better_supabase"."sla_calendars" x set
         "name" = coalesce(upsert_sla_calendar.attrs ->> 'name', x."name"),
         "holidays" = coalesce(upsert_sla_calendar.attrs -> 'holidays', x."holidays"),
+        "time_zone" = case when upsert_sla_calendar.attrs ? 'timeZone' then nullif(upsert_sla_calendar.attrs ->> 'timeZone', '') else x."time_zone" end,
         "updated_at" = now()
       where x."id" = v_id and x."tenant_id" = upsert_sla_calendar.tenant;
       if not found then
@@ -404,7 +430,7 @@ begin
     end if;
     update "better_supabase"."sla_clocks" x set "policy_id" = v_policy."id",
       "priority" = start_sla_clocks.priority,
-      "due_at" = "better_supabase"."sla_due_at"(x."started_at", v_minutes, v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id")) + make_interval(secs => x."paused_seconds")
+      "due_at" = "better_supabase"."sla_due_at"(x."started_at", v_minutes, v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id"), "better_supabase"."sla_time_zone"(v_policy."calendar_id")) + make_interval(secs => x."paused_seconds")
     where x."subject_type" = start_sla_clocks.subject_type and x."subject_id" = start_sla_clocks.subject_id
       and x."metric" = v_metric and x."met_at" is null;
     if not found and not exists (
@@ -412,7 +438,7 @@ begin
     ) then
       insert into "better_supabase"."sla_clocks" ("tenant_id", "subject_type", "subject_id", "policy_id", "metric", "started_at", "due_at", "priority")
       values (v_policy."tenant_id", start_sla_clocks.subject_type, start_sla_clocks.subject_id, v_policy."id", v_metric, now(),
-        "better_supabase"."sla_due_at"(now(), v_minutes, v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id")), start_sla_clocks.priority);
+        "better_supabase"."sla_due_at"(now(), v_minutes, v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id"), "better_supabase"."sla_time_zone"(v_policy."calendar_id")), start_sla_clocks.priority);
     end if;
   end loop;
   return "better_supabase"."sla_clocks_of"(start_sla_clocks.subject_type, start_sla_clocks.subject_id);
@@ -497,12 +523,12 @@ begin
       and exists (select 1 from "better_supabase"."sla_clocks" x where x."subject_type" = record_sla_event.subject_type and x."subject_id" = record_sla_event.subject_id and x."metric" = 'resolution' and x."met_at" is null) then
       insert into "better_supabase"."sla_clocks" ("tenant_id", "subject_type", "subject_id", "policy_id", "metric", "started_at", "due_at", "priority")
       values (v_policy."tenant_id", record_sla_event.subject_type, record_sla_event.subject_id, v_policy."id", 'next_response', now(),
-        "better_supabase"."sla_due_at"(now(), coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'next_response' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'next_response' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end), v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id")), v_priority)
+        "better_supabase"."sla_due_at"(now(), coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'next_response' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'next_response' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end), v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id"), "better_supabase"."sla_time_zone"(v_policy."calendar_id")), v_priority)
       on conflict do nothing;
     elsif record_sla_event.event = 'reopened' and coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'resolution' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'resolution' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end) is not null then
       insert into "better_supabase"."sla_clocks" ("tenant_id", "subject_type", "subject_id", "policy_id", "metric", "started_at", "due_at", "priority")
       values (v_policy."tenant_id", record_sla_event.subject_type, record_sla_event.subject_id, v_policy."id", 'resolution', now(),
-        "better_supabase"."sla_due_at"(now(), coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'resolution' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'resolution' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end), v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id")), v_priority)
+        "better_supabase"."sla_due_at"(now(), coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'resolution' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'resolution' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end), v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id"), "better_supabase"."sla_time_zone"(v_policy."calendar_id")), v_priority)
       on conflict do nothing;
     end if;
   end if;
@@ -679,6 +705,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."sla_clocks" as restr
 create index "sla_escalations_tenant_idx" on "better_supabase"."sla_escalations" ("tenant_id");
 create index "sla_clocks_tenant_idx" on "better_supabase"."sla_clocks" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."sla_policies"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."sla_calendars"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block-data sla
@@ -696,7 +729,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:f120f8e07381181c998ccc7ac695f13294191f9e663b4bc9224725df486bf695
+-- @bsb-hash sha256:83f383eb9eb34db2379e8b978f9241a56384fe7850c109c73ba2a0b55f110503
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -710,6 +743,9 @@ create table "better_supabase"."sla_calendars" (
   "tenant_id" uuid not null,
   "name" text not null constraint bsb_sla_calendars_name_check check (length("name") >= 1 and length("name") <= 200),
   "holidays" jsonb not null default '[]'::jsonb constraint bsb_sla_calendars_holidays_check check (jsonb_typeof("holidays") = 'array'),
+  -- The IANA zone its business hours and holidays are in; null uses
+  -- blocks.sla.options.businessHours.timeZone.
+  "time_zone" text constraint bsb_sla_calendars_time_zone_check check ("time_zone" is null or length("time_zone") >= 1 and length("time_zone") <= 64),
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   unique ("tenant_id", "name")
@@ -802,17 +838,19 @@ create policy bsb_sla_clocks_read on "better_supabase"."sla_clocks"
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."sla_clocks"."subject_type", "better_supabase"."sla_clocks"."subject_id", 'read'), false));
 
 -- The time minutes of working time after start: business hours on the
--- configured weekdays in the configured time zone, skipping the holidays
--- (dates in that zone), or plain minutes.
-create or replace function "better_supabase"."sla_due_at"(start timestamptz, minutes integer, business boolean, holidays date[] default null)
+-- configured weekdays in time_zone (a calendar's zone, else the configured
+-- one), skipping the holidays (dates in that zone), or plain minutes.
+
+create or replace function "better_supabase"."sla_due_at"(start timestamptz, minutes integer, business boolean, holidays date[] default null, time_zone text default null)
 returns timestamptz
 language plpgsql
 stable
 set search_path = ''
 as $$
 declare
+  v_zone text := coalesce(sla_due_at.time_zone, 'UTC');
   v_left integer := sla_due_at.minutes;
-  v_local timestamp := sla_due_at.start at time zone 'UTC';
+  v_local timestamp := sla_due_at.start at time zone v_zone;
   v_open timestamp;
   v_close timestamp;
   v_take integer;
@@ -831,7 +869,7 @@ begin
       v_local := v_local + make_interval(mins => v_take);
       v_left := v_left - v_take;
       if v_left <= 0 then
-        return v_local at time zone 'UTC';
+        return v_local at time zone v_zone;
       end if;
     end if;
     v_local := date_trunc('day', v_local) + interval '1 day';
@@ -839,8 +877,8 @@ begin
   raise exception 'no business hours within 400 days' using errcode = '22023', hint = 'SLA_HOURS_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."sla_due_at"(timestamptz, integer, boolean, date[]) from public, anon;
-grant execute on function "better_supabase"."sla_due_at"(timestamptz, integer, boolean, date[]) to authenticated, service_role;
+revoke execute on function "better_supabase"."sla_due_at"(timestamptz, integer, boolean, date[], text) from public, anon;
+grant execute on function "better_supabase"."sla_due_at"(timestamptz, integer, boolean, date[], text) to authenticated, service_role;
 
 -- The dates of a holiday calendar, or null without one.
 create or replace function "better_supabase"."sla_holidays"(calendar uuid)
@@ -854,6 +892,19 @@ as $$
 $$;
 revoke execute on function "better_supabase"."sla_holidays"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."sla_holidays"(uuid) to service_role;
+
+-- The time zone of a holiday calendar, or null for the configured one.
+create or replace function "better_supabase"."sla_time_zone"(calendar uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select (select c."time_zone" from "better_supabase"."sla_calendars" c where c."id" = sla_time_zone.calendar)
+$$;
+revoke execute on function "better_supabase"."sla_time_zone"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."sla_time_zone"(uuid) to service_role;
 
 -- Creates or changes a policy: name, subjectType, priority (null for every
 -- priority), firstResponseMinutes, nextResponseMinutes, resolutionMinutes,
@@ -953,8 +1004,10 @@ $$;
 revoke execute on function "better_supabase"."upsert_sla_policy"(uuid, uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."upsert_sla_policy"(uuid, uuid, jsonb) to authenticated, service_role;
 
--- Creates or changes a holiday calendar: attrs is { name, holidays } with
--- holidays as [{ on: 'YYYY-MM-DD', name }]; holidays replaces the list.
+-- Creates or changes a holiday calendar: attrs is { name, holidays, timeZone }
+-- with holidays as [{ on: 'YYYY-MM-DD', name }]; holidays replaces the list.
+-- timeZone is an IANA zone for its business hours, or null for the
+-- configured one.
 create or replace function "better_supabase"."upsert_sla_calendar"(tenant uuid, calendar uuid, attrs jsonb)
 returns jsonb
 language plpgsql
@@ -983,15 +1036,21 @@ begin
   ) then
     raise exception 'holidays are a list of { on: YYYY-MM-DD, name }' using errcode = '22023', hint = 'SLA_CALENDAR_INVALID';
   end if;
+  if nullif(upsert_sla_calendar.attrs ->> 'timeZone', '') is not null and not exists (
+    select 1 from pg_catalog.pg_timezone_names z where z.name = upsert_sla_calendar.attrs ->> 'timeZone'
+  ) then
+    raise exception 'timeZone must be an IANA time zone, such as Europe/Amsterdam' using errcode = '22023', hint = 'SLA_CALENDAR_TIME_ZONE_INVALID';
+  end if;
   begin
     if v_id is null then
-      insert into "better_supabase"."sla_calendars" ("tenant_id", "name", "holidays")
-      values (upsert_sla_calendar.tenant, upsert_sla_calendar.attrs ->> 'name', coalesce(upsert_sla_calendar.attrs -> 'holidays', '[]'::jsonb))
+      insert into "better_supabase"."sla_calendars" ("tenant_id", "name", "holidays", "time_zone")
+      values (upsert_sla_calendar.tenant, upsert_sla_calendar.attrs ->> 'name', coalesce(upsert_sla_calendar.attrs -> 'holidays', '[]'::jsonb), nullif(upsert_sla_calendar.attrs ->> 'timeZone', ''))
       returning "id" into v_id;
     else
       update "better_supabase"."sla_calendars" x set
         "name" = coalesce(upsert_sla_calendar.attrs ->> 'name', x."name"),
         "holidays" = coalesce(upsert_sla_calendar.attrs -> 'holidays', x."holidays"),
+        "time_zone" = case when upsert_sla_calendar.attrs ? 'timeZone' then nullif(upsert_sla_calendar.attrs ->> 'timeZone', '') else x."time_zone" end,
         "updated_at" = now()
       where x."id" = v_id and x."tenant_id" = upsert_sla_calendar.tenant;
       if not found then
@@ -1134,7 +1193,7 @@ begin
     end if;
     update "better_supabase"."sla_clocks" x set "policy_id" = v_policy."id",
       "priority" = start_sla_clocks.priority,
-      "due_at" = "better_supabase"."sla_due_at"(x."started_at", v_minutes, v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id")) + make_interval(secs => x."paused_seconds")
+      "due_at" = "better_supabase"."sla_due_at"(x."started_at", v_minutes, v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id"), "better_supabase"."sla_time_zone"(v_policy."calendar_id")) + make_interval(secs => x."paused_seconds")
     where x."subject_type" = start_sla_clocks.subject_type and x."subject_id" = start_sla_clocks.subject_id
       and x."metric" = v_metric and x."met_at" is null;
     if not found and not exists (
@@ -1142,7 +1201,7 @@ begin
     ) then
       insert into "better_supabase"."sla_clocks" ("tenant_id", "subject_type", "subject_id", "policy_id", "metric", "started_at", "due_at", "priority")
       values (v_policy."tenant_id", start_sla_clocks.subject_type, start_sla_clocks.subject_id, v_policy."id", v_metric, now(),
-        "better_supabase"."sla_due_at"(now(), v_minutes, v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id")), start_sla_clocks.priority);
+        "better_supabase"."sla_due_at"(now(), v_minutes, v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id"), "better_supabase"."sla_time_zone"(v_policy."calendar_id")), start_sla_clocks.priority);
     end if;
   end loop;
   return "better_supabase"."sla_clocks_of"(start_sla_clocks.subject_type, start_sla_clocks.subject_id);
@@ -1227,12 +1286,12 @@ begin
       and exists (select 1 from "better_supabase"."sla_clocks" x where x."subject_type" = record_sla_event.subject_type and x."subject_id" = record_sla_event.subject_id and x."metric" = 'resolution' and x."met_at" is null) then
       insert into "better_supabase"."sla_clocks" ("tenant_id", "subject_type", "subject_id", "policy_id", "metric", "started_at", "due_at", "priority")
       values (v_policy."tenant_id", record_sla_event.subject_type, record_sla_event.subject_id, v_policy."id", 'next_response', now(),
-        "better_supabase"."sla_due_at"(now(), coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'next_response' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'next_response' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end), v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id")), v_priority)
+        "better_supabase"."sla_due_at"(now(), coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'next_response' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'next_response' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end), v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id"), "better_supabase"."sla_time_zone"(v_policy."calendar_id")), v_priority)
       on conflict do nothing;
     elsif record_sla_event.event = 'reopened' and coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'resolution' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'resolution' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end) is not null then
       insert into "better_supabase"."sla_clocks" ("tenant_id", "subject_type", "subject_id", "policy_id", "metric", "started_at", "due_at", "priority")
       values (v_policy."tenant_id", record_sla_event.subject_type, record_sla_event.subject_id, v_policy."id", 'resolution', now(),
-        "better_supabase"."sla_due_at"(now(), coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'resolution' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'resolution' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end), v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id")), v_priority)
+        "better_supabase"."sla_due_at"(now(), coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'resolution' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'resolution' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end), v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id"), "better_supabase"."sla_time_zone"(v_policy."calendar_id")), v_priority)
       on conflict do nothing;
     end if;
   end if;
@@ -1451,6 +1510,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."sla_clocks" as restr
 create index "sla_escalations_tenant_idx" on "better_supabase"."sla_escalations" ("tenant_id");
 create index "sla_clocks_tenant_idx" on "better_supabase"."sla_clocks" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."sla_policies"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."sla_calendars"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.sla_policies deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"sla_policy","event_prefix":"sla_policy","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.sla_calendars deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"sla_calendar","event_prefix":"sla_calendar"}');
@@ -1472,7 +1538,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:afad5d8e64b239aee38d6881ed69baf5d8490b21e57aae0aa0a2e6d264ad3fb9
+-- @bsb-hash sha256:fa220948699ee91c38193c07c3e12af060f93090f7ab2e252c0e8f5878c418ce
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1491,6 +1557,9 @@ create table "app_private"."sla_calendars" (
   "tenant_id" uuid not null,
   "name" text not null constraint bsb_sla_calendars_name_check check (length("name") >= 1 and length("name") <= 200),
   "holidays" jsonb not null default '[]'::jsonb constraint bsb_sla_calendars_holidays_check check (jsonb_typeof("holidays") = 'array'),
+  -- The IANA zone its business hours and holidays are in; null uses
+  -- blocks.sla.options.businessHours.timeZone.
+  "time_zone" text constraint bsb_sla_calendars_time_zone_check check ("time_zone" is null or length("time_zone") >= 1 and length("time_zone") <= 64),
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   unique ("tenant_id", "name")
@@ -1583,17 +1652,19 @@ create policy bsb_sla_clocks_read on "app_private"."sla_clocks"
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))) and coalesce("better_supabase"."can_subject"("app_private"."sla_clocks"."subject_type", "app_private"."sla_clocks"."subject_id", 'read'), false));
 
 -- The time minutes of working time after start: business hours on the
--- configured weekdays in the configured time zone, skipping the holidays
--- (dates in that zone), or plain minutes.
-create or replace function "app_private"."sla_due_at"(start timestamptz, minutes integer, business boolean, holidays date[] default null)
+-- configured weekdays in time_zone (a calendar's zone, else the configured
+-- one), skipping the holidays (dates in that zone), or plain minutes.
+
+create or replace function "app_private"."sla_due_at"(start timestamptz, minutes integer, business boolean, holidays date[] default null, time_zone text default null)
 returns timestamptz
 language plpgsql
 stable
 set search_path = ''
 as $$
 declare
+  v_zone text := coalesce(sla_due_at.time_zone, 'UTC');
   v_left integer := sla_due_at.minutes;
-  v_local timestamp := sla_due_at.start at time zone 'UTC';
+  v_local timestamp := sla_due_at.start at time zone v_zone;
   v_open timestamp;
   v_close timestamp;
   v_take integer;
@@ -1612,7 +1683,7 @@ begin
       v_local := v_local + make_interval(mins => v_take);
       v_left := v_left - v_take;
       if v_left <= 0 then
-        return v_local at time zone 'UTC';
+        return v_local at time zone v_zone;
       end if;
     end if;
     v_local := date_trunc('day', v_local) + interval '1 day';
@@ -1620,8 +1691,8 @@ begin
   raise exception 'no business hours within 400 days' using errcode = '22023', hint = 'SLA_HOURS_INVALID';
 end;
 $$;
-revoke execute on function "app_private"."sla_due_at"(timestamptz, integer, boolean, date[]) from public, anon;
-grant execute on function "app_private"."sla_due_at"(timestamptz, integer, boolean, date[]) to authenticated, service_role;
+revoke execute on function "app_private"."sla_due_at"(timestamptz, integer, boolean, date[], text) from public, anon;
+grant execute on function "app_private"."sla_due_at"(timestamptz, integer, boolean, date[], text) to authenticated, service_role;
 
 -- The dates of a holiday calendar, or null without one.
 create or replace function "app_private"."sla_holidays"(calendar uuid)
@@ -1635,6 +1706,19 @@ as $$
 $$;
 revoke execute on function "app_private"."sla_holidays"(uuid) from public, anon, authenticated;
 grant execute on function "app_private"."sla_holidays"(uuid) to service_role;
+
+-- The time zone of a holiday calendar, or null for the configured one.
+create or replace function "app_private"."sla_time_zone"(calendar uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select (select c."time_zone" from "app_private"."sla_calendars" c where c."id" = sla_time_zone.calendar)
+$$;
+revoke execute on function "app_private"."sla_time_zone"(uuid) from public, anon, authenticated;
+grant execute on function "app_private"."sla_time_zone"(uuid) to service_role;
 
 -- Creates or changes a policy: name, subjectType, priority (null for every
 -- priority), firstResponseMinutes, nextResponseMinutes, resolutionMinutes,
@@ -1727,8 +1811,10 @@ $$;
 revoke execute on function "app_private"."upsert_sla_policy"(uuid, uuid, jsonb) from public, anon;
 grant execute on function "app_private"."upsert_sla_policy"(uuid, uuid, jsonb) to authenticated, service_role;
 
--- Creates or changes a holiday calendar: attrs is { name, holidays } with
--- holidays as [{ on: 'YYYY-MM-DD', name }]; holidays replaces the list.
+-- Creates or changes a holiday calendar: attrs is { name, holidays, timeZone }
+-- with holidays as [{ on: 'YYYY-MM-DD', name }]; holidays replaces the list.
+-- timeZone is an IANA zone for its business hours, or null for the
+-- configured one.
 create or replace function "app_private"."upsert_sla_calendar"(tenant uuid, calendar uuid, attrs jsonb)
 returns jsonb
 language plpgsql
@@ -1757,15 +1843,21 @@ begin
   ) then
     raise exception 'holidays are a list of { on: YYYY-MM-DD, name }' using errcode = '22023', hint = 'SLA_CALENDAR_INVALID';
   end if;
+  if nullif(upsert_sla_calendar.attrs ->> 'timeZone', '') is not null and not exists (
+    select 1 from pg_catalog.pg_timezone_names z where z.name = upsert_sla_calendar.attrs ->> 'timeZone'
+  ) then
+    raise exception 'timeZone must be an IANA time zone, such as Europe/Amsterdam' using errcode = '22023', hint = 'SLA_CALENDAR_TIME_ZONE_INVALID';
+  end if;
   begin
     if v_id is null then
-      insert into "app_private"."sla_calendars" ("tenant_id", "name", "holidays")
-      values (upsert_sla_calendar.tenant, upsert_sla_calendar.attrs ->> 'name', coalesce(upsert_sla_calendar.attrs -> 'holidays', '[]'::jsonb))
+      insert into "app_private"."sla_calendars" ("tenant_id", "name", "holidays", "time_zone")
+      values (upsert_sla_calendar.tenant, upsert_sla_calendar.attrs ->> 'name', coalesce(upsert_sla_calendar.attrs -> 'holidays', '[]'::jsonb), nullif(upsert_sla_calendar.attrs ->> 'timeZone', ''))
       returning "id" into v_id;
     else
       update "app_private"."sla_calendars" x set
         "name" = coalesce(upsert_sla_calendar.attrs ->> 'name', x."name"),
         "holidays" = coalesce(upsert_sla_calendar.attrs -> 'holidays', x."holidays"),
+        "time_zone" = case when upsert_sla_calendar.attrs ? 'timeZone' then nullif(upsert_sla_calendar.attrs ->> 'timeZone', '') else x."time_zone" end,
         "updated_at" = now()
       where x."id" = v_id and x."tenant_id" = upsert_sla_calendar.tenant;
       if not found then
@@ -1880,7 +1972,7 @@ begin
     end if;
     update "app_private"."sla_clocks" x set "policy_id" = v_policy."id",
       "priority" = start_sla_clocks.priority,
-      "due_at" = "app_private"."sla_due_at"(x."started_at", v_minutes, v_policy."business_hours", "app_private"."sla_holidays"(v_policy."calendar_id")) + make_interval(secs => x."paused_seconds")
+      "due_at" = "app_private"."sla_due_at"(x."started_at", v_minutes, v_policy."business_hours", "app_private"."sla_holidays"(v_policy."calendar_id"), "app_private"."sla_time_zone"(v_policy."calendar_id")) + make_interval(secs => x."paused_seconds")
     where x."subject_type" = start_sla_clocks.subject_type and x."subject_id" = start_sla_clocks.subject_id
       and x."metric" = v_metric and x."met_at" is null;
     if not found and not exists (
@@ -1888,7 +1980,7 @@ begin
     ) then
       insert into "app_private"."sla_clocks" ("tenant_id", "subject_type", "subject_id", "policy_id", "metric", "started_at", "due_at", "priority")
       values (v_policy."tenant_id", start_sla_clocks.subject_type, start_sla_clocks.subject_id, v_policy."id", v_metric, now(),
-        "app_private"."sla_due_at"(now(), v_minutes, v_policy."business_hours", "app_private"."sla_holidays"(v_policy."calendar_id")), start_sla_clocks.priority);
+        "app_private"."sla_due_at"(now(), v_minutes, v_policy."business_hours", "app_private"."sla_holidays"(v_policy."calendar_id"), "app_private"."sla_time_zone"(v_policy."calendar_id")), start_sla_clocks.priority);
     end if;
   end loop;
   return "app_private"."sla_clocks_of"(start_sla_clocks.subject_type, start_sla_clocks.subject_id);
@@ -1973,12 +2065,12 @@ begin
       and exists (select 1 from "app_private"."sla_clocks" x where x."subject_type" = record_sla_event.subject_type and x."subject_id" = record_sla_event.subject_id and x."metric" = 'resolution' and x."met_at" is null) then
       insert into "app_private"."sla_clocks" ("tenant_id", "subject_type", "subject_id", "policy_id", "metric", "started_at", "due_at", "priority")
       values (v_policy."tenant_id", record_sla_event.subject_type, record_sla_event.subject_id, v_policy."id", 'next_response', now(),
-        "app_private"."sla_due_at"(now(), coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'next_response' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'next_response' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end), v_policy."business_hours", "app_private"."sla_holidays"(v_policy."calendar_id")), v_priority)
+        "app_private"."sla_due_at"(now(), coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'next_response' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'next_response' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end), v_policy."business_hours", "app_private"."sla_holidays"(v_policy."calendar_id"), "app_private"."sla_time_zone"(v_policy."calendar_id")), v_priority)
       on conflict do nothing;
     elsif record_sla_event.event = 'reopened' and coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'resolution' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'resolution' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end) is not null then
       insert into "app_private"."sla_clocks" ("tenant_id", "subject_type", "subject_id", "policy_id", "metric", "started_at", "due_at", "priority")
       values (v_policy."tenant_id", record_sla_event.subject_type, record_sla_event.subject_id, v_policy."id", 'resolution', now(),
-        "app_private"."sla_due_at"(now(), coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'resolution' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'resolution' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end), v_policy."business_hours", "app_private"."sla_holidays"(v_policy."calendar_id")), v_priority)
+        "app_private"."sla_due_at"(now(), coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'resolution' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'resolution' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end), v_policy."business_hours", "app_private"."sla_holidays"(v_policy."calendar_id"), "app_private"."sla_time_zone"(v_policy."calendar_id")), v_priority)
       on conflict do nothing;
     end if;
   end if;
@@ -2155,6 +2247,13 @@ create policy bsb_tenant_scope_delete on "app_private"."sla_clocks" as restricti
 create index "sla_escalations_tenant_idx" on "app_private"."sla_escalations" ("tenant_id");
 create index "sla_clocks_tenant_idx" on "app_private"."sla_clocks" ("tenant_id");
 
+create trigger bsb_updated_at before update on "app_private"."sla_policies"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."sla_calendars"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block-data sla
@@ -2172,7 +2271,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:221732f39a3ad52e8b35c165276506de9cc5b3518679770e9c839f6b85b1345b
+-- @bsb-hash sha256:4bd0960cd9637b014b8a25eccaba76586f5c551908c43189b8bb1fbbb50a47f2
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2186,6 +2285,9 @@ create table "better_supabase"."sla_calendars" (
   "tenant_id" uuid not null,
   "name" text not null constraint bsb_sla_calendars_name_check check (length("name") >= 1 and length("name") <= 200),
   "holidays" jsonb not null default '[]'::jsonb constraint bsb_sla_calendars_holidays_check check (jsonb_typeof("holidays") = 'array'),
+  -- The IANA zone its business hours and holidays are in; null uses
+  -- blocks.sla.options.businessHours.timeZone.
+  "time_zone" text constraint bsb_sla_calendars_time_zone_check check ("time_zone" is null or length("time_zone") >= 1 and length("time_zone") <= 64),
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   unique ("tenant_id", "name")
@@ -2278,17 +2380,19 @@ create policy bsb_sla_clocks_read on "better_supabase"."sla_clocks"
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."sla_clocks"."subject_type", "better_supabase"."sla_clocks"."subject_id", 'read'), false));
 
 -- The time minutes of working time after start: business hours on the
--- configured weekdays in the configured time zone, skipping the holidays
--- (dates in that zone), or plain minutes.
-create or replace function "better_supabase"."sla_due_at"(start timestamptz, minutes integer, business boolean, holidays date[] default null)
+-- configured weekdays in time_zone (a calendar's zone, else the configured
+-- one), skipping the holidays (dates in that zone), or plain minutes.
+
+create or replace function "better_supabase"."sla_due_at"(start timestamptz, minutes integer, business boolean, holidays date[] default null, time_zone text default null)
 returns timestamptz
 language plpgsql
 stable
 set search_path = ''
 as $$
 declare
+  v_zone text := coalesce(sla_due_at.time_zone, 'UTC');
   v_left integer := sla_due_at.minutes;
-  v_local timestamp := sla_due_at.start at time zone 'UTC';
+  v_local timestamp := sla_due_at.start at time zone v_zone;
   v_open timestamp;
   v_close timestamp;
   v_take integer;
@@ -2307,7 +2411,7 @@ begin
       v_local := v_local + make_interval(mins => v_take);
       v_left := v_left - v_take;
       if v_left <= 0 then
-        return v_local at time zone 'UTC';
+        return v_local at time zone v_zone;
       end if;
     end if;
     v_local := date_trunc('day', v_local) + interval '1 day';
@@ -2315,8 +2419,8 @@ begin
   raise exception 'no business hours within 400 days' using errcode = '22023', hint = 'SLA_HOURS_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."sla_due_at"(timestamptz, integer, boolean, date[]) from public, anon;
-grant execute on function "better_supabase"."sla_due_at"(timestamptz, integer, boolean, date[]) to authenticated, service_role;
+revoke execute on function "better_supabase"."sla_due_at"(timestamptz, integer, boolean, date[], text) from public, anon;
+grant execute on function "better_supabase"."sla_due_at"(timestamptz, integer, boolean, date[], text) to authenticated, service_role;
 
 -- The dates of a holiday calendar, or null without one.
 create or replace function "better_supabase"."sla_holidays"(calendar uuid)
@@ -2330,6 +2434,19 @@ as $$
 $$;
 revoke execute on function "better_supabase"."sla_holidays"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."sla_holidays"(uuid) to service_role;
+
+-- The time zone of a holiday calendar, or null for the configured one.
+create or replace function "better_supabase"."sla_time_zone"(calendar uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select (select c."time_zone" from "better_supabase"."sla_calendars" c where c."id" = sla_time_zone.calendar)
+$$;
+revoke execute on function "better_supabase"."sla_time_zone"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."sla_time_zone"(uuid) to service_role;
 
 -- Creates or changes a policy: name, subjectType, priority (null for every
 -- priority), firstResponseMinutes, nextResponseMinutes, resolutionMinutes,
@@ -2422,8 +2539,10 @@ $$;
 revoke execute on function "better_supabase"."upsert_sla_policy"(uuid, uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."upsert_sla_policy"(uuid, uuid, jsonb) to authenticated, service_role;
 
--- Creates or changes a holiday calendar: attrs is { name, holidays } with
--- holidays as [{ on: 'YYYY-MM-DD', name }]; holidays replaces the list.
+-- Creates or changes a holiday calendar: attrs is { name, holidays, timeZone }
+-- with holidays as [{ on: 'YYYY-MM-DD', name }]; holidays replaces the list.
+-- timeZone is an IANA zone for its business hours, or null for the
+-- configured one.
 create or replace function "better_supabase"."upsert_sla_calendar"(tenant uuid, calendar uuid, attrs jsonb)
 returns jsonb
 language plpgsql
@@ -2452,15 +2571,21 @@ begin
   ) then
     raise exception 'holidays are a list of { on: YYYY-MM-DD, name }' using errcode = '22023', hint = 'SLA_CALENDAR_INVALID';
   end if;
+  if nullif(upsert_sla_calendar.attrs ->> 'timeZone', '') is not null and not exists (
+    select 1 from pg_catalog.pg_timezone_names z where z.name = upsert_sla_calendar.attrs ->> 'timeZone'
+  ) then
+    raise exception 'timeZone must be an IANA time zone, such as Europe/Amsterdam' using errcode = '22023', hint = 'SLA_CALENDAR_TIME_ZONE_INVALID';
+  end if;
   begin
     if v_id is null then
-      insert into "better_supabase"."sla_calendars" ("tenant_id", "name", "holidays")
-      values (upsert_sla_calendar.tenant, upsert_sla_calendar.attrs ->> 'name', coalesce(upsert_sla_calendar.attrs -> 'holidays', '[]'::jsonb))
+      insert into "better_supabase"."sla_calendars" ("tenant_id", "name", "holidays", "time_zone")
+      values (upsert_sla_calendar.tenant, upsert_sla_calendar.attrs ->> 'name', coalesce(upsert_sla_calendar.attrs -> 'holidays', '[]'::jsonb), nullif(upsert_sla_calendar.attrs ->> 'timeZone', ''))
       returning "id" into v_id;
     else
       update "better_supabase"."sla_calendars" x set
         "name" = coalesce(upsert_sla_calendar.attrs ->> 'name', x."name"),
         "holidays" = coalesce(upsert_sla_calendar.attrs -> 'holidays', x."holidays"),
+        "time_zone" = case when upsert_sla_calendar.attrs ? 'timeZone' then nullif(upsert_sla_calendar.attrs ->> 'timeZone', '') else x."time_zone" end,
         "updated_at" = now()
       where x."id" = v_id and x."tenant_id" = upsert_sla_calendar.tenant;
       if not found then
@@ -2575,7 +2700,7 @@ begin
     end if;
     update "better_supabase"."sla_clocks" x set "policy_id" = v_policy."id",
       "priority" = start_sla_clocks.priority,
-      "due_at" = "better_supabase"."sla_due_at"(x."started_at", v_minutes, v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id")) + make_interval(secs => x."paused_seconds")
+      "due_at" = "better_supabase"."sla_due_at"(x."started_at", v_minutes, v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id"), "better_supabase"."sla_time_zone"(v_policy."calendar_id")) + make_interval(secs => x."paused_seconds")
     where x."subject_type" = start_sla_clocks.subject_type and x."subject_id" = start_sla_clocks.subject_id
       and x."metric" = v_metric and x."met_at" is null;
     if not found and not exists (
@@ -2583,7 +2708,7 @@ begin
     ) then
       insert into "better_supabase"."sla_clocks" ("tenant_id", "subject_type", "subject_id", "policy_id", "metric", "started_at", "due_at", "priority")
       values (v_policy."tenant_id", start_sla_clocks.subject_type, start_sla_clocks.subject_id, v_policy."id", v_metric, now(),
-        "better_supabase"."sla_due_at"(now(), v_minutes, v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id")), start_sla_clocks.priority);
+        "better_supabase"."sla_due_at"(now(), v_minutes, v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id"), "better_supabase"."sla_time_zone"(v_policy."calendar_id")), start_sla_clocks.priority);
     end if;
   end loop;
   return "better_supabase"."sla_clocks_of"(start_sla_clocks.subject_type, start_sla_clocks.subject_id);
@@ -2668,12 +2793,12 @@ begin
       and exists (select 1 from "better_supabase"."sla_clocks" x where x."subject_type" = record_sla_event.subject_type and x."subject_id" = record_sla_event.subject_id and x."metric" = 'resolution' and x."met_at" is null) then
       insert into "better_supabase"."sla_clocks" ("tenant_id", "subject_type", "subject_id", "policy_id", "metric", "started_at", "due_at", "priority")
       values (v_policy."tenant_id", record_sla_event.subject_type, record_sla_event.subject_id, v_policy."id", 'next_response', now(),
-        "better_supabase"."sla_due_at"(now(), coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'next_response' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'next_response' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end), v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id")), v_priority)
+        "better_supabase"."sla_due_at"(now(), coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'next_response' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'next_response' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end), v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id"), "better_supabase"."sla_time_zone"(v_policy."calendar_id")), v_priority)
       on conflict do nothing;
     elsif record_sla_event.event = 'reopened' and coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'resolution' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'resolution' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end) is not null then
       insert into "better_supabase"."sla_clocks" ("tenant_id", "subject_type", "subject_id", "policy_id", "metric", "started_at", "due_at", "priority")
       values (v_policy."tenant_id", record_sla_event.subject_type, record_sla_event.subject_id, v_policy."id", 'resolution', now(),
-        "better_supabase"."sla_due_at"(now(), coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'resolution' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'resolution' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end), v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id")), v_priority)
+        "better_supabase"."sla_due_at"(now(), coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'resolution' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'resolution' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end), v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id"), "better_supabase"."sla_time_zone"(v_policy."calendar_id")), v_priority)
       on conflict do nothing;
     end if;
   end if;
@@ -2850,6 +2975,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."sla_clocks" as restr
 create index "sla_escalations_tenant_idx" on "better_supabase"."sla_escalations" ("tenant_id");
 create index "sla_clocks_tenant_idx" on "better_supabase"."sla_clocks" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."sla_policies"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."sla_calendars"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.sla.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -2857,15 +2989,15 @@ grant usage on schema "api" to anon, authenticated, service_role;
 -- Helpers for the module's policies and triggers have no entry point.
 
 
-create or replace function "api"."sla_due_at"(start timestamptz, minutes integer, business boolean, holidays date[] default null)
+create or replace function "api"."sla_due_at"(start timestamptz, minutes integer, business boolean, holidays date[] default null, time_zone text default null)
 returns timestamptz
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."sla_due_at"($1, $2, $3, $4) $$;
-revoke execute on function "api"."sla_due_at"(timestamptz, integer, boolean, date[]) from public, anon;
-grant execute on function "api"."sla_due_at"(timestamptz, integer, boolean, date[]) to authenticated, service_role;
+as $$ select "better_supabase"."sla_due_at"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."sla_due_at"(timestamptz, integer, boolean, date[], text) from public, anon;
+grant execute on function "api"."sla_due_at"(timestamptz, integer, boolean, date[], text) to authenticated, service_role;
 
 create or replace function "api"."upsert_sla_policy"(tenant uuid, policy uuid, attrs jsonb)
 returns jsonb
@@ -2958,7 +3090,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:777a337087794716c9849bc62892939b77458ff1da3dffac1b7b2d1500a8b1ae
+-- @bsb-hash sha256:08252987a16f274a11273755c45ff997648bd6198a483527abc8ad76e905fd3e
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2972,8 +3104,10 @@ alter table "better_supabase"."sla_calendars" add column if not exists "id" uuid
 alter table "better_supabase"."sla_calendars" add column if not exists "tenant_id" uuid;
 alter table "better_supabase"."sla_calendars" add column if not exists "name" text constraint bsb_sla_calendars_name_check check (length("name") >= 1 and length("name") <= 200);
 alter table "better_supabase"."sla_calendars" add column if not exists "holidays" jsonb not null default '[]'::jsonb constraint bsb_sla_calendars_holidays_check check (jsonb_typeof("holidays") = 'array');
+alter table "better_supabase"."sla_calendars" add column if not exists "time_zone" text constraint bsb_sla_calendars_time_zone_check check ("time_zone" is null or length("time_zone") >= 1 and length("time_zone") <= 64);
 alter table "better_supabase"."sla_calendars" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."sla_calendars" add column if not exists "updated_at" timestamptz not null default now();
+alter table "better_supabase"."sla_calendars" add column if not exists "time_zone" text constraint bsb_sla_calendars_time_zone_check1 check ("time_zone" is null or length("time_zone") >= 1 and length("time_zone") <= 64);
 alter table "better_supabase"."sla_calendars" enable row level security;
 grant select on "better_supabase"."sla_calendars" to authenticated;
 grant all on "better_supabase"."sla_calendars" to service_role;
@@ -3054,17 +3188,19 @@ create policy bsb_sla_clocks_select on "better_supabase"."sla_clocks"
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."sla_clocks"."subject_type", "better_supabase"."sla_clocks"."subject_id", 'read'), false));
 
 -- The time minutes of working time after start: business hours on the
--- configured weekdays in the configured time zone, skipping the holidays
--- (dates in that zone), or plain minutes.
-create or replace function "better_supabase"."sla_due_at"(start timestamptz, minutes integer, business boolean, holidays date[] default null)
+-- configured weekdays in time_zone (a calendar's zone, else the configured
+-- one), skipping the holidays (dates in that zone), or plain minutes.
+
+create or replace function "better_supabase"."sla_due_at"(start timestamptz, minutes integer, business boolean, holidays date[] default null, time_zone text default null)
 returns timestamptz
 language plpgsql
 stable
 set search_path = ''
 as $$
 declare
+  v_zone text := coalesce(sla_due_at.time_zone, 'UTC');
   v_left integer := sla_due_at.minutes;
-  v_local timestamp := sla_due_at.start at time zone 'UTC';
+  v_local timestamp := sla_due_at.start at time zone v_zone;
   v_open timestamp;
   v_close timestamp;
   v_take integer;
@@ -3083,7 +3219,7 @@ begin
       v_local := v_local + make_interval(mins => v_take);
       v_left := v_left - v_take;
       if v_left <= 0 then
-        return v_local at time zone 'UTC';
+        return v_local at time zone v_zone;
       end if;
     end if;
     v_local := date_trunc('day', v_local) + interval '1 day';
@@ -3091,8 +3227,8 @@ begin
   raise exception 'no business hours within 400 days' using errcode = '22023', hint = 'SLA_HOURS_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."sla_due_at"(timestamptz, integer, boolean, date[]) from public, anon;
-grant execute on function "better_supabase"."sla_due_at"(timestamptz, integer, boolean, date[]) to authenticated, service_role;
+revoke execute on function "better_supabase"."sla_due_at"(timestamptz, integer, boolean, date[], text) from public, anon;
+grant execute on function "better_supabase"."sla_due_at"(timestamptz, integer, boolean, date[], text) to authenticated, service_role;
 
 -- The dates of a holiday calendar, or null without one.
 create or replace function "better_supabase"."sla_holidays"(calendar uuid)
@@ -3106,6 +3242,19 @@ as $$
 $$;
 revoke execute on function "better_supabase"."sla_holidays"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."sla_holidays"(uuid) to service_role;
+
+-- The time zone of a holiday calendar, or null for the configured one.
+create or replace function "better_supabase"."sla_time_zone"(calendar uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select (select c."time_zone" from "better_supabase"."sla_calendars" c where c."id" = sla_time_zone.calendar)
+$$;
+revoke execute on function "better_supabase"."sla_time_zone"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."sla_time_zone"(uuid) to service_role;
 
 -- Creates or changes a policy: name, subjectType, priority (null for every
 -- priority), firstResponseMinutes, nextResponseMinutes, resolutionMinutes,
@@ -3198,8 +3347,10 @@ $$;
 revoke execute on function "better_supabase"."upsert_sla_policy"(uuid, uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."upsert_sla_policy"(uuid, uuid, jsonb) to authenticated, service_role;
 
--- Creates or changes a holiday calendar: attrs is { name, holidays } with
--- holidays as [{ on: 'YYYY-MM-DD', name }]; holidays replaces the list.
+-- Creates or changes a holiday calendar: attrs is { name, holidays, timeZone }
+-- with holidays as [{ on: 'YYYY-MM-DD', name }]; holidays replaces the list.
+-- timeZone is an IANA zone for its business hours, or null for the
+-- configured one.
 create or replace function "better_supabase"."upsert_sla_calendar"(tenant uuid, calendar uuid, attrs jsonb)
 returns jsonb
 language plpgsql
@@ -3228,15 +3379,21 @@ begin
   ) then
     raise exception 'holidays are a list of { on: YYYY-MM-DD, name }' using errcode = '22023', hint = 'SLA_CALENDAR_INVALID';
   end if;
+  if nullif(upsert_sla_calendar.attrs ->> 'timeZone', '') is not null and not exists (
+    select 1 from pg_catalog.pg_timezone_names z where z.name = upsert_sla_calendar.attrs ->> 'timeZone'
+  ) then
+    raise exception 'timeZone must be an IANA time zone, such as Europe/Amsterdam' using errcode = '22023', hint = 'SLA_CALENDAR_TIME_ZONE_INVALID';
+  end if;
   begin
     if v_id is null then
-      insert into "better_supabase"."sla_calendars" ("tenant_id", "name", "holidays")
-      values (upsert_sla_calendar.tenant, upsert_sla_calendar.attrs ->> 'name', coalesce(upsert_sla_calendar.attrs -> 'holidays', '[]'::jsonb))
+      insert into "better_supabase"."sla_calendars" ("tenant_id", "name", "holidays", "time_zone")
+      values (upsert_sla_calendar.tenant, upsert_sla_calendar.attrs ->> 'name', coalesce(upsert_sla_calendar.attrs -> 'holidays', '[]'::jsonb), nullif(upsert_sla_calendar.attrs ->> 'timeZone', ''))
       returning "id" into v_id;
     else
       update "better_supabase"."sla_calendars" x set
         "name" = coalesce(upsert_sla_calendar.attrs ->> 'name', x."name"),
         "holidays" = coalesce(upsert_sla_calendar.attrs -> 'holidays', x."holidays"),
+        "time_zone" = case when upsert_sla_calendar.attrs ? 'timeZone' then nullif(upsert_sla_calendar.attrs ->> 'timeZone', '') else x."time_zone" end,
         "updated_at" = now()
       where x."id" = v_id and x."tenant_id" = upsert_sla_calendar.tenant;
       if not found then
@@ -3351,7 +3508,7 @@ begin
     end if;
     update "better_supabase"."sla_clocks" x set "policy_id" = v_policy."id",
       "priority" = start_sla_clocks.priority,
-      "due_at" = "better_supabase"."sla_due_at"(x."started_at", v_minutes, v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id")) + make_interval(secs => x."paused_seconds")
+      "due_at" = "better_supabase"."sla_due_at"(x."started_at", v_minutes, v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id"), "better_supabase"."sla_time_zone"(v_policy."calendar_id")) + make_interval(secs => x."paused_seconds")
     where x."subject_type" = start_sla_clocks.subject_type and x."subject_id" = start_sla_clocks.subject_id
       and x."metric"::text = v_metric and x."met_at" is null;
     if not found and not exists (
@@ -3359,7 +3516,7 @@ begin
     ) then
       insert into "better_supabase"."sla_clocks" ("tenant_id", "subject_type", "subject_id", "policy_id", "metric", "started_at", "due_at", "priority")
       values (v_policy."tenant_id", start_sla_clocks.subject_type, start_sla_clocks.subject_id, v_policy."id", better_supabase.as_column_type(v_metric, (null::"better_supabase"."sla_clocks")."metric"), now(),
-        "better_supabase"."sla_due_at"(now(), v_minutes, v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id")), start_sla_clocks.priority);
+        "better_supabase"."sla_due_at"(now(), v_minutes, v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id"), "better_supabase"."sla_time_zone"(v_policy."calendar_id")), start_sla_clocks.priority);
     end if;
   end loop;
   return "better_supabase"."sla_clocks_of"(start_sla_clocks.subject_type, start_sla_clocks.subject_id);
@@ -3444,12 +3601,12 @@ begin
       and exists (select 1 from "better_supabase"."sla_clocks" x where x."subject_type" = record_sla_event.subject_type and x."subject_id" = record_sla_event.subject_id and x."metric" = 'resolution' and x."met_at" is null) then
       insert into "better_supabase"."sla_clocks" ("tenant_id", "subject_type", "subject_id", "policy_id", "metric", "started_at", "due_at", "priority")
       values (v_policy."tenant_id", record_sla_event.subject_type, record_sla_event.subject_id, v_policy."id", 'next_response', now(),
-        "better_supabase"."sla_due_at"(now(), coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'next_response' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'next_response' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end), v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id")), v_priority)
+        "better_supabase"."sla_due_at"(now(), coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'next_response' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'next_response' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end), v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id"), "better_supabase"."sla_time_zone"(v_policy."calendar_id")), v_priority)
       on conflict do nothing;
     elsif record_sla_event.event = 'reopened' and coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'resolution' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'resolution' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end) is not null then
       insert into "better_supabase"."sla_clocks" ("tenant_id", "subject_type", "subject_id", "policy_id", "metric", "started_at", "due_at", "priority")
       values (v_policy."tenant_id", record_sla_event.subject_type, record_sla_event.subject_id, v_policy."id", 'resolution', now(),
-        "better_supabase"."sla_due_at"(now(), coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'resolution' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'resolution' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end), v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id")), v_priority)
+        "better_supabase"."sla_due_at"(now(), coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'resolution' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'resolution' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end), v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id"), "better_supabase"."sla_time_zone"(v_policy."calendar_id")), v_priority)
       on conflict do nothing;
     end if;
   end if;
@@ -3626,6 +3783,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."sla_clocks" as restr
 create index if not exists "sla_escalations_tenant_idx" on "better_supabase"."sla_escalations" ("tenant_id");
 create index if not exists "sla_clocks_tenant_idx" on "better_supabase"."sla_clocks" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."sla_policies"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."sla_calendars"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block-data sla
@@ -3643,7 +3807,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_099_sla.sql
 -- better-supabase module: sla
 -- @bsb-block sla@1 managed
--- @bsb-hash sha256:75aa2d07d7b139e8842cd3657a1971baf8cf7ff9d288526cbda287d535158ea3
+-- @bsb-hash sha256:af0bed31847c2b2a989fae0c5d609a1ae1db0c836fdd74a9f5b7503ea3db640a
 -- Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3657,6 +3821,9 @@ create table "better_supabase"."sla_calendars" (
   "org_id" uuid not null,
   "name" text not null constraint bsb_sla_calendars_name_check check (length("name") >= 1 and length("name") <= 200),
   "holidays" jsonb not null default '[]'::jsonb constraint bsb_sla_calendars_holidays_check check (jsonb_typeof("holidays") = 'array'),
+  -- The IANA zone its business hours and holidays are in; null uses
+  -- blocks.sla.options.businessHours.timeZone.
+  "time_zone" text constraint bsb_sla_calendars_time_zone_check check ("time_zone" is null or length("time_zone") >= 1 and length("time_zone") <= 64),
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
   unique ("org_id", "name")
@@ -3749,17 +3916,19 @@ create policy bsb_sla_clocks_read on "better_supabase"."sla_clocks"
   using ("org_id" = any(array(select better_supabase.tenant_ids_with('sla.read'))) and coalesce("better_supabase"."can_subject"("better_supabase"."sla_clocks"."subject_type", "better_supabase"."sla_clocks"."subject_id", 'read'), false));
 
 -- The time minutes of working time after start: business hours on the
--- configured weekdays in the configured time zone, skipping the holidays
--- (dates in that zone), or plain minutes.
-create or replace function "better_supabase"."sla_due_at"(start timestamptz, minutes integer, business boolean, holidays date[] default null)
+-- configured weekdays in time_zone (a calendar's zone, else the configured
+-- one), skipping the holidays (dates in that zone), or plain minutes.
+
+create or replace function "better_supabase"."sla_due_at"(start timestamptz, minutes integer, business boolean, holidays date[] default null, time_zone text default null)
 returns timestamptz
 language plpgsql
 stable
 set search_path = ''
 as $$
 declare
+  v_zone text := coalesce(sla_due_at.time_zone, 'UTC');
   v_left integer := sla_due_at.minutes;
-  v_local timestamp := sla_due_at.start at time zone 'UTC';
+  v_local timestamp := sla_due_at.start at time zone v_zone;
   v_open timestamp;
   v_close timestamp;
   v_take integer;
@@ -3778,7 +3947,7 @@ begin
       v_local := v_local + make_interval(mins => v_take);
       v_left := v_left - v_take;
       if v_left <= 0 then
-        return v_local at time zone 'UTC';
+        return v_local at time zone v_zone;
       end if;
     end if;
     v_local := date_trunc('day', v_local) + interval '1 day';
@@ -3786,8 +3955,8 @@ begin
   raise exception 'no business hours within 400 days' using errcode = '22023', hint = 'SLA_HOURS_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."sla_due_at"(timestamptz, integer, boolean, date[]) from public, anon;
-grant execute on function "better_supabase"."sla_due_at"(timestamptz, integer, boolean, date[]) to authenticated, service_role;
+revoke execute on function "better_supabase"."sla_due_at"(timestamptz, integer, boolean, date[], text) from public, anon;
+grant execute on function "better_supabase"."sla_due_at"(timestamptz, integer, boolean, date[], text) to authenticated, service_role;
 
 -- The dates of a holiday calendar, or null without one.
 create or replace function "better_supabase"."sla_holidays"(calendar uuid)
@@ -3801,6 +3970,19 @@ as $$
 $$;
 revoke execute on function "better_supabase"."sla_holidays"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."sla_holidays"(uuid) to service_role;
+
+-- The time zone of a holiday calendar, or null for the configured one.
+create or replace function "better_supabase"."sla_time_zone"(calendar uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select (select c."time_zone" from "better_supabase"."sla_calendars" c where c."id" = sla_time_zone.calendar)
+$$;
+revoke execute on function "better_supabase"."sla_time_zone"(uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."sla_time_zone"(uuid) to service_role;
 
 -- Creates or changes a policy: name, subjectType, priority (null for every
 -- priority), firstResponseMinutes, nextResponseMinutes, resolutionMinutes,
@@ -3893,8 +4075,10 @@ $$;
 revoke execute on function "better_supabase"."upsert_sla_policy"(uuid, uuid, jsonb) from public, anon;
 grant execute on function "better_supabase"."upsert_sla_policy"(uuid, uuid, jsonb) to authenticated, service_role;
 
--- Creates or changes a holiday calendar: attrs is { name, holidays } with
--- holidays as [{ on: 'YYYY-MM-DD', name }]; holidays replaces the list.
+-- Creates or changes a holiday calendar: attrs is { name, holidays, timeZone }
+-- with holidays as [{ on: 'YYYY-MM-DD', name }]; holidays replaces the list.
+-- timeZone is an IANA zone for its business hours, or null for the
+-- configured one.
 create or replace function "better_supabase"."upsert_sla_calendar"(tenant uuid, calendar uuid, attrs jsonb)
 returns jsonb
 language plpgsql
@@ -3923,15 +4107,21 @@ begin
   ) then
     raise exception 'holidays are a list of { on: YYYY-MM-DD, name }' using errcode = '22023', hint = 'SLA_CALENDAR_INVALID';
   end if;
+  if nullif(upsert_sla_calendar.attrs ->> 'timeZone', '') is not null and not exists (
+    select 1 from pg_catalog.pg_timezone_names z where z.name = upsert_sla_calendar.attrs ->> 'timeZone'
+  ) then
+    raise exception 'timeZone must be an IANA time zone, such as Europe/Amsterdam' using errcode = '22023', hint = 'SLA_CALENDAR_TIME_ZONE_INVALID';
+  end if;
   begin
     if v_id is null then
-      insert into "better_supabase"."sla_calendars" ("org_id", "name", "holidays")
-      values (upsert_sla_calendar.tenant, upsert_sla_calendar.attrs ->> 'name', coalesce(upsert_sla_calendar.attrs -> 'holidays', '[]'::jsonb))
+      insert into "better_supabase"."sla_calendars" ("org_id", "name", "holidays", "time_zone")
+      values (upsert_sla_calendar.tenant, upsert_sla_calendar.attrs ->> 'name', coalesce(upsert_sla_calendar.attrs -> 'holidays', '[]'::jsonb), nullif(upsert_sla_calendar.attrs ->> 'timeZone', ''))
       returning "id" into v_id;
     else
       update "better_supabase"."sla_calendars" x set
         "name" = coalesce(upsert_sla_calendar.attrs ->> 'name', x."name"),
         "holidays" = coalesce(upsert_sla_calendar.attrs -> 'holidays', x."holidays"),
+        "time_zone" = case when upsert_sla_calendar.attrs ? 'timeZone' then nullif(upsert_sla_calendar.attrs ->> 'timeZone', '') else x."time_zone" end,
         "updated_at" = now()
       where x."id" = v_id and x."org_id" = upsert_sla_calendar.tenant;
       if not found then
@@ -4046,7 +4236,7 @@ begin
     end if;
     update "better_supabase"."sla_clocks" x set "policy_id" = v_policy."id",
       "priority" = start_sla_clocks.priority,
-      "due_at" = "better_supabase"."sla_due_at"(x."started_at", v_minutes, v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id")) + make_interval(secs => x."paused_seconds")
+      "due_at" = "better_supabase"."sla_due_at"(x."started_at", v_minutes, v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id"), "better_supabase"."sla_time_zone"(v_policy."calendar_id")) + make_interval(secs => x."paused_seconds")
     where x."subject_type" = start_sla_clocks.subject_type and x."subject_id" = start_sla_clocks.subject_id
       and x."metric" = v_metric and x."met_at" is null;
     if not found and not exists (
@@ -4054,7 +4244,7 @@ begin
     ) then
       insert into "better_supabase"."sla_clocks" ("org_id", "subject_type", "subject_id", "policy_id", "metric", "started_at", "due_at", "priority")
       values (v_policy."org_id", start_sla_clocks.subject_type, start_sla_clocks.subject_id, v_policy."id", v_metric, now(),
-        "better_supabase"."sla_due_at"(now(), v_minutes, v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id")), start_sla_clocks.priority);
+        "better_supabase"."sla_due_at"(now(), v_minutes, v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id"), "better_supabase"."sla_time_zone"(v_policy."calendar_id")), start_sla_clocks.priority);
     end if;
   end loop;
   return "better_supabase"."sla_clocks_of"(start_sla_clocks.subject_type, start_sla_clocks.subject_id);
@@ -4139,12 +4329,12 @@ begin
       and exists (select 1 from "better_supabase"."sla_clocks" x where x."subject_type" = record_sla_event.subject_type and x."subject_id" = record_sla_event.subject_id and x."metric" = 'resolution' and x."met_at" is null) then
       insert into "better_supabase"."sla_clocks" ("org_id", "subject_type", "subject_id", "policy_id", "metric", "started_at", "due_at", "priority")
       values (v_policy."org_id", record_sla_event.subject_type, record_sla_event.subject_id, v_policy."id", 'next_response', now(),
-        "better_supabase"."sla_due_at"(now(), coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'next_response' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'next_response' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end), v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id")), v_priority)
+        "better_supabase"."sla_due_at"(now(), coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'next_response' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'next_response' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end), v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id"), "better_supabase"."sla_time_zone"(v_policy."calendar_id")), v_priority)
       on conflict do nothing;
     elsif record_sla_event.event = 'reopened' and coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'resolution' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'resolution' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end) is not null then
       insert into "better_supabase"."sla_clocks" ("org_id", "subject_type", "subject_id", "policy_id", "metric", "started_at", "due_at", "priority")
       values (v_policy."org_id", record_sla_event.subject_type, record_sla_event.subject_id, v_policy."id", 'resolution', now(),
-        "better_supabase"."sla_due_at"(now(), coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'resolution' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'resolution' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end), v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id")), v_priority)
+        "better_supabase"."sla_due_at"(now(), coalesce(case when v_priority is not null then nullif(v_policy."targets" -> v_priority ->> (case 'resolution' when 'first_response' then 'firstResponseMinutes' when 'next_response' then 'nextResponseMinutes' else 'resolutionMinutes' end), '')::integer end, case 'resolution' when 'first_response' then v_policy."first_response_minutes" when 'next_response' then v_policy."next_response_minutes" else v_policy."resolution_minutes" end), v_policy."business_hours", "better_supabase"."sla_holidays"(v_policy."calendar_id"), "better_supabase"."sla_time_zone"(v_policy."calendar_id")), v_priority)
       on conflict do nothing;
     end if;
   end if;
@@ -4320,6 +4510,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."sla_clocks" as restr
 -- don't start with it.
 create index "sla_escalations_tenant_idx" on "better_supabase"."sla_escalations" ("org_id");
 create index "sla_clocks_tenant_idx" on "better_supabase"."sla_clocks" ("org_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."sla_policies"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."sla_calendars"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_099_sla.sql
 -- better-supabase module: sla

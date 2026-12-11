@@ -71,7 +71,7 @@ export function carePlanPageFunction(q: CarePlansSql): string {
 -- filters is { subjectType, subjectId, status (each a value or a list),
 -- archived (true adds archived plans), search (title), sort (createdAt,
 -- title, version, startsOn, reviewOn), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function ${fn("page_care_plans")}(filters jsonb default '{}')
 returns jsonb
 language plpgsql

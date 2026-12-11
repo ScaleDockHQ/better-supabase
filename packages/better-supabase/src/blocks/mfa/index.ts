@@ -32,4 +32,12 @@ export {
   type RawPasskey,
 } from "./passkey-controller.ts";
 
+export {
+  type AuthenticatorRequirement,
+  type AuthenticatorSubject,
+  requireAuthenticator,
+} from "./authenticator.ts";
+
+export { authErrorKey } from "../auth-reply.ts";
+
 export { mfaBlock } from "./manifest.ts";

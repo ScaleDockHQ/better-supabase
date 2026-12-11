@@ -18,7 +18,7 @@ import type {
 import type { Mutable } from "@/lib/block-status-list";
 import type { bsb } from "@/lib/supabase/server";
 
-import { encodeCursor, pageOptionsOf } from "@/lib/block-page";
+import { pageOptionsOf } from "@/lib/block-page";
 
 /** The route's `db`, as the server client hands it out. */
 export type AppDb = Awaited<ReturnType<typeof bsb.cached>>["db"];
@@ -109,7 +109,7 @@ export async function pageEntityRows<Item, Row>({
 
   return {
     items: await rowsOf(page.items),
-    nextCursor: encodeCursor(page.nextCursor),
+    nextCursor: page.nextCursor,
     facetCounts,
     facetCountsCapped: facets.some((facet) =>
       facet.values.some((value) => !value.count.exact),

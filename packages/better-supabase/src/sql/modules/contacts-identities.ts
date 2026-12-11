@@ -139,6 +139,9 @@ declare
   v_email text := lower(nullif(trim(input ->> 'email'), ''));
   v_name text;
 begin
+  if v_channel = 'email' then
+    v_address := lower(v_address);
+  end if;
   if v_email !~ ${EMAIL_PATTERN} then
     v_email := null;
   end if;
@@ -223,6 +226,9 @@ declare
   v_holder uuid;
   v_row jsonb;
 begin
+  if v_channel = 'email' then
+    v_address := lower(v_address);
+  end if;
   select p.${pe("tenant")} into v_tenant from ${t("people")} p
   where p.${pe("id")} = create_person_identity.person and p.${pe("mergedInto")} is null;
   if v_tenant is null then

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:9213de0ced72782a98a707b5c6748a31947f308207d979ea16e60105eac0402c
+-- @bsb-hash sha256:34444c2ffcd298ef29f6fb86ac216d8ad52329d9e07e14aa0076caa02fe150bc
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1623,7 +1623,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 500);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1637,8 +1636,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'ACCOUNTING_ACCOUNT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'ACCOUNTING_ACCOUNT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('type', 'active') then
@@ -1699,7 +1698,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -1721,7 +1720,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."code" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'code' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1743,7 +1742,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'code' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1765,7 +1764,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."code" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1787,7 +1786,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1809,7 +1808,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2769,7 +2768,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 500);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2783,8 +2781,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'ACCOUNTING_ENTRY_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'ACCOUNTING_ENTRY_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -2848,7 +2846,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -2871,7 +2869,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."entry_date" desc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'entryDate' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2894,7 +2892,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'entryDate' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2917,7 +2915,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."entry_date" desc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2940,7 +2938,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2963,7 +2961,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -5566,6 +5564,34 @@ create index "accounting_allocation_targets_tenant_idx" on "better_supabase"."ac
 create index "accounting_allocation_runs_tenant_idx" on "better_supabase"."accounting_allocation_runs" ("tenant_id");
 create index "accounting_budget_lines_tenant_idx" on "better_supabase"."accounting_budget_lines" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."accounting_settings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_account_roles"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_posting_setup"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_journals"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_entries"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_allocation_rules"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_opening_balances"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_budgets"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block-data accounting
@@ -5600,7 +5626,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:8e8f5bf7adb754b43ad5ebce7fc64d20132b91b0d420c4d7e6da91a97135838a
+-- @bsb-hash sha256:351eb99608e43d60403160129bcbad6b7cb70559295123955c89e56979722c44
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7260,7 +7286,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 500);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -7274,8 +7299,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'ACCOUNTING_ACCOUNT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'ACCOUNTING_ACCOUNT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('type', 'active') then
@@ -7336,7 +7361,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -7358,7 +7383,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."code" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'code' and coalesce(v_dir, 'asc') = 'asc' then
@@ -7380,7 +7405,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'code' and coalesce(v_dir, 'asc') = 'desc' then
@@ -7402,7 +7427,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."code" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -7424,7 +7449,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -7446,7 +7471,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -8428,7 +8453,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 500);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -8442,8 +8466,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'ACCOUNTING_ENTRY_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'ACCOUNTING_ENTRY_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -8507,7 +8531,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -8530,7 +8554,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."entry_date" desc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'entryDate' and coalesce(v_dir, 'desc') = 'asc' then
@@ -8553,7 +8577,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'entryDate' and coalesce(v_dir, 'desc') = 'desc' then
@@ -8576,7 +8600,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."entry_date" desc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -8599,7 +8623,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -8622,7 +8646,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -11382,6 +11406,34 @@ create index "accounting_allocation_targets_tenant_idx" on "better_supabase"."ac
 create index "accounting_allocation_runs_tenant_idx" on "better_supabase"."accounting_allocation_runs" ("tenant_id");
 create index "accounting_budget_lines_tenant_idx" on "better_supabase"."accounting_budget_lines" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."accounting_settings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_account_roles"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_posting_setup"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_journals"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_entries"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_allocation_rules"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_opening_balances"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_budgets"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.accounting_accounts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"accounting_account","event_prefix":"accounting_account","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.accounting_journals deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"accounting_journal","event_prefix":"accounting_journal"}');
@@ -11424,7 +11476,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:53aef5e34b1ff3bec2a11732da1b35e212fc20d973ff7c5439e12d69e7e2a9d5
+-- @bsb-hash sha256:1652a3954f2133301f45d3c96777d28522a5858462330b24c133b6c740aa5110
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13051,7 +13103,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 500);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -13065,8 +13116,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'ACCOUNTING_ACCOUNT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'ACCOUNTING_ACCOUNT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('type', 'active') then
@@ -13127,7 +13178,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -13149,7 +13200,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."code" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'code' and coalesce(v_dir, 'asc') = 'asc' then
@@ -13171,7 +13222,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'code' and coalesce(v_dir, 'asc') = 'desc' then
@@ -13193,7 +13244,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."code" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -13215,7 +13266,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -13237,7 +13288,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -14197,7 +14248,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 500);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -14211,8 +14261,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'ACCOUNTING_ENTRY_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'ACCOUNTING_ENTRY_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -14276,7 +14326,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -14299,7 +14349,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."entry_date" desc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'entryDate' and coalesce(v_dir, 'desc') = 'asc' then
@@ -14322,7 +14372,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'entryDate' and coalesce(v_dir, 'desc') = 'desc' then
@@ -14345,7 +14395,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."entry_date" desc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -14368,7 +14418,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -14391,7 +14441,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -16994,6 +17044,34 @@ create index "accounting_allocation_targets_tenant_idx" on "app_private"."accoun
 create index "accounting_allocation_runs_tenant_idx" on "app_private"."accounting_allocation_runs" ("tenant_id");
 create index "accounting_budget_lines_tenant_idx" on "app_private"."accounting_budget_lines" ("tenant_id");
 
+create trigger bsb_updated_at before update on "app_private"."accounting_settings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."accounting_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."accounting_account_roles"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."accounting_posting_setup"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."accounting_journals"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."accounting_entries"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."accounting_allocation_rules"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."accounting_opening_balances"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."accounting_budgets"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block-data accounting
@@ -17028,7 +17106,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:bb0e70f253ed3846203e8b5e8399b048e321af74eedf12c51d154f43356f7389
+-- @bsb-hash sha256:de4a61371dc5e4f39b4f24c8040100e587b97df2da86e12392fee410794849f1
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -18650,7 +18728,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 500);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -18664,8 +18741,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'ACCOUNTING_ACCOUNT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'ACCOUNTING_ACCOUNT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('type', 'active') then
@@ -18726,7 +18803,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -18748,7 +18825,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."code" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'code' and coalesce(v_dir, 'asc') = 'asc' then
@@ -18770,7 +18847,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'code' and coalesce(v_dir, 'asc') = 'desc' then
@@ -18792,7 +18869,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."code" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -18814,7 +18891,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -18836,7 +18913,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -19796,7 +19873,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 500);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -19810,8 +19886,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'ACCOUNTING_ENTRY_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'ACCOUNTING_ENTRY_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -19875,7 +19951,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -19898,7 +19974,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."entry_date" desc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'entryDate' and coalesce(v_dir, 'desc') = 'asc' then
@@ -19921,7 +19997,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'entryDate' and coalesce(v_dir, 'desc') = 'desc' then
@@ -19944,7 +20020,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."entry_date" desc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -19967,7 +20043,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -19990,7 +20066,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -22593,6 +22669,34 @@ create index "accounting_allocation_targets_tenant_idx" on "better_supabase"."ac
 create index "accounting_allocation_runs_tenant_idx" on "better_supabase"."accounting_allocation_runs" ("tenant_id");
 create index "accounting_budget_lines_tenant_idx" on "better_supabase"."accounting_budget_lines" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."accounting_settings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_account_roles"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_posting_setup"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_journals"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_entries"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_allocation_rules"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_opening_balances"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_budgets"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.accounting.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -23343,7 +23447,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:41cff98e331ab24009278c187c2a54bbed5787f717fd47d2d1d842cd6bbe45a4
+-- @bsb-hash sha256:2a771e8b117b87dd3d9834ce4fc3fc881044055dac8658f26eafd232c71b7fff
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -24885,7 +24989,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 500);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -24899,8 +25002,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'ACCOUNTING_ACCOUNT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'ACCOUNTING_ACCOUNT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('type', 'active') then
@@ -24961,7 +25064,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -24983,7 +25086,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."code" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'code' and coalesce(v_dir, 'asc') = 'asc' then
@@ -25005,7 +25108,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'code' and coalesce(v_dir, 'asc') = 'desc' then
@@ -25027,7 +25130,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."code" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -25049,7 +25152,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -25071,7 +25174,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -26031,7 +26134,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 500);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -26045,8 +26147,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'ACCOUNTING_ENTRY_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'ACCOUNTING_ENTRY_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -26110,7 +26212,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -26133,7 +26235,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."entry_date" desc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'entryDate' and coalesce(v_dir, 'desc') = 'asc' then
@@ -26156,7 +26258,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'entryDate' and coalesce(v_dir, 'desc') = 'desc' then
@@ -26179,7 +26281,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."entry_date" desc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -26202,7 +26304,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -26225,7 +26327,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -28815,6 +28917,34 @@ create index if not exists "accounting_allocation_targets_tenant_idx" on "better
 create index if not exists "accounting_allocation_runs_tenant_idx" on "better_supabase"."accounting_allocation_runs" ("tenant_id");
 create index if not exists "accounting_budget_lines_tenant_idx" on "better_supabase"."accounting_budget_lines" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."accounting_settings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_account_roles"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_posting_setup"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_journals"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_entries"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_allocation_rules"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_opening_balances"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_budgets"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block-data accounting
@@ -28849,7 +28979,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting
 -- @bsb-block accounting@1 managed
--- @bsb-hash sha256:cbfe726f58b6ce2c99dd1fa3dbb06550feb28d76ab4019d119fd5d23d541c094
+-- @bsb-hash sha256:994b64e42497bb5418db1267a0fa320753d7df078a4d24c15f3a025477bf295f
 -- Double-entry books: a chart of accounts with account roles, journals, fiscal years of periods, balanced journal entries numbered per journal and year, dimensions, exchange rates, tax codes, the trial balance, profit and loss, balance sheet and general ledger, the period and year-end close, entries booked from invoices, expenses, stock, rent and gifts, tax reports and budgets.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -30471,7 +30601,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 500);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -30485,8 +30614,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'ACCOUNTING_ACCOUNT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'ACCOUNTING_ACCOUNT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('type', 'active') then
@@ -30547,7 +30676,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -30569,7 +30698,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."code" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'code' and coalesce(v_dir, 'asc') = 'asc' then
@@ -30591,7 +30720,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."code" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'code' and coalesce(v_dir, 'asc') = 'desc' then
@@ -30613,7 +30742,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."code" <= (v_after ->> 0)::text and ((x."code" < (v_after ->> 0)::text) or (x."code" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."code" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -30635,7 +30764,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -30657,7 +30786,7 @@ begin
         and (v_search is null or x."code" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -31617,7 +31746,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 500);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -31631,8 +31759,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'ACCOUNTING_ENTRY_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'ACCOUNTING_ENTRY_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -31696,7 +31824,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -31719,7 +31847,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."entry_date" desc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'entryDate' and coalesce(v_dir, 'desc') = 'asc' then
@@ -31742,7 +31870,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date" >= (v_after ->> 0)::date and ((x."entry_date" > (v_after ->> 0)::date) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" < (v_after ->> 1)::timestamptz) or (x."entry_date" = (v_after ->> 0)::date and x."created_at" = (v_after ->> 1)::timestamptz and x."id" < (v_after ->> 2)::uuid))))
       order by x."entry_date" asc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'entryDate' and coalesce(v_dir, 'desc') = 'desc' then
@@ -31765,7 +31893,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."entry_date", x."created_at", x."id") < ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by x."entry_date" desc, x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -31788,7 +31916,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -31811,7 +31939,7 @@ begin
         and (v_search is null or x."reference" ilike v_search or x."memo" ilike v_search or x."number" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -34413,6 +34541,34 @@ create index "accounting_dimension_values_tenant_idx" on "better_supabase"."acco
 create index "accounting_allocation_targets_tenant_idx" on "better_supabase"."accounting_allocation_targets" ("org_id");
 create index "accounting_allocation_runs_tenant_idx" on "better_supabase"."accounting_allocation_runs" ("org_id");
 create index "accounting_budget_lines_tenant_idx" on "better_supabase"."accounting_budget_lines" ("org_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."accounting_settings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_account_roles"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_posting_setup"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_journals"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_entries"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_allocation_rules"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_opening_balances"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."accounting_budgets"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_146_accounting.sql
 -- better-supabase module: accounting

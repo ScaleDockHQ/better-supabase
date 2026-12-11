@@ -508,9 +508,16 @@ describe.skipIf(!live)("comments", () => {
         "Third",
       ]);
       expect(
-        (await comments.list({ subject, offset: 1, limit: 1 }).orThrow()).map(
-          (comment) => comment.id,
-        ),
+        (
+          await comments
+            .list({
+              subject,
+              cursor: all[0]!.sentAt!,
+              cursorId: all[0]!.id,
+              limit: 1,
+            })
+            .orThrow()
+        ).map((comment) => comment.id),
       ).toEqual([all[1]!.id]);
 
       // One transaction fixes now(): the cursor pages by (sentAt, id).

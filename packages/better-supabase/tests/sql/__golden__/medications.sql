@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_150_medications.sql
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
--- @bsb-hash sha256:6add11af1ba35240c0f89d058dcf9c827b8abe0c9d8109bc7c41cdf24f101737
+-- @bsb-hash sha256:e0bda41074754a6797a542f1dcbc506e4421abcd7c764c7840a8245b509e2340
 -- A medication catalog per organization, orders for a record with a dose, route, schedule and an as-needed maximum, orders imported from a pharmacy, planned doses, each dose recorded as given, refused, skipped or missed with a second check for high-risk medication, and a medication chart per record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -67,7 +67,7 @@ create table "better_supabase"."medication_orders" (
   constraint bsb_medication_orders_check check ("ends_on" is null or "ends_on" >= "starts_on"),
   constraint bsb_medication_orders_check1 check ("as_needed" or "schedule" is not null),
   unique ("tenant_id", "id"),
-  foreign key ("tenant_id", "medication_id") references "better_supabase"."medications" ("tenant_id", "id")
+  foreign key ("tenant_id", "medication_id") references "better_supabase"."medications" ("tenant_id", "id") on delete no action
 );
 create index "medication_orders_item_idx" on "better_supabase"."medication_orders" ("tenant_id", "medication_id");
 create index "medication_orders_subject_idx" on "better_supabase"."medication_orders" ("subject_type", "subject_id");
@@ -828,6 +828,9 @@ as $$
 declare
   v_row "better_supabase"."medication_orders"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1364,6 +1367,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."medication_administr
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."medications"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."medication_orders"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_150_medications.sql
 -- better-supabase module: medications
 -- @bsb-block-data medications
@@ -1381,7 +1391,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_150_medications.sql
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
--- @bsb-hash sha256:e0cfbef761c26312f3fdcb9411a1af812bb634ed253d5b040e0a76669779ac94
+-- @bsb-hash sha256:074f57e97f079a8de56508cfc6da1168fae6370015f032fdbd9b66ba7a0a8e9d
 -- A medication catalog per organization, orders for a record with a dose, route, schedule and an as-needed maximum, orders imported from a pharmacy, planned doses, each dose recorded as given, refused, skipped or missed with a second check for high-risk medication, and a medication chart per record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1447,7 +1457,7 @@ create table "better_supabase"."medication_orders" (
   constraint bsb_medication_orders_check check ("ends_on" is null or "ends_on" >= "starts_on"),
   constraint bsb_medication_orders_check1 check ("as_needed" or "schedule" is not null),
   unique ("tenant_id", "id"),
-  foreign key ("tenant_id", "medication_id") references "better_supabase"."medications" ("tenant_id", "id")
+  foreign key ("tenant_id", "medication_id") references "better_supabase"."medications" ("tenant_id", "id") on delete no action
 );
 create index "medication_orders_item_idx" on "better_supabase"."medication_orders" ("tenant_id", "medication_id");
 create index "medication_orders_subject_idx" on "better_supabase"."medication_orders" ("subject_type", "subject_id");
@@ -2253,6 +2263,9 @@ as $$
 declare
   v_row "better_supabase"."medication_orders"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2887,6 +2900,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."medication_administr
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."medications"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."medication_orders"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.medications deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"medication","event_prefix":"medication","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.medication_orders deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"medication_order","event_prefix":"medication_order"}');
@@ -2909,7 +2929,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_150_medications.sql
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
--- @bsb-hash sha256:c92dff4ebbe3fd1bc0ab8c1bd6a7124c7caa28b5c0978214f2981d295408f4d8
+-- @bsb-hash sha256:281500313523839af5f823bbfc098ef204a4b55896cfc46b94fdcbb87041f8dc
 -- A medication catalog per organization, orders for a record with a dose, route, schedule and an as-needed maximum, orders imported from a pharmacy, planned doses, each dose recorded as given, refused, skipped or missed with a second check for high-risk medication, and a medication chart per record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2980,7 +3000,7 @@ create table "app_private"."medication_orders" (
   constraint bsb_medication_orders_check check ("ends_on" is null or "ends_on" >= "starts_on"),
   constraint bsb_medication_orders_check1 check ("as_needed" or "schedule" is not null),
   unique ("tenant_id", "id"),
-  foreign key ("tenant_id", "medication_id") references "app_private"."medications" ("tenant_id", "id")
+  foreign key ("tenant_id", "medication_id") references "app_private"."medications" ("tenant_id", "id") on delete no action
 );
 create index "medication_orders_item_idx" on "app_private"."medication_orders" ("tenant_id", "medication_id");
 create index "medication_orders_subject_idx" on "app_private"."medication_orders" ("subject_type", "subject_id");
@@ -3741,6 +3761,9 @@ as $$
 declare
   v_row "app_private"."medication_orders"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -4277,6 +4300,13 @@ create policy bsb_tenant_scope_delete on "app_private"."medication_administratio
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "app_private"."medications"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."medication_orders"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_150_medications.sql
 -- better-supabase module: medications
 -- @bsb-block-data medications
@@ -4294,7 +4324,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_150_medications.sql
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
--- @bsb-hash sha256:2c62bbd16554bc08e89ee6e127c246b51a1730dc9dab080077130495f44e01ec
+-- @bsb-hash sha256:8cbc4ca574003aa7c267a4ee1a91b4948d2c9948ac8aa4acbf46680efeea81b1
 -- A medication catalog per organization, orders for a record with a dose, route, schedule and an as-needed maximum, orders imported from a pharmacy, planned doses, each dose recorded as given, refused, skipped or missed with a second check for high-risk medication, and a medication chart per record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4360,7 +4390,7 @@ create table "better_supabase"."medication_orders" (
   constraint bsb_medication_orders_check check ("ends_on" is null or "ends_on" >= "starts_on"),
   constraint bsb_medication_orders_check1 check ("as_needed" or "schedule" is not null),
   unique ("tenant_id", "id"),
-  foreign key ("tenant_id", "medication_id") references "better_supabase"."medications" ("tenant_id", "id")
+  foreign key ("tenant_id", "medication_id") references "better_supabase"."medications" ("tenant_id", "id") on delete no action
 );
 create index "medication_orders_item_idx" on "better_supabase"."medication_orders" ("tenant_id", "medication_id");
 create index "medication_orders_subject_idx" on "better_supabase"."medication_orders" ("subject_type", "subject_id");
@@ -5121,6 +5151,9 @@ as $$
 declare
   v_row "better_supabase"."medication_orders"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -5657,6 +5690,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."medication_administr
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."medications"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."medication_orders"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.medications.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -5834,7 +5874,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_150_medications.sql
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
--- @bsb-hash sha256:94a9b85f93a9726b505cc2308ec38a40ee1205f236d6286a5074bef2d853be3e
+-- @bsb-hash sha256:37eedb0e93070c343cecbf14f6793786b3e5e7919b8d3af9e8210ebc18b1e547
 -- A medication catalog per organization, orders for a record with a dose, route, schedule and an as-needed maximum, orders imported from a pharmacy, planned doses, each dose recorded as given, refused, skipped or missed with a second check for high-risk medication, and a medication chart per record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6641,6 +6681,9 @@ as $$
 declare
   v_row "better_supabase"."medication_orders"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -7177,6 +7220,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."medication_administr
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."medications"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."medication_orders"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_150_medications.sql
 -- better-supabase module: medications
 -- @bsb-block-data medications
@@ -7194,7 +7244,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_150_medications.sql
 -- better-supabase module: medications
 -- @bsb-block medications@1 managed
--- @bsb-hash sha256:8e2ff4aa29152467114c2ee6383426046002cecba35d079e68378c3a02a6c448
+-- @bsb-hash sha256:08232a372d33abdd86c014cbf7b16eca776d860ff7ca76f885decaf49e8f8951
 -- A medication catalog per organization, orders for a record with a dose, route, schedule and an as-needed maximum, orders imported from a pharmacy, planned doses, each dose recorded as given, refused, skipped or missed with a second check for high-risk medication, and a medication chart per record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7260,7 +7310,7 @@ create table "better_supabase"."medication_orders" (
   constraint bsb_medication_orders_check check ("ends_on" is null or "ends_on" >= "starts_on"),
   constraint bsb_medication_orders_check1 check ("as_needed" or "schedule" is not null),
   unique ("org_id", "id"),
-  foreign key ("org_id", "medication_id") references "better_supabase"."medications" ("org_id", "id")
+  foreign key ("org_id", "medication_id") references "better_supabase"."medications" ("org_id", "id") on delete no action
 );
 create index "medication_orders_item_idx" on "better_supabase"."medication_orders" ("org_id", "medication_id");
 create index "medication_orders_subject_idx" on "better_supabase"."medication_orders" ("subject_type", "subject_id");
@@ -8021,6 +8071,9 @@ as $$
 declare
   v_row "better_supabase"."medication_orders"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -8556,6 +8609,13 @@ create policy bsb_tenant_scope_update on "better_supabase"."medication_administr
 create policy bsb_tenant_scope_delete on "better_supabase"."medication_administrations" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."medications"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."medication_orders"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_150_medications.sql
 -- better-supabase module: medications

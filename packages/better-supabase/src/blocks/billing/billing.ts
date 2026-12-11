@@ -743,6 +743,7 @@ export function createBilling(options: BillingOptions): Billing {
     for_status: list.status,
     max_rows: list.limit ?? 100,
     before_created: pageOf(list).cursor,
+    before_id: list.cursorId,
   });
 
   const invoices = ({

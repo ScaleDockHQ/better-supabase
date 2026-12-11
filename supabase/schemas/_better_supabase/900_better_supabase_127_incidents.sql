@@ -1,6 +1,6 @@
 -- better-supabase module: incidents
 -- @bsb-block incidents@4 managed
--- @bsb-hash sha256:ddeda967d45214d7bf0dfa9476c7127151047910936c7f0d9b40be342fa488de
+-- @bsb-hash sha256:07aafddc5d3112298d3624f9b285f147063429c81ed189723a9a00d29fa06967
 -- Incidents with a severity, a status timeline of updates, the components they affect and a postmortem, plus a public status page: component status, public incident updates and uptime history, readable anonymously through one function that returns only the fields marked public.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -74,7 +74,7 @@ create table "better_supabase"."incidents" (
   constraint bsb_incidents_check check (("status" = 'resolved') = ("resolved_at" is not null)),
   unique ("tenant_id", "id")
 );
-create index "incidents_tenant_idx" on "better_supabase"."incidents" ("tenant_id", "started_at" desc);
+create index "incidents_tenant_idx" on "better_supabase"."incidents" ("tenant_id", "started_at" desc, "id" desc);
 create index "incidents_open_idx" on "better_supabase"."incidents" ("tenant_id") where "status" <> 'resolved';
 create index "incidents_commander_idx" on "better_supabase"."incidents" ("tenant_id", "commander_id") where "commander_id" is not null;
 alter table "better_supabase"."incidents" enable row level security;
@@ -691,8 +691,10 @@ revoke execute on function "better_supabase"."get_incident"(uuid) from public, a
 grant execute on function "better_supabase"."get_incident"(uuid) to authenticated, service_role;
 
 -- The incidents, newest first. status: open, resolved or null for both;
--- before: the startedAt of the last row of the previous page.
-create or replace function "better_supabase"."list_incidents"(tenant uuid, status text default null, severity text default null, component_id uuid default null, before timestamptz default null, page_size integer default 50)
+-- before and before_id: the startedAt and id of the last row of the previous
+-- page.
+
+create or replace function "better_supabase"."list_incidents"(tenant uuid, status text default null, severity text default null, component_id uuid default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language sql
 stable
@@ -711,17 +713,17 @@ as $$
       and (list_incidents.component_id is null or exists (
         select 1 from "better_supabase"."incident_impacts" y where y."incident_id" = x."id" and y."component_id" = list_incidents.component_id
       ))
-      and (list_incidents.before is null or x."started_at" < list_incidents.before)
+      and (list_incidents.before is null or (x."started_at", x."id") < (list_incidents.before, coalesce(list_incidents.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by x."started_at" desc, x."id" desc
     limit least(greatest(coalesce(list_incidents.page_size, 50), 1), 200)
   ) page
 $$;
-revoke execute on function "better_supabase"."list_incidents"(uuid, text, text, uuid, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_incidents"(uuid, text, text, uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_incidents"(uuid, text, text, uuid, timestamptz, uuid, integer) from public, anon;
+grant execute on function "better_supabase"."list_incidents"(uuid, text, text, uuid, timestamptz, uuid, integer) to authenticated, service_role;
 
 -- The incidents as a keyset page (ADR 0749, 0949), newest first. filters is {
 -- status, severity, componentId (each a value or a list of them), search
--- (title), sort, direction, facet, count, limit, after, offset, paged, total,
+-- (title), sort, direction, facet, count, limit, after, paged, total,
 -- totalCap }. Runs with the caller's rights, as list_incidents does.
 create or replace function "better_supabase"."page_incidents"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -736,7 +738,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -756,8 +757,8 @@ begin
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'componentId') = 'array' then v_filters -> 'componentId' when jsonb_typeof(v_filters -> 'componentId') in ('string', 'number') then jsonb_build_array(v_filters -> 'componentId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'componentId must be a uuid' using errcode = '22023', hint = 'INCIDENTS_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'INCIDENTS_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'INCIDENTS_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'severity') then
@@ -818,7 +819,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."started_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -840,7 +841,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."started_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -862,7 +863,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."started_at" >= (v_after ->> 0)::timestamptz and ((x."started_at" > (v_after ->> 0)::timestamptz) or (x."started_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."started_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -884,7 +885,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."started_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."started_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'severity' and coalesce(v_dir, 'asc') = 'asc' then
@@ -906,7 +907,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."severity" >= (v_after ->> 0)::text and ((x."severity" > (v_after ->> 0)::text) or (x."severity" = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by x."severity" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'severity' and coalesce(v_dir, 'asc') = 'desc' then
@@ -928,7 +929,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."severity", x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."severity" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1127,14 +1128,17 @@ end;
 $$;
 revoke execute on function "better_supabase"."delete_incident_postmortem_action"(uuid) from public, anon;
 grant execute on function "better_supabase"."delete_incident_postmortem_action"(uuid) to authenticated, service_role;
--- Plans the filings of an incident from its profile: the NIS2 early warning
--- (24 hours), notification (72 hours) and final report (one month after the
--- notification); the DORA initial notification (24 hours from awareness, or
--- 4 hours from classifying the incident as major), intermediate report (72
--- hours after the initial one) and final report (one month after the
--- intermediate one); and the CRA early warning (24 hours), notification (72
--- hours) and final report (14 days after a corrective measure is available).
--- Submitted filings keep their dates.
+-- Plans the filings of an incident from its profile. NIS2 (Art. 23) applies
+-- to a significant incident: early warning (24 hours), notification (72 hours)
+-- and final report (one month after the notification). DORA (Art. 19) applies
+-- to a major incident: initial notification (4 hours from classifying it as
+-- major, at most 24 hours from awareness), intermediate report (72 hours after
+-- the initial one) and final report (one month after the intermediate one).
+-- CRA (Art. 14): early warning (24 hours) and notification (72 hours), then
+-- the final report 14 days after a corrective measure is available for an
+-- actively exploited vulnerability, or one month after the notification for a
+-- severe incident. An unsubmitted filing whose regime no longer applies is
+-- removed; submitted filings keep their dates.
 create or replace function "better_supabase"."plan_incident_filings"(incident_id uuid)
 returns void
 language plpgsql
@@ -1154,6 +1158,7 @@ declare
   v_inter_due timestamptz;
   v_inter_sub timestamptz;
   v_notice_sub timestamptz;
+  v_cra_notice_sub timestamptz;
   v_el jsonb;
   v_user uuid;
   v_at timestamptz;
@@ -1165,7 +1170,7 @@ begin
     return;
   end if;
   v_user := coalesce(v_inc."commander_id", v_inc."created_by", auth.uid());
-  if 'nis2' = any(v_p."regimes") then
+  if 'nis2' = any(v_p."regimes") and v_p."significant" then
     select x."submitted_at" into v_notice_sub from "better_supabase"."incident_regulatory_filings" x
     where x."incident_id" = v_inc."id" and x."regime" = 'nis2' and x."stage" = 'notification';
     v_plan := v_plan
@@ -1173,9 +1178,9 @@ begin
       || jsonb_build_array(jsonb_build_object('regime', 'nis2', 'stage', 'notification', 'due', v_p."aware_at" + interval '72 hours'))
       || jsonb_build_array(jsonb_build_object('regime', 'nis2', 'stage', 'final', 'due', coalesce(v_notice_sub, v_p."aware_at" + interval '72 hours') + interval '1 month'));
   end if;
-  if 'dora' = any(v_p."regimes") then
+  if 'dora' = any(v_p."regimes") and v_p."classification" = 'major' then
     v_initial_due := v_p."aware_at" + interval '24 hours';
-    if v_p."classification" = 'major' and v_p."classified_at" is not null then
+    if v_p."classified_at" is not null then
       v_initial_due := least(v_initial_due, v_p."classified_at" + interval '4 hours');
     end if;
     select x."submitted_at" into v_initial_sub from "better_supabase"."incident_regulatory_filings" x
@@ -1192,7 +1197,14 @@ begin
     v_plan := v_plan
       || jsonb_build_array(jsonb_build_object('regime', 'cra', 'stage', 'early_warning', 'due', v_p."aware_at" + interval '24 hours'))
       || jsonb_build_array(jsonb_build_object('regime', 'cra', 'stage', 'notification', 'due', v_p."aware_at" + interval '72 hours'));
-    if v_p."measure_available_at" is not null then
+    if not v_p."actively_exploited" then
+      -- A severe incident: one month after the notification (Art. 14(4)(c)).
+      select x."submitted_at" into v_cra_notice_sub from "better_supabase"."incident_regulatory_filings" x
+      where x."incident_id" = v_inc."id" and x."regime" = 'cra' and x."stage" = 'notification';
+      v_plan := v_plan || jsonb_build_array(jsonb_build_object('regime', 'cra', 'stage', 'final', 'due', coalesce(v_cra_notice_sub, v_p."aware_at" + interval '72 hours') + interval '1 month'));
+    elsif v_p."measure_available_at" is not null then
+      -- An actively exploited vulnerability: 14 days after a corrective or
+      -- mitigating measure is available (Art. 14(2)(c)).
       v_plan := v_plan || jsonb_build_array(jsonb_build_object('regime', 'cra', 'stage', 'final', 'due', v_p."measure_available_at" + interval '14 days'));
     end if;
   end if;
@@ -1737,6 +1749,22 @@ create policy bsb_tenant_scope_update on "better_supabase"."incident_status_page
 create policy bsb_tenant_scope_delete on "better_supabase"."incident_status_pages" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."incident_status_components"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."incidents"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."incident_postmortems"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."incident_regulatory_profiles"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."incident_status_pages"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger "bsb_search_incident_index"
   after insert or delete on "better_supabase"."incidents"
   for each row execute function "better_supabase"."search_index_row"('incident', 'id');
@@ -1832,15 +1860,15 @@ as $$ select "better_supabase"."get_incident"($1) $$;
 revoke execute on function "api"."get_incident"(uuid) from public, anon;
 grant execute on function "api"."get_incident"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_incidents"(tenant uuid, status text default null, severity text default null, component_id uuid default null, before timestamptz default null, page_size integer default 50)
+create or replace function "api"."list_incidents"(tenant uuid, status text default null, severity text default null, component_id uuid default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."list_incidents"($1, $2, $3, $4, $5, $6) $$;
-revoke execute on function "api"."list_incidents"(uuid, text, text, uuid, timestamptz, integer) from public, anon;
-grant execute on function "api"."list_incidents"(uuid, text, text, uuid, timestamptz, integer) to authenticated, service_role;
+as $$ select "better_supabase"."list_incidents"($1, $2, $3, $4, $5, $6, $7) $$;
+revoke execute on function "api"."list_incidents"(uuid, text, text, uuid, timestamptz, uuid, integer) from public, anon;
+grant execute on function "api"."list_incidents"(uuid, text, text, uuid, timestamptz, uuid, integer) to authenticated, service_role;
 
 create or replace function "api"."page_incidents"(tenant uuid, filters jsonb default '{}')
 returns jsonb

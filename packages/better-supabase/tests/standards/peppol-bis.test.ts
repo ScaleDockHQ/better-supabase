@@ -20,6 +20,7 @@ const { xml } = toUbl(
   {
     kind: "invoice",
     identifier: "INV-1",
+    buyerReference: "PO-1",
     issuedOn: Temporal.PlainDate.from("2026-10-01"),
     dueOn: Temporal.PlainDate.from("2026-10-15"),
     currency: "EUR",
@@ -47,7 +48,7 @@ const { xml } = toUbl(
 
 describe(`Peppol BIS Billing ${SPEC_PINS.peppolBisBilling} on UBL ${SPEC_PINS.ubl}`, () => {
   it("names the pinned EN 16931 and Peppol releases (BT-24, BT-23)", () => {
-    expect(SPEC_PINS.en16931).toBe("EN 16931-1:2017");
+    expect(SPEC_PINS.en16931).toBe("EN 16931-1:2017+A1:2019");
     expect(PEPPOL_BIS_CUSTOMIZATION).toBe(
       `urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:${SPEC_PINS.peppolBisBilling}`,
     );

@@ -12,6 +12,8 @@ export default defineTool(
   supabaseTool({
     server: bsb,
     agent: "assistant",
+    // Agents are read-only by default; this tool writes as the user.
+    readOnly: false,
     description: "Reads a documentation page into the organization's knowledge",
     inputSchema: toStandardJsonSchema(
       v.object({ url: v.pipe(v.string(), v.url()) }),

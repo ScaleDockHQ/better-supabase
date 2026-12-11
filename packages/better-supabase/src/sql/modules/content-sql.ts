@@ -1,5 +1,6 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import { canonicalLocale } from "../../blocks/content/locale.ts";
 import { sqlString } from "../../core/template.ts";
 import { fail, SERVICE_CALLER } from "../shared.ts";
 import { policyOf, policySnapshot } from "./approvals-policies.ts";
@@ -122,9 +123,21 @@ function keysOf(
 const contentTypes = (ctx: BlockSqlContext): readonly string[] =>
   keysOf(ctx, "types", ["page", "post"], TYPE, "type");
 
-/** `options.locales`; the first is the default. */
-const contentLocales = (ctx: BlockSqlContext): readonly string[] =>
-  keysOf(ctx, "locales", ["en"], LOCALE, "locale");
+/**
+ * `options.locales` in BCP 47 canonical form (`en-us` becomes `en-US`), as the
+ * client sends them; the first is the default.
+ */
+const contentLocales = (ctx: BlockSqlContext): readonly string[] => {
+  const locales = keysOf(ctx, "locales", ["en"], LOCALE, "locale").map(
+    (tag) => canonicalLocale(tag) ?? tag,
+  );
+
+  if (new Set(locales).size !== locales.length) {
+    throw new TypeError(`${WHERE}.locales lists a locale twice`);
+  }
+
+  return locales;
+};
 
 /** Whether publishing goes through approvals; throws when it can't. */
 function requiresApproval(ctx: BlockSqlContext): boolean {

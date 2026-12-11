@@ -121,6 +121,9 @@ const defaultBackoff = (attempt: number): number => {
 
 const MAX_RETRY_AFTER = 86_400;
 
+/** The status a receiver answers to stop deliveries for good. */
+const GONE = 410;
+
 /** Token errors a retry can't fix. */
 const PERMANENT_CREDENTIAL_ERRORS: ReadonlySet<DbErrorKind> = new Set([
   "invalid_input",
@@ -308,6 +311,7 @@ export function createWebhooks(options: WebhooksOptions): Webhooks {
         ...(detail.error === undefined
           ? {}
           : { error: detail.error.slice(0, bodyLimit) }),
+        ...(detail.response?.status === GONE ? { gone: true } : {}),
       },
     });
   }
@@ -487,6 +491,13 @@ export function createWebhooks(options: WebhooksOptions): Webhooks {
       });
 
       const durationMs = Date.now() - started;
+
+      // Standard Webhooks: 410 Gone means the receiver wants no more
+      // deliveries, so the endpoint is disabled at once (`complete`).
+      if (response.status === GONE) {
+        return { outcome: "dead", response, durationMs, error: "HTTP 410" };
+      }
+
       const verdict = encoder.classify?.(response);
 
       if (verdict !== undefined) {

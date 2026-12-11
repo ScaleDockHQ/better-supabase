@@ -311,11 +311,11 @@ function currentTenant(ctx: BlockSqlContext): string {
     requested = member(claim);
   } else if (source === "resolver") {
     comment = `-- The tenant the server resolved (the better_supabase.tenant setting over Postgres,
--- the x-bsb-tenant header over the Data API), then the \`${ctx.claims.tenant}\` claim.
+-- the bsb-tenant header over the Data API), then the \`${ctx.claims.tenant}\` claim.
 -- A tenant the caller isn't a member of counts as none.`;
     requested = `coalesce(
     ${member(`nullif(current_setting('better_supabase.tenant', true), '')`)},
-    ${member(`nullif(current_setting('request.headers', true)::jsonb ->> 'x-bsb-tenant', '')`)},
+    ${member(`nullif(current_setting('request.headers', true)::jsonb ->> 'bsb-tenant', '')`)},
     ${member(claim)}
   )`;
   } else {
@@ -499,6 +499,13 @@ function tenantSql(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
     : `jsonb_build_array(${role})`;
 
   const claimFormat = ctx.text("claimFormat", "array");
+  const claimLimit = ctx.number("claimLimit", 50);
+
+  if (!Number.isInteger(claimLimit) || claimLimit < 1 || claimLimit > 1000) {
+    throw new TypeError(
+      "blocks.memberships.options.claimLimit must be a whole number from 1 to 1000",
+    );
+  }
 
   const claimJson =
     claimFormat === "map"
@@ -616,6 +623,11 @@ grant execute on function ${ctx.fn("organization_member_role")}(${id}, uuid) to 
 --   return jsonb_set(event, '{claims,memberships}',
 --     better_supabase.membership_claims((event ->> 'user_id')::uuid));
 -- Disabled users and tenants (blocks.permissions.disabled) are left out.
+-- The claim holds the ${claimLimit} oldest memberships (claimLimit), so a token
+-- stays small; membership_claims_truncated says when more exist, for a
+-- memberships_truncated claim that sends the app to the database instead:
+--   event := jsonb_set(event, '{claims,memberships_truncated}',
+--     to_jsonb(better_supabase.membership_claims_truncated((event ->> 'user_id')::uuid)));
 create or replace function better_supabase.membership_claims(user_id uuid)
 returns jsonb
 language sql
@@ -624,14 +636,41 @@ security definer
 set search_path = ''
 as $$
   select ${claimJson}
-  from ${m} m
-  where m.${user} = membership_claims.user_id
-    and not better_supabase.user_disabled(membership_claims.user_id)
-    and not better_supabase.tenant_disabled(m.${tenant})${active}
+  from (
+    select m.*
+    from ${m} m
+    where m.${user} = membership_claims.user_id
+      and not better_supabase.user_disabled(membership_claims.user_id)
+      and not better_supabase.tenant_disabled(m.${tenant})${active}
+    order by m.${createdAt}, m.${tenant}
+    limit ${claimLimit}
+  ) m
 $$;
 
 revoke execute on function better_supabase.membership_claims(uuid) from public, anon, authenticated;
-grant execute on function better_supabase.membership_claims(uuid) to service_role, supabase_auth_admin;${deferBodies ? "\nreset check_function_bodies;" : ""}`;
+grant execute on function better_supabase.membership_claims(uuid) to service_role, supabase_auth_admin;
+
+-- Whether the user has more memberships than membership_claims holds.
+create or replace function better_supabase.membership_claims_truncated(user_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select count(*) > ${claimLimit}
+  from (
+    select 1
+    from ${m} m
+    where m.${user} = membership_claims_truncated.user_id
+      and not better_supabase.user_disabled(membership_claims_truncated.user_id)
+      and not better_supabase.tenant_disabled(m.${tenant})${active}
+    limit ${claimLimit + 1}
+  ) x
+$$;
+
+revoke execute on function better_supabase.membership_claims_truncated(uuid) from public, anon, authenticated;
+grant execute on function better_supabase.membership_claims_truncated(uuid) to service_role, supabase_auth_admin;${deferBodies ? "\nreset check_function_bodies;" : ""}`;
 }
 
 export const TENANT: BlockSqlDefinition = {
@@ -645,7 +684,13 @@ export const TENANT: BlockSqlDefinition = {
   version: 3,
   modes: ["managed", "custom"],
   names: {
-    options: ["claimFormat", "roleThrough", "sameTenant", "roles"],
+    options: [
+      "claimFormat",
+      "claimLimit",
+      "roleThrough",
+      "sameTenant",
+      "roles",
+    ],
     entities: { organization: { singular: "organization", global: true } },
     tables: {
       memberships: {
@@ -682,6 +727,7 @@ export const TENANT: BlockSqlDefinition = {
       returns: "text",
     },
     { name: "membership_claims", args: ["uuid"], returns: "jsonb" },
+    { name: "membership_claims_truncated", args: ["uuid"], returns: "boolean" },
   ],
   deprecated: [
     {

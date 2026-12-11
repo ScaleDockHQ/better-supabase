@@ -36,7 +36,7 @@ Data exports per user or organization from every installed module's tables and t
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`
 - Works with: `*`, `imports`
-- Events (`DataLifecycleEvents`): `data_export.completed`, `data_export.failed`, `data_export.requested`, `data_subject_request.extended`, `data_subject_request.fulfilled`, `data_subject_request.received`, `data_subject_request.refused`, `data_subject_request.verified`, `legal_hold.placed`, `legal_hold.released`, `organization.deletion_cancelled`, `organization.deletion_requested`, `organization.purged`
+- Events (`DataLifecycleEvents`): `data_export.completed`, `data_export.failed`, `data_export.requested`, `data_subject_request.extended`, `data_subject_request.fulfilled`, `data_subject_request.received`, `data_subject_request.refused`, `data_subject_request.restriction_lifted`, `data_subject_request.verified`, `legal_hold.placed`, `legal_hold.released`, `organization.deletion_cancelled`, `organization.deletion_requested`, `organization.purged`
 
 ## metrics
 

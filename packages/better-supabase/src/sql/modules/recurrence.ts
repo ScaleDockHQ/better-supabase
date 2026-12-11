@@ -4,17 +4,219 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 import { userGrant } from "../shared.ts";
 
 /**
+ * `better_supabase.rrule_problem(rule)`: the first problem `validateRrule`
+ * lists, or null for a rule both expanders follow. `rrule_normalize(rule)`
+ * writes it the way `normalizeRrule` does and raises the problem instead.
+ */
+function validation(): string {
+  return `
+-- The first reason rule is not an RRULE both expanders follow, or null: an
+-- unknown or repeated part, a part they can't expand, COUNT with UNTIL, or a
+-- BY value out of its RFC 5545 range. validateRrule in TypeScript lists the
+-- same problems in the same order.
+create or replace function better_supabase.rrule_problem(rule text)
+returns text
+language plpgsql
+immutable
+parallel safe
+set search_path = ''
+as $$
+declare
+  v_body text := btrim(regexp_replace(btrim(coalesce(rrule_problem.rule, '')), '^RRULE:', '', 'i'));
+  v_parts jsonb := '{}'::jsonb;
+  v_item text;
+  v_name text;
+  v_value text;
+  v_freq text;
+  v_match text[];
+  v_ordinal boolean := false;
+  v_plain boolean := false;
+  v_number integer;
+  v_year integer;
+  v_month integer;
+  v_day integer;
+  v_names constant text[] := array['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
+begin
+  foreach v_item in array case when v_body = '' then '{}'::text[] else string_to_array(v_body, ';') end loop
+    v_name := case when position('=' in v_item) = 0 then '' else upper(btrim(split_part(v_item, '=', 1))) end;
+    if v_name = '' then
+      return format('part "%s" is not NAME=VALUE', v_item);
+    end if;
+    if v_parts ? v_name then
+      return v_name || ' appears more than once';
+    end if;
+    if v_name in ('BYSECOND', 'BYMINUTE', 'BYHOUR', 'BYWEEKNO', 'BYYEARDAY') then
+      return v_name || ' is not supported';
+    end if;
+    if v_name not in ('FREQ', 'INTERVAL', 'COUNT', 'UNTIL', 'BYDAY', 'BYMONTHDAY', 'BYMONTH', 'BYSETPOS', 'WKST') then
+      return v_name || ' is not an RRULE part';
+    end if;
+    v_value := upper(btrim(substr(v_item, position('=' in v_item) + 1)));
+    if v_value = '' then
+      return v_name || ' needs a value';
+    end if;
+    v_parts := v_parts || jsonb_build_object(v_name, v_value);
+  end loop;
+  v_freq := v_parts ->> 'FREQ';
+  if v_freq is null then
+    return 'FREQ is required';
+  elsif v_freq in ('SECONDLY', 'MINUTELY', 'HOURLY') then
+    return 'FREQ=' || v_freq || ' is not supported';
+  elsif v_freq not in ('DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY') then
+    return 'FREQ must be DAILY, WEEKLY, MONTHLY or YEARLY';
+  end if;
+  foreach v_name in array array['INTERVAL', 'COUNT'] loop
+    if v_parts ? v_name and (v_parts ->> v_name !~ '^[0-9]{1,6}$' or (v_parts ->> v_name)::integer = 0) then
+      return v_name || ' must be a whole number from 1 to 999999';
+    end if;
+  end loop;
+  if v_parts ? 'UNTIL' then
+    v_match := regexp_match(v_parts ->> 'UNTIL', '^([0-9]{4})([0-9]{2})([0-9]{2})(T([0-9]{2})([0-9]{2})([0-9]{2})Z)?$');
+    if v_match is not null then
+      v_year := v_match[1]::integer;
+      v_month := v_match[2]::integer;
+      v_day := v_match[3]::integer;
+    end if;
+    if v_match is null
+      or v_year < 1 or v_month not between 1 and 12 or v_day < 1
+      or v_day > extract(day from (make_date(v_year, v_month, 1) + interval '1 month' - interval '1 day'))::integer
+      or (v_match[4] is not null and (v_match[5]::integer > 23 or v_match[6]::integer > 59 or v_match[7]::integer > 59)) then
+      return 'UNTIL must be a date (YYYYMMDD) or a UTC date-time (YYYYMMDDTHHMMSSZ)';
+    end if;
+  end if;
+  if v_parts ? 'COUNT' and v_parts ? 'UNTIL' then
+    return 'COUNT and UNTIL can''t be used together';
+  end if;
+  foreach v_item in array coalesce(string_to_array(v_parts ->> 'BYDAY', ','), '{}'::text[]) loop
+    v_match := regexp_match(v_item, '^([+-]?[0-9]{1,2})?(MO|TU|WE|TH|FR|SA|SU)$');
+    if v_match is null then
+      return 'BYDAY value ' || v_item || ' is not a weekday';
+    end if;
+    if v_match[1] is null then
+      v_plain := true;
+    elsif v_match[1]::integer = 0 or abs(v_match[1]::integer) > 5 then
+      return 'BYDAY ordinal in ' || v_item || ' must be from 1 to 5 or -5 to -1';
+    else
+      v_ordinal := true;
+    end if;
+  end loop;
+  if v_ordinal and v_freq not in ('MONTHLY', 'YEARLY') then
+    return 'BYDAY ordinals need FREQ=MONTHLY or YEARLY';
+  end if;
+  if v_ordinal and v_plain then
+    return 'BYDAY can''t mix days with and without an ordinal';
+  end if;
+  foreach v_item in array coalesce(string_to_array(v_parts ->> 'BYMONTHDAY', ','), '{}'::text[]) loop
+    if v_item !~ '^[+-]?[0-9]{1,2}$' or v_item::integer = 0 or abs(v_item::integer) > 31 then
+      return 'BYMONTHDAY value ' || v_item || ' must be from 1 to 31 or -31 to -1';
+    end if;
+  end loop;
+  if v_parts ? 'BYMONTHDAY' and v_freq = 'WEEKLY' then
+    return 'BYMONTHDAY can''t be used with FREQ=WEEKLY';
+  end if;
+  foreach v_item in array coalesce(string_to_array(v_parts ->> 'BYMONTH', ','), '{}'::text[]) loop
+    if v_item !~ '^[0-9]{1,2}$' or v_item::integer not between 1 and 12 then
+      return 'BYMONTH value ' || v_item || ' must be from 1 to 12';
+    end if;
+  end loop;
+  foreach v_item in array coalesce(string_to_array(v_parts ->> 'BYSETPOS', ','), '{}'::text[]) loop
+    if v_item !~ '^[+-]?[0-9]{1,3}$' or v_item::integer = 0 or abs(v_item::integer) > 366 then
+      return 'BYSETPOS value ' || v_item || ' must be from 1 to 366 or -366 to -1';
+    end if;
+  end loop;
+  if v_parts ? 'BYSETPOS' and not (v_parts ?| array['BYDAY', 'BYMONTHDAY', 'BYMONTH']) then
+    return 'BYSETPOS needs BYDAY, BYMONTHDAY or BYMONTH';
+  end if;
+  if v_parts ? 'WKST' and not (v_parts ->> 'WKST' = any (v_names)) then
+    return 'WKST must be a weekday (MO to SU)';
+  end if;
+  if v_freq in ('MONTHLY', 'YEARLY') and v_parts ? 'BYDAY' and v_parts ? 'BYMONTHDAY' then
+    return 'BYDAY and BYMONTHDAY together are not supported';
+  end if;
+  if v_freq = 'YEARLY' and v_parts ?| array['BYDAY', 'BYMONTHDAY'] and not v_parts ? 'BYMONTH' then
+    return 'FREQ=YEARLY needs BYMONTH with BYDAY or BYMONTHDAY';
+  end if;
+  return null;
+end;
+$$;
+${userGrant(`better_supabase.rrule_problem(text)`)}
+
+-- rule written the way normalizeRrule writes it: upper case, FREQ first, then
+-- INTERVAL, BYDAY, BYMONTHDAY, BYMONTH, BYSETPOS, WKST, COUNT and UNTIL, the
+-- defaults INTERVAL=1 and WKST=MO and the RRULE: prefix left out. Raises
+-- REMINDER_RULE_INVALID with the problem rrule_problem names.
+create or replace function better_supabase.rrule_normalize(rule text)
+returns text
+language plpgsql
+immutable
+parallel safe
+set search_path = ''
+as $$
+declare
+  v_problem text := better_supabase.rrule_problem(rrule_normalize.rule);
+  v_parts jsonb;
+  v_out text[];
+  v_name text;
+begin
+  if rrule_normalize.rule is null then
+    return null;
+  end if;
+  if v_problem is not null then
+    raise exception 'Invalid RRULE: %', v_problem
+      using errcode = '22023', hint = 'REMINDER_RULE_INVALID';
+  end if;
+  select jsonb_object_agg(upper(btrim(split_part(p, '=', 1))), upper(btrim(substr(p, position('=' in p) + 1))))
+    into v_parts
+  from unnest(string_to_array(btrim(regexp_replace(btrim(rrule_normalize.rule), '^RRULE:', '', 'i')), ';')) p;
+  v_out := array['FREQ=' || (v_parts ->> 'FREQ')];
+  if v_parts ? 'INTERVAL' and (v_parts ->> 'INTERVAL')::integer <> 1 then
+    v_out := v_out || ('INTERVAL=' || (v_parts ->> 'INTERVAL')::integer);
+  end if;
+  if v_parts ? 'BYDAY' then
+    v_out := v_out || ('BYDAY=' || (
+      select string_agg(coalesce(m[1]::integer::text, '') || m[2], ',' order by n)
+      from unnest(string_to_array(v_parts ->> 'BYDAY', ',')) with ordinality d(item, n)
+      cross join lateral regexp_match(d.item, '^([+-]?[0-9]{1,2})?([A-Z]{2})$') as r(m)
+    ));
+  end if;
+  foreach v_name in array array['BYMONTHDAY', 'BYMONTH', 'BYSETPOS'] loop
+    if v_parts ? v_name then
+      v_out := v_out || (v_name || '=' || (
+        select string_agg(d.item::integer::text, ',' order by n)
+        from unnest(string_to_array(v_parts ->> v_name, ',')) with ordinality d(item, n)
+      ));
+    end if;
+  end loop;
+  if v_parts ? 'WKST' and v_parts ->> 'WKST' <> 'MO' then
+    v_out := v_out || ('WKST=' || (v_parts ->> 'WKST'));
+  end if;
+  if v_parts ? 'COUNT' then
+    v_out := v_out || ('COUNT=' || (v_parts ->> 'COUNT')::integer);
+  end if;
+  if v_parts ? 'UNTIL' then
+    v_out := v_out || ('UNTIL=' || (v_parts ->> 'UNTIL'));
+  end if;
+  return array_to_string(v_out, ';');
+end;
+$$;
+${userGrant(`better_supabase.rrule_normalize(text)`)}
+`;
+}
+
+/**
  * `better_supabase.rrule_occurrences(rule, dtstart, tz, during)`: the instants
  * an RFC 5545 rule starts in a range, the same ones `rruleOccurrences` returns
  * in TypeScript (DAILY, WEEKLY, MONTHLY and YEARLY with INTERVAL, COUNT, UNTIL,
  * BYDAY with ordinals, BYMONTHDAY, BYMONTH, BYSETPOS and WKST, in the rule's
- * time zone). A rule it can't read counts as one occurrence at dtstart.
+ * time zone). A rule `rrule_problem` refuses counts as one occurrence at
+ * dtstart, as in TypeScript.
  */
 function occurrences(): string {
   return `
 -- The instants an RFC 5545 RRULE starts in the range during (a half-open
 -- tstzrange; an unbounded start begins at dtstart, an unbounded end runs to
 -- the cap of 1000 rows). Local times stay put across daylight-saving changes.
+-- A rule rrule_problem refuses counts as one occurrence at dtstart.
 create or replace function better_supabase.rrule_occurrences(rule text, dtstart timestamptz, tz text, during tstzrange)
 returns setof timestamptz
 language plpgsql
@@ -67,17 +269,16 @@ begin
   v_local := rrule_occurrences.dtstart at time zone coalesce(rrule_occurrences.tz, 'UTC');
   v_anchor := v_local::date;
   v_time := v_local::time;
-  select coalesce(jsonb_object_agg(upper(btrim(split_part(p, '=', 1))), btrim(split_part(p, '=', 2))), '{}'::jsonb)
-    into v_parts
-  from unnest(string_to_array(regexp_replace(btrim(coalesce(rrule_occurrences.rule, '')), '^RRULE:', '', 'i'), ';')) p
-  where p like '%=%';
-  v_freq := upper(v_parts ->> 'FREQ');
-  if v_freq is null or v_freq not in ('DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY') then
+  if better_supabase.rrule_problem(rrule_occurrences.rule) is not null then
     if rrule_occurrences.dtstart >= v_from and rrule_occurrences.dtstart < v_to then
       return next rrule_occurrences.dtstart;
     end if;
     return;
   end if;
+  select coalesce(jsonb_object_agg(upper(btrim(split_part(p, '=', 1))), upper(btrim(substr(p, position('=' in p) + 1)))), '{}'::jsonb)
+    into v_parts
+  from unnest(string_to_array(btrim(regexp_replace(btrim(rrule_occurrences.rule), '^RRULE:', '', 'i')), ';')) p;
+  v_freq := v_parts ->> 'FREQ';
   if v_parts ->> 'INTERVAL' ~ '^[0-9]{1,6}$' then
     v_interval := greatest((v_parts ->> 'INTERVAL')::integer, 1);
   end if;
@@ -133,13 +334,19 @@ begin
     v_dates := '{}';
     if v_freq = 'DAILY' then
       v_date := v_anchor + v_index * v_interval;
-      if cardinality(v_alldays) = 0 or extract(isodow from v_date)::integer = any (v_alldays) then
+      v_len := extract(day from (date_trunc('month', v_date) + interval '1 month' - interval '1 day'))::integer;
+      -- BYDAY, BYMONTHDAY and BYMONTH limit a daily rule.
+      if (cardinality(v_alldays) = 0 or extract(isodow from v_date)::integer = any (v_alldays))
+        and (cardinality(v_bymonthday) = 0 or extract(day from v_date)::integer = any (
+          select case when m > 0 then m else v_len + m + 1 end from unnest(v_bymonthday) m))
+        and (cardinality(v_bymonth) = 0 or extract(month from v_date)::integer = any (v_bymonth)) then
         v_dates := array[v_date];
       end if;
     elsif v_freq = 'WEEKLY' then
       v_week := v_anchor - ((extract(isodow from v_anchor)::integer - v_wkst + 7) % 7) + v_index * v_interval * 7;
       select coalesce(array_agg(v_week + ((d - v_wkst + 7) % 7)), '{}') into v_dates
-      from unnest(case when cardinality(v_alldays) = 0 then array[extract(isodow from v_anchor)::integer] else v_alldays end) d;
+      from unnest(case when cardinality(v_alldays) = 0 then array[extract(isodow from v_anchor)::integer] else v_alldays end) d
+      where cardinality(v_bymonth) = 0 or extract(month from v_week + ((d - v_wkst + 7) % 7))::integer = any (v_bymonth);
     else
       if v_freq = 'MONTHLY' then
         v_moved := (v_anchor + make_interval(months => v_index * v_interval))::date;
@@ -147,7 +354,13 @@ begin
         v_moved := (v_anchor + make_interval(years => v_index * v_interval))::date;
       end if;
       v_year := extract(year from v_moved)::integer;
-      foreach v_month in array case when cardinality(v_bymonth) = 0 then array[extract(month from v_moved)::integer] else v_bymonth end loop
+      -- BYMONTH expands a yearly rule and limits a monthly one.
+      foreach v_month in array case
+        when cardinality(v_bymonth) = 0 then array[extract(month from v_moved)::integer]
+        when v_freq = 'YEARLY' then v_bymonth
+        when extract(month from v_moved)::integer = any (v_bymonth) then array[extract(month from v_moved)::integer]
+        else '{}'::integer[]
+      end loop
         v_len := extract(day from (make_date(v_year, v_month, 1) + interval '1 month' - interval '1 day'))::integer;
         if cardinality(v_ordinals) > 0 then
           for v_i in 1 .. cardinality(v_ordinals) loop
@@ -172,8 +385,9 @@ begin
               v_dates := v_dates || make_date(v_year, v_month, v_day);
             end if;
           end loop;
-        elsif extract(day from v_moved)::integer <= v_len then
-          v_dates := v_dates || make_date(v_year, v_month, extract(day from v_moved)::integer);
+        -- The day of dtstart, skipped in a month that lacks it.
+        elsif extract(day from v_anchor)::integer <= v_len then
+          v_dates := v_dates || make_date(v_year, v_month, extract(day from v_anchor)::integer);
         end if;
       end loop;
     end if;
@@ -232,14 +446,14 @@ ${userGrant(`better_supabase.rrule_next(text, timestamptz, text, timestamptz)`)}
 }
 
 function build(_ctx: BlockSqlContext): string {
-  return occurrences();
+  return `${validation()}\n${occurrences()}`;
 }
 
 export const RECURRENCE: BlockSqlDefinition = {
   name: "recurrence",
   title: "Recurrence",
   description:
-    "An RFC 5545 expander in SQL: rrule_occurrences lists the instants a rule starts in a range and rrule_next gives the first after an instant, matching the TypeScript expander in better-supabase/recurrence.",
+    "An RFC 5545 expander in SQL: rrule_occurrences lists the instants a rule starts in a range, rrule_next gives the first after an instant, and rrule_problem and rrule_normalize check and rewrite a rule on write, matching validateRrule, normalizeRrule and the expander in better-supabase/recurrence.",
   requires: [],
   target: "schema",
   build,

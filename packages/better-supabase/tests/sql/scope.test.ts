@@ -189,9 +189,13 @@ describe("module sources", () => {
   });
 });
 
-// Outside string literals and comments: the identifiers the SQL uses.
+// Outside string literals and comments: the identifiers the SQL uses. One
+// pass over both, so a `--` inside a literal (a hostname pattern such as
+// '[a-z0-9]{2}--') is not read as a comment.
 function code(sql: string): string {
-  return sql.replaceAll(/--[^\n]*/g, "").replaceAll(/'(?:[^']|'')*'/g, "''");
+  return sql.replaceAll(/--[^\n]*|'(?:[^']|'')*'/g, (match) =>
+    match.startsWith("'") ? "''" : "",
+  );
 }
 
 describe("blocks.memberships.names.organization", () => {

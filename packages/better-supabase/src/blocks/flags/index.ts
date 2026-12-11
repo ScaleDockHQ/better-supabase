@@ -16,6 +16,7 @@ export {
   flagDefinitionsOf,
   type FlagDetails,
   type FlagErrorCode,
+  type FlagEvaluationErrorCode,
   type FlagEvaluation,
   type FlagOverride,
   type FlagReason,
@@ -29,7 +30,7 @@ export {
   type FlagType,
   type FlagValue,
   type RequestFlagContext,
-  rolloutPercentageAt,
+  rolloutBpsAt,
 } from "./flags.ts";
 
 export {

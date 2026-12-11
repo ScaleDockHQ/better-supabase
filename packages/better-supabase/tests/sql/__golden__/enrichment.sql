@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_135_enrichment.sql
 -- better-supabase module: enrichment
 -- @bsb-block enrichment@1 managed
--- @bsb-hash sha256:87ce379d28969d85e05d39dec7b07229251a96daa651b22bf63bb377e2a05c93
+-- @bsb-hash sha256:fc6888b1e7573de3e1fda42aca1ba7d4a8f7449d9219b958d3f20ebd8d3c4539
 -- Company and person data from an enrichment provider, such as a company's industry and size or a person's title: one result per provider, the empty columns a match fills, and a list of the records due for a cron.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -149,8 +149,10 @@ begin
         where c."id" = v_company."id";
       end if;
     else
-      v_phone := nullif(trim(v_data ->> 'phone'), '');
-      if v_person."phone" is null and length(v_phone) <= 50 then
+      -- Stored in E.164 like every other write; a number that is still not
+      -- E.164 after normalizing (a local one without its country) is left out.
+      v_phone := nullif(regexp_replace(regexp_replace(trim(v_data ->> 'phone'), '[[:space:]().-]', '', 'g'), '^00', '+'), '');
+      if v_person."phone" is null and v_phone ~ '^\+[1-9][0-9]{1,14}$' then
         v_filled := v_filled || 'phone'::text;
       else
         v_phone := null;
@@ -300,7 +302,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_135_enrichment.sql
 -- better-supabase module: enrichment
 -- @bsb-block enrichment@1 managed
--- @bsb-hash sha256:3f3b03eb8d884a0ed23b1d7359781f615363d8c98839985edc9e3807c49bff73
+-- @bsb-hash sha256:e7f24c2f30077d6f1e205a249a1087575aff71f72edbdbfe24d2001cff3c3f25
 -- Company and person data from an enrichment provider, such as a company's industry and size or a person's title: one result per provider, the empty columns a match fills, and a list of the records due for a cron.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -448,8 +450,10 @@ begin
         where c."id" = v_company."id";
       end if;
     else
-      v_phone := nullif(trim(v_data ->> 'phone'), '');
-      if v_person."phone" is null and length(v_phone) <= 50 then
+      -- Stored in E.164 like every other write; a number that is still not
+      -- E.164 after normalizing (a local one without its country) is left out.
+      v_phone := nullif(regexp_replace(regexp_replace(trim(v_data ->> 'phone'), '[[:space:]().-]', '', 'g'), '^00', '+'), '');
+      if v_person."phone" is null and v_phone ~ '^\+[1-9][0-9]{1,14}$' then
         v_filled := v_filled || 'phone'::text;
       else
         v_phone := null;
@@ -602,7 +606,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_135_enrichment.sql
 -- better-supabase module: enrichment
 -- @bsb-block enrichment@1 managed
--- @bsb-hash sha256:05ac74a9872efb898862385431b120feb9cb83a9d548d7586062535ec44bddf8
+-- @bsb-hash sha256:6a9c0a29e7f909126e5f263808a8d2ae6d11514cb2352ae3298e99c6c9b2dffc
 -- Company and person data from an enrichment provider, such as a company's industry and size or a person's title: one result per provider, the empty columns a match fills, and a list of the records due for a cron.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -755,8 +759,10 @@ begin
         where c."id" = v_company."id";
       end if;
     else
-      v_phone := nullif(trim(v_data ->> 'phone'), '');
-      if v_person."phone" is null and length(v_phone) <= 50 then
+      -- Stored in E.164 like every other write; a number that is still not
+      -- E.164 after normalizing (a local one without its country) is left out.
+      v_phone := nullif(regexp_replace(regexp_replace(trim(v_data ->> 'phone'), '[[:space:]().-]', '', 'g'), '^00', '+'), '');
+      if v_person."phone" is null and v_phone ~ '^\+[1-9][0-9]{1,14}$' then
         v_filled := v_filled || 'phone'::text;
       else
         v_phone := null;
@@ -906,7 +912,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_135_enrichment.sql
 -- better-supabase module: enrichment
 -- @bsb-block enrichment@1 managed
--- @bsb-hash sha256:ee359eeb2347b6bbde938bfca82eca0dce4bd892ec13242526271adb7a6134d4
+-- @bsb-hash sha256:4c880e673bb1f1b9b69c35d7fee9a9a61e82fdaaac14ee9346a0db6a8ca3af92
 -- Company and person data from an enrichment provider, such as a company's industry and size or a person's title: one result per provider, the empty columns a match fills, and a list of the records due for a cron.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1054,8 +1060,10 @@ begin
         where c."id" = v_company."id";
       end if;
     else
-      v_phone := nullif(trim(v_data ->> 'phone'), '');
-      if v_person."phone" is null and length(v_phone) <= 50 then
+      -- Stored in E.164 like every other write; a number that is still not
+      -- E.164 after normalizing (a local one without its country) is left out.
+      v_phone := nullif(regexp_replace(regexp_replace(trim(v_data ->> 'phone'), '[[:space:]().-]', '', 'g'), '^00', '+'), '');
+      if v_person."phone" is null and v_phone ~ '^\+[1-9][0-9]{1,14}$' then
         v_filled := v_filled || 'phone'::text;
       else
         v_phone := null;
@@ -1248,7 +1256,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_135_enrichment.sql
 -- better-supabase module: enrichment
 -- @bsb-block enrichment@1 managed
--- @bsb-hash sha256:29720c70502dc5c31d75f70b2069830608b870a7945216da8c34da9f865fc9ae
+-- @bsb-hash sha256:5a935320108265495fef2f3852ae5eed1263e8f6019ab77b9cbcd89db075920a
 -- Company and person data from an enrichment provider, such as a company's industry and size or a person's title: one result per provider, the empty columns a match fills, and a list of the records due for a cron.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1394,8 +1402,10 @@ begin
         where c."id" = v_company."id";
       end if;
     else
-      v_phone := nullif(trim(v_data ->> 'phone'), '');
-      if v_person."phone" is null and length(v_phone) <= 50 then
+      -- Stored in E.164 like every other write; a number that is still not
+      -- E.164 after normalizing (a local one without its country) is left out.
+      v_phone := nullif(regexp_replace(regexp_replace(trim(v_data ->> 'phone'), '[[:space:]().-]', '', 'g'), '^00', '+'), '');
+      if v_person."phone" is null and v_phone ~ '^\+[1-9][0-9]{1,14}$' then
         v_filled := v_filled || 'phone'::text;
       else
         v_phone := null;
@@ -1545,7 +1555,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_135_enrichment.sql
 -- better-supabase module: enrichment
 -- @bsb-block enrichment@1 managed
--- @bsb-hash sha256:d430152b42222cbac1bb5e2c6751d846420ede50e1dc06f3a8dce80b95bcbb2c
+-- @bsb-hash sha256:6b4e6b63510b09cd97b2627a474d4f1c4ee5513f4880d8310034d0f294efc926
 -- Company and person data from an enrichment provider, such as a company's industry and size or a person's title: one result per provider, the empty columns a match fills, and a list of the records due for a cron.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1693,8 +1703,10 @@ begin
         where c."id" = v_company."id";
       end if;
     else
-      v_phone := nullif(trim(v_data ->> 'phone'), '');
-      if v_person."phone" is null and length(v_phone) <= 50 then
+      -- Stored in E.164 like every other write; a number that is still not
+      -- E.164 after normalizing (a local one without its country) is left out.
+      v_phone := nullif(regexp_replace(regexp_replace(trim(v_data ->> 'phone'), '[[:space:]().-]', '', 'g'), '^00', '+'), '');
+      if v_person."phone" is null and v_phone ~ '^\+[1-9][0-9]{1,14}$' then
         v_filled := v_filled || 'phone'::text;
       else
         v_phone := null;

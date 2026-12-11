@@ -50,6 +50,7 @@ describe("createMcp", () => {
       defineTool({
         name: "echo",
         description: "Echoes a message.",
+        permission: null,
         input: toStandardJsonSchema(
           v.object({ message: v.pipe(v.string(), v.minLength(1)) }),
         ),
@@ -61,6 +62,7 @@ describe("createMcp", () => {
   }).tool({
     name: "whoami",
     description: "The signed-in user.",
+    permission: null,
     run: (_args, ctx) =>
       ctx.auth.kind === "user"
         ? { id: ctx.auth.user.id }
@@ -501,6 +503,54 @@ describe("createMcp", () => {
     expect((await call({})).status).toBe(200);
   });
 
+  it("refuses an OAuth client the user granted no scope", async () => {
+    const open = createMcp(betterSupabase, {
+      env,
+      auth: { jwks: signer.jwks },
+      name: "crm",
+      version: "1.0.0",
+      advertisedScopes: ["openid", "crm.read"],
+    });
+
+    const call = async (claims: Record<string, unknown>) =>
+      open.fetch(
+        new Request(ENDPOINT, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${await signer.sign({ sub: USER, ...claims })}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }),
+        }),
+      );
+
+    expect((await call({ client_id: "agent", scope: "openid" })).status).toBe(
+      403,
+    );
+    expect(
+      (await call({ client_id: "agent", scope: "openid crm.read" })).status,
+    ).toBe(200);
+  });
+
+  it("refuses a tool without a permission", () => {
+    const mcp = createMcp(betterSupabase, {
+      env,
+      auth: { jwks: signer.jwks },
+      name: "crm",
+      version: "1.0.0",
+    });
+
+    expect(() =>
+      mcp.tool({
+        name: "echo",
+        description: "Echo.",
+        // SAFETY: the test drops the required key on purpose.
+        ...({} as { permission: null }),
+        run: () => null,
+      }),
+    ).toThrow(TypeError);
+  });
+
   it("answers a missing second factor without a scope challenge", async () => {
     const strict = createMcp(betterSupabase, {
       env,
@@ -568,6 +618,7 @@ describe("createMcp", () => {
         defineTool({
           name: "read_notes",
           description: "Reads notes.",
+          permission: null,
           input: toStandardJsonSchema(
             v.object({ limit: v.pipe(v.string(), v.toNumber()) }),
           ),
@@ -577,18 +628,21 @@ describe("createMcp", () => {
         defineTool({
           name: "export_notes",
           description: "Exports notes.",
+          permission: null,
           meta: { permission: "notes.export", scope: "notes.export" },
           run: () => ({ exported: true }),
         }),
         defineTool({
           name: "purge_notes",
           description: "Deletes every note.",
+          permission: null,
           meta: { permission: "notes.purge" },
           run: () => ({ purged: true }),
         }),
         defineTool({
           name: "secret",
           description: "Hidden from everyone.",
+          permission: null,
           meta: { hidden: true },
           run: () => "never",
         }),
@@ -723,10 +777,20 @@ describe("createMcp", () => {
 
   it("rejects invalid tool definitions", () => {
     expect(() =>
-      defineTool({ name: "has space", description: "x", run: () => null }),
+      defineTool({
+        name: "has space",
+        description: "x",
+        permission: null,
+        run: () => null,
+      }),
     ).toThrow("Invalid tool name");
     expect(() =>
-      mcp.tool({ name: "echo", description: "again", run: () => null }),
+      mcp.tool({
+        name: "echo",
+        description: "again",
+        permission: null,
+        run: () => null,
+      }),
     ).toThrow('Duplicate MCP tool "echo"');
   });
 });
@@ -1007,7 +1071,12 @@ describe("createMcp table tool meta", () => {
     };
 
     expect(await names()).toEqual(["tags_list"]);
-    mcp.tool({ name: "echo", description: "Echo.", run: () => null });
+    mcp.tool({
+      name: "echo",
+      description: "Echo.",
+      permission: null,
+      run: () => null,
+    });
     expect(await names()).toEqual(["tags_list", "echo"]);
   });
 });
@@ -1460,17 +1529,20 @@ describe("createMcp result budgets and untrusted results per tool kind", () => {
       .tool({
         name: "read_note",
         description: "Reads a note.",
+        permission: null,
         run: () => ({ note: INJECTION, body: "b".repeat(4000) }),
       })
       .tool({
         name: "read_big_note",
         description: "Reads a long note.",
+        permission: null,
         resultBudget: { maxBytes: 10_000 },
         run: () => ({ note: INJECTION, body: "b".repeat(4000) }),
       })
       .tool({
         name: "status",
         description: "A fixed status.",
+        permission: null,
         untrusted: false,
         run: () => ({ up: true }),
       });
@@ -1676,18 +1748,12 @@ describe("createMcp CORS", () => {
       },
     });
 
-  it("answers preflight and exposes the challenge header to any origin", async () => {
+  it("refuses another site's origin and gives it no CORS headers", async () => {
     const response = await open.fetch(preflight("https://app.test"));
-    expect(response.status).toBe(204);
-    expect(response.headers.get("access-control-allow-origin")).toBe("*");
-    expect(response.headers.get("access-control-allow-methods")).toBe(
-      "POST, OPTIONS",
-    );
-    expect(response.headers.get("access-control-allow-headers")).toContain(
-      "Mcp-Protocol-Version",
-    );
+    expect(response.status).toBe(403);
+    expect(response.headers.get("access-control-allow-origin")).toBeNull();
 
-    const challenge = await open.fetch(
+    const posted = await open.fetch(
       new Request(ENDPOINT, {
         method: "POST",
         body: "{}",
@@ -1695,10 +1761,40 @@ describe("createMcp CORS", () => {
       }),
     );
 
+    expect(posted.status).toBe(403);
+    expect(posted.headers.get("access-control-allow-origin")).toBeNull();
+  });
+
+  it("lets its own origin and clients without an origin through", async () => {
+    const own = await open.fetch(
+      new Request(ENDPOINT, {
+        method: "POST",
+        body: "{}",
+        headers: { origin: new URL(ENDPOINT).origin },
+      }),
+    );
+
+    expect(own.status).toBe(401);
+
+    const challenge = await open.fetch(
+      new Request(ENDPOINT, { method: "POST", body: "{}" }),
+    );
+
     expect(challenge.status).toBe(401);
-    expect(challenge.headers.get("access-control-allow-origin")).toBe("*");
+    expect(challenge.headers.get("access-control-allow-origin")).toBeNull();
     expect(challenge.headers.get("access-control-expose-headers")).toBe(
       "WWW-Authenticate",
+    );
+  });
+
+  it("answers a listed origin's preflight", async () => {
+    const response = await listed.fetch(preflight("https://claude.test"));
+    expect(response.status).toBe(204);
+    expect(response.headers.get("access-control-allow-methods")).toBe(
+      "POST, OPTIONS",
+    );
+    expect(response.headers.get("access-control-allow-headers")).toContain(
+      "Mcp-Protocol-Version",
     );
   });
 
@@ -1723,7 +1819,10 @@ describe("createMcp CORS", () => {
       cors: false,
     });
 
-    const response = await closed.fetch(preflight("https://app.test"));
+    const response = await closed.fetch(
+      new Request(ENDPOINT, { method: "OPTIONS" }),
+    );
+
     expect(response.status).toBe(405);
     expect(response.headers.get("allow")).toBe("POST");
     expect(response.headers.get("access-control-allow-origin")).toBeNull();
@@ -1767,6 +1866,7 @@ describe("tool schemas per protocol version", () => {
       defineTool({
         name: "pair",
         description: "Takes a tuple.",
+        permission: null,
         input: toStandardJsonSchema(
           v.object({ pair: v.tuple([v.string(), v.number()]) }),
         ),
@@ -1775,6 +1875,7 @@ describe("tool schemas per protocol version", () => {
       defineTool({
         name: "raw",
         description: "A hand-written 2020-12 schema.",
+        permission: null,
         inputSchema: {
           type: "object",
           properties: { tag: { $ref: "#/$defs/tag" } },
@@ -1789,6 +1890,7 @@ describe("tool schemas per protocol version", () => {
       defineTool({
         name: "fallback",
         description: "A library without draft-07.",
+        permission: null,
         input: throwsForDraft07,
         run: () => ({}),
       }),
@@ -1906,6 +2008,7 @@ describe("tool schemas per protocol version", () => {
     const tool = defineTool({
       name: "pair07",
       description: "Takes a tuple.",
+      permission: null,
       input: toStandardJsonSchema(v.object({ pair: v.tuple([v.string()]) })),
       jsonSchemaTarget: "draft-07",
       run: () => ({}),

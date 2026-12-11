@@ -203,7 +203,7 @@ describe.skipIf(!live)("promotions module in Postgres", () => {
     await promotion({
       name: "Autumn 10%",
       kind: "percentage",
-      percent: "10",
+      discountBps: 1000,
       automatic: true,
       stackable: true,
     });
@@ -247,20 +247,20 @@ describe.skipIf(!live)("promotions module in Postgres", () => {
     const best = await promotion({
       name: "VIP 20%",
       kind: "percentage",
-      percent: "20",
+      discountBps: 2000,
       priority: 5,
     });
 
     const weaker = await promotion({
       name: "Welcome 5%",
       kind: "percentage",
-      percent: "5",
+      discountBps: 500,
     });
 
     await promotion({
       name: "Auto 1%",
       kind: "percentage",
-      percent: "1",
+      discountBps: 100,
       automatic: true,
       stackable: true,
     });
@@ -330,7 +330,7 @@ describe.skipIf(!live)("promotions module in Postgres", () => {
     const byCategory = await promotion({
       name: "Apparel 50%",
       kind: "percentage",
-      percent: "50",
+      discountBps: 5000,
       scope: "categories",
       targets: [apparel.id],
       automatic: true,
@@ -360,7 +360,7 @@ describe.skipIf(!live)("promotions module in Postgres", () => {
       JSON.stringify({
         name: "Mug only",
         kind: "percentage",
-        percent: "12.5",
+        discountBps: 1250,
         scope: "products",
         targets: [mug.product],
         automatic: true,
@@ -497,7 +497,7 @@ describe.skipIf(!live)("promotions module in Postgres", () => {
     const welcome = await promotion({
       name: "Welcome",
       kind: "percentage",
-      percent: "10",
+      discountBps: 1000,
     });
 
     await codes(welcome, ["MERGE10"]);
@@ -521,7 +521,7 @@ describe.skipIf(!live)("promotions module in Postgres", () => {
     expect(
       await session.hint("better_supabase.upsert_promotion($1, null, $2)", [
         tenant,
-        JSON.stringify({ name: "x", kind: "percentage", percent: "5" }),
+        JSON.stringify({ name: "x", kind: "percentage", discountBps: 500 }),
       ]),
     ).toBe("PROMOTIONS_FORBIDDEN");
     await session.as(owner);
@@ -534,7 +534,7 @@ describe.skipIf(!live)("promotions module in Postgres", () => {
 
     for (const data of [
       { name: "x", kind: "bogus" },
-      { name: "x", kind: "percentage", percent: "150" },
+      { name: "x", kind: "percentage", discountBps: 15_000 },
       { name: "x", kind: "fixed", amount: "100" },
       { name: "x", kind: "fixed", currency: "EUR", amount: "0" },
       { name: "x", kind: "free_shipping", scope: "products" },
@@ -553,7 +553,7 @@ describe.skipIf(!live)("promotions module in Postgres", () => {
     const ended = await promotion({
       name: "Ended",
       kind: "percentage",
-      percent: "5",
+      discountBps: 500,
       endsAt: "2026-01-01T00:00:00Z",
       startsAt: "2025-12-01T00:00:00Z",
     });

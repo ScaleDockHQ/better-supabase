@@ -145,7 +145,7 @@ export function aiChatPagesSql(
 -- pinned, archived (a value or a list of 'true' and 'false'; without archived
 -- the archived chats stay out), search (titles and message text), sort
 -- (lastMessageAt, createdAt, title), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }. Temporary chats never show.
+-- paged, total, totalCap }. Temporary chats never show.
 create or replace function ${fn("page_ai_chats")}(tenant ${id}, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -179,7 +179,7 @@ ${userGrant(`${fn("page_ai_chats")}(${id}, jsonb)`)}
 -- then the most recently changed. filters is { pinned, archived (a value or a
 -- list of 'true' and 'false'; without archived the archived projects stay
 -- out), search (name), sort (updatedAt, name), direction, facet, count,
--- limit, after, offset, paged, total, totalCap }.
+-- limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_ai_projects")}(tenant ${id}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

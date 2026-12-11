@@ -35,7 +35,7 @@ const EVENTS: BlockSqlEvents<SecurityEventsEvents> = {
 
 const NAMES: BlockSqlNames = {
   events: EVENTS,
-  options: ["retention"],
+  options: ["appWideStreams", "retention"],
   tables: {
     streams: {
       name: "ssf_streams",
@@ -171,6 +171,7 @@ function build(ctx: BlockSqlContext): string {
     ownsStreams ? `${alias}.${c("status")}` : `${alias}.${c("status")}::text`;
 
   const oldestFirst = has("createdAt") ? c("createdAt") : c("id");
+  const appWide = ctx.flag("appWideStreams", false);
 
   const line = (
     logical: string,
@@ -334,7 +335,14 @@ as $$
 declare
   v_row ${t};
   v_endpoint uuid;
-begin${guard}
+begin${guard}${
+    appWide
+      ? ""
+      : `
+  if create_ssf_stream.tenant is null then
+    ${fail("SSF_TENANT_REQUIRED", "a stream needs a tenant; set blocks['security-events'].options.appWideStreams for streams that get every tenant's events", "22023")}
+  end if;`
+  }
   insert into ${t} (${streamWritten.map(([logical]) => c(logical)).join(", ")})
   values (${streamWritten
     .map(([, value], index) => {
@@ -504,8 +512,7 @@ end;
 $$;
 ${serviceGrant(`${fn("set_ssf_stream_status")}(uuid, text, text)`)}
 
--- The streams an event of event_type goes to: streams of the tenant and
--- app-wide streams (no tenant) that deliver it and aren't disabled.
+-- The streams an event of event_type goes to: streams of the tenant${appWide ? " and\n-- app-wide streams (no tenant)" : ""} that deliver it and aren't disabled.
 create or replace function ${fn("ssf_streams_for_event")}(tenant text, event_type text)
 returns jsonb
 language plpgsql
@@ -519,7 +526,7 @@ begin${guard}
     from ${t} s
     where s.${c("status")} <> 'disabled'
       and ssf_streams_for_event.event_type = any (s.${c("eventsDelivered")})
-      and (s.${c("tenant")} is null or s.${c("tenant")} = ssf_streams_for_event.tenant)
+      and ${appWide ? `(s.${c("tenant")} is null or s.${c("tenant")} = ssf_streams_for_event.tenant)` : `s.${c("tenant")} = ssf_streams_for_event.tenant`}
   ), '[]'::jsonb);
 end;
 $$;
@@ -698,8 +705,20 @@ export const SHARED_SIGNALS: BlockSqlDefinition = {
   requires: [],
   integrates: ["webhooks", "outbox", "audit"],
   target: "schema",
-  version: 1,
+  version: 2,
   names: NAMES,
   contract,
+  upgrades: [
+    {
+      from: 1,
+      description:
+        "A stream needs a tenant unless blocks['security-events'].options.appWideStreams is set, and ssf_streams_for_event no longer sends one tenant's events to streams without a tenant. Without the option, existing streams without a tenant are disabled with a reason, so their receivers see why.",
+      sql: (ctx) =>
+        ctx.flag("appWideStreams", false)
+          ? ""
+          : `update ${ctx.table("streams")} set ${ctx.col("streams", "status")} = 'disabled'${ctx.has("streams", "reason") ? `, ${ctx.col("streams", "reason")} = 'app-wide streams need blocks[''security-events''].options.appWideStreams'` : ""}
+where ${ctx.col("streams", "tenant")} is null and ${ctx.col("streams", "status")} <> 'disabled';`,
+    },
+  ],
   build,
 };

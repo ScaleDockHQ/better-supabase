@@ -11,6 +11,11 @@ import type {
   AuthzVersionCache,
   PermissionRef,
 } from "../core/authorizer.ts";
+import type {
+  DecisionEvent,
+  DecisionSink,
+  ToolTracer,
+} from "../core/decision.ts";
 import type { BetterSupabase } from "../core/define.ts";
 import type { DbError } from "../core/errors.ts";
 import type { OperationTable } from "../core/operations.ts";
@@ -35,20 +40,22 @@ import type {
 import type { ListBudget, ResultBudget } from "./result-budget.ts";
 import type { TableOperations } from "./table-tools.ts";
 
+import {
+  authorizationActorOf,
+  decisionKey,
+  emitDecision,
+} from "../core/decision.ts";
 import { dbError } from "../core/errors.ts";
 import { jsonResponse } from "../core/json.ts";
-import {
-  methodNotAllowed,
-  problemResponse,
-  toProblem,
-} from "../core/problem.ts";
+import { methodNotAllowed, problemResponse } from "../core/problem.ts";
 import { validate } from "../core/standard.ts";
 import { boundedTtlCache } from "../core/ttl-cache.ts";
+import { warnOnce } from "../core/warn-once.ts";
 import { adapterBase } from "../server/adapter-base.ts";
 import { flushEvents } from "../server/adapter.ts";
 import { withExtra } from "../server/extra.ts";
 import { defineResource } from "../server/resource.ts";
-import { guard, settle } from "../server/respond.ts";
+import { guard, settle, undelegatedClient } from "../server/respond.ts";
 import { createServer, extendServer } from "../server/server.ts";
 import { tableJsonDefs } from "../spec/table-json-defs.ts";
 import { schemaTargetFor, toolDialects } from "./dialect.ts";
@@ -57,6 +64,7 @@ import {
   endpointPreflight,
   isMetadataRequest,
   metadataPreflight,
+  originAllowed,
   withCors,
 } from "./http.ts";
 import {
@@ -88,6 +96,7 @@ import {
   LIST_TTL_MS,
   MCP_PROTOCOL_VERSION,
   modernResult,
+  problemResult,
   SUPPORTED_VERSIONS,
   textResult,
 } from "./protocol.ts";
@@ -151,9 +160,10 @@ export interface McpTool<
   readonly meta?: unknown;
   /**
    * Checked by the authorizer on every call; callers it denies don't see the
-   * tool.
+   * tool. Required: `null` is an explicit decision that the tool is public, and
+   * `createMcp` refuses a tool without the key.
    */
-  readonly permission?: unknown;
+  readonly permission: unknown;
   /**
    * What the authorizer sees as `context.enforcement` on a call: `rls` when
    * `run` writes only through `ctx.db`, `definer` when it calls a `security
@@ -225,9 +235,10 @@ export interface ToolDefinition<
   /**
    * Checked by the authorizer after the arguments are validated, with the tool
    * as the resource (`mcp_tool`). `tools/list` hides the tool from callers it
-   * denies.
+   * denies. Required: `null` marks a tool every caller may run, as an explicit
+   * decision. A provider's `mcp.tool.<name>` operation still wins.
    */
-  readonly permission?: Ref;
+  readonly permission: Ref | null;
   /**
    * What the authorizer sees as `context.enforcement` on a call: `rls` when
    * `run` writes only through `ctx.db`, `definer` when it calls a `security
@@ -354,7 +365,10 @@ export interface McpOptions<
   readonly advertisedScopes?: readonly string[];
   /**
    * Scopes a delegated token (an OAuth client or an `act` chain) needs to call
-   * the server at all. A missing one answers 403 `insufficient_scope`.
+   * the server at all. A missing one answers 403 `insufficient_scope`. Without
+   * it, an OAuth client whose token delegates no scope beyond identity scopes
+   * (`openid`, `email`) is refused, since an actor with no delegation is denied
+   * everything; set `requiredScopes: []` to let such a client in.
    */
   readonly requiredScopes?: readonly string[];
   /**
@@ -374,14 +388,17 @@ export interface McpOptions<
    */
   readonly cookies?: boolean;
   /**
-   * Origins allowed to call the server (DNS rebinding protection). Defaults to
-   * any.
+   * Origins besides the server's own that may call it, such as a browser MCP
+   * client's (`https://inspector.example`). A request with an `Origin` header
+   * that is neither the server's origin (from `resource`, else the request URL)
+   * nor listed here answers 403 (DNS rebinding protection). Requests without
+   * `Origin`, from non-browser clients, pass.
    */
   readonly allowedOrigins?: readonly string[];
   /**
-   * Answers CORS preflights and adds `Access-Control-*` headers, so browser MCP
-   * clients can call the server. The allowed origin is `allowedOrigins` when
-   * set, any origin otherwise. Defaults to true.
+   * Answers CORS preflights and adds `Access-Control-*` headers for the origins
+   * in `allowedOrigins`, so those browser MCP clients can call the server. No
+   * other origin gets CORS headers. Defaults to true.
    */
   readonly cors?: boolean;
   /**
@@ -418,6 +435,17 @@ export interface McpOptions<
     tool: ToolRef,
     args: unknown,
   ) => ToolDecision | Promise<ToolDecision>;
+  /**
+   * Receives a decision event for every `tools/call`: the principal, the actor
+   * (an OAuth client or agent from the token), the permission, the outcome and
+   * the reason. It only observes; a throw is dropped.
+   */
+  readonly onDecision?: DecisionSink;
+  /**
+   * Wraps every tool call, such as `traceToolCalls()` from
+   * `better-supabase/otel` for an `execute_tool <name>` span.
+   */
+  readonly traceTool?: ToolTracer;
   /**
    * Whether the caller sees a tool in `tools/list`. A hidden tool is called
    * like an unknown one. Lists are cached per token (`cacheScope: 'private'`).
@@ -535,9 +563,7 @@ export function defineTool<
     },
     ...(definition.input ? { input: definition.input } : {}),
     ...(definition.meta === undefined ? {} : { meta: definition.meta }),
-    ...(definition.permission === undefined
-      ? {}
-      : { permission: definition.permission }),
+    permission: definition.permission,
     ...(definition.enforcement === undefined
       ? {}
       : { enforcement: definition.enforcement }),
@@ -590,6 +616,13 @@ export function createMcp<
     );
   }
 
+  if (options.resource !== undefined && options.auth?.audience === undefined) {
+    warnOnce(
+      "mcp-audience",
+      "createMcp: `resource` is set but `auth.audience` is left at `authenticated`, so any Supabase user token is accepted, not only one issued for this server. Set auth.audience to the resource your tokens name.",
+    );
+  }
+
   const server = createServer(betterSupabase, options);
   const { expose } = adapterBase(server, options);
 
@@ -634,7 +667,53 @@ export function createMcp<
   };
 
   const failure = (error: DbError): ToolResult =>
-    textResult(toProblem(error, { expose }), true);
+    problemResult(error, { expose });
+
+  /** Sends one decision about a call to `onDecision`. */
+  const decide = (
+    ctx: ToolContext<M, F, E, C, P, B>,
+    tool: string,
+    permission: unknown,
+    outcome: DecisionEvent["outcome"],
+    reason?: string,
+  ): void => {
+    if (options.onDecision === undefined) {
+      return;
+    }
+
+    const context = contextOf(ctx.db);
+    const key = decisionKey(server.authorizer, permission);
+
+    emitDecision(options.onDecision, {
+      principal: context?.actor?.id,
+      actor: authorizationActorOf(context?.claims),
+      permission: key,
+      outcome,
+      ...(reason === undefined ? {} : { reason }),
+      tool,
+      ...(typeof context?.requestId === "string"
+        ? { requestId: context.requestId }
+        : {}),
+    });
+  };
+
+  /** The decision a call's error stands for; a later failure was granted. */
+  const outcomeOf = (
+    error: DbError | undefined,
+  ): readonly [DecisionEvent["outcome"], string | undefined] => {
+    if (error?.kind !== "forbidden") {
+      return ["granted", undefined];
+    }
+
+    return [
+      error.code === "APPROVAL_REQUIRED" ? "approval-required" : "denied",
+      error.message,
+    ];
+  };
+
+  /** Runs a call inside `traceTool` when it is set. */
+  const traced = <T>(name: string, run: () => Promise<T>): Promise<T> =>
+    options.traceTool === undefined ? run() : options.traceTool({ name }, run);
 
   const refused = async (
     tool: ToolRef,
@@ -699,8 +778,11 @@ export function createMcp<
 
     for (const { info, operation } of tableTools(resource, defs, budget)) {
       const ref: ToolRef = { info, meta: meta?.[operation] };
+      const permission: unknown = resource.plan.permissions[operation];
+
       register({
         ...ref,
+        ...(permission === undefined ? {} : { permission }),
         infoFor: toolDialects(info),
         async call(args, ctx) {
           // SAFETY: resource tools declare an object input schema, and the
@@ -709,13 +791,32 @@ export function createMcp<
           const refusal = await refused(ref, input, ctx);
 
           if (refusal) {
+            decide(ctx, info.name, permission, "denied", refusal.refusal);
+
             return refusal;
           }
 
           const id = resource.keyParam ? input[resource.keyParam] : undefined;
+          let error: DbError | undefined;
+
+          const failed = (cause: DbError): ToolResult => {
+            error = cause;
+
+            return failure(cause);
+          };
 
           if (operation === "list") {
-            return listWithin(resource, ctx.db, input, budget, failure);
+            const page = await listWithin(
+              resource,
+              ctx.db,
+              input,
+              budget,
+              failed,
+            );
+
+            decide(ctx, info.name, permission, ...outcomeOf(error));
+
+            return page;
           }
 
           const result = await resource.execute(ctx.db, operation, {
@@ -723,6 +824,13 @@ export function createMcp<
             query: input,
             data: operation === "update" ? input["patch"] : input,
           });
+
+          decide(
+            ctx,
+            info.name,
+            permission,
+            ...outcomeOf(result.ok ? undefined : result.error),
+          );
 
           if (!result.ok) {
             return failure(result.error);
@@ -737,13 +845,21 @@ export function createMcp<
   }
 
   const addTool = (declared: McpTool<M, F, E, C, P, B>): void => {
-    const permission = toolPermission(
+    const resolved = toolPermission(
       options.operations,
       declared.info.name,
       declared.permission,
       declared.operation,
     );
 
+    if (resolved === undefined) {
+      throw new TypeError(
+        `createMcp: tool "${declared.info.name}" has no permission. Set permission, or permission: null for a tool every caller may run.`,
+      );
+    }
+
+    // `null` is the explicit decision that the tool is public.
+    const permission = resolved ?? undefined;
     const tool = { ...declared, permission };
     const ref: ToolRef = { info: tool.info, meta: tool.meta };
     register({
@@ -766,14 +882,20 @@ export function createMcp<
         const checked = await checkTool(server.authorizer, tool, value, ctx.db);
 
         if (!checked.ok) {
+          decide(ctx, tool.info.name, permission, ...outcomeOf(checked.error));
+
           return failure(checked.error);
         }
 
         const refusal = await refused(ref, value, ctx);
 
         if (refusal) {
+          decide(ctx, tool.info.name, permission, "denied", refusal.refusal);
+
           return refusal;
         }
+
+        decide(ctx, tool.info.name, permission, "granted");
 
         // SAFETY: value passed the tool's input schema above, so it has the
         // tool's input type.
@@ -907,7 +1029,7 @@ export function createMcp<
         return failure(dbError("not_found", `Unknown tool "${name}"`));
       }
 
-      return await entry.call(args, ctx);
+      return await traced(entry.info.name, () => entry.call(args, ctx));
     } catch (cause) {
       return failure(
         dbError(
@@ -1073,25 +1195,19 @@ export function createMcp<
     return undefined;
   };
 
-  const cors = options.cors ?? true;
+  const { cors = true, allowedOrigins = [] } = options;
 
   const endpoint = async (request: Request): Promise<Response> => {
     const response = await answer(request);
     flushEvents(server, options.waitUntil);
 
-    return cors
-      ? withCors(response, request, options.allowedOrigins)
-      : response;
+    return cors ? withCors(response, request, allowedOrigins) : response;
   };
 
   const answer = async (request: Request): Promise<Response> => {
-    const origin = request.headers.get("origin");
-
-    if (
-      origin &&
-      options.allowedOrigins &&
-      !options.allowedOrigins.includes(origin)
-    ) {
+    // The own origin comes from `resource`, else the request URL, which
+    // `allowedHosts` keeps from following a rebinding `Host`.
+    if (!originAllowed(request, urls.resource(request), allowedOrigins)) {
       return rpcError(null, INVALID_REQUEST, "Origin not allowed", 403);
     }
 
@@ -1103,7 +1219,7 @@ export function createMcp<
     }
 
     if (request.method === "OPTIONS" && cors) {
-      return endpointPreflight(request, options.allowedOrigins);
+      return endpointPreflight(request, allowedOrigins);
     }
 
     if (request.method !== "POST") {
@@ -1135,6 +1251,15 @@ export function createMcp<
 
     if (roleDenied) {
       return refuse(request, roleDenied);
+    }
+
+    const undelegated =
+      options.requiredScopes === undefined
+        ? undelegatedClient(ctx.auth, scopes)
+        : undefined;
+
+    if (undelegated) {
+      return refuse(request, undelegated);
     }
 
     let message: unknown;

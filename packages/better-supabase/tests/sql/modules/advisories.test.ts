@@ -30,6 +30,28 @@ describe("advisories module", () => {
     );
   });
 
+  it("keeps an immutable revision per publication", () => {
+    const sql = sqlOf();
+
+    expect(sql).toContain(`"better_supabase"."advisory_revisions"`);
+    expect(sql).toMatch(
+      /insert into "better_supabase"\."advisory_revisions"[^;]+v_revision/u,
+    );
+    expect(sql).toContain("ADVISORY_REVISION_IMMUTABLE");
+    expect(sql).toContain(
+      `"get_published_advisory"(tenant uuid, tracking_id text, revision integer default null)`,
+    );
+  });
+
+  it("refuses affected without an action statement and versions the VEX document", () => {
+    const sql = sqlOf();
+
+    expect(sql).toContain(
+      "affected needs an action_statement: what users should do about it",
+    );
+    expect(sql).toMatch(/vex_version" = y\."vex_version" \+ 1/u);
+  });
+
   it("registers the permission keys and the enrichment functions", () => {
     const sql = sqlOf();
 

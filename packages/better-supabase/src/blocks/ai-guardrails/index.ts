@@ -14,6 +14,7 @@ export {
   type GuardrailPolicy,
   type GuardrailPolicyConfig,
   type GuardrailReason,
+  type GuardrailReasonCode,
   type GuardrailStage,
   type GuardrailVerdict,
   type PiiAction,
@@ -21,6 +22,14 @@ export {
   evaluateGuardrails,
   guardText,
 } from "./ai-guardrails.ts";
+
+export { unavailableVerdict } from "./unavailable.ts";
+
+export {
+  GUARDRAIL_OUTCOMES,
+  GUARDRAIL_STAGES,
+  INJECTION_STAGES,
+} from "./vocabulary.ts";
 
 export {
   type DenyTopic,

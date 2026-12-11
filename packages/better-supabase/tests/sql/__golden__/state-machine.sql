@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
--- @bsb-block state-machine@3 managed
--- @bsb-hash sha256:037d37c6bb41c3c84baca1484fe03193c697b9b257842a56ca7204c4cebeba85
+-- @bsb-block state-machine@4 managed
+-- @bsb-hash sha256:f8229cd4e8af5fe8706613c64c6b429d34f6c9e2aebf87e88ac85d2ef148a035
 -- Allowed status transitions as the caller, a history row and a status.changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15,13 +15,13 @@ create table "better_supabase"."status_history" (
   "to_status" text not null,
   "actor_id" uuid,
   "actor_name" text,
-  "actor_email" text,
+  "actor_email" text constraint "bsb_status_history_actor_email_lower" check ("actor_email" = lower("actor_email")),
   "ip_address" inet,
   "user_agent" text,
   "reason" text,
   "created_at" timestamptz not null default now()
 );
-create index status_history_subject_idx on "better_supabase"."status_history" ("subject_type", "subject_id", "created_at" desc);
+create index status_history_subject_idx on "better_supabase"."status_history" ("subject_type", "subject_id", "created_at" desc, "id" desc);
 alter table "better_supabase"."status_history" enable row level security;
 revoke all on "better_supabase"."status_history" from public, anon, authenticated;
 grant select on "better_supabase"."status_history" to authenticated;
@@ -233,8 +233,11 @@ $$;
 revoke execute on function "better_supabase"."status_state"(text, text) from public, anon;
 grant execute on function "better_supabase"."status_state"(text, text) to authenticated, service_role;
 
--- The record's status changes, newest first, as the caller.
-create or replace function "better_supabase"."list_status_history"(subject_type text, subject_id text, before timestamptz default null, max_rows integer default 50)
+-- The record's status changes, newest first, as the caller. before and
+-- before_id (the last change's createdAt and id) page back; changes that
+-- share a time order by id as text in byte order, which is uuid order.
+
+create or replace function "better_supabase"."list_status_history"(subject_type text, subject_id text, before timestamptz default null, before_id text default null, max_rows integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -245,8 +248,8 @@ begin
   raise exception 'unknown subject' using errcode = '22023', hint = 'STATE_MACHINE_UNKNOWN';
 end;
 $$;
-revoke execute on function "better_supabase"."list_status_history"(text, text, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_status_history"(text, text, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_status_history"(text, text, timestamptz, text, integer) from public, anon;
+grant execute on function "better_supabase"."list_status_history"(text, text, timestamptz, text, integer) to authenticated, service_role;
 
 -- The record's stages timeline in display order, as the caller; empty for a
 -- machine without stages: true.
@@ -321,24 +324,28 @@ create policy bsb_tenant_scope_delete on "better_supabase"."subject_lifecycles" 
 create index "status_history_tenant_idx" on "better_supabase"."status_history" ("tenant_id");
 create index "status_stages_tenant_idx" on "better_supabase"."status_stages" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."subject_lifecycles"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block-data state-machine
--- @bsb-hash sha256:eed0cde016d3acd0ea24fb6d8c5faf9cfd3417857dd07b02e0b4266dfa97fe1c
+-- @bsb-hash sha256:6a739ebd54286bfe8dd78f48fb60633073d08ecc19bc98b86e84e5a1465c45dd
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('state-machine', 3, 'managed')
+values ('state-machine', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
--- @bsb-block state-machine@3 managed
--- @bsb-hash sha256:e67ad373d5625fcc9159c671b0983f74e79ba0dac951891cc7277d82efeee044
+-- @bsb-block state-machine@4 managed
+-- @bsb-hash sha256:51c3c9f5983c8785d92ee1943401febdcf743b97a38d5b1f5d2dc3954b63c73e
 -- Allowed status transitions as the caller, a history row and a status.changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -352,7 +359,7 @@ create table "better_supabase"."status_history" (
   "to_status" text not null,
   "actor_id" uuid,
   "actor_name" text,
-  "actor_email" text,
+  "actor_email" text constraint "bsb_status_history_actor_email_lower" check ("actor_email" = lower("actor_email")),
   "ip_address" inet,
   "user_agent" text,
   "reason" text,
@@ -374,7 +381,7 @@ end;
 $$;
 revoke execute on function better_supabase.bsb_record_visible(text, text, text) from public, anon;
 grant execute on function better_supabase.bsb_record_visible(text, text, text) to authenticated, service_role;
-create index status_history_subject_idx on "better_supabase"."status_history" ("subject_type", "subject_id", "created_at" desc);
+create index status_history_subject_idx on "better_supabase"."status_history" ("subject_type", "subject_id", "created_at" desc, "id" desc);
 alter table "better_supabase"."status_history" enable row level security;
 revoke all on "better_supabase"."status_history" from public, anon, authenticated;
 grant select on "better_supabase"."status_history" to authenticated;
@@ -450,7 +457,7 @@ begin
     -- imported history row stands for how it got there, and no event fires.
     if better_supabase.import_run() is not null and new."status" is not null then
       insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
-        values (new."tenant_id", 'warranty_claim', new."id"::text, null::text, new."status"::text, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), 'imported', nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+        values (new."tenant_id", 'warranty_claim', new."id"::text, null::text, new."status"::text, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), 'imported', nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
     end if;
     
     
@@ -468,7 +475,7 @@ begin
     raise exception 'that status change is not allowed' using errcode = '22023', hint = 'STATE_TRANSITION_INVALID';
   end if;
   insert into "better_supabase"."status_history" ("tenant_id", "subject_type", "subject_id", "from_status", "to_status", "actor_id", "reason", "actor_name", "actor_email", "ip_address", "user_agent")
-        values (new."tenant_id", 'warranty_claim', new."id"::text, old."status"::text, new."status"::text, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
+        values (new."tenant_id", 'warranty_claim', new."id"::text, old."status"::text, new."status"::text, coalesce(auth.uid(), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'id', '')::uuid), nullif(current_setting('better_supabase.transition_reason', true), ''), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'name', ''), lower(nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'email', '')), nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'ip', '')::inet, nullif(nullif(current_setting('better_supabase.transition_actor', true), '')::jsonb ->> 'userAgent', ''));
   
   perform "better_supabase".emit_event('status.changed', jsonb_build_object('organizationId', new."tenant_id"::text, 'subjectType', 'warranty_claim', 'subjectId', new."id"::text, 'from', old."status"::text, 'to', new."status"::text, 'reason', nullif(current_setting('better_supabase.transition_reason', true), '')), 'statuses/warranty_claim/' || new."id"::text, (new."tenant_id"::text)::text, null, 'better-supabase/state-machine');
   return new;
@@ -690,8 +697,11 @@ $$;
 revoke execute on function "better_supabase"."status_state"(text, text) from public, anon;
 grant execute on function "better_supabase"."status_state"(text, text) to authenticated, service_role;
 
--- The record's status changes, newest first, as the caller.
-create or replace function "better_supabase"."list_status_history"(subject_type text, subject_id text, before timestamptz default null, max_rows integer default 50)
+-- The record's status changes, newest first, as the caller. before and
+-- before_id (the last change's createdAt and id) page back; changes that
+-- share a time order by id as text in byte order, which is uuid order.
+
+create or replace function "better_supabase"."list_status_history"(subject_type text, subject_id text, before timestamptz default null, before_id text default null, max_rows integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -707,13 +717,13 @@ begin
       return coalesce((
         select jsonb_agg(jsonb_build_object('id', r.id, 'from', r.from_status, 'to', r.to_status,
           'actorId', r.actor, 'actorName', r."actorName", 'actorEmail', r."actorEmail", 'ip', r.ip, 'userAgent', r."userAgent",
-          'reason', r.reason, 'createdAt', r.created_at) order by r.created_at desc, r.id desc)
+          'reason', r.reason, 'createdAt', r.created_at) order by r.created_at desc, r.id collate "C" desc)
         from (select h."id"::text as id, h."from_status" as from_status, h."to_status" as to_status,
           h."actor_id"::text as actor, h."actor_name"::text as "actorName", h."actor_email"::text as "actorEmail", regexp_replace(h."ip_address"::text, '/(32|128)$', '') as "ip", h."user_agent"::text as "userAgent", h."reason" as reason, h."created_at" as created_at
         from "better_supabase"."status_history" h
         where h."subject_type" = 'warranty_claim'
           and h."subject_id" = list_status_history.subject_id
-          and (list_status_history.before is null or h."created_at" < list_status_history.before)
+          and (list_status_history.before is null or (h."created_at", h."id"::text collate "C") < (list_status_history.before, coalesce(list_status_history.before_id, '')))
         order by h."created_at" desc, h."id" desc
         limit least(greatest(coalesce(list_status_history.max_rows, 50), 1), 500)) r
       ), '[]'::jsonb);
@@ -722,8 +732,8 @@ begin
   end case;
 end;
 $$;
-revoke execute on function "better_supabase"."list_status_history"(text, text, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_status_history"(text, text, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_status_history"(text, text, timestamptz, text, integer) from public, anon;
+grant execute on function "better_supabase"."list_status_history"(text, text, timestamptz, text, integer) to authenticated, service_role;
 
 -- The record's stages timeline in display order, as the caller; empty for a
 -- machine without stages: true.
@@ -815,24 +825,28 @@ create policy bsb_tenant_scope_delete on "better_supabase"."subject_lifecycles" 
 create index "status_history_tenant_idx" on "better_supabase"."status_history" ("tenant_id");
 create index "status_stages_tenant_idx" on "better_supabase"."status_stages" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."subject_lifecycles"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block-data state-machine
--- @bsb-hash sha256:eed0cde016d3acd0ea24fb6d8c5faf9cfd3417857dd07b02e0b4266dfa97fe1c
+-- @bsb-hash sha256:6a739ebd54286bfe8dd78f48fb60633073d08ecc19bc98b86e84e5a1465c45dd
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('state-machine', 3, 'managed')
+values ('state-machine', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
--- @bsb-block state-machine@3 managed
--- @bsb-hash sha256:5306548d0d4085308f0f4c9aafbf4a2c8062fa75195a3eff1004d41c12175828
+-- @bsb-block state-machine@4 managed
+-- @bsb-hash sha256:17092cab14e975e6894449e3cc5fefa8b2f9274e77fc3ca5b06953b9a02acd1e
 -- Allowed status transitions as the caller, a history row and a status.changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -851,13 +865,13 @@ create table "app_private"."status_history" (
   "to_status" text not null,
   "actor_id" uuid,
   "actor_name" text,
-  "actor_email" text,
+  "actor_email" text constraint "bsb_status_history_actor_email_lower" check ("actor_email" = lower("actor_email")),
   "ip_address" inet,
   "user_agent" text,
   "reason" text,
   "created_at" timestamptz not null default now()
 );
-create index status_history_subject_idx on "app_private"."status_history" ("subject_type", "subject_id", "created_at" desc);
+create index status_history_subject_idx on "app_private"."status_history" ("subject_type", "subject_id", "created_at" desc, "id" desc);
 alter table "app_private"."status_history" enable row level security;
 revoke all on "app_private"."status_history" from public, anon, authenticated;
 grant select on "app_private"."status_history" to authenticated;
@@ -1069,8 +1083,11 @@ $$;
 revoke execute on function "app_private"."status_state"(text, text) from public, anon;
 grant execute on function "app_private"."status_state"(text, text) to authenticated, service_role;
 
--- The record's status changes, newest first, as the caller.
-create or replace function "app_private"."list_status_history"(subject_type text, subject_id text, before timestamptz default null, max_rows integer default 50)
+-- The record's status changes, newest first, as the caller. before and
+-- before_id (the last change's createdAt and id) page back; changes that
+-- share a time order by id as text in byte order, which is uuid order.
+
+create or replace function "app_private"."list_status_history"(subject_type text, subject_id text, before timestamptz default null, before_id text default null, max_rows integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -1081,8 +1098,8 @@ begin
   raise exception 'unknown subject' using errcode = '22023', hint = 'STATE_MACHINE_UNKNOWN';
 end;
 $$;
-revoke execute on function "app_private"."list_status_history"(text, text, timestamptz, integer) from public, anon;
-grant execute on function "app_private"."list_status_history"(text, text, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "app_private"."list_status_history"(text, text, timestamptz, text, integer) from public, anon;
+grant execute on function "app_private"."list_status_history"(text, text, timestamptz, text, integer) to authenticated, service_role;
 
 -- The record's stages timeline in display order, as the caller; empty for a
 -- machine without stages: true.
@@ -1157,24 +1174,28 @@ create policy bsb_tenant_scope_delete on "app_private"."subject_lifecycles" as r
 create index "status_history_tenant_idx" on "app_private"."status_history" ("tenant_id");
 create index "status_stages_tenant_idx" on "app_private"."status_stages" ("tenant_id");
 
+create trigger bsb_updated_at before update on "app_private"."subject_lifecycles"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block-data state-machine
--- @bsb-hash sha256:eed0cde016d3acd0ea24fb6d8c5faf9cfd3417857dd07b02e0b4266dfa97fe1c
+-- @bsb-hash sha256:6a739ebd54286bfe8dd78f48fb60633073d08ecc19bc98b86e84e5a1465c45dd
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('state-machine', 3, 'managed')
+values ('state-machine', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
--- @bsb-block state-machine@3 managed
--- @bsb-hash sha256:0bf52d2293740b5cbbce6fc89cf6c6f241f671e39c363a3e31384447ada5f448
+-- @bsb-block state-machine@4 managed
+-- @bsb-hash sha256:ebe10c755d5c4e619bb512a8fceeb1fd1c6bc7b07e45e96935c68948107dadfb
 -- Allowed status transitions as the caller, a history row and a status.changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1188,13 +1209,13 @@ create table "better_supabase"."status_history" (
   "to_status" text not null,
   "actor_id" uuid,
   "actor_name" text,
-  "actor_email" text,
+  "actor_email" text constraint "bsb_status_history_actor_email_lower" check ("actor_email" = lower("actor_email")),
   "ip_address" inet,
   "user_agent" text,
   "reason" text,
   "created_at" timestamptz not null default now()
 );
-create index status_history_subject_idx on "better_supabase"."status_history" ("subject_type", "subject_id", "created_at" desc);
+create index status_history_subject_idx on "better_supabase"."status_history" ("subject_type", "subject_id", "created_at" desc, "id" desc);
 alter table "better_supabase"."status_history" enable row level security;
 revoke all on "better_supabase"."status_history" from public, anon, authenticated;
 grant select on "better_supabase"."status_history" to authenticated;
@@ -1406,8 +1427,11 @@ $$;
 revoke execute on function "better_supabase"."status_state"(text, text) from public, anon;
 grant execute on function "better_supabase"."status_state"(text, text) to authenticated, service_role;
 
--- The record's status changes, newest first, as the caller.
-create or replace function "better_supabase"."list_status_history"(subject_type text, subject_id text, before timestamptz default null, max_rows integer default 50)
+-- The record's status changes, newest first, as the caller. before and
+-- before_id (the last change's createdAt and id) page back; changes that
+-- share a time order by id as text in byte order, which is uuid order.
+
+create or replace function "better_supabase"."list_status_history"(subject_type text, subject_id text, before timestamptz default null, before_id text default null, max_rows integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -1418,8 +1442,8 @@ begin
   raise exception 'unknown subject' using errcode = '22023', hint = 'STATE_MACHINE_UNKNOWN';
 end;
 $$;
-revoke execute on function "better_supabase"."list_status_history"(text, text, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_status_history"(text, text, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_status_history"(text, text, timestamptz, text, integer) from public, anon;
+grant execute on function "better_supabase"."list_status_history"(text, text, timestamptz, text, integer) to authenticated, service_role;
 
 -- The record's stages timeline in display order, as the caller; empty for a
 -- machine without stages: true.
@@ -1494,6 +1518,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."subject_lifecycles" 
 create index "status_history_tenant_idx" on "better_supabase"."status_history" ("tenant_id");
 create index "status_stages_tenant_idx" on "better_supabase"."status_stages" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."subject_lifecycles"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.state-machine.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -1544,15 +1572,15 @@ as $$ select "better_supabase"."status_state"($1, $2) $$;
 revoke execute on function "api"."status_state"(text, text) from public, anon;
 grant execute on function "api"."status_state"(text, text) to authenticated, service_role;
 
-create or replace function "api"."list_status_history"(subject_type text, subject_id text, before timestamptz default null, max_rows integer default 50)
+create or replace function "api"."list_status_history"(subject_type text, subject_id text, before timestamptz default null, before_id text default null, max_rows integer default 50)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."list_status_history"($1, $2, $3, $4) $$;
-revoke execute on function "api"."list_status_history"(text, text, timestamptz, integer) from public, anon;
-grant execute on function "api"."list_status_history"(text, text, timestamptz, integer) to authenticated, service_role;
+as $$ select "better_supabase"."list_status_history"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."list_status_history"(text, text, timestamptz, text, integer) from public, anon;
+grant execute on function "api"."list_status_history"(text, text, timestamptz, text, integer) to authenticated, service_role;
 
 create or replace function "api"."list_status_stages"(subject_type text, subject_id text)
 returns jsonb
@@ -1567,21 +1595,21 @@ grant execute on function "api"."list_status_stages"(text, text) to authenticate
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block-data state-machine
--- @bsb-hash sha256:eed0cde016d3acd0ea24fb6d8c5faf9cfd3417857dd07b02e0b4266dfa97fe1c
+-- @bsb-hash sha256:6a739ebd54286bfe8dd78f48fb60633073d08ecc19bc98b86e84e5a1465c45dd
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('state-machine', 3, 'managed')
+values ('state-machine', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
--- @bsb-block state-machine@3 managed
--- @bsb-hash sha256:236252992487a4a0eb142b29b0dbcb8bca0fe96548181dd834efed8bf15af945
+-- @bsb-block state-machine@4 managed
+-- @bsb-hash sha256:077d7545101ff7913a373ea4f814169134a9f254e02fb117cb51bf0cfb23f81f
 -- Allowed status transitions as the caller, a history row and a status.changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1595,12 +1623,12 @@ alter table "better_supabase"."status_history" add column if not exists "from_st
 alter table "better_supabase"."status_history" add column if not exists "to_status" text;
 alter table "better_supabase"."status_history" add column if not exists "actor_id" uuid;
 alter table "better_supabase"."status_history" add column if not exists "actor_name" text;
-alter table "better_supabase"."status_history" add column if not exists "actor_email" text;
+alter table "better_supabase"."status_history" add column if not exists "actor_email" text constraint "bsb_status_history_actor_email_lower" check ("actor_email" = lower("actor_email"));
 alter table "better_supabase"."status_history" add column if not exists "ip_address" inet;
 alter table "better_supabase"."status_history" add column if not exists "user_agent" text;
 alter table "better_supabase"."status_history" add column if not exists "reason" text;
 alter table "better_supabase"."status_history" add column if not exists "created_at" timestamptz not null default now();
-create index if not exists status_history_subject_idx on "better_supabase"."status_history" ("subject_type", "subject_id", "created_at" desc);
+create index if not exists status_history_subject_idx on "better_supabase"."status_history" ("subject_type", "subject_id", "created_at" desc, "id" desc);
 alter table "better_supabase"."status_history" enable row level security;
 grant select on "better_supabase"."status_history" to authenticated;
 grant all on "better_supabase"."status_history" to service_role;
@@ -1806,8 +1834,11 @@ $$;
 revoke execute on function "better_supabase"."status_state"(text, text) from public, anon;
 grant execute on function "better_supabase"."status_state"(text, text) to authenticated, service_role;
 
--- The record's status changes, newest first, as the caller.
-create or replace function "better_supabase"."list_status_history"(subject_type text, subject_id text, before timestamptz default null, max_rows integer default 50)
+-- The record's status changes, newest first, as the caller. before and
+-- before_id (the last change's createdAt and id) page back; changes that
+-- share a time order by id as text in byte order, which is uuid order.
+
+create or replace function "better_supabase"."list_status_history"(subject_type text, subject_id text, before timestamptz default null, before_id text default null, max_rows integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -1818,8 +1849,8 @@ begin
   raise exception 'unknown subject' using errcode = '22023', hint = 'STATE_MACHINE_UNKNOWN';
 end;
 $$;
-revoke execute on function "better_supabase"."list_status_history"(text, text, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_status_history"(text, text, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_status_history"(text, text, timestamptz, text, integer) from public, anon;
+grant execute on function "better_supabase"."list_status_history"(text, text, timestamptz, text, integer) to authenticated, service_role;
 
 -- The record's stages timeline in display order, as the caller; empty for a
 -- machine without stages: true.
@@ -1894,24 +1925,28 @@ create policy bsb_tenant_scope_delete on "better_supabase"."subject_lifecycles" 
 create index if not exists "status_history_tenant_idx" on "better_supabase"."status_history" ("tenant_id");
 create index if not exists "status_stages_tenant_idx" on "better_supabase"."status_stages" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."subject_lifecycles"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block-data state-machine
--- @bsb-hash sha256:eed0cde016d3acd0ea24fb6d8c5faf9cfd3417857dd07b02e0b4266dfa97fe1c
+-- @bsb-hash sha256:6a739ebd54286bfe8dd78f48fb60633073d08ecc19bc98b86e84e5a1465c45dd
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('state-machine', 3, 'managed')
+values ('state-machine', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
--- @bsb-block state-machine@3 managed
--- @bsb-hash sha256:05ba9da8076c6cdfd3338b34307c8e1c132ab25e3126ebf57e1312f5ce6f6802
+-- @bsb-block state-machine@4 managed
+-- @bsb-hash sha256:ad9deaafdc75df82c54b239bc5efc81862d5f64b83a77ccd77612dd432a8e073
 -- Allowed status transitions as the caller, a history row and a status.changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1925,13 +1960,13 @@ create table "better_supabase"."status_history" (
   "to_status" text not null,
   "actor_id" uuid,
   "actor_name" text,
-  "actor_email" text,
+  "actor_email" text constraint "bsb_status_history_actor_email_lower" check ("actor_email" = lower("actor_email")),
   "ip_address" inet,
   "user_agent" text,
   "reason" text,
   "created_at" timestamptz not null default now()
 );
-create index status_history_subject_idx on "better_supabase"."status_history" ("subject_type", "subject_id", "created_at" desc);
+create index status_history_subject_idx on "better_supabase"."status_history" ("subject_type", "subject_id", "created_at" desc, "id" desc);
 alter table "better_supabase"."status_history" enable row level security;
 revoke all on "better_supabase"."status_history" from public, anon, authenticated;
 grant select on "better_supabase"."status_history" to authenticated;
@@ -2143,8 +2178,11 @@ $$;
 revoke execute on function "better_supabase"."status_state"(text, text) from public, anon;
 grant execute on function "better_supabase"."status_state"(text, text) to authenticated, service_role;
 
--- The record's status changes, newest first, as the caller.
-create or replace function "better_supabase"."list_status_history"(subject_type text, subject_id text, before timestamptz default null, max_rows integer default 50)
+-- The record's status changes, newest first, as the caller. before and
+-- before_id (the last change's createdAt and id) page back; changes that
+-- share a time order by id as text in byte order, which is uuid order.
+
+create or replace function "better_supabase"."list_status_history"(subject_type text, subject_id text, before timestamptz default null, before_id text default null, max_rows integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -2155,8 +2193,8 @@ begin
   raise exception 'unknown subject' using errcode = '22023', hint = 'STATE_MACHINE_UNKNOWN';
 end;
 $$;
-revoke execute on function "better_supabase"."list_status_history"(text, text, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_status_history"(text, text, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_status_history"(text, text, timestamptz, text, integer) from public, anon;
+grant execute on function "better_supabase"."list_status_history"(text, text, timestamptz, text, integer) to authenticated, service_role;
 
 -- The record's stages timeline in display order, as the caller; empty for a
 -- machine without stages: true.
@@ -2231,16 +2269,20 @@ create policy bsb_tenant_scope_delete on "better_supabase"."subject_lifecycles" 
 create index "status_history_tenant_idx" on "better_supabase"."status_history" ("org_id");
 create index "status_stages_tenant_idx" on "better_supabase"."status_stages" ("org_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."subject_lifecycles"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_060_state_machine.sql
 -- better-supabase module: state-machine
 -- @bsb-block-data state-machine
--- @bsb-hash sha256:eed0cde016d3acd0ea24fb6d8c5faf9cfd3417857dd07b02e0b4266dfa97fe1c
+-- @bsb-hash sha256:6a739ebd54286bfe8dd78f48fb60633073d08ecc19bc98b86e84e5a1465c45dd
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('state-machine', 3, 'managed')
+values ('state-machine', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

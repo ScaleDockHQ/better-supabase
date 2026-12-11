@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:7b99f08086af073065a6af9d2ab7d3fd5670c24af5ca447f28414b742b5f554e
+-- @bsb-hash sha256:198800a48dacb918627fe5db72a0f47ec3aae1a7fff13abdfceca1a58ded497e
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -69,7 +69,7 @@ create table "better_supabase"."ledger_entries" (
   "effective_at" timestamptz not null default now(),
   "created_at" timestamptz not null default now()
 );
-create index "ledger_entries_account_idx" on "better_supabase"."ledger_entries" ("account_id", "created_at" desc);
+create index "ledger_entries_account_idx" on "better_supabase"."ledger_entries" ("account_id", "created_at" desc, "id" desc);
 create index "ledger_entries_transaction_idx" on "better_supabase"."ledger_entries" ("transaction_id");
 create index "ledger_entries_tenant_idx" on "better_supabase"."ledger_entries" ("tenant_id", "effective_at" desc);
 
@@ -795,8 +795,9 @@ revoke execute on function "better_supabase"."list_ledger_accounts"(uuid, text, 
 grant execute on function "better_supabase"."list_ledger_accounts"(uuid, text, text, text, integer) to authenticated, service_role;
 
 -- An account's entries, newest first, with the transaction each belongs to.
--- before pages back from an entry's created_at.
-create or replace function "better_supabase"."ledger_account_entries"(account_id uuid, before timestamptz default null, page_size integer default 50)
+-- before and before_id (the last entry's created_at and id) page back.
+
+create or replace function "better_supabase"."ledger_account_entries"(account_id uuid, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -821,15 +822,15 @@ begin
     from "better_supabase"."ledger_entries" y
     join "better_supabase"."ledger_transactions" r on r."id" = y."transaction_id"
     where y."account_id" = v_account."id"
-      and (ledger_account_entries.before is null or y."created_at" < ledger_account_entries.before)
+      and (ledger_account_entries.before is null or (y."created_at", y."id") < (ledger_account_entries.before, coalesce(ledger_account_entries.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by y."created_at" desc, y."id" desc
     limit least(greatest(coalesce(ledger_account_entries.page_size, 50), 1), 500)
   ) z;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."ledger_account_entries"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."ledger_account_entries"(uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."ledger_account_entries"(uuid, timestamptz, uuid, integer) from public, anon;
+grant execute on function "better_supabase"."ledger_account_entries"(uuid, timestamptz, uuid, integer) to authenticated, service_role;
 
 -- One transaction with its entries, for a caller who can read one of its
 -- accounts.
@@ -948,6 +949,16 @@ create policy bsb_tenant_scope_delete on "better_supabase"."ledger_holds" as res
 -- don't start with it.
 create index "ledger_holds_tenant_idx" on "better_supabase"."ledger_holds" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."ledger_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ledger_balances"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ledger_holds"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block-data ledger
@@ -965,7 +976,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:9f147024dec90cb89e6d263ee6e711d4fe17b8f15e7723ee2823b881518a76ed
+-- @bsb-hash sha256:ccababb217fec17ca777e87c3ca5fed28241f2fc391c4a3e7e7412ad85488d6b
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1033,7 +1044,7 @@ create table "better_supabase"."ledger_entries" (
   "effective_at" timestamptz not null default now(),
   "created_at" timestamptz not null default now()
 );
-create index "ledger_entries_account_idx" on "better_supabase"."ledger_entries" ("account_id", "created_at" desc);
+create index "ledger_entries_account_idx" on "better_supabase"."ledger_entries" ("account_id", "created_at" desc, "id" desc);
 create index "ledger_entries_transaction_idx" on "better_supabase"."ledger_entries" ("transaction_id");
 create index "ledger_entries_tenant_idx" on "better_supabase"."ledger_entries" ("tenant_id", "effective_at" desc);
 
@@ -1800,8 +1811,9 @@ revoke execute on function "better_supabase"."list_ledger_accounts"(uuid, text, 
 grant execute on function "better_supabase"."list_ledger_accounts"(uuid, text, text, text, integer) to authenticated, service_role;
 
 -- An account's entries, newest first, with the transaction each belongs to.
--- before pages back from an entry's created_at.
-create or replace function "better_supabase"."ledger_account_entries"(account_id uuid, before timestamptz default null, page_size integer default 50)
+-- before and before_id (the last entry's created_at and id) page back.
+
+create or replace function "better_supabase"."ledger_account_entries"(account_id uuid, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -1826,15 +1838,15 @@ begin
     from "better_supabase"."ledger_entries" y
     join "better_supabase"."ledger_transactions" r on r."id" = y."transaction_id"
     where y."account_id" = v_account."id"
-      and (ledger_account_entries.before is null or y."created_at" < ledger_account_entries.before)
+      and (ledger_account_entries.before is null or (y."created_at", y."id") < (ledger_account_entries.before, coalesce(ledger_account_entries.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by y."created_at" desc, y."id" desc
     limit least(greatest(coalesce(ledger_account_entries.page_size, 50), 1), 500)
   ) z;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."ledger_account_entries"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."ledger_account_entries"(uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."ledger_account_entries"(uuid, timestamptz, uuid, integer) from public, anon;
+grant execute on function "better_supabase"."ledger_account_entries"(uuid, timestamptz, uuid, integer) to authenticated, service_role;
 
 -- One transaction with its entries, for a caller who can read one of its
 -- accounts.
@@ -1953,6 +1965,16 @@ create policy bsb_tenant_scope_delete on "better_supabase"."ledger_holds" as res
 -- don't start with it.
 create index "ledger_holds_tenant_idx" on "better_supabase"."ledger_holds" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."ledger_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ledger_balances"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ledger_holds"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.ledger_accounts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"ledger_account","event_prefix":"ledger_account"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.ledger_transactions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"ledger_transaction","event_prefix":"ledger_transaction"}');
@@ -1975,7 +1997,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:748676d84a91c204a326cfdb1fff589a9490bb16ceb52f28488b29aef094036b
+-- @bsb-hash sha256:77bd08eef2e9b6b3fd810214b96b308bbb6bc58a234627ae8a576e250e3b4918
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2048,7 +2070,7 @@ create table "app_private"."ledger_entries" (
   "effective_at" timestamptz not null default now(),
   "created_at" timestamptz not null default now()
 );
-create index "ledger_entries_account_idx" on "app_private"."ledger_entries" ("account_id", "created_at" desc);
+create index "ledger_entries_account_idx" on "app_private"."ledger_entries" ("account_id", "created_at" desc, "id" desc);
 create index "ledger_entries_transaction_idx" on "app_private"."ledger_entries" ("transaction_id");
 create index "ledger_entries_tenant_idx" on "app_private"."ledger_entries" ("tenant_id", "effective_at" desc);
 
@@ -2774,8 +2796,9 @@ revoke execute on function "app_private"."list_ledger_accounts"(uuid, text, text
 grant execute on function "app_private"."list_ledger_accounts"(uuid, text, text, text, integer) to authenticated, service_role;
 
 -- An account's entries, newest first, with the transaction each belongs to.
--- before pages back from an entry's created_at.
-create or replace function "app_private"."ledger_account_entries"(account_id uuid, before timestamptz default null, page_size integer default 50)
+-- before and before_id (the last entry's created_at and id) page back.
+
+create or replace function "app_private"."ledger_account_entries"(account_id uuid, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -2800,15 +2823,15 @@ begin
     from "app_private"."ledger_entries" y
     join "app_private"."ledger_transactions" r on r."id" = y."transaction_id"
     where y."account_id" = v_account."id"
-      and (ledger_account_entries.before is null or y."created_at" < ledger_account_entries.before)
+      and (ledger_account_entries.before is null or (y."created_at", y."id") < (ledger_account_entries.before, coalesce(ledger_account_entries.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by y."created_at" desc, y."id" desc
     limit least(greatest(coalesce(ledger_account_entries.page_size, 50), 1), 500)
   ) z;
   return v_rows;
 end;
 $$;
-revoke execute on function "app_private"."ledger_account_entries"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "app_private"."ledger_account_entries"(uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "app_private"."ledger_account_entries"(uuid, timestamptz, uuid, integer) from public, anon;
+grant execute on function "app_private"."ledger_account_entries"(uuid, timestamptz, uuid, integer) to authenticated, service_role;
 
 -- One transaction with its entries, for a caller who can read one of its
 -- accounts.
@@ -2927,6 +2950,16 @@ create policy bsb_tenant_scope_delete on "app_private"."ledger_holds" as restric
 -- don't start with it.
 create index "ledger_holds_tenant_idx" on "app_private"."ledger_holds" ("tenant_id");
 
+create trigger bsb_updated_at before update on "app_private"."ledger_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."ledger_balances"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."ledger_holds"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block-data ledger
@@ -2944,7 +2977,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:2d7fa3d1e2ec0af3a59a39a2e0916b26adbe5f9118ee24711d5072b361bb9018
+-- @bsb-hash sha256:7f6e6a598f80010537ce32ad8fd96bef70b542f8e525df0afc28acb44325b339
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3012,7 +3045,7 @@ create table "better_supabase"."ledger_entries" (
   "effective_at" timestamptz not null default now(),
   "created_at" timestamptz not null default now()
 );
-create index "ledger_entries_account_idx" on "better_supabase"."ledger_entries" ("account_id", "created_at" desc);
+create index "ledger_entries_account_idx" on "better_supabase"."ledger_entries" ("account_id", "created_at" desc, "id" desc);
 create index "ledger_entries_transaction_idx" on "better_supabase"."ledger_entries" ("transaction_id");
 create index "ledger_entries_tenant_idx" on "better_supabase"."ledger_entries" ("tenant_id", "effective_at" desc);
 
@@ -3738,8 +3771,9 @@ revoke execute on function "better_supabase"."list_ledger_accounts"(uuid, text, 
 grant execute on function "better_supabase"."list_ledger_accounts"(uuid, text, text, text, integer) to authenticated, service_role;
 
 -- An account's entries, newest first, with the transaction each belongs to.
--- before pages back from an entry's created_at.
-create or replace function "better_supabase"."ledger_account_entries"(account_id uuid, before timestamptz default null, page_size integer default 50)
+-- before and before_id (the last entry's created_at and id) page back.
+
+create or replace function "better_supabase"."ledger_account_entries"(account_id uuid, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -3764,15 +3798,15 @@ begin
     from "better_supabase"."ledger_entries" y
     join "better_supabase"."ledger_transactions" r on r."id" = y."transaction_id"
     where y."account_id" = v_account."id"
-      and (ledger_account_entries.before is null or y."created_at" < ledger_account_entries.before)
+      and (ledger_account_entries.before is null or (y."created_at", y."id") < (ledger_account_entries.before, coalesce(ledger_account_entries.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by y."created_at" desc, y."id" desc
     limit least(greatest(coalesce(ledger_account_entries.page_size, 50), 1), 500)
   ) z;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."ledger_account_entries"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."ledger_account_entries"(uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."ledger_account_entries"(uuid, timestamptz, uuid, integer) from public, anon;
+grant execute on function "better_supabase"."ledger_account_entries"(uuid, timestamptz, uuid, integer) to authenticated, service_role;
 
 -- One transaction with its entries, for a caller who can read one of its
 -- accounts.
@@ -3891,6 +3925,16 @@ create policy bsb_tenant_scope_delete on "better_supabase"."ledger_holds" as res
 -- don't start with it.
 create index "ledger_holds_tenant_idx" on "better_supabase"."ledger_holds" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."ledger_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ledger_balances"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ledger_holds"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.ledger.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -3990,15 +4034,15 @@ as $$ select "better_supabase"."list_ledger_accounts"($1, $2, $3, $4, $5) $$;
 revoke execute on function "api"."list_ledger_accounts"(uuid, text, text, text, integer) from public, anon;
 grant execute on function "api"."list_ledger_accounts"(uuid, text, text, text, integer) to authenticated, service_role;
 
-create or replace function "api"."ledger_account_entries"(account_id uuid, before timestamptz default null, page_size integer default 50)
+create or replace function "api"."ledger_account_entries"(account_id uuid, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."ledger_account_entries"($1, $2, $3) $$;
-revoke execute on function "api"."ledger_account_entries"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "api"."ledger_account_entries"(uuid, timestamptz, integer) to authenticated, service_role;
+as $$ select "better_supabase"."ledger_account_entries"($1, $2, $3, $4) $$;
+revoke execute on function "api"."ledger_account_entries"(uuid, timestamptz, uuid, integer) from public, anon;
+grant execute on function "api"."ledger_account_entries"(uuid, timestamptz, uuid, integer) to authenticated, service_role;
 
 create or replace function "api"."get_ledger_transaction"(transaction_id uuid)
 returns jsonb
@@ -4027,7 +4071,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:7f98aac25c997a07a83dd76253d7d315030ed5505537d5eadfafc1a0c5bacdcf
+-- @bsb-hash sha256:069e3d5c2a50e3f7f26c97c064374044ca949606db972591dc56e8c28927874d
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4084,7 +4128,7 @@ alter table "better_supabase"."ledger_entries" add column if not exists "amount"
 alter table "better_supabase"."ledger_entries" add column if not exists "unit" text;
 alter table "better_supabase"."ledger_entries" add column if not exists "effective_at" timestamptz not null default now();
 alter table "better_supabase"."ledger_entries" add column if not exists "created_at" timestamptz not null default now();
-create index if not exists "ledger_entries_account_idx" on "better_supabase"."ledger_entries" ("account_id", "created_at" desc);
+create index if not exists "ledger_entries_account_idx" on "better_supabase"."ledger_entries" ("account_id", "created_at" desc, "id" desc);
 create index if not exists "ledger_entries_transaction_idx" on "better_supabase"."ledger_entries" ("transaction_id");
 create index if not exists "ledger_entries_tenant_idx" on "better_supabase"."ledger_entries" ("tenant_id", "effective_at" desc);
 
@@ -4803,8 +4847,9 @@ revoke execute on function "better_supabase"."list_ledger_accounts"(uuid, text, 
 grant execute on function "better_supabase"."list_ledger_accounts"(uuid, text, text, text, integer) to authenticated, service_role;
 
 -- An account's entries, newest first, with the transaction each belongs to.
--- before pages back from an entry's created_at.
-create or replace function "better_supabase"."ledger_account_entries"(account_id uuid, before timestamptz default null, page_size integer default 50)
+-- before and before_id (the last entry's created_at and id) page back.
+
+create or replace function "better_supabase"."ledger_account_entries"(account_id uuid, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -4829,15 +4874,15 @@ begin
     from "better_supabase"."ledger_entries" y
     join "better_supabase"."ledger_transactions" r on r."id" = y."transaction_id"
     where y."account_id" = v_account."id"
-      and (ledger_account_entries.before is null or y."created_at" < ledger_account_entries.before)
+      and (ledger_account_entries.before is null or (y."created_at", y."id") < (ledger_account_entries.before, coalesce(ledger_account_entries.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by y."created_at" desc, y."id" desc
     limit least(greatest(coalesce(ledger_account_entries.page_size, 50), 1), 500)
   ) z;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."ledger_account_entries"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."ledger_account_entries"(uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."ledger_account_entries"(uuid, timestamptz, uuid, integer) from public, anon;
+grant execute on function "better_supabase"."ledger_account_entries"(uuid, timestamptz, uuid, integer) to authenticated, service_role;
 
 -- One transaction with its entries, for a caller who can read one of its
 -- accounts.
@@ -4956,6 +5001,16 @@ create policy bsb_tenant_scope_delete on "better_supabase"."ledger_holds" as res
 -- don't start with it.
 create index if not exists "ledger_holds_tenant_idx" on "better_supabase"."ledger_holds" ("tenant_id");
 
+create trigger bsb_updated_at before update on "better_supabase"."ledger_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ledger_balances"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ledger_holds"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block-data ledger
@@ -4973,7 +5028,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger
 -- @bsb-block ledger@3 managed
--- @bsb-hash sha256:47436a2ca398de4b3529876c60a313def442d8337ec5e870cf34159303ffb5c7
+-- @bsb-hash sha256:b6cd1d8d8cb9164501ec47a134a953ea8a8a56de7224108153d51510fff3bcdd
 -- Double-entry accounts in a currency or a custom unit, balanced transactions, balances and holds. Credits, stock, leave balances and invoice payments post through it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5041,7 +5096,7 @@ create table "better_supabase"."ledger_entries" (
   "effective_at" timestamptz not null default now(),
   "created_at" timestamptz not null default now()
 );
-create index "ledger_entries_account_idx" on "better_supabase"."ledger_entries" ("account_id", "created_at" desc);
+create index "ledger_entries_account_idx" on "better_supabase"."ledger_entries" ("account_id", "created_at" desc, "id" desc);
 create index "ledger_entries_transaction_idx" on "better_supabase"."ledger_entries" ("transaction_id");
 create index "ledger_entries_tenant_idx" on "better_supabase"."ledger_entries" ("org_id", "effective_at" desc);
 
@@ -5767,8 +5822,9 @@ revoke execute on function "better_supabase"."list_ledger_accounts"(uuid, text, 
 grant execute on function "better_supabase"."list_ledger_accounts"(uuid, text, text, text, integer) to authenticated, service_role;
 
 -- An account's entries, newest first, with the transaction each belongs to.
--- before pages back from an entry's created_at.
-create or replace function "better_supabase"."ledger_account_entries"(account_id uuid, before timestamptz default null, page_size integer default 50)
+-- before and before_id (the last entry's created_at and id) page back.
+
+create or replace function "better_supabase"."ledger_account_entries"(account_id uuid, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -5793,15 +5849,15 @@ begin
     from "better_supabase"."ledger_entries" y
     join "better_supabase"."ledger_transactions" r on r."id" = y."transaction_id"
     where y."account_id" = v_account."id"
-      and (ledger_account_entries.before is null or y."created_at" < ledger_account_entries.before)
+      and (ledger_account_entries.before is null or (y."created_at", y."id") < (ledger_account_entries.before, coalesce(ledger_account_entries.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by y."created_at" desc, y."id" desc
     limit least(greatest(coalesce(ledger_account_entries.page_size, 50), 1), 500)
   ) z;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."ledger_account_entries"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."ledger_account_entries"(uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."ledger_account_entries"(uuid, timestamptz, uuid, integer) from public, anon;
+grant execute on function "better_supabase"."ledger_account_entries"(uuid, timestamptz, uuid, integer) to authenticated, service_role;
 
 -- One transaction with its entries, for a caller who can read one of its
 -- accounts.
@@ -5919,6 +5975,16 @@ create policy bsb_tenant_scope_delete on "better_supabase"."ledger_holds" as res
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "ledger_holds_tenant_idx" on "better_supabase"."ledger_holds" ("org_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."ledger_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ledger_balances"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."ledger_holds"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_080_ledger.sql
 -- better-supabase module: ledger

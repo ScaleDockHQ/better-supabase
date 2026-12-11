@@ -17,6 +17,7 @@ import { withoutAppTablePolicies } from "../policy-cover.ts";
 import { renderSeedDefaults, seedFunctionName } from "../seeds.ts";
 import { applyTenantIndexes } from "../tenant-indexes.ts";
 import { applyTenantScope } from "../tenant-scope.ts";
+import { applyUpdatedAtTriggers } from "../updated-at-triggers.ts";
 import { appTableSet } from "./resolve.ts";
 
 /**
@@ -60,17 +61,21 @@ export function moduleSql(
   ctx: BlockSqlContext,
   layout: BlockSqlLayout,
 ): string {
-  // The tenant indexes run last: they only append `create index` statements,
-  // and they read the policies the actor guards already masked.
-  return applyTenantIndexes(
-    applyActorWriteGuards(
-      applyTenantScope(
-        rangeChecks(
-          `${module.build(ctx, layout)}${seedDefaultsSql(module, ctx)}`,
+  // The tenant indexes run after the actor guards: they only append `create
+  // index` statements, and they read the policies the guards already masked.
+  // The shared updated_at triggers come last and only append triggers.
+  return applyUpdatedAtTriggers(
+    applyTenantIndexes(
+      applyActorWriteGuards(
+        applyTenantScope(
+          rangeChecks(
+            `${module.build(ctx, layout)}${seedDefaultsSql(module, ctx)}`,
+          ),
+          ctx,
         ),
-        ctx,
+        layout,
       ),
-      layout,
+      ctx,
     ),
     ctx,
   );

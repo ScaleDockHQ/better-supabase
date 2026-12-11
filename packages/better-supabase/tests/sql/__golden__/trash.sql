@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_075_trash.sql
 -- better-supabase module: trash
 -- @bsb-block trash@3 managed
--- @bsb-hash sha256:48fb104bc74b899dae251d9b710b6e4b1971a29802d421bdddc843e91c500b26
+-- @bsb-hash sha256:6425ab48b57aebea3e9f2f71295f9b2a83cabf032a2c8d0775b8d882e6cc38d6
 -- Soft delete through each subject's deletedAt column: trash with children in one batch, restore with unique checks, a list per organization, and purge after a retention period, skipped for subjects under a legal hold.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -19,7 +19,7 @@ create table "better_supabase"."trash_items" (
   "purge_at" timestamptz,
   unique ("subject_type", "subject_id")
 );
-create index "trash_items_tenant_idx" on "better_supabase"."trash_items" ("tenant_id", "trashed_at" desc);
+create index "trash_items_tenant_idx" on "better_supabase"."trash_items" ("tenant_id", "trashed_at" desc, "id" desc);
 create index "trash_items_batch_idx" on "better_supabase"."trash_items" ("batch_id");
 alter table "better_supabase"."trash_items" enable row level security;
 revoke all on "better_supabase"."trash_items" from public, anon, authenticated;
@@ -172,7 +172,10 @@ $$;
 revoke execute on function "better_supabase"."restore_trash"(uuid) from public, anon;
 grant execute on function "better_supabase"."restore_trash"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_trash"(tenant uuid, subject_type text default null, page_size integer default 50, before timestamptz default null)
+-- The trashed batches, newest first; before and before_id (the last item's
+-- trashedAt and id) page back.
+
+create or replace function "better_supabase"."list_trash"(tenant uuid, subject_type text default null, page_size integer default 50, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -185,7 +188,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_trash.tenant, 'trash.read'), false)) then
     raise exception 'not allowed to read this organization''s trash' using errcode = '42501', hint = 'TRASH_FORBIDDEN';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', t."id", 'subjectType', t."subject_type", 'subjectId', t."subject_id", 'title', t."title", 'batchId', t."batch_id", 'count', t.n, 'trashedBy', t."trashed_by", 'trashedAt', t."trashed_at", 'purgeAfter', t."purge_at") order by t."trashed_at" desc, t."id"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', t."id", 'subjectType', t."subject_type", 'subjectId', t."subject_id", 'title', t."title", 'batchId', t."batch_id", 'count', t.n, 'trashedBy', t."trashed_by", 'trashedAt', t."trashed_at", 'purgeAfter', t."purge_at") order by t."trashed_at" desc, t."id" desc), '[]'::jsonb)
     into v_rows
   from (
     select x.*, (select count(*) from "better_supabase"."trash_items" b where b."batch_id" = x."batch_id")::integer as n
@@ -193,21 +196,21 @@ begin
     where x."tenant_id" = list_trash.tenant
       and x."depth" = 0
       and (list_trash.subject_type is null or x."subject_type" = list_trash.subject_type)
-      and (list_trash.before is null or x."trashed_at" < list_trash.before)
+      and (list_trash.before is null or (x."trashed_at", x."id") < (list_trash.before, coalesce(list_trash.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
-    order by x."trashed_at" desc, x."id"
+    order by x."trashed_at" desc, x."id" desc
     limit least(greatest(coalesce(list_trash.page_size, 50), 1), 200)
   ) t;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_trash"(uuid, text, integer, timestamptz) from public, anon;
-grant execute on function "better_supabase"."list_trash"(uuid, text, integer, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_trash"(uuid, text, integer, timestamptz, uuid) from public, anon;
+grant execute on function "better_supabase"."list_trash"(uuid, text, integer, timestamptz, uuid) to authenticated, service_role;
 
 -- One trashed batch per row, newest first (ADR 1077). It runs as definer like
 -- list_trash and applies the same read checks. filters is { subjectType (a
 -- value or a list), search (title), sort (trashedAt, subjectType, purgeAfter),
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_trash"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -221,7 +224,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -238,8 +240,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_trash.tenant, 'trash.read'), false)) then
     raise exception 'not allowed to read this organization''s trash' using errcode = '42501', hint = 'TRASH_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'TRASH_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'TRASH_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('subjectType') then
@@ -300,7 +302,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."trashed_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."trashed_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -322,7 +324,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."trashed_at" <= (v_after ->> 0)::timestamptz and ((x."trashed_at" < (v_after ->> 0)::timestamptz) or (x."trashed_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."trashed_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'trashedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -344,7 +346,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."trashed_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."trashed_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'trashedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -366,7 +368,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."trashed_at" <= (v_after ->> 0)::timestamptz and ((x."trashed_at" < (v_after ->> 0)::timestamptz) or (x."trashed_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."trashed_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'subjectType' and coalesce(v_dir, 'asc') = 'asc' then
@@ -388,7 +390,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."subject_type", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."subject_type" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'subjectType' and coalesce(v_dir, 'asc') = 'desc' then
@@ -410,7 +412,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."subject_type" <= (v_after ->> 0)::text and ((x."subject_type" < (v_after ->> 0)::text) or (x."subject_type" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."subject_type" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'purgeAfter' and coalesce(v_dir, 'asc') = 'asc' then
@@ -432,7 +434,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (coalesce(x."purge_at", 'infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."purge_at", 'infinity'::timestamptz) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'purgeAfter' and coalesce(v_dir, 'asc') = 'desc' then
@@ -454,7 +456,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (coalesce(x."purge_at", 'infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."purge_at", 'infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."purge_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."purge_at", 'infinity'::timestamptz) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -645,7 +647,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_075_trash.sql
 -- better-supabase module: trash
 -- @bsb-block trash@3 managed
--- @bsb-hash sha256:05372c7228cd0e880bc2c169a0a3387705cccd7d819010b0c68b4106344c2aad
+-- @bsb-hash sha256:25dbcaeb1ef325c9ddf6903adaab781f88692df02bc31d4b94f9964401cceccc
 -- Soft delete through each subject's deletedAt column: trash with children in one batch, restore with unique checks, a list per organization, and purge after a retention period, skipped for subjects under a legal hold.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -663,7 +665,7 @@ create table "better_supabase"."trash_items" (
   "purge_at" timestamptz,
   unique ("subject_type", "subject_id")
 );
-create index "trash_items_tenant_idx" on "better_supabase"."trash_items" ("tenant_id", "trashed_at" desc);
+create index "trash_items_tenant_idx" on "better_supabase"."trash_items" ("tenant_id", "trashed_at" desc, "id" desc);
 create index "trash_items_batch_idx" on "better_supabase"."trash_items" ("batch_id");
 alter table "better_supabase"."trash_items" enable row level security;
 revoke all on "better_supabase"."trash_items" from public, anon, authenticated;
@@ -834,7 +836,10 @@ $$;
 revoke execute on function "better_supabase"."restore_trash"(uuid) from public, anon;
 grant execute on function "better_supabase"."restore_trash"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_trash"(tenant uuid, subject_type text default null, page_size integer default 50, before timestamptz default null)
+-- The trashed batches, newest first; before and before_id (the last item's
+-- trashedAt and id) page back.
+
+create or replace function "better_supabase"."list_trash"(tenant uuid, subject_type text default null, page_size integer default 50, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -847,7 +852,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_trash.tenant, 'trash.read'), false)) then
     raise exception 'not allowed to read this organization''s trash' using errcode = '42501', hint = 'TRASH_FORBIDDEN';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', t."id", 'subjectType', t."subject_type", 'subjectId', t."subject_id", 'title', t."title", 'batchId', t."batch_id", 'count', t.n, 'trashedBy', t."trashed_by", 'trashedAt', t."trashed_at", 'purgeAfter', t."purge_at") order by t."trashed_at" desc, t."id"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', t."id", 'subjectType', t."subject_type", 'subjectId', t."subject_id", 'title', t."title", 'batchId', t."batch_id", 'count', t.n, 'trashedBy', t."trashed_by", 'trashedAt', t."trashed_at", 'purgeAfter', t."purge_at") order by t."trashed_at" desc, t."id" desc), '[]'::jsonb)
     into v_rows
   from (
     select x.*, (select count(*) from "better_supabase"."trash_items" b where b."batch_id" = x."batch_id")::integer as n
@@ -855,21 +860,21 @@ begin
     where x."tenant_id" = list_trash.tenant
       and x."depth" = 0
       and (list_trash.subject_type is null or x."subject_type" = list_trash.subject_type)
-      and (list_trash.before is null or x."trashed_at" < list_trash.before)
+      and (list_trash.before is null or (x."trashed_at", x."id") < (list_trash.before, coalesce(list_trash.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
-    order by x."trashed_at" desc, x."id"
+    order by x."trashed_at" desc, x."id" desc
     limit least(greatest(coalesce(list_trash.page_size, 50), 1), 200)
   ) t;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_trash"(uuid, text, integer, timestamptz) from public, anon;
-grant execute on function "better_supabase"."list_trash"(uuid, text, integer, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_trash"(uuid, text, integer, timestamptz, uuid) from public, anon;
+grant execute on function "better_supabase"."list_trash"(uuid, text, integer, timestamptz, uuid) to authenticated, service_role;
 
 -- One trashed batch per row, newest first (ADR 1077). It runs as definer like
 -- list_trash and applies the same read checks. filters is { subjectType (a
 -- value or a list), search (title), sort (trashedAt, subjectType, purgeAfter),
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_trash"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -883,7 +888,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -900,8 +904,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_trash.tenant, 'trash.read'), false)) then
     raise exception 'not allowed to read this organization''s trash' using errcode = '42501', hint = 'TRASH_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'TRASH_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'TRASH_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('subjectType') then
@@ -962,7 +966,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."trashed_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."trashed_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -984,7 +988,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."trashed_at" <= (v_after ->> 0)::timestamptz and ((x."trashed_at" < (v_after ->> 0)::timestamptz) or (x."trashed_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."trashed_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'trashedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1006,7 +1010,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."trashed_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."trashed_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'trashedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1028,7 +1032,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."trashed_at" <= (v_after ->> 0)::timestamptz and ((x."trashed_at" < (v_after ->> 0)::timestamptz) or (x."trashed_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."trashed_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'subjectType' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1050,7 +1054,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."subject_type", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."subject_type" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'subjectType' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1072,7 +1076,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."subject_type" <= (v_after ->> 0)::text and ((x."subject_type" < (v_after ->> 0)::text) or (x."subject_type" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."subject_type" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'purgeAfter' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1094,7 +1098,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (coalesce(x."purge_at", 'infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."purge_at", 'infinity'::timestamptz) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'purgeAfter' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1116,7 +1120,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (coalesce(x."purge_at", 'infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."purge_at", 'infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."purge_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."purge_at", 'infinity'::timestamptz) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1316,7 +1320,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_075_trash.sql
 -- better-supabase module: trash
 -- @bsb-block trash@3 managed
--- @bsb-hash sha256:50021accd841a77ba2471b9272c4385ca5be43e0d113e9453c0d861049db4ddc
+-- @bsb-hash sha256:ef1fa8d0c87b79d4832096085e66d7a05540ea3769497e69003227bfd6bb5ffd
 -- Soft delete through each subject's deletedAt column: trash with children in one batch, restore with unique checks, a list per organization, and purge after a retention period, skipped for subjects under a legal hold.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1339,7 +1343,7 @@ create table "app_private"."trash_items" (
   "purge_at" timestamptz,
   unique ("subject_type", "subject_id")
 );
-create index "trash_items_tenant_idx" on "app_private"."trash_items" ("tenant_id", "trashed_at" desc);
+create index "trash_items_tenant_idx" on "app_private"."trash_items" ("tenant_id", "trashed_at" desc, "id" desc);
 create index "trash_items_batch_idx" on "app_private"."trash_items" ("batch_id");
 alter table "app_private"."trash_items" enable row level security;
 revoke all on "app_private"."trash_items" from public, anon, authenticated;
@@ -1492,7 +1496,10 @@ $$;
 revoke execute on function "app_private"."restore_trash"(uuid) from public, anon;
 grant execute on function "app_private"."restore_trash"(uuid) to authenticated, service_role;
 
-create or replace function "app_private"."list_trash"(tenant uuid, subject_type text default null, page_size integer default 50, before timestamptz default null)
+-- The trashed batches, newest first; before and before_id (the last item's
+-- trashedAt and id) page back.
+
+create or replace function "app_private"."list_trash"(tenant uuid, subject_type text default null, page_size integer default 50, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -1505,7 +1512,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_trash.tenant, 'trash.read'), false)) then
     raise exception 'not allowed to read this organization''s trash' using errcode = '42501', hint = 'TRASH_FORBIDDEN';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', t."id", 'subjectType', t."subject_type", 'subjectId', t."subject_id", 'title', t."title", 'batchId', t."batch_id", 'count', t.n, 'trashedBy', t."trashed_by", 'trashedAt', t."trashed_at", 'purgeAfter', t."purge_at") order by t."trashed_at" desc, t."id"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', t."id", 'subjectType', t."subject_type", 'subjectId', t."subject_id", 'title', t."title", 'batchId', t."batch_id", 'count', t.n, 'trashedBy', t."trashed_by", 'trashedAt', t."trashed_at", 'purgeAfter', t."purge_at") order by t."trashed_at" desc, t."id" desc), '[]'::jsonb)
     into v_rows
   from (
     select x.*, (select count(*) from "app_private"."trash_items" b where b."batch_id" = x."batch_id")::integer as n
@@ -1513,21 +1520,21 @@ begin
     where x."tenant_id" = list_trash.tenant
       and x."depth" = 0
       and (list_trash.subject_type is null or x."subject_type" = list_trash.subject_type)
-      and (list_trash.before is null or x."trashed_at" < list_trash.before)
+      and (list_trash.before is null or (x."trashed_at", x."id") < (list_trash.before, coalesce(list_trash.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
-    order by x."trashed_at" desc, x."id"
+    order by x."trashed_at" desc, x."id" desc
     limit least(greatest(coalesce(list_trash.page_size, 50), 1), 200)
   ) t;
   return v_rows;
 end;
 $$;
-revoke execute on function "app_private"."list_trash"(uuid, text, integer, timestamptz) from public, anon;
-grant execute on function "app_private"."list_trash"(uuid, text, integer, timestamptz) to authenticated, service_role;
+revoke execute on function "app_private"."list_trash"(uuid, text, integer, timestamptz, uuid) from public, anon;
+grant execute on function "app_private"."list_trash"(uuid, text, integer, timestamptz, uuid) to authenticated, service_role;
 
 -- One trashed batch per row, newest first (ADR 1077). It runs as definer like
 -- list_trash and applies the same read checks. filters is { subjectType (a
 -- value or a list), search (title), sort (trashedAt, subjectType, purgeAfter),
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "app_private"."page_trash"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -1541,7 +1548,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1558,8 +1564,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_trash.tenant, 'trash.read'), false)) then
     raise exception 'not allowed to read this organization''s trash' using errcode = '42501', hint = 'TRASH_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'TRASH_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'TRASH_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('subjectType') then
@@ -1620,7 +1626,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."trashed_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."trashed_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -1642,7 +1648,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."trashed_at" <= (v_after ->> 0)::timestamptz and ((x."trashed_at" < (v_after ->> 0)::timestamptz) or (x."trashed_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."trashed_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'trashedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1664,7 +1670,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."trashed_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."trashed_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'trashedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1686,7 +1692,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."trashed_at" <= (v_after ->> 0)::timestamptz and ((x."trashed_at" < (v_after ->> 0)::timestamptz) or (x."trashed_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."trashed_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'subjectType' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1708,7 +1714,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."subject_type", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."subject_type" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'subjectType' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1730,7 +1736,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."subject_type" <= (v_after ->> 0)::text and ((x."subject_type" < (v_after ->> 0)::text) or (x."subject_type" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."subject_type" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'purgeAfter' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1752,7 +1758,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (coalesce(x."purge_at", 'infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."purge_at", 'infinity'::timestamptz) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'purgeAfter' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1774,7 +1780,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (coalesce(x."purge_at", 'infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."purge_at", 'infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."purge_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."purge_at", 'infinity'::timestamptz) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1965,7 +1971,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_075_trash.sql
 -- better-supabase module: trash
 -- @bsb-block trash@3 managed
--- @bsb-hash sha256:be02d801e1a1e764e6703582487bb92b36ae9a7f3265290895cbb2966105dddd
+-- @bsb-hash sha256:4cbf71877149f7f8e6d16d4b2b5879dd9516d8da12e2992378f8eccf5e578e84
 -- Soft delete through each subject's deletedAt column: trash with children in one batch, restore with unique checks, a list per organization, and purge after a retention period, skipped for subjects under a legal hold.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1983,7 +1989,7 @@ create table "better_supabase"."trash_items" (
   "purge_at" timestamptz,
   unique ("subject_type", "subject_id")
 );
-create index "trash_items_tenant_idx" on "better_supabase"."trash_items" ("tenant_id", "trashed_at" desc);
+create index "trash_items_tenant_idx" on "better_supabase"."trash_items" ("tenant_id", "trashed_at" desc, "id" desc);
 create index "trash_items_batch_idx" on "better_supabase"."trash_items" ("batch_id");
 alter table "better_supabase"."trash_items" enable row level security;
 revoke all on "better_supabase"."trash_items" from public, anon, authenticated;
@@ -2136,7 +2142,10 @@ $$;
 revoke execute on function "better_supabase"."restore_trash"(uuid) from public, anon;
 grant execute on function "better_supabase"."restore_trash"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_trash"(tenant uuid, subject_type text default null, page_size integer default 50, before timestamptz default null)
+-- The trashed batches, newest first; before and before_id (the last item's
+-- trashedAt and id) page back.
+
+create or replace function "better_supabase"."list_trash"(tenant uuid, subject_type text default null, page_size integer default 50, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -2149,7 +2158,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_trash.tenant, 'trash.read'), false)) then
     raise exception 'not allowed to read this organization''s trash' using errcode = '42501', hint = 'TRASH_FORBIDDEN';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', t."id", 'subjectType', t."subject_type", 'subjectId', t."subject_id", 'title', t."title", 'batchId', t."batch_id", 'count', t.n, 'trashedBy', t."trashed_by", 'trashedAt', t."trashed_at", 'purgeAfter', t."purge_at") order by t."trashed_at" desc, t."id"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', t."id", 'subjectType', t."subject_type", 'subjectId', t."subject_id", 'title', t."title", 'batchId', t."batch_id", 'count', t.n, 'trashedBy', t."trashed_by", 'trashedAt', t."trashed_at", 'purgeAfter', t."purge_at") order by t."trashed_at" desc, t."id" desc), '[]'::jsonb)
     into v_rows
   from (
     select x.*, (select count(*) from "better_supabase"."trash_items" b where b."batch_id" = x."batch_id")::integer as n
@@ -2157,21 +2166,21 @@ begin
     where x."tenant_id" = list_trash.tenant
       and x."depth" = 0
       and (list_trash.subject_type is null or x."subject_type" = list_trash.subject_type)
-      and (list_trash.before is null or x."trashed_at" < list_trash.before)
+      and (list_trash.before is null or (x."trashed_at", x."id") < (list_trash.before, coalesce(list_trash.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
-    order by x."trashed_at" desc, x."id"
+    order by x."trashed_at" desc, x."id" desc
     limit least(greatest(coalesce(list_trash.page_size, 50), 1), 200)
   ) t;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_trash"(uuid, text, integer, timestamptz) from public, anon;
-grant execute on function "better_supabase"."list_trash"(uuid, text, integer, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_trash"(uuid, text, integer, timestamptz, uuid) from public, anon;
+grant execute on function "better_supabase"."list_trash"(uuid, text, integer, timestamptz, uuid) to authenticated, service_role;
 
 -- One trashed batch per row, newest first (ADR 1077). It runs as definer like
 -- list_trash and applies the same read checks. filters is { subjectType (a
 -- value or a list), search (title), sort (trashedAt, subjectType, purgeAfter),
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_trash"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -2185,7 +2194,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2202,8 +2210,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_trash.tenant, 'trash.read'), false)) then
     raise exception 'not allowed to read this organization''s trash' using errcode = '42501', hint = 'TRASH_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'TRASH_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'TRASH_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('subjectType') then
@@ -2264,7 +2272,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."trashed_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."trashed_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -2286,7 +2294,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."trashed_at" <= (v_after ->> 0)::timestamptz and ((x."trashed_at" < (v_after ->> 0)::timestamptz) or (x."trashed_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."trashed_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'trashedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2308,7 +2316,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."trashed_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."trashed_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'trashedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2330,7 +2338,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."trashed_at" <= (v_after ->> 0)::timestamptz and ((x."trashed_at" < (v_after ->> 0)::timestamptz) or (x."trashed_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."trashed_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'subjectType' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2352,7 +2360,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."subject_type", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."subject_type" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'subjectType' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2374,7 +2382,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."subject_type" <= (v_after ->> 0)::text and ((x."subject_type" < (v_after ->> 0)::text) or (x."subject_type" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."subject_type" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'purgeAfter' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2396,7 +2404,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (coalesce(x."purge_at", 'infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."purge_at", 'infinity'::timestamptz) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'purgeAfter' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2418,7 +2426,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (coalesce(x."purge_at", 'infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."purge_at", 'infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."purge_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."purge_at", 'infinity'::timestamptz) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2614,15 +2622,15 @@ as $$ select "better_supabase"."restore_trash"($1) $$;
 revoke execute on function "api"."restore_trash"(uuid) from public, anon;
 grant execute on function "api"."restore_trash"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_trash"(tenant uuid, subject_type text default null, page_size integer default 50, before timestamptz default null)
+create or replace function "api"."list_trash"(tenant uuid, subject_type text default null, page_size integer default 50, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."list_trash"($1, $2, $3, $4) $$;
-revoke execute on function "api"."list_trash"(uuid, text, integer, timestamptz) from public, anon;
-grant execute on function "api"."list_trash"(uuid, text, integer, timestamptz) to authenticated, service_role;
+as $$ select "better_supabase"."list_trash"($1, $2, $3, $4, $5) $$;
+revoke execute on function "api"."list_trash"(uuid, text, integer, timestamptz, uuid) from public, anon;
+grant execute on function "api"."list_trash"(uuid, text, integer, timestamptz, uuid) to authenticated, service_role;
 
 create or replace function "api"."page_trash"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -2689,7 +2697,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_075_trash.sql
 -- better-supabase module: trash
 -- @bsb-block trash@3 managed
--- @bsb-hash sha256:e1cba7bccb2314f4828d29f5d9fe696478ee78273faab693789d64e555534cb1
+-- @bsb-hash sha256:c35126c353f086ee09e2e6b6066c76e4c5520fabd0da5adf0a055fc271a51a74
 -- Soft delete through each subject's deletedAt column: trash with children in one batch, restore with unique checks, a list per organization, and purge after a retention period, skipped for subjects under a legal hold.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2705,7 +2713,7 @@ alter table "better_supabase"."trash_items" add column if not exists "depth" int
 alter table "better_supabase"."trash_items" add column if not exists "trashed_by" uuid;
 alter table "better_supabase"."trash_items" add column if not exists "trashed_at" timestamptz not null default now();
 alter table "better_supabase"."trash_items" add column if not exists "purge_at" timestamptz;
-create index if not exists "trash_items_tenant_idx" on "better_supabase"."trash_items" ("tenant_id", "trashed_at" desc);
+create index if not exists "trash_items_tenant_idx" on "better_supabase"."trash_items" ("tenant_id", "trashed_at" desc, "id" desc);
 create index if not exists "trash_items_batch_idx" on "better_supabase"."trash_items" ("batch_id");
 alter table "better_supabase"."trash_items" enable row level security;
 grant select on "better_supabase"."trash_items" to authenticated;
@@ -2857,7 +2865,10 @@ $$;
 revoke execute on function "better_supabase"."restore_trash"(uuid) from public, anon;
 grant execute on function "better_supabase"."restore_trash"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_trash"(tenant uuid, subject_type text default null, page_size integer default 50, before timestamptz default null)
+-- The trashed batches, newest first; before and before_id (the last item's
+-- trashedAt and id) page back.
+
+create or replace function "better_supabase"."list_trash"(tenant uuid, subject_type text default null, page_size integer default 50, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -2870,7 +2881,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_trash.tenant, 'trash.read'), false)) then
     raise exception 'not allowed to read this organization''s trash' using errcode = '42501', hint = 'TRASH_FORBIDDEN';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', t."id", 'subjectType', t."subject_type", 'subjectId', t."subject_id", 'title', t."title", 'batchId', t."batch_id", 'count', t.n, 'trashedBy', t."trashed_by", 'trashedAt', t."trashed_at", 'purgeAfter', t."purge_at") order by t."trashed_at" desc, t."id"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', t."id", 'subjectType', t."subject_type", 'subjectId', t."subject_id", 'title', t."title", 'batchId', t."batch_id", 'count', t.n, 'trashedBy', t."trashed_by", 'trashedAt', t."trashed_at", 'purgeAfter', t."purge_at") order by t."trashed_at" desc, t."id" desc), '[]'::jsonb)
     into v_rows
   from (
     select x.*, (select count(*) from "better_supabase"."trash_items" b where b."batch_id" = x."batch_id")::integer as n
@@ -2878,21 +2889,21 @@ begin
     where x."tenant_id" = list_trash.tenant
       and x."depth" = 0
       and (list_trash.subject_type is null or x."subject_type" = list_trash.subject_type)
-      and (list_trash.before is null or x."trashed_at" < list_trash.before)
+      and (list_trash.before is null or (x."trashed_at", x."id") < (list_trash.before, coalesce(list_trash.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
-    order by x."trashed_at" desc, x."id"
+    order by x."trashed_at" desc, x."id" desc
     limit least(greatest(coalesce(list_trash.page_size, 50), 1), 200)
   ) t;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_trash"(uuid, text, integer, timestamptz) from public, anon;
-grant execute on function "better_supabase"."list_trash"(uuid, text, integer, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_trash"(uuid, text, integer, timestamptz, uuid) from public, anon;
+grant execute on function "better_supabase"."list_trash"(uuid, text, integer, timestamptz, uuid) to authenticated, service_role;
 
 -- One trashed batch per row, newest first (ADR 1077). It runs as definer like
 -- list_trash and applies the same read checks. filters is { subjectType (a
 -- value or a list), search (title), sort (trashedAt, subjectType, purgeAfter),
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_trash"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -2906,7 +2917,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2923,8 +2933,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_trash.tenant, 'trash.read'), false)) then
     raise exception 'not allowed to read this organization''s trash' using errcode = '42501', hint = 'TRASH_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'TRASH_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'TRASH_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('subjectType') then
@@ -2985,7 +2995,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."trashed_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."trashed_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -3007,7 +3017,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."trashed_at" <= (v_after ->> 0)::timestamptz and ((x."trashed_at" < (v_after ->> 0)::timestamptz) or (x."trashed_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."trashed_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'trashedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3029,7 +3039,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."trashed_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."trashed_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'trashedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3051,7 +3061,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."trashed_at" <= (v_after ->> 0)::timestamptz and ((x."trashed_at" < (v_after ->> 0)::timestamptz) or (x."trashed_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."trashed_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'subjectType' and coalesce(v_dir, 'asc') = 'asc' then
@@ -3073,7 +3083,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."subject_type", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."subject_type" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'subjectType' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3095,7 +3105,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."subject_type" <= (v_after ->> 0)::text and ((x."subject_type" < (v_after ->> 0)::text) or (x."subject_type" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."subject_type" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'purgeAfter' and coalesce(v_dir, 'asc') = 'asc' then
@@ -3117,7 +3127,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (coalesce(x."purge_at", 'infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."purge_at", 'infinity'::timestamptz) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'purgeAfter' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3139,7 +3149,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (coalesce(x."purge_at", 'infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."purge_at", 'infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."purge_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."purge_at", 'infinity'::timestamptz) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -3330,7 +3340,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_075_trash.sql
 -- better-supabase module: trash
 -- @bsb-block trash@3 managed
--- @bsb-hash sha256:f9b912d830fb5e04203172353fb5ba0193664cf043fc58596c88bbac3ce28c93
+-- @bsb-hash sha256:989c3dff7dbcc1321aa7cf6ff5080b7bf9934f1fcadc9a1e39322368897a8190
 -- Soft delete through each subject's deletedAt column: trash with children in one batch, restore with unique checks, a list per organization, and purge after a retention period, skipped for subjects under a legal hold.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3348,7 +3358,7 @@ create table "better_supabase"."trash_items" (
   "purge_at" timestamptz,
   unique ("subject_type", "subject_id")
 );
-create index "trash_items_tenant_idx" on "better_supabase"."trash_items" ("org_id", "trashed_at" desc);
+create index "trash_items_tenant_idx" on "better_supabase"."trash_items" ("org_id", "trashed_at" desc, "id" desc);
 create index "trash_items_batch_idx" on "better_supabase"."trash_items" ("batch_id");
 alter table "better_supabase"."trash_items" enable row level security;
 revoke all on "better_supabase"."trash_items" from public, anon, authenticated;
@@ -3501,7 +3511,10 @@ $$;
 revoke execute on function "better_supabase"."restore_trash"(uuid) from public, anon;
 grant execute on function "better_supabase"."restore_trash"(uuid) to authenticated, service_role;
 
-create or replace function "better_supabase"."list_trash"(tenant uuid, subject_type text default null, page_size integer default 50, before timestamptz default null)
+-- The trashed batches, newest first; before and before_id (the last item's
+-- trashedAt and id) page back.
+
+create or replace function "better_supabase"."list_trash"(tenant uuid, subject_type text default null, page_size integer default 50, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -3514,7 +3527,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_trash.tenant, 'trash.read'), false)) then
     raise exception 'not allowed to read this organization''s trash' using errcode = '42501', hint = 'TRASH_FORBIDDEN';
   end if;
-  select coalesce(jsonb_agg(jsonb_build_object('id', t."id", 'subjectType', t."subject_type", 'subjectId', t."subject_id", 'title', t."title", 'batchId', t."batch_id", 'count', t.n, 'trashedBy', t."trashed_by", 'trashedAt', t."trashed_at", 'purgeAfter', t."purge_at") order by t."trashed_at" desc, t."id"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', t."id", 'subjectType', t."subject_type", 'subjectId', t."subject_id", 'title', t."title", 'batchId', t."batch_id", 'count', t.n, 'trashedBy', t."trashed_by", 'trashedAt', t."trashed_at", 'purgeAfter', t."purge_at") order by t."trashed_at" desc, t."id" desc), '[]'::jsonb)
     into v_rows
   from (
     select x.*, (select count(*) from "better_supabase"."trash_items" b where b."batch_id" = x."batch_id")::integer as n
@@ -3522,21 +3535,21 @@ begin
     where x."org_id" = list_trash.tenant
       and x."depth" = 0
       and (list_trash.subject_type is null or x."subject_type" = list_trash.subject_type)
-      and (list_trash.before is null or x."trashed_at" < list_trash.before)
+      and (list_trash.before is null or (x."trashed_at", x."id") < (list_trash.before, coalesce(list_trash.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
-    order by x."trashed_at" desc, x."id"
+    order by x."trashed_at" desc, x."id" desc
     limit least(greatest(coalesce(list_trash.page_size, 50), 1), 200)
   ) t;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_trash"(uuid, text, integer, timestamptz) from public, anon;
-grant execute on function "better_supabase"."list_trash"(uuid, text, integer, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_trash"(uuid, text, integer, timestamptz, uuid) from public, anon;
+grant execute on function "better_supabase"."list_trash"(uuid, text, integer, timestamptz, uuid) to authenticated, service_role;
 
 -- One trashed batch per row, newest first (ADR 1077). It runs as definer like
 -- list_trash and applies the same read checks. filters is { subjectType (a
 -- value or a list), search (title), sort (trashedAt, subjectType, purgeAfter),
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_trash"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -3550,7 +3563,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -3567,8 +3579,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_trash.tenant, 'trash.read'), false)) then
     raise exception 'not allowed to read this organization''s trash' using errcode = '42501', hint = 'TRASH_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'TRASH_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'TRASH_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('subjectType') then
@@ -3629,7 +3641,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."trashed_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."trashed_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -3651,7 +3663,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."trashed_at" <= (v_after ->> 0)::timestamptz and ((x."trashed_at" < (v_after ->> 0)::timestamptz) or (x."trashed_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."trashed_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'trashedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3673,7 +3685,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."trashed_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."trashed_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'trashedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3695,7 +3707,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."trashed_at" <= (v_after ->> 0)::timestamptz and ((x."trashed_at" < (v_after ->> 0)::timestamptz) or (x."trashed_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."trashed_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'subjectType' and coalesce(v_dir, 'asc') = 'asc' then
@@ -3717,7 +3729,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."subject_type", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."subject_type" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'subjectType' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3739,7 +3751,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (x."subject_type" <= (v_after ->> 0)::text and ((x."subject_type" < (v_after ->> 0)::text) or (x."subject_type" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."subject_type" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'purgeAfter' and coalesce(v_dir, 'asc') = 'asc' then
@@ -3761,7 +3773,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (coalesce(x."purge_at", 'infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."purge_at", 'infinity'::timestamptz) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'purgeAfter' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3783,7 +3795,7 @@ begin
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or true)
         and (v_after is null or (coalesce(x."purge_at", 'infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."purge_at", 'infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."purge_at", 'infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."purge_at", 'infinity'::timestamptz) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;

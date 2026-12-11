@@ -64,7 +64,7 @@ describe("botIdGuard", () => {
     });
   });
 
-  it("refuses a bot with a problem+json 403 and the hint BOT_DETECTED", async () => {
+  it("refuses a bot with a problem+json 403 and the code BOT_DETECTED", async () => {
     const response = await botIdGuard({ checkBotId: answering(BOT) })(
       request(),
     );
@@ -76,7 +76,9 @@ describe("botIdGuard", () => {
     expect(await bodyOf(response)).toMatchObject({
       status: 403,
       kind: "forbidden",
-      hint: "BOT_DETECTED",
+      // The problem carries the stable code as `code`, never the raw hint.
+      code: "BOT_DETECTED",
+      type: "https://bettersupabase.com/problems/bot-detected",
       instance: "/auth/sign-up",
     });
   });
@@ -123,7 +125,7 @@ describe("botIdGuard", () => {
     expect(denied?.status).toBe(503);
     expect(await bodyOf(denied)).toMatchObject({
       kind: "network",
-      hint: "BOT_CHECK_FAILED",
+      code: "BOT_CHECK_FAILED",
     });
 
     expect(
@@ -235,7 +237,7 @@ describe("firewallRateLimit", () => {
     })(request());
 
     expect(response?.status).toBe(403);
-    expect(await bodyOf(response)).toMatchObject({ hint: "FIREWALL_BLOCKED" });
+    expect(await bodyOf(response)).toMatchObject({ code: "FIREWALL_BLOCKED" });
   });
 
   it("lets a request through when the rule is missing, unless onError is deny", async () => {
@@ -253,7 +255,8 @@ describe("firewallRateLimit", () => {
 
     expect(denied?.status).toBe(503);
     expect(await bodyOf(denied)).toMatchObject({
-      hint: "FIREWALL_RULE_NOT_FOUND",
+      code: "FIREWALL_RULE_NOT_FOUND",
+      title: "Service Unavailable",
     });
   });
 
@@ -274,7 +277,7 @@ describe("firewallRateLimit", () => {
 
     expect(denied?.status).toBe(503);
     expect(await bodyOf(denied)).toMatchObject({
-      hint: "FIREWALL_UNAVAILABLE",
+      code: "FIREWALL_UNAVAILABLE",
     });
   });
 

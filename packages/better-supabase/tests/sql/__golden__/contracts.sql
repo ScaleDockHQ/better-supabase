@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:7f3872da3af08f8347fb0c80514aa840ab0d35e7ac953f700a6398f03676fc8c
+-- @bsb-hash sha256:fb59b52d9ed5150a40eb8309c95060c2d7fe3e374c7f5bdc466d55c3bc05aacf
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -43,6 +43,7 @@ create table "better_supabase"."contracts" (
   unique ("tenant_id", "id")
 );
 create index "contracts_status_idx" on "better_supabase"."contracts" ("tenant_id", "status", "ends_on");
+create index "contracts_created_idx" on "better_supabase"."contracts" ("tenant_id", "created_at" desc, "id" desc);
 create index "contracts_counterparty_idx" on "better_supabase"."contracts" ("tenant_id", "counterparty_type", "counterparty_id") where "counterparty_type" is not null;
 create index "contracts_owner_idx" on "better_supabase"."contracts" ("tenant_id", "owner_id") where "owner_id" is not null;
 create index "contracts_signature_idx" on "better_supabase"."contracts" ("signature_request_id") where "signature_request_id" is not null;
@@ -504,8 +505,10 @@ grant execute on function "better_supabase"."get_contract"(uuid) to authenticate
 -- The contracts the caller can read, the newest first. A null tenant reads
 -- every organization the caller can (a counterparty's record page).
 -- renewing_before: active contracts whose notice deadline falls on or
--- before the date.
-create or replace function "better_supabase"."list_contracts"(tenant uuid, status text default null, counterparty_type text default null, counterparty_id text default null, owner_id uuid default null, renewing_before date default null, before timestamptz default null, page_size integer default 50)
+-- before the date. before and before_id (the last row's createdAt and id)
+-- page back.
+
+create or replace function "better_supabase"."list_contracts"(tenant uuid, status text default null, counterparty_type text default null, counterparty_id text default null, owner_id uuid default null, renewing_before date default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language sql
 stable
@@ -520,20 +523,20 @@ as $$
       and (list_contracts.counterparty_type is null or (y."counterparty_type" = list_contracts.counterparty_type and y."counterparty_id" = list_contracts.counterparty_id))
       and (list_contracts.owner_id is null or y."owner_id" = list_contracts.owner_id)
       and (list_contracts.renewing_before is null or (y."status" = 'active' and case when y."ends_on" is null then null else y."ends_on" - y."notice_days" end <= list_contracts.renewing_before))
-      and (list_contracts.before is null or y."created_at" < list_contracts.before)
+      and (list_contracts.before is null or (y."created_at", y."id") < (list_contracts.before, coalesce(list_contracts.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by y."created_at" desc, y."id" desc
     limit least(greatest(coalesce(list_contracts.page_size, 50), 1), 200)
   ) x
 $$;
-revoke execute on function "better_supabase"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, uuid, integer) from public, anon;
+grant execute on function "better_supabase"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, uuid, integer) to authenticated, service_role;
 
 -- The organization's contracts as a keyset page, newest first (ADR 1077). It
 -- runs as the caller. filters is { status, ownerId, counterpartyType,
 -- counterpartyId (each a value or a list), renewingBefore (a date: active
 -- contracts whose notice deadline falls on or before it), search (title,
 -- description), sort (createdAt, endsOn, startsOn, title), direction, facet,
--- count, limit, after, offset, paged, total, totalCap }.
+-- count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_contracts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -547,7 +550,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -561,8 +563,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CONTRACT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CONTRACT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'ownerId') then
@@ -629,7 +631,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -653,7 +655,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -677,7 +679,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -701,7 +703,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'endsOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -725,7 +727,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."ends_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."ends_on", date '9999-12-31') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'endsOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -749,7 +751,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."ends_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."ends_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."ends_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."ends_on", date '9999-12-31') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'desc') = 'asc' then
@@ -773,7 +775,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on", date '0001-01-01'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."starts_on", date '0001-01-01') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'desc') = 'desc' then
@@ -797,7 +799,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on", date '0001-01-01') <= (v_after ->> 0)::date and ((coalesce(x."starts_on", date '0001-01-01') < (v_after ->> 0)::date) or (coalesce(x."starts_on", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."starts_on", date '0001-01-01') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -821,7 +823,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -845,7 +847,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1065,7 +1067,7 @@ grant execute on function "better_supabase"."list_contract_obligations"(uuid, uu
 -- first (ADR 1077). It runs as the caller. filters is { contractId, ownerId,
 -- status (each a value or a list), dueBefore (a date), search (title,
 -- description), sort (dueOn, createdAt), direction, facet, count, limit,
--- after, offset, paged, total, totalCap }.
+-- after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_contract_obligations"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -1079,7 +1081,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1093,8 +1094,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CONTRACT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CONTRACT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'contractId') then
@@ -1158,7 +1159,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."due_on", date '9999-12-31') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -1181,7 +1182,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."due_on", date '9999-12-31') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'dueOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1204,7 +1205,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."due_on", date '9999-12-31') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'dueOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1227,7 +1228,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."due_on", date '9999-12-31') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1250,7 +1251,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1273,7 +1274,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1611,6 +1612,9 @@ as $$
 declare
   v_row "better_supabase"."contract_coverages"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1786,6 +1790,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."contract_coverages" 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."contracts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."contract_obligations"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block-data contracts
@@ -1803,7 +1814,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:bd874485210e04f0bc55310a1b7cee000a0a05be7ae7fc6218bf164808bdbd6a
+-- @bsb-hash sha256:fad3f3944f804e7a87db04829f8b06cf816f3582e7e0dcdce94a2a1b19241070
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1845,6 +1856,7 @@ create table "better_supabase"."contracts" (
   unique ("tenant_id", "id")
 );
 create index "contracts_status_idx" on "better_supabase"."contracts" ("tenant_id", "status", "ends_on");
+create index "contracts_created_idx" on "better_supabase"."contracts" ("tenant_id", "created_at" desc, "id" desc);
 create index "contracts_counterparty_idx" on "better_supabase"."contracts" ("tenant_id", "counterparty_type", "counterparty_id") where "counterparty_type" is not null;
 create index "contracts_owner_idx" on "better_supabase"."contracts" ("tenant_id", "owner_id") where "owner_id" is not null;
 create index "contracts_signature_idx" on "better_supabase"."contracts" ("signature_request_id") where "signature_request_id" is not null;
@@ -2333,8 +2345,10 @@ grant execute on function "better_supabase"."get_contract"(uuid) to authenticate
 -- The contracts the caller can read, the newest first. A null tenant reads
 -- every organization the caller can (a counterparty's record page).
 -- renewing_before: active contracts whose notice deadline falls on or
--- before the date.
-create or replace function "better_supabase"."list_contracts"(tenant uuid, status text default null, counterparty_type text default null, counterparty_id text default null, owner_id uuid default null, renewing_before date default null, before timestamptz default null, page_size integer default 50)
+-- before the date. before and before_id (the last row's createdAt and id)
+-- page back.
+
+create or replace function "better_supabase"."list_contracts"(tenant uuid, status text default null, counterparty_type text default null, counterparty_id text default null, owner_id uuid default null, renewing_before date default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language sql
 stable
@@ -2349,20 +2363,20 @@ as $$
       and (list_contracts.counterparty_type is null or (y."counterparty_type" = list_contracts.counterparty_type and y."counterparty_id" = list_contracts.counterparty_id))
       and (list_contracts.owner_id is null or y."owner_id" = list_contracts.owner_id)
       and (list_contracts.renewing_before is null or (y."status" = 'active' and case when y."ends_on" is null then null else y."ends_on" - y."notice_days" end <= list_contracts.renewing_before))
-      and (list_contracts.before is null or y."created_at" < list_contracts.before)
+      and (list_contracts.before is null or (y."created_at", y."id") < (list_contracts.before, coalesce(list_contracts.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by y."created_at" desc, y."id" desc
     limit least(greatest(coalesce(list_contracts.page_size, 50), 1), 200)
   ) x
 $$;
-revoke execute on function "better_supabase"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, uuid, integer) from public, anon;
+grant execute on function "better_supabase"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, uuid, integer) to authenticated, service_role;
 
 -- The organization's contracts as a keyset page, newest first (ADR 1077). It
 -- runs as the caller. filters is { status, ownerId, counterpartyType,
 -- counterpartyId (each a value or a list), renewingBefore (a date: active
 -- contracts whose notice deadline falls on or before it), search (title,
 -- description), sort (createdAt, endsOn, startsOn, title), direction, facet,
--- count, limit, after, offset, paged, total, totalCap }.
+-- count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_contracts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -2376,7 +2390,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2390,8 +2403,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CONTRACT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CONTRACT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'ownerId') then
@@ -2458,7 +2471,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -2482,7 +2495,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2506,7 +2519,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2530,7 +2543,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'endsOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2554,7 +2567,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."ends_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."ends_on", date '9999-12-31') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'endsOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2578,7 +2591,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."ends_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."ends_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."ends_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."ends_on", date '9999-12-31') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2602,7 +2615,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on", date '0001-01-01'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."starts_on", date '0001-01-01') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2626,7 +2639,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on", date '0001-01-01') <= (v_after ->> 0)::date and ((coalesce(x."starts_on", date '0001-01-01') < (v_after ->> 0)::date) or (coalesce(x."starts_on", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."starts_on", date '0001-01-01') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2650,7 +2663,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2674,7 +2687,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2930,7 +2943,7 @@ grant execute on function "better_supabase"."list_contract_obligations"(uuid, uu
 -- first (ADR 1077). It runs as the caller. filters is { contractId, ownerId,
 -- status (each a value or a list), dueBefore (a date), search (title,
 -- description), sort (dueOn, createdAt), direction, facet, count, limit,
--- after, offset, paged, total, totalCap }.
+-- after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_contract_obligations"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -2944,7 +2957,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2958,8 +2970,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CONTRACT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CONTRACT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'contractId') then
@@ -3023,7 +3035,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."due_on", date '9999-12-31') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -3046,7 +3058,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."due_on", date '9999-12-31') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'dueOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -3069,7 +3081,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."due_on", date '9999-12-31') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'dueOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3092,7 +3104,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."due_on", date '9999-12-31') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3115,7 +3127,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3138,7 +3150,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -3485,6 +3497,9 @@ as $$
 declare
   v_row "better_supabase"."contract_coverages"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -3678,6 +3693,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."contract_coverages" 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."contracts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."contract_obligations"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.contracts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"contract","event_prefix":"contract"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.contract_obligations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"contract_obligation","event_prefix":"contract_obligation"}');
@@ -3700,7 +3722,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:797134aaf87ab8e509819a60bba24e4f539516334253890292ede229396abaf3
+-- @bsb-hash sha256:27eb7b9d20e3e13d5cd9b3aa4aee16ebae7f10dadeaa1a7e938628387ee86d8e
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3747,6 +3769,7 @@ create table "app_private"."contracts" (
   unique ("tenant_id", "id")
 );
 create index "contracts_status_idx" on "app_private"."contracts" ("tenant_id", "status", "ends_on");
+create index "contracts_created_idx" on "app_private"."contracts" ("tenant_id", "created_at" desc, "id" desc);
 create index "contracts_counterparty_idx" on "app_private"."contracts" ("tenant_id", "counterparty_type", "counterparty_id") where "counterparty_type" is not null;
 create index "contracts_owner_idx" on "app_private"."contracts" ("tenant_id", "owner_id") where "owner_id" is not null;
 create index "contracts_signature_idx" on "app_private"."contracts" ("signature_request_id") where "signature_request_id" is not null;
@@ -4208,8 +4231,10 @@ grant execute on function "app_private"."get_contract"(uuid) to authenticated, s
 -- The contracts the caller can read, the newest first. A null tenant reads
 -- every organization the caller can (a counterparty's record page).
 -- renewing_before: active contracts whose notice deadline falls on or
--- before the date.
-create or replace function "app_private"."list_contracts"(tenant uuid, status text default null, counterparty_type text default null, counterparty_id text default null, owner_id uuid default null, renewing_before date default null, before timestamptz default null, page_size integer default 50)
+-- before the date. before and before_id (the last row's createdAt and id)
+-- page back.
+
+create or replace function "app_private"."list_contracts"(tenant uuid, status text default null, counterparty_type text default null, counterparty_id text default null, owner_id uuid default null, renewing_before date default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language sql
 stable
@@ -4224,20 +4249,20 @@ as $$
       and (list_contracts.counterparty_type is null or (y."counterparty_type" = list_contracts.counterparty_type and y."counterparty_id" = list_contracts.counterparty_id))
       and (list_contracts.owner_id is null or y."owner_id" = list_contracts.owner_id)
       and (list_contracts.renewing_before is null or (y."status" = 'active' and case when y."ends_on" is null then null else y."ends_on" - y."notice_days" end <= list_contracts.renewing_before))
-      and (list_contracts.before is null or y."created_at" < list_contracts.before)
+      and (list_contracts.before is null or (y."created_at", y."id") < (list_contracts.before, coalesce(list_contracts.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by y."created_at" desc, y."id" desc
     limit least(greatest(coalesce(list_contracts.page_size, 50), 1), 200)
   ) x
 $$;
-revoke execute on function "app_private"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, integer) from public, anon;
-grant execute on function "app_private"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "app_private"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, uuid, integer) from public, anon;
+grant execute on function "app_private"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, uuid, integer) to authenticated, service_role;
 
 -- The organization's contracts as a keyset page, newest first (ADR 1077). It
 -- runs as the caller. filters is { status, ownerId, counterpartyType,
 -- counterpartyId (each a value or a list), renewingBefore (a date: active
 -- contracts whose notice deadline falls on or before it), search (title,
 -- description), sort (createdAt, endsOn, startsOn, title), direction, facet,
--- count, limit, after, offset, paged, total, totalCap }.
+-- count, limit, after, paged, total, totalCap }.
 create or replace function "app_private"."page_contracts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -4251,7 +4276,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -4265,8 +4289,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CONTRACT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CONTRACT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'ownerId') then
@@ -4333,7 +4357,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -4357,7 +4381,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4381,7 +4405,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4405,7 +4429,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'endsOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -4429,7 +4453,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."ends_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."ends_on", date '9999-12-31') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'endsOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -4453,7 +4477,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."ends_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."ends_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."ends_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."ends_on", date '9999-12-31') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4477,7 +4501,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on", date '0001-01-01'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."starts_on", date '0001-01-01') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4501,7 +4525,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on", date '0001-01-01') <= (v_after ->> 0)::date and ((coalesce(x."starts_on", date '0001-01-01') < (v_after ->> 0)::date) or (coalesce(x."starts_on", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."starts_on", date '0001-01-01') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -4525,7 +4549,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -4549,7 +4573,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -4769,7 +4793,7 @@ grant execute on function "app_private"."list_contract_obligations"(uuid, uuid, 
 -- first (ADR 1077). It runs as the caller. filters is { contractId, ownerId,
 -- status (each a value or a list), dueBefore (a date), search (title,
 -- description), sort (dueOn, createdAt), direction, facet, count, limit,
--- after, offset, paged, total, totalCap }.
+-- after, paged, total, totalCap }.
 create or replace function "app_private"."page_contract_obligations"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -4783,7 +4807,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -4797,8 +4820,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CONTRACT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CONTRACT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'contractId') then
@@ -4862,7 +4885,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."due_on", date '9999-12-31') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -4885,7 +4908,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."due_on", date '9999-12-31') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'dueOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -4908,7 +4931,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."due_on", date '9999-12-31') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'dueOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -4931,7 +4954,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."due_on", date '9999-12-31') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4954,7 +4977,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4977,7 +5000,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -5315,6 +5338,9 @@ as $$
 declare
   v_row "app_private"."contract_coverages"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -5490,6 +5516,13 @@ create policy bsb_tenant_scope_delete on "app_private"."contract_coverages" as r
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "app_private"."contracts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."contract_obligations"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block-data contracts
@@ -5507,7 +5540,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:e76713e815ca35188b82edd6978f0f28b0b3af9e7666ab56a8d06503926d1c93
+-- @bsb-hash sha256:51136416715b650aeb682fdee34d1818fe1763039f89898f53e2d2732df10350
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5549,6 +5582,7 @@ create table "better_supabase"."contracts" (
   unique ("tenant_id", "id")
 );
 create index "contracts_status_idx" on "better_supabase"."contracts" ("tenant_id", "status", "ends_on");
+create index "contracts_created_idx" on "better_supabase"."contracts" ("tenant_id", "created_at" desc, "id" desc);
 create index "contracts_counterparty_idx" on "better_supabase"."contracts" ("tenant_id", "counterparty_type", "counterparty_id") where "counterparty_type" is not null;
 create index "contracts_owner_idx" on "better_supabase"."contracts" ("tenant_id", "owner_id") where "owner_id" is not null;
 create index "contracts_signature_idx" on "better_supabase"."contracts" ("signature_request_id") where "signature_request_id" is not null;
@@ -6010,8 +6044,10 @@ grant execute on function "better_supabase"."get_contract"(uuid) to authenticate
 -- The contracts the caller can read, the newest first. A null tenant reads
 -- every organization the caller can (a counterparty's record page).
 -- renewing_before: active contracts whose notice deadline falls on or
--- before the date.
-create or replace function "better_supabase"."list_contracts"(tenant uuid, status text default null, counterparty_type text default null, counterparty_id text default null, owner_id uuid default null, renewing_before date default null, before timestamptz default null, page_size integer default 50)
+-- before the date. before and before_id (the last row's createdAt and id)
+-- page back.
+
+create or replace function "better_supabase"."list_contracts"(tenant uuid, status text default null, counterparty_type text default null, counterparty_id text default null, owner_id uuid default null, renewing_before date default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language sql
 stable
@@ -6026,20 +6062,20 @@ as $$
       and (list_contracts.counterparty_type is null or (y."counterparty_type" = list_contracts.counterparty_type and y."counterparty_id" = list_contracts.counterparty_id))
       and (list_contracts.owner_id is null or y."owner_id" = list_contracts.owner_id)
       and (list_contracts.renewing_before is null or (y."status" = 'active' and case when y."ends_on" is null then null else y."ends_on" - y."notice_days" end <= list_contracts.renewing_before))
-      and (list_contracts.before is null or y."created_at" < list_contracts.before)
+      and (list_contracts.before is null or (y."created_at", y."id") < (list_contracts.before, coalesce(list_contracts.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by y."created_at" desc, y."id" desc
     limit least(greatest(coalesce(list_contracts.page_size, 50), 1), 200)
   ) x
 $$;
-revoke execute on function "better_supabase"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, uuid, integer) from public, anon;
+grant execute on function "better_supabase"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, uuid, integer) to authenticated, service_role;
 
 -- The organization's contracts as a keyset page, newest first (ADR 1077). It
 -- runs as the caller. filters is { status, ownerId, counterpartyType,
 -- counterpartyId (each a value or a list), renewingBefore (a date: active
 -- contracts whose notice deadline falls on or before it), search (title,
 -- description), sort (createdAt, endsOn, startsOn, title), direction, facet,
--- count, limit, after, offset, paged, total, totalCap }.
+-- count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_contracts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -6053,7 +6089,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -6067,8 +6102,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CONTRACT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CONTRACT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'ownerId') then
@@ -6135,7 +6170,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -6159,7 +6194,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -6183,7 +6218,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -6207,7 +6242,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'endsOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -6231,7 +6266,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."ends_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."ends_on", date '9999-12-31') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'endsOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -6255,7 +6290,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."ends_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."ends_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."ends_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."ends_on", date '9999-12-31') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'desc') = 'asc' then
@@ -6279,7 +6314,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on", date '0001-01-01'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."starts_on", date '0001-01-01') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'desc') = 'desc' then
@@ -6303,7 +6338,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on", date '0001-01-01') <= (v_after ->> 0)::date and ((coalesce(x."starts_on", date '0001-01-01') < (v_after ->> 0)::date) or (coalesce(x."starts_on", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."starts_on", date '0001-01-01') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -6327,7 +6362,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -6351,7 +6386,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -6571,7 +6606,7 @@ grant execute on function "better_supabase"."list_contract_obligations"(uuid, uu
 -- first (ADR 1077). It runs as the caller. filters is { contractId, ownerId,
 -- status (each a value or a list), dueBefore (a date), search (title,
 -- description), sort (dueOn, createdAt), direction, facet, count, limit,
--- after, offset, paged, total, totalCap }.
+-- after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_contract_obligations"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -6585,7 +6620,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -6599,8 +6633,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CONTRACT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CONTRACT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'contractId') then
@@ -6664,7 +6698,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."due_on", date '9999-12-31') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -6687,7 +6721,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."due_on", date '9999-12-31') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'dueOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -6710,7 +6744,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."due_on", date '9999-12-31') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'dueOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -6733,7 +6767,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."due_on", date '9999-12-31') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -6756,7 +6790,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -6779,7 +6813,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -7117,6 +7151,9 @@ as $$
 declare
   v_row "better_supabase"."contract_coverages"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -7292,6 +7329,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."contract_coverages" 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."contracts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."contract_obligations"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.contracts.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -7345,15 +7389,15 @@ as $$ select "better_supabase"."get_contract"($1) $$;
 revoke execute on function "api"."get_contract"(uuid) from public, anon;
 grant execute on function "api"."get_contract"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_contracts"(tenant uuid, status text default null, counterparty_type text default null, counterparty_id text default null, owner_id uuid default null, renewing_before date default null, before timestamptz default null, page_size integer default 50)
+create or replace function "api"."list_contracts"(tenant uuid, status text default null, counterparty_type text default null, counterparty_id text default null, owner_id uuid default null, renewing_before date default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."list_contracts"($1, $2, $3, $4, $5, $6, $7, $8) $$;
-revoke execute on function "api"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, integer) from public, anon;
-grant execute on function "api"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, integer) to authenticated, service_role;
+as $$ select "better_supabase"."list_contracts"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
+revoke execute on function "api"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, uuid, integer) from public, anon;
+grant execute on function "api"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, uuid, integer) to authenticated, service_role;
 
 create or replace function "api"."page_contracts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -7522,7 +7566,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:5273ea868a9e37599fee0a6913191105c30313768916743ae4dfdadc29db1e18
+-- @bsb-hash sha256:c39330eca46c1ed6caf58fe42cdc5b0d540373d834fdeb0ec8c694e04bee72e4
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7556,6 +7600,7 @@ alter table "better_supabase"."contracts" add column if not exists "created_at" 
 alter table "better_supabase"."contracts" add column if not exists "updated_at" timestamptz not null default now();
 create unique index if not exists "bsb_contracts_tenant_id_key" on "better_supabase"."contracts" ("tenant_id", "id");
 create index if not exists "contracts_status_idx" on "better_supabase"."contracts" ("tenant_id", "status", "ends_on");
+create index if not exists "contracts_created_idx" on "better_supabase"."contracts" ("tenant_id", "created_at" desc, "id" desc);
 create index if not exists "contracts_counterparty_idx" on "better_supabase"."contracts" ("tenant_id", "counterparty_type", "counterparty_id") where "counterparty_type" is not null;
 create index if not exists "contracts_owner_idx" on "better_supabase"."contracts" ("tenant_id", "owner_id") where "owner_id" is not null;
 create index if not exists "contracts_signature_idx" on "better_supabase"."contracts" ("signature_request_id") where "signature_request_id" is not null;
@@ -8001,8 +8046,10 @@ grant execute on function "better_supabase"."get_contract"(uuid) to authenticate
 -- The contracts the caller can read, the newest first. A null tenant reads
 -- every organization the caller can (a counterparty's record page).
 -- renewing_before: active contracts whose notice deadline falls on or
--- before the date.
-create or replace function "better_supabase"."list_contracts"(tenant uuid, status text default null, counterparty_type text default null, counterparty_id text default null, owner_id uuid default null, renewing_before date default null, before timestamptz default null, page_size integer default 50)
+-- before the date. before and before_id (the last row's createdAt and id)
+-- page back.
+
+create or replace function "better_supabase"."list_contracts"(tenant uuid, status text default null, counterparty_type text default null, counterparty_id text default null, owner_id uuid default null, renewing_before date default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language sql
 stable
@@ -8017,20 +8064,20 @@ as $$
       and (list_contracts.counterparty_type is null or (y."counterparty_type" = list_contracts.counterparty_type and y."counterparty_id" = list_contracts.counterparty_id))
       and (list_contracts.owner_id is null or y."owner_id" = list_contracts.owner_id)
       and (list_contracts.renewing_before is null or (y."status" = 'active' and case when y."ends_on" is null then null else y."ends_on" - y."notice_days" end <= list_contracts.renewing_before))
-      and (list_contracts.before is null or y."created_at" < list_contracts.before)
+      and (list_contracts.before is null or (y."created_at", y."id") < (list_contracts.before, coalesce(list_contracts.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by y."created_at" desc, y."id" desc
     limit least(greatest(coalesce(list_contracts.page_size, 50), 1), 200)
   ) x
 $$;
-revoke execute on function "better_supabase"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, uuid, integer) from public, anon;
+grant execute on function "better_supabase"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, uuid, integer) to authenticated, service_role;
 
 -- The organization's contracts as a keyset page, newest first (ADR 1077). It
 -- runs as the caller. filters is { status, ownerId, counterpartyType,
 -- counterpartyId (each a value or a list), renewingBefore (a date: active
 -- contracts whose notice deadline falls on or before it), search (title,
 -- description), sort (createdAt, endsOn, startsOn, title), direction, facet,
--- count, limit, after, offset, paged, total, totalCap }.
+-- count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_contracts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -8044,7 +8091,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -8058,8 +8104,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CONTRACT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CONTRACT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'ownerId') then
@@ -8126,7 +8172,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -8150,7 +8196,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -8174,7 +8220,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -8198,7 +8244,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'endsOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -8222,7 +8268,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."ends_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."ends_on", date '9999-12-31') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'endsOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -8246,7 +8292,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."ends_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."ends_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."ends_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."ends_on", date '9999-12-31') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'desc') = 'asc' then
@@ -8270,7 +8316,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on", date '0001-01-01'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."starts_on", date '0001-01-01') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'desc') = 'desc' then
@@ -8294,7 +8340,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on", date '0001-01-01') <= (v_after ->> 0)::date and ((coalesce(x."starts_on", date '0001-01-01') < (v_after ->> 0)::date) or (coalesce(x."starts_on", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."starts_on", date '0001-01-01') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -8318,7 +8364,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -8342,7 +8388,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -8562,7 +8608,7 @@ grant execute on function "better_supabase"."list_contract_obligations"(uuid, uu
 -- first (ADR 1077). It runs as the caller. filters is { contractId, ownerId,
 -- status (each a value or a list), dueBefore (a date), search (title,
 -- description), sort (dueOn, createdAt), direction, facet, count, limit,
--- after, offset, paged, total, totalCap }.
+-- after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_contract_obligations"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -8576,7 +8622,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -8590,8 +8635,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CONTRACT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CONTRACT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'contractId') then
@@ -8655,7 +8700,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."due_on", date '9999-12-31') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -8678,7 +8723,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."due_on", date '9999-12-31') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'dueOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -8701,7 +8746,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."due_on", date '9999-12-31') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'dueOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -8724,7 +8769,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."due_on", date '9999-12-31') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -8747,7 +8792,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -8770,7 +8815,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -9108,6 +9153,9 @@ as $$
 declare
   v_row "better_supabase"."contract_coverages"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -9283,6 +9331,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."contract_coverages" 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."contracts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."contract_obligations"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block-data contracts
@@ -9300,7 +9355,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts
 -- @bsb-block contracts@1 managed
--- @bsb-hash sha256:3568e074158b6989a478b15aeb17df7d151eb9e78e592a9410481decb0e5857c
+-- @bsb-hash sha256:90bfcd00e66c4cda411220aaecc093c5b0f1c523f605adbe55fd249afca9eb1f
 -- Contracts with counterparties from draft through review and signature to active, expired or terminated, built on signatures, versions and reminders. Values are bigint minor units; renewal terms (auto-renew, renewal period, notice days) schedule a reminder before the notice deadline; obligations carry due dates and owners.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9342,6 +9397,7 @@ create table "better_supabase"."contracts" (
   unique ("org_id", "id")
 );
 create index "contracts_status_idx" on "better_supabase"."contracts" ("org_id", "status", "ends_on");
+create index "contracts_created_idx" on "better_supabase"."contracts" ("org_id", "created_at" desc, "id" desc);
 create index "contracts_counterparty_idx" on "better_supabase"."contracts" ("org_id", "counterparty_type", "counterparty_id") where "counterparty_type" is not null;
 create index "contracts_owner_idx" on "better_supabase"."contracts" ("org_id", "owner_id") where "owner_id" is not null;
 create index "contracts_signature_idx" on "better_supabase"."contracts" ("signature_request_id") where "signature_request_id" is not null;
@@ -9803,8 +9859,10 @@ grant execute on function "better_supabase"."get_contract"(uuid) to authenticate
 -- The contracts the caller can read, the newest first. A null tenant reads
 -- every organization the caller can (a counterparty's record page).
 -- renewing_before: active contracts whose notice deadline falls on or
--- before the date.
-create or replace function "better_supabase"."list_contracts"(tenant uuid, status text default null, counterparty_type text default null, counterparty_id text default null, owner_id uuid default null, renewing_before date default null, before timestamptz default null, page_size integer default 50)
+-- before the date. before and before_id (the last row's createdAt and id)
+-- page back.
+
+create or replace function "better_supabase"."list_contracts"(tenant uuid, status text default null, counterparty_type text default null, counterparty_id text default null, owner_id uuid default null, renewing_before date default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language sql
 stable
@@ -9819,20 +9877,20 @@ as $$
       and (list_contracts.counterparty_type is null or (y."counterparty_type" = list_contracts.counterparty_type and y."counterparty_id" = list_contracts.counterparty_id))
       and (list_contracts.owner_id is null or y."owner_id" = list_contracts.owner_id)
       and (list_contracts.renewing_before is null or (y."status" = 'active' and case when y."ends_on" is null then null else y."ends_on" - y."notice_days" end <= list_contracts.renewing_before))
-      and (list_contracts.before is null or y."created_at" < list_contracts.before)
+      and (list_contracts.before is null or (y."created_at", y."id") < (list_contracts.before, coalesce(list_contracts.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
     order by y."created_at" desc, y."id" desc
     limit least(greatest(coalesce(list_contracts.page_size, 50), 1), 200)
   ) x
 $$;
-revoke execute on function "better_supabase"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, uuid, integer) from public, anon;
+grant execute on function "better_supabase"."list_contracts"(uuid, text, text, text, uuid, date, timestamptz, uuid, integer) to authenticated, service_role;
 
 -- The organization's contracts as a keyset page, newest first (ADR 1077). It
 -- runs as the caller. filters is { status, ownerId, counterpartyType,
 -- counterpartyId (each a value or a list), renewingBefore (a date: active
 -- contracts whose notice deadline falls on or before it), search (title,
 -- description), sort (createdAt, endsOn, startsOn, title), direction, facet,
--- count, limit, after, offset, paged, total, totalCap }.
+-- count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_contracts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -9846,7 +9904,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -9860,8 +9917,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CONTRACT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CONTRACT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'ownerId') then
@@ -9928,7 +9985,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -9952,7 +10009,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -9976,7 +10033,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -10000,7 +10057,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'endsOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -10024,7 +10081,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."ends_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."ends_on", date '9999-12-31') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'endsOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -10048,7 +10105,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."ends_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."ends_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."ends_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."ends_on", date '9999-12-31') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'desc') = 'asc' then
@@ -10072,7 +10129,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on", date '0001-01-01'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."starts_on", date '0001-01-01') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsOn' and coalesce(v_dir, 'desc') = 'desc' then
@@ -10096,7 +10153,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."starts_on", date '0001-01-01') <= (v_after ->> 0)::date and ((coalesce(x."starts_on", date '0001-01-01') < (v_after ->> 0)::date) or (coalesce(x."starts_on", date '0001-01-01') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."starts_on", date '0001-01-01') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -10120,7 +10177,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."title"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."title") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -10144,7 +10201,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."title") <= (v_after ->> 0)::text and ((lower(x."title") < (v_after ->> 0)::text) or (lower(x."title") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."title") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -10364,7 +10421,7 @@ grant execute on function "better_supabase"."list_contract_obligations"(uuid, uu
 -- first (ADR 1077). It runs as the caller. filters is { contractId, ownerId,
 -- status (each a value or a list), dueBefore (a date), search (title,
 -- description), sort (dueOn, createdAt), direction, facet, count, limit,
--- after, offset, paged, total, totalCap }.
+-- after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_contract_obligations"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -10378,7 +10435,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -10392,8 +10448,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CONTRACT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CONTRACT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'contractId') then
@@ -10457,7 +10513,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."due_on", date '9999-12-31') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -10480,7 +10536,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."due_on", date '9999-12-31') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'dueOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -10503,7 +10559,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."due_on", date '9999-12-31') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'dueOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -10526,7 +10582,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (coalesce(x."due_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."due_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."due_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."due_on", date '9999-12-31') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -10549,7 +10605,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -10572,7 +10628,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -10910,6 +10966,9 @@ as $$
 declare
   v_row "better_supabase"."contract_coverages"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -11084,6 +11143,13 @@ create policy bsb_tenant_scope_update on "better_supabase"."contract_coverages" 
 create policy bsb_tenant_scope_delete on "better_supabase"."contract_coverages" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."contracts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."contract_obligations"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_125_contracts.sql
 -- better-supabase module: contracts

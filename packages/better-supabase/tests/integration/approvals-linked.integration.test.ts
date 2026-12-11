@@ -192,7 +192,10 @@ describe.skipIf(!live)("requests other modules file in approvals", () => {
       ]);
 
       await s.as(approver, { ...staff, act: { kind: "support" } });
-      expect(await s.hint(APPROVE, [second.id])).toBe("ACTOR_READ_ONLY");
+      // Any act claim is refused before the read-only check: actors can't approve.
+      expect(await s.hint(APPROVE, [second.id])).toBe(
+        "ACTOR_APPROVAL_FORBIDDEN",
+      );
       await s.as(approver, staff);
       await s.value(APPROVE, [second.id]);
       expect(await linked(s, second.id)).toMatchObject({ status: "approved" });

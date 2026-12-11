@@ -93,13 +93,15 @@ passed to `generate` or `stream` can't replace these keys.
 ### Delegated tools
 
 When the session itself belongs to an agent (another agent called this one
-with a token from `agentClaims`), pass its actor as `actor`. If its `act`
-level lists `tools`, the run gets only those tools, and a call to any other
-is denied before it runs. `assertToolDelegated(actor, toolName)` throws the
+with a token from `agentClaims`), pass its actor as `actor`. The run gets
+only the tools its `act` level lists, and a call to any other is denied
+before it runs. `assertToolDelegated(actor, toolName)` throws the
 same refusal, a `forbidden` `DbException` with the code
-`AGENT_TOOL_NOT_DELEGATED`, for your own checks. A level without `tools`
-delegates every tool, and `tools: []` delegates none. A read-only agent makes
-the run's `act` read-only too, so its tools can't write either.
+`AGENT_TOOL_NOT_DELEGATED`, for your own checks. A level without `tools`, or
+with `tools: []`, delegates none. An agent is read-only unless its `act`
+level says `read_only: false`, and the run's `act` is read-only unless you
+pass `write: true`, so its tools can't write either. A stored agent with
+`tools: []` gets no tools.
 
 Only the runtime and `assertToolDelegated` read `tools`. Route guards and row
 level security don't, so code that runs a tool outside the runtime must call
@@ -123,8 +125,15 @@ const runtime = createAgentRuntime({
 model's id (the string, or `modelId` of a model object). `false` or a
 throw refuses the run with a `forbidden` `DbException` (code
 `AI_MODEL_NOT_ALLOWED`, status 403) before the model is called, so no
-tokens are spent. Every model is allowed without it, so set it when some
-plans or roles may not use expensive models.
+tokens are spent. By default it is `catalogModelAuthorizer(chats)`, the
+same `allowed_ai_models` check the chat route uses: pass `chats` (the
+ai-chat client), your own `authorizeModel`, or `authorizeModel: false` to
+allow every model. Without any of them `createAgentRuntime` throws.
+
+`onDecision` receives a `DecisionEvent` for each tool call the runtime
+decides, with the principal and the actor apart, and `traceTool` wraps each
+tool's `execute` (`traceToolCalls()` from `better-supabase/otel`). Without
+an `authorizer` or `authorizeTool`, a runtime with tools warns once.
 
 ```ts
 const runtime = createAgentRuntime({
@@ -164,8 +173,9 @@ const runtime = createAgentRuntime({
 });
 ```
 
-An operation whose provider entry has `meta.risk: "high"` waits for the
-user's approval, as an `ask` tool does. `agentToolOperation(name,
+An operation whose provider entry has `meta.risk: "high"`, or whose
+`meta.effects` include `delete`, `external`, `pay`, `publish` or `access`,
+waits for the user's approval, as an `ask` tool does. `agentToolOperation(name,
 operations, permissions)` returns the operation, its permission and the
 provider's `risk`, `effects` and `title`, for a settings page or an audit
 entry.
@@ -424,6 +434,7 @@ its typed context instead of a closure.
 
 ## Tool guardrails
 
-`guardTools(tools, guardrails)` wraps each tool's `execute`. The input is checked before the tool
-runs: a block returns the refusal as the tool result and a redaction rewrites the input. The
-output is checked after, and each chunk of a streaming tool is checked as it passes.
+`guardTools(tools, guardrails)` wraps each tool's `execute`. The input is checked at the
+`tool_input` stage before the tool runs: a block returns the refusal as the tool result and a
+redaction rewrites the input. The output is checked after at the `tool_output` stage, which runs
+the prompt-injection heuristics, and each chunk of a streaming tool is checked as it passes.

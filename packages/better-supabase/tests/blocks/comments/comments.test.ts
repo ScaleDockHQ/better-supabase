@@ -359,7 +359,6 @@ describe("createComments", () => {
         subject_id: "p1",
         after: "2026-10-06T00:00:00Z",
         max_rows: 20,
-        skip: undefined,
         after_id: "c0",
       },
     ]);
@@ -377,7 +376,7 @@ describe("createComments", () => {
     expect(fake.calls[0]![2]).toMatchObject({ include_deleted: false });
   });
 
-  it("pages by offset, counts comments per subject and copies a thread", async () => {
+  it("never sends an offset, counts comments per subject and copies a thread", async () => {
     const fake = fakeTransport({
       list_comments: [],
       comment_counts: { p1: 3, p9: "2" },
@@ -389,8 +388,9 @@ describe("createComments", () => {
       tenant: "org-1",
     });
 
-    await comments.list({ subject: PROJECT, offset: 40, limit: 20 });
-    expect(fake.calls[0]![2]).toMatchObject({ skip: 40, max_rows: 20 });
+    await comments.list({ subject: PROJECT, limit: 20 });
+    expect(fake.calls[0]![2]).toMatchObject({ max_rows: 20 });
+    expect(fake.calls[0]![2]).not.toHaveProperty("skip");
     expect(
       await comments
         .counts(["p1", "p2", "p9", "p1"].map((id) => ({ type: "project", id })))

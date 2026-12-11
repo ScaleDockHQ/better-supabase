@@ -18,6 +18,7 @@ import { withBlockHooks } from "../core/block-hooks.ts";
 import { sqlTransport } from "../core/block-transport.ts";
 import { dbError } from "../core/errors.ts";
 import { problemResponse } from "../core/problem.ts";
+import { periodSeconds } from "../core/ratelimit-headers.ts";
 import { AsyncResult } from "../core/result.ts";
 
 // ---------------------------------------------------------------------------
@@ -417,22 +418,42 @@ const overSql =
   (scope, key, max, period, organizationId) =>
     run(() => hitRateLimit(sql, scope, key, max, period, organizationId));
 
-/** A `problem+json` 429 with `Retry-After`, for a refused `check`. */
+/**
+ * A `problem+json` 429 for a refused `check`: the IANA `quota-exceeded` type,
+ * `Retry-After`, and with `policy` the `RateLimit` field and
+ * `violated-policies`. With `rule` too, `RateLimit-Policy` names the quota and
+ * window.
+ */
 export function rateLimited(
   decision: Pick<RateLimitDecision, "retryAfter">,
   options: {
     readonly instance?: string;
     readonly detail?: string;
     readonly problem?: ProblemFormat;
+    /**
+     * The quota policy's name, printable ASCII; usually the scope passed to
+     * `check`.
+     */
+    readonly policy?: string;
+    /** The limit that refused the request, for `RateLimit-Policy`. */
+    readonly rule?: RateLimitRule;
   } = {},
 ): Response {
   const retryAfter = Math.max(1, Math.ceil(decision.retryAfter));
+
+  const window =
+    options.rule === undefined ? undefined : periodSeconds(options.rule.period);
 
   return problemResponse(
     dbError(
       "rate_limited",
       options.detail ?? `Too many requests. Retry after ${retryAfter} seconds.`,
-      { retryAfter },
+      {
+        retryAfter,
+        ...(options.policy === undefined ? {} : { policy: options.policy }),
+        ...(options.rule === undefined ? {} : { quota: options.rule.max }),
+        ...(window === undefined ? {} : { window }),
+      },
     ),
     {
       ...(options.instance === undefined ? {} : { instance: options.instance }),

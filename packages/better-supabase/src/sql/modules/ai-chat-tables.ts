@@ -6,6 +6,7 @@ import { FINAL_RUN_STATES as FINAL } from "../../core/run-state.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { ensureCheck, extraFieldsJson, lockTable } from "../shared.ts";
+import { chatTenantTrigger, RUN_TOKEN_KEYS } from "./ai-chat-evidence.ts";
 
 /** Every status an `ai_runs` row can have, as a SQL list. */
 const AI_RUN_STATES: string = [
@@ -491,10 +492,14 @@ ${lockTable(t.messages)}
 grant select on ${t.messages} to authenticated;
 ${renderPolicy(makePolicy({ table: t.messages, name: "ai_messages_read", command: "select", roles: ["authenticated"], using: `${m.chat} in (select x.${ch.id} from ${t.chats} x)` }), { target: t.messages })}
 
--- One generation: the stream it wrote, its usage and cost.
+-- One generation: the stream it wrote, its usage and cost. A run outlives its
+-- chat (chat_id turns null), so deleting a chat keeps the cost evidence; the
+-- tenant (copied from the chat on insert) and owner stay. The token columns follow the OpenTelemetry
+-- gen_ai.usage attributes: input includes cached tokens, output includes
+-- reasoning tokens.
 create table if not exists ${t.runs} (
-  ${r.id} uuid primary key default gen_random_uuid(),
-  ${r.chat} uuid not null references ${t.chats} (${ch.id}) on delete cascade,
+  ${r.id} uuid primary key default gen_random_uuid(),${rOpt("tenant", () => id)}
+  ${r.chat} uuid references ${t.chats} (${ch.id}) on delete set null,
   ${r.owner} uuid not null,
   ${r.message} ${mode.idType},
   ${r.stream} text,
@@ -502,21 +507,23 @@ create table if not exists ${t.runs} (
   ${r.externalRun} text check (length(${r.externalRun}) <= 200),
   ${r.model} text,
   ${r.status} text not null default 'running' check (${r.status} in (${AI_RUN_STATES})),${rOpt("generation", () => "text")}
-  ${r.usage} jsonb not null default '{}' check (jsonb_typeof(${r.usage}) = 'object'),${rOpt("cost", (name) => `bigint check (${name} >= 0)`)}${rOpt("error", () => "text")}
+  ${r.usage} jsonb not null default '{}' check (jsonb_typeof(${r.usage}) = 'object'),${rOpt("provider", () => "text")}${rOpt("responseModel", () => "text")}${rOpt("finishReason", () => "text")}${RUN_TOKEN_KEYS.map(([column]) => rOpt(column, (name) => `bigint check (${name} >= 0)`)).join("")}${rOpt("cost", (name) => `bigint check (${name} >= 0)`)}${rOpt("error", () => "text")}
   ${r.startedAt} timestamptz not null default now(),
   ${r.endedAt} timestamptz
 );
 create index if not exists ai_runs_chat_idx on ${t.runs} (${r.chat}, ${r.startedAt} desc);
-create index if not exists ai_runs_owner_idx on ${t.runs} (${r.owner});${ctx.has("runs", "generation") ? `\ncreate index if not exists ai_runs_generation_idx on ${t.runs} (${r.generation}) where ${r.generation} is not null;` : ""}
+create index if not exists ai_runs_owner_idx on ${t.runs} (${r.owner});${ctx.has("runs", "tenant") ? `\ncreate index if not exists ai_runs_tenant_idx on ${t.runs} (${r.tenant}, ${r.startedAt} desc);` : ""}${ctx.has("runs", "generation") ? `\ncreate index if not exists ai_runs_generation_idx on ${t.runs} (${r.generation}) where ${r.generation} is not null;` : ""}
 create index if not exists ai_runs_external_idx on ${t.runs} (${r.engine}, ${r.externalRun}) where ${r.externalRun} is not null;
 ${lockTable(t.runs)}
 grant select on ${t.runs} to authenticated;
-${renderPolicy(makePolicy({ table: t.runs, name: "ai_runs_owner_read", command: "select", roles: ["authenticated"], using: `${r.owner} = (select auth.uid())` }), { target: t.runs })}
+${renderPolicy(makePolicy({ table: t.runs, name: "ai_runs_owner_read", command: "select", roles: ["authenticated"], using: `${r.owner} = (select auth.uid())` }), { target: t.runs })}${chatTenantTrigger(ctx, names, "runs")}
 
 -- Tool calls that wait for a person: requested by the server, decided once.
+-- An approval outlives its chat (chat_id turns null) as evidence of who
+-- decided what; the tenant is copied from the chat on insert.
 create table if not exists ${t.approvals} (
-  ${a.id} text primary key check (length(${a.id}) between 1 and 200),
-  ${a.chat} uuid not null references ${t.chats} (${ch.id}) on delete cascade,
+  ${a.id} text primary key check (length(${a.id}) between 1 and 200),${aOpt("tenant", () => id)}
+  ${a.chat} uuid references ${t.chats} (${ch.id}) on delete set null,
   ${a.owner} uuid not null,
   ${a.run} uuid references ${t.runs} (${r.id}) on delete set null,${aOpt("message", () => mode.idType)}
   ${a.tool} text not null check (length(${a.tool}) between 1 and 200),
@@ -527,10 +534,10 @@ create table if not exists ${t.approvals} (
 );
 create index if not exists ai_tool_approvals_chat_idx on ${t.approvals} (${a.chat});
 create index if not exists ai_tool_approvals_run_idx on ${t.approvals} (${a.run});
-create index if not exists ai_tool_approvals_owner_idx on ${t.approvals} (${a.owner});${appKey(ctx, "approvals", "id", ["id"])}
+create index if not exists ai_tool_approvals_owner_idx on ${t.approvals} (${a.owner});${ctx.has("approvals", "tenant") ? `\ncreate index if not exists ai_tool_approvals_tenant_idx on ${t.approvals} (${a.tenant}, ${a.createdAt} desc);` : ""}${appKey(ctx, "approvals", "id", ["id"])}
 ${lockTable(t.approvals)}
 grant select on ${t.approvals} to authenticated;
-${renderPolicy(makePolicy({ table: t.approvals, name: "ai_tool_approvals_owner_read", command: "select", roles: ["authenticated"], using: `${a.owner} = (select auth.uid())` }), { target: t.approvals })}
+${renderPolicy(makePolicy({ table: t.approvals, name: "ai_tool_approvals_owner_read", command: "select", roles: ["authenticated"], using: `${a.owner} = (select auth.uid())` }), { target: t.approvals })}${chatTenantTrigger(ctx, names, "approvals")}
 
 -- Per tenant: whether a tool runs (auto), waits for approval (ask) or never
 -- runs (deny).
@@ -559,13 +566,15 @@ ${lockTable(t.inputs)}
 grant select on ${t.inputs} to authenticated;
 ${renderPolicy(makePolicy({ table: t.inputs, name: "ai_pending_inputs_owner_read", command: "select", roles: ["authenticated"], using: `${i.owner} = (select auth.uid())` }), { target: t.inputs })}
 
--- The sources a reply cited, copied out of its parts when it is saved.
+-- The sources a reply cited, copied out of its parts when it is saved. Only
+-- http and https URLs are kept, so a javascript: or data: link never reaches
+-- a renderer.
 create table if not exists ${t.sources} (
   ${s.chat} uuid not null,
   ${s.message} ${mode.idType} not null,
   ${s.source} text not null,
   ${s.kind} text not null default 'url' check (${s.kind} in ('url', 'document')),
-  ${s.url} text,${sOpt("title", () => "text")}${sOpt("metadata", () => "jsonb")}
+  ${s.url} text check (${s.url} ~* '^https?://'),${sOpt("title", () => "text")}${sOpt("metadata", () => "jsonb")}
   primary key (${s.chat}, ${s.message}, ${s.source}),
   foreign key (${s.chat}, ${s.message}) references ${t.messages} (${m.chat}, ${m.id}) on delete cascade
 );
@@ -640,11 +649,12 @@ create index if not exists ai_moderation_events_chat_idx on ${t.moderation} (${m
 create index if not exists ai_moderation_events_user_idx on ${t.moderation} (${md.user});${nullableTenant(ctx, names, "moderation")}
 ${lockTable(t.moderation)}
 
--- The progress of a long run, one row per step key, so a reload shows it.
+-- The progress of a long run, one row per step key, so a reload shows it. A
+-- step lives as long as its run, which outlives the chat.
 create table if not exists ${t.steps} (
   ${rs.id} uuid primary key default gen_random_uuid(),
   ${rs.run} uuid not null references ${t.runs} (${r.id}) on delete cascade,
-  ${rs.chat} uuid not null references ${t.chats} (${ch.id}) on delete cascade,
+  ${rs.chat} uuid references ${t.chats} (${ch.id}) on delete set null,
   ${rs.owner} uuid not null,
   ${rs.key} text not null check (length(${rs.key}) between 1 and 200),
   ${rs.label} text not null check (length(${rs.label}) between 1 and 300),

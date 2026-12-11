@@ -20,7 +20,11 @@ export type MergeValues<K extends string = string> = {
 } & Readonly<Record<string, unknown>>;
 
 export interface RenderMergeFieldsOptions {
-  /** Default `text`. `{{{ name }}}` is never escaped. */
+  /**
+   * Default `html`: a value can't add markup to an HTML template. Pass `text`
+   * for a subject, a plain-text body or anything else that is not HTML. `{{{
+   * name }}}` is never escaped.
+   */
   readonly escape?: MergeEscape;
   /**
    * What a field without a value renders as: `empty` (default) or the `{{ name
@@ -156,8 +160,8 @@ export function mergeFieldsIn(text: string): readonly string[] {
 }
 
 /**
- * Replaces each `{{ name }}` in `text` with its value, escaped for HTML with
- * `escape: "html"`, and each `{{{ name }}}` with its value unescaped. It has no
+ * Replaces each `{{ name }}` in `text` with its value, escaped for HTML unless
+ * `escape: "text"`, and each `{{{ name }}}` with its value unescaped. It has no
  * dependencies and runs on every WinterTC runtime.
  */
 export function renderMergeFields(
@@ -165,7 +169,7 @@ export function renderMergeFields(
   values: Readonly<Record<string, unknown>>,
   options: RenderMergeFieldsOptions = {},
 ): string {
-  const html = options.escape === "html";
+  const html = (options.escape ?? "html") === "html";
   const format = options.format ?? defaultFormat;
 
   return text.replaceAll(
@@ -252,7 +256,8 @@ export function composeTemplateEmail(
   values: Readonly<Record<string, unknown>>,
   options: TemplateEmailOptions = {},
 ): ComposedEmail {
-  const shared = {
+  const shared: RenderMergeFieldsOptions = {
+    escape: "text",
     ...(options.missing === undefined ? {} : { missing: options.missing }),
     ...(options.format === undefined ? {} : { format: options.format }),
   };

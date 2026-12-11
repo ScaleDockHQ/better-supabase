@@ -18,7 +18,11 @@ export {
   type TxtResolver,
 } from "./sso.ts";
 
-export { scimHandler, type ScimHandlerOptions } from "./scim.ts";
+export {
+  type ScimDeprovisionEvent,
+  scimHandler,
+  type ScimHandlerOptions,
+} from "./scim.ts";
 
 export {
   sqlScimStore,

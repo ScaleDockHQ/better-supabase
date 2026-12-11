@@ -59,6 +59,12 @@ export interface ResolvedApiEntity {
   readonly templates: Readonly<Partial<Record<EntityApiOperation, string>>>;
   /** Whether each operation's call names the caller's tenant. */
   readonly tenant: Readonly<Partial<Record<EntityApiOperation, boolean>>>;
+  /**
+   * The permission key each operation checks, from the manifest's
+   * `entities.<key>.permissions` (`read` for list and get). An operation the
+   * block declares no key for is missing.
+   */
+  readonly permissions: Readonly<Partial<Record<EntityApiOperation, string>>>;
   readonly list: ApiListSurface | undefined;
   readonly input: PresetCatalogInputSchema | undefined;
   readonly change: PresetCatalogInputSchema | undefined;
@@ -236,6 +242,17 @@ export function resolveApiEntity(
     ]),
   );
 
+  const verbs = manifest.entityPermissions?.[entityKey] ?? {};
+
+  const permissions = Object.fromEntries(
+    operations.flatMap((operation) => {
+      const key =
+        verbs[operation === "list" || operation === "get" ? "read" : operation];
+
+      return key === undefined ? [] : [[operation, key]];
+    }),
+  );
+
   return {
     entity: options.entity,
     instance,
@@ -250,6 +267,7 @@ export function resolveApiEntity(
     calls,
     templates,
     tenant,
+    permissions,
     list:
       declaredList === undefined
         ? undefined

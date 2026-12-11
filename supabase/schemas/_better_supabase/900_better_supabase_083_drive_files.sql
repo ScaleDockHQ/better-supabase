@@ -1,6 +1,6 @@
 -- better-supabase module: drive-files
 -- @bsb-block drive-files@2 managed
--- @bsb-hash sha256:d04a77a913687fc46fe6111f42fdda2642663e9a52415ea0f3b880854ba23c0c
+-- @bsb-hash sha256:d77554a7b53c2744e4ebfdeb9ddeeea621311a92da2d8a9d25ae409fb0c7403b
 -- The part of the drive module that needs attachments, versions, trash and share-links: file uploads and revisions with an optional usage quota, extracted text, storage policies, the bin, starred and recent items, folder share links and the purge event. Installed with drive.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -682,7 +682,7 @@ begin
     raise exception 'not allowed to read this organization''s drive' using errcode = '42501', hint = 'DRIVE_FORBIDDEN';
   end if;
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', b.item_id, 'batchId', b.batch_id, 'count', b.n, 'trashedBy', b.trashed_by, 'trashedAt', b.trashed_at, 'purgeAfter', b.purge_at, 'node', b.node) order by b.trashed_at desc, b.item_id), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', b.item_id, 'batchId', b.batch_id, 'count', b.n, 'trashedBy', b.trashed_by, 'trashedAt', b.trashed_at, 'purgeAfter', b.purge_at, 'node', b.node) order by b.trashed_at desc, b.item_id desc), '[]'::jsonb)
     from (
       select i."id" as item_id, i."batch_id" as batch_id, i."trashed_by" as trashed_by, i."trashed_at" as trashed_at, i."purge_at" as purge_at,
         (select count(*) from "better_supabase"."trash_items" c where c."batch_id" = i."batch_id")::integer as n,
@@ -694,11 +694,11 @@ begin
           drive_bin.before is null
           or (i."trashed_at", i."id") < (
             drive_bin.before,
-            coalesce(drive_bin.before_id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)
+            coalesce(drive_bin.before_id, '00000000-0000-0000-0000-000000000000'::uuid)
           )
         )
         and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or "better_supabase"."drive_can"(x."id", 'editor'))
-      order by i."trashed_at" desc, i."id"
+      order by i."trashed_at" desc, i."id" desc
       limit least(greatest(coalesce(drive_bin.page_size, 50), 1), 200)
     ) b
   );
@@ -1473,7 +1473,7 @@ grant execute on function "better_supabase"."drive_document_review"(uuid, text, 
 -- ownerId, review (due, ok) (each a value or a list), reviewDue (true for
 -- effective documents whose review date has come), search (number or name),
 -- sort (number, name, nextReviewOn), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function "better_supabase"."page_drive_documents"(tenant uuid, filters jsonb default '{}'::jsonb)
 returns jsonb
 language plpgsql
@@ -1487,7 +1487,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1501,8 +1500,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DRIVE_DOCUMENT_FILTER_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DRIVE_DOCUMENT_FILTER_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('type', 'status', 'review') then
@@ -1578,7 +1577,7 @@ begin
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."document_number", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."document_number" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -1605,7 +1604,7 @@ begin
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."document_number" <= (v_after ->> 0)::text and ((x."document_number" < (v_after ->> 0)::text) or (x."document_number" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."document_number" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'number' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1632,7 +1631,7 @@ begin
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."document_number", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."document_number" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'number' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1659,7 +1658,7 @@ begin
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (x."document_number" <= (v_after ->> 0)::text and ((x."document_number" < (v_after ->> 0)::text) or (x."document_number" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."document_number" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1686,7 +1685,7 @@ begin
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1713,7 +1712,7 @@ begin
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'nextReviewOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1740,7 +1739,7 @@ begin
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (coalesce(x."next_review_on", date '9999-12-31'), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."next_review_on", date '9999-12-31') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'nextReviewOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1767,7 +1766,7 @@ begin
         and (v_search is null or x."document_number" ilike v_search or x."name" ilike v_search)
         and (v_after is null or (coalesce(x."next_review_on", date '9999-12-31') <= (v_after ->> 0)::date and ((coalesce(x."next_review_on", date '9999-12-31') < (v_after ->> 0)::date) or (coalesce(x."next_review_on", date '9999-12-31') = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."next_review_on", date '9999-12-31') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1936,23 +1935,6 @@ end;
 $$;
 revoke execute on function "better_supabase"."drive_retention_sweep"(uuid, integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."drive_retention_sweep"(uuid, integer) to service_role;
-
--- Moving a node into the bin or back changes it for the feed and for retention.
-create or replace function "better_supabase"."drive_node_bin_touch"()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
-begin
-  if new."archived_at" is distinct from old."archived_at" then
-    new."updated_at" := now();
-  end if;
-  return new;
-end;
-$$;
-create trigger "bsb_drive_node_bin_touch"
-  before update of "archived_at" on "better_supabase"."drive_nodes"
-  for each row execute function "better_supabase"."drive_node_bin_touch"();
 
 -- The nodes that changed after a cursor, oldest first, that the caller can
 -- read. Changes from the last five seconds wait, so a transaction that

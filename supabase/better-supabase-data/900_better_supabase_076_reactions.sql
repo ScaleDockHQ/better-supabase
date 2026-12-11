@@ -1,12 +1,12 @@
 -- better-supabase module: reactions
 -- @bsb-block-data reactions
--- @bsb-hash sha256:5deb9a6c5e8fa6ac34d3276a3a2aad0f2b697ad0b07b884da22c9ed016f895f8
+-- @bsb-hash sha256:e3d3c6a077aa5889d42887ef5d5ce8ea9477b2edae42dd510749b8aa0d92cd75
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('reactions', 2, 'managed')
+values ('reactions', 3, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

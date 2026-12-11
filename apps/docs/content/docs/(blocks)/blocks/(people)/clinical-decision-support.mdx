@@ -173,7 +173,11 @@ decision. A `before` hook can refuse it.
 
 An EHR can ask for these alerts through CDS Hooks. `cdsCardOfAlert` and
 `createCdsHooksServer` in [`better-supabase/fhir`](/docs/concepts/fhir) turn
-an alert into a card and serve the service API.
+an alert into a card and serve the service API, which accepts only requests
+signed by the EHRs you list. With `feedback: cdsAlertFeedback(cds)`, an
+override in the EHR is recorded on the alert through `decide`, with the
+clinician's reason. `toFhirDetectedIssue(alert)` exports an alert as a FHIR
+`DetectedIssue`.
 
 ## Without the client
 
@@ -187,6 +191,10 @@ const cds = createClinicalDecisionSupport({
 });
 const open = await cds.alerts({ status: "open" }).orThrow();
 ```
+
+`alerts` lists serious alerts first, then the newest. It pages by keyset: pass
+the id of the last alert of a page as `after` to read the next one. There is no
+offset.
 
 ## Write an adapter
 

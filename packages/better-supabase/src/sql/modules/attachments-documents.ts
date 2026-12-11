@@ -12,6 +12,7 @@ import {
   serviceGrant,
   conflict,
 } from "../shared.ts";
+import { mediaTypeEssenceSql } from "./attachments-app.ts";
 
 /** The entity `import_upsert_batch` takes for attachment records. */
 const ATTACHMENT_IMPORT_ENTITY = "attachment";
@@ -621,7 +622,7 @@ begin
   if found then
     update ${t} a set
       ${c("name")} = v_data ->> 'name',
-      ${c("mimeType")} = case when a.${c("uploadedAt")} is null then lower(coalesce(v_data ->> 'mimeType', a.${c("mimeType")})) else a.${c("mimeType")} end,
+      ${c("mimeType")} = case when a.${c("uploadedAt")} is null then coalesce(${mediaTypeEssenceSql("v_data ->> 'mimeType'")}, a.${c("mimeType")}) else a.${c("mimeType")} end,
       ${c("size")} = case when a.${c("uploadedAt")} is null then v_size else a.${c("size")} end,
       ${c("subjectType")} = v_type,
       ${c("subjectId")} = v_subject,
@@ -632,7 +633,7 @@ begin
     where a.${c("id")} = v_id;
   else
     insert into ${t} (${c("tenant")}, ${c("name")}, ${c("mimeType")}, ${c("size")}, ${c("subjectType")}, ${c("subjectId")}, ${c("documentType")}, ${c("metadata")}, ${c("source")}, ${c("externalId")}, ${c("sourcePath")}, ${c("storage")}, ${c("uploadedBy")})
-    values (v_tenant, v_data ->> 'name', lower(coalesce(v_data ->> 'mimeType', 'application/octet-stream')), v_size, v_type, v_subject, v_document, v_metadata, v_source, v_key, v_data ->> 'sourcePath', v_status, null)
+    values (v_tenant, v_data ->> 'name', coalesce(${mediaTypeEssenceSql("v_data ->> 'mimeType'")}, 'application/octet-stream'), v_size, v_type, v_subject, v_document, v_metadata, v_source, v_key, v_data ->> 'sourcePath', v_status, null)
     returning ${c("id")} into v_id;
   end if;
   return jsonb_build_object('subjectId', v_id::text, 'subjectType', ${sqlString(ATTACHMENT_IMPORT_ENTITY)});

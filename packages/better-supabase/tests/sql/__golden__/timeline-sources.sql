@@ -1,6 +1,6 @@
 -- better-supabase module: timeline
 -- @bsb-block timeline@2 managed
--- @bsb-hash sha256:9320b41650064cd462be629d3c00c604f88b90f671c780a2f6e5916f832ab479
+-- @bsb-hash sha256:6354edca046c2b865f5d475a3c0f6e074f979f858fb80c29ca3b044a1353c948
 -- A timeline_entries feed that activitySink() fills from outbox events, filtered by can_subject and joined with the subject's audit entries, notification deliveries and workflow runs when subjects, audit, notifications and workflows are installed.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -75,19 +75,23 @@ end;
 $$;
 
 -- A tenant's activity, newest first, or one subject's timeline with
--- subject_type and subject_id; before pages back, and sources (null for
--- all) picks the kinds of entry. Runs as the caller, and each entry carries
+-- subject_type and subject_id; before and before_id (the last entry's
+-- occurred_at and id) page back, and sources (null for all) picks the kinds
+-- of entry. Entries order by time, then by id as text in byte order. Runs as
+-- the caller, and each entry carries
 -- source: event for an activity entry,
 -- transition for a state-machine status change of the subject,
 -- message for a message in the subject's conversation.
 -- A registered subject's timeline is empty unless can_subject grants read.
+
 create or replace function "better_supabase"."list_activity"(
   tenant uuid,
   subject_type text default null,
   subject_id text default null,
   before timestamptz default null,
   max_rows integer default 50,
-  sources text[] default null
+  sources text[] default null,
+  before_id text default null
 )
 returns jsonb
 language plpgsql
@@ -103,7 +107,7 @@ begin
     and not "better_supabase"."activity_subject_readable"(list_activity.subject_type, list_activity.subject_id) then
     return '[]'::jsonb;
   end if;
-  select coalesce(jsonb_agg(x.entry order by x.at desc, x.id desc), '[]'::jsonb)
+  select coalesce(jsonb_agg(x.entry order by x.at desc, x.id collate "C" desc), '[]'::jsonb)
   into v_rows
   from (
     select u.entry, u.at, u.id from (
@@ -114,7 +118,7 @@ begin
       and (list_activity.sources is null or 'event' = any (list_activity.sources))
       and (list_activity.subject_type is null or y."subject_type" = list_activity.subject_type)
       and (list_activity.subject_id is null or y."subject_id" = list_activity.subject_id)
-      and (list_activity.before is null or y."occurred_at" < list_activity.before)
+      and (list_activity.before is null or (y."occurred_at", y."id"::text collate "C") < (list_activity.before, coalesce(list_activity.before_id, '')))
       and not ((y."type" = 'status.changed' and list_activity.subject_id is not null
       and list_activity.subject_type = any ('{quote,note}'::text[])
       and list_activity.subject_type = any ('{quote}'::text[])
@@ -122,7 +126,7 @@ begin
         or (y."type" in ('message.sent', 'comment.posted') and list_activity.subject_id is not null
       and list_activity.subject_type = any ('{quote,note}'::text[])
       and (list_activity.sources is null or 'message' = any (list_activity.sources))))
-    order by y."occurred_at" desc, y."id" desc
+    order by y."occurred_at" desc, y."id"::text collate "C" desc
     limit v_limit)
     union all
     (select jsonb_build_object('id', h."id"::text, 'tenant_id', h."tenant_id", 'event_id', null::text, 'type', 'status.changed', 'actor_id', h."actor_id", 'subject_type', list_activity.subject_type, 'subject_id', list_activity.subject_id, 'summary', null::text, 'data', jsonb_strip_nulls(jsonb_build_object('from', h."from_status"::text, 'to', h."to_status"::text, 'reason', h."reason")), 'occurred_at', h."created_at", 'source', 'transition') as entry,
@@ -135,8 +139,8 @@ begin
       and h."tenant_id" = list_activity.tenant
       and h."subject_type" = list_activity.subject_type
       and h."subject_id" = list_activity.subject_id
-      and (list_activity.before is null or h."created_at" < list_activity.before)
-    order by h."created_at" desc, h."id" desc
+      and (list_activity.before is null or (h."created_at", h."id"::text collate "C") < (list_activity.before, coalesce(list_activity.before_id, '')))
+    order by h."created_at" desc, h."id"::text collate "C" desc
     limit v_limit)
     union all
     (select jsonb_build_object('id', m."id"::text, 'tenant_id', m."tenant_id", 'event_id', null::text, 'type', case when c."kind" = 'subject' then 'comment.posted' else 'message.sent' end, 'actor_id', m."author_id", 'subject_type', list_activity.subject_type, 'subject_id', list_activity.subject_id, 'summary', left(m."body", 280), 'data', jsonb_strip_nulls(jsonb_build_object('messageId', m."id", 'conversationId', m."conversation_id", 'threadId', m."thread_id", 'kind', m."kind"::text)), 'occurred_at', m."sent_at", 'source', 'message') as entry,
@@ -151,19 +155,19 @@ begin
       and c."subject_id" = list_activity.subject_id
       and m."sent_at" is not null
       and m."archived_at" is null
-      and (list_activity.before is null or m."sent_at" < list_activity.before)
-    order by m."sent_at" desc, m."id" desc
+      and (list_activity.before is null or (m."sent_at", m."id"::text collate "C") < (list_activity.before, coalesce(list_activity.before_id, '')))
+    order by m."sent_at" desc, m."id"::text collate "C" desc
     limit v_limit)
     ) u
-    order by u.at desc, u.id desc
+    order by u.at desc, u.id collate "C" desc
     limit v_limit
   ) x;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_activity"(uuid, text, text, timestamptz, integer, text[]) from public, anon;
+revoke execute on function "better_supabase"."list_activity"(uuid, text, text, timestamptz, integer, text[], text) from public, anon;
 revoke execute on function "better_supabase"."record_activity"(jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."list_activity"(uuid, text, text, timestamptz, integer, text[]) to authenticated, service_role;
+grant execute on function "better_supabase"."list_activity"(uuid, text, text, timestamptz, integer, text[], text) to authenticated, service_role;
 grant execute on function "better_supabase"."record_activity"(jsonb) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one

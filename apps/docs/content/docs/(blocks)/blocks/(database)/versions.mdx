@@ -183,4 +183,22 @@ const full = await versions.getMany(rows.map((row) => row.id)).orThrow();
 
 ## File hashes
 
-A snapshot of a stored file can carry the SHA-256 of its bytes. Pass `fileSha256` to `snapshot` from a service-role client, and the version hashes its content together with that digest (`hashVersion` 2) instead of the storage path. A user client that passes `fileSha256` gets `VERSION_HASH_FORBIDDEN`. Versions written before module version 2 keep `hashVersion` 1 and their stored hashes.
+Every new version has `hashVersion` 3: its `contentHash` is the hex SHA-256 of the content in the JSON Canonicalization Scheme ([RFC 8785](https://www.rfc-editor.org/rfc/rfc8785)), followed by the file's SHA-256 when there is one, else the storage path. Canonical JSON sorts object keys and prints numbers one way, so the same content always gives the same hash, in SQL (`better_supabase.canonical_json(jsonb)`) and in TypeScript:
+
+```ts
+import { versionContentHash } from "better-supabase/blocks/versions";
+
+const version = await db.versions.get(id).orThrow();
+const hash = await versionContentHash({
+  content: version.content,
+  ...(version.fileSha256 ? { fileSha256: version.fileSha256 } : {}),
+  ...(version.storagePath ? { storagePath: version.storagePath } : {}),
+});
+const intact = version.hashVersion === 3 && hash === version.contentHash;
+```
+
+A snapshot of a stored file can carry the SHA-256 of its bytes. Pass `fileSha256` to `snapshot` from a service-role client, and the hash covers that digest instead of the storage path. A user client that passes `fileSha256` gets `VERSION_HASH_FORBIDDEN`. Older versions keep their `hashVersion` and stored hash: 1 hashed the content's jsonb text and the storage path, 2 the content's jsonb text and the file's SHA-256. After an upgrade, the first snapshot of an unchanged subject writes one new version, because its hash changed form.
+
+## Erasure
+
+The versions table declares an erase mode, so a [data subject erasure](/docs/blocks/data-lifecycle#execute-the-erasure) of a record sets the `content` and `storagePath` of its versions to null and keeps the rows with their `contentHash`: the history still shows that a version existed and what it hashed to. Remove the Storage files of erased versions yourself. Restoring an erased version fails with `VERSION_ERASED`, and a snapshot needs content or a storage path (`VERSION_CONTENT_REQUIRED`).

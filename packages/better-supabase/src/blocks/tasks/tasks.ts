@@ -28,6 +28,7 @@ import type { BlockTemporalOptions } from "../shared.ts";
 import type { TasksCoordination, TaskClaim } from "./coordination.ts";
 
 import { blockFields } from "../../core/block-fields.ts";
+import { optionalPlainDateOf } from "../../core/block-helpers.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
 import { bulkOfSet } from "../../core/bulk.ts";
 import {
@@ -109,6 +110,11 @@ export interface Task<F extends object = Record<never, never>> {
   readonly startAt?: Temporal.Instant;
   readonly endAt?: Temporal.Instant;
   readonly dueAt?: Temporal.Instant;
+  /**
+   * The day it is due, with no time or zone, for a task due "on Friday". It
+   * stays the same day for every reader, where `dueAt` is an instant.
+   */
+  readonly dueOn?: Temporal.PlainDate;
   readonly pipelineId?: string;
   readonly stageId?: string;
   readonly stageEnteredAt?: Temporal.Instant;
@@ -174,6 +180,11 @@ export interface TaskInput<F extends object = Record<never, never>> {
   readonly startAt?: Temporal.Instant;
   readonly endAt?: Temporal.Instant;
   readonly dueAt?: Temporal.Instant;
+  /**
+   * The day it is due, with no time or zone, for a task due "on Friday". It
+   * stays the same day for every reader, where `dueAt` is an instant.
+   */
+  readonly dueOn?: Temporal.PlainDate;
   readonly pipelineId?: string;
   readonly stageId?: string;
   /**
@@ -198,6 +209,7 @@ export type TaskField =
   | "startAt"
   | "endAt"
   | "dueAt"
+  | "dueOn"
   | "stageId"
   | "closeReason"
   | "attachments"
@@ -298,6 +310,7 @@ export interface TaskNode {
   readonly startAt?: Temporal.Instant;
   readonly endAt?: Temporal.Instant;
   readonly dueAt?: Temporal.Instant;
+  readonly dueOn?: Temporal.PlainDate;
   readonly locked: boolean;
   readonly depth: number;
   readonly progress: number;
@@ -693,6 +706,7 @@ const BUILT_IN: ReadonlySet<string> = new Set<TaskField>([
   "startAt",
   "endAt",
   "dueAt",
+  "dueOn",
   "stageId",
   "closeReason",
   "window",
@@ -726,6 +740,7 @@ const KNOWN = new Set([
   "start_at",
   "end_at",
   "due_at",
+  "due_on",
   "pipeline_id",
   "stage_id",
   "stage_entered_at",
@@ -786,6 +801,7 @@ function itemOf(value: unknown): Task {
     startAt: optionalInstant(row["start_at"]),
     endAt: optionalInstant(row["end_at"]),
     dueAt: optionalInstant(row["due_at"]),
+    dueOn: optionalPlainDateOf(row["due_on"]),
     pipelineId: optionalText(row["pipeline_id"]),
     stageId: optionalText(row["stage_id"]),
     stageEnteredAt: optionalInstant(row["stage_entered_at"]),
@@ -908,6 +924,7 @@ function nodeOf(value: unknown): TaskNode {
     startAt: optionalInstant(row["startAt"]),
     endAt: optionalInstant(row["endAt"]),
     dueAt: optionalInstant(row["dueAt"]),
+    dueOn: optionalPlainDateOf(row["dueOn"]),
     locked: row["locked"] === true,
     depth: num(row["depth"]) ?? 0,
     progress: num(row["progress"]) ?? 0,

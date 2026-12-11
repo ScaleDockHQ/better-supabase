@@ -14,7 +14,8 @@ better-supabase add agents   # adds tenant and access as well
 | Table            | Holds                                                    |
 | ---------------- | -------------------------------------------------------- |
 | `agents`         | One agent per organization and slug, with its visibility |
-| `agent_installs` | Which users installed an agent                           |
+| `agent_installs` | Which users installed an agent, and the version they pin |
+| `agent_versions` | What the agent looked like at each publish               |
 | `agent_ratings`  | One rating (1 to 5) and comment per agent and user       |
 | `agent_skills`   | Skill references an agent loads from a provider          |
 
@@ -92,6 +93,24 @@ Each agent carries `installCount`, `ratingCount`, the average `rating`,
 and for the caller `installed` and `myRating`. A slug that is taken in the
 organization fails with a `conflict` error.
 
+## Versions
+
+A published agent is not edited in place. `publish` saves the agent's
+instructions, model, tools, connectors, knowledge scopes and starters as a new
+row of `agent_versions` when they changed since the last publish, and
+`publishedVersion` points at it. `update` changes only the draft, which the
+owner reads; everyone else keeps reading the published version until the owner
+publishes again. `hasUnpublishedChanges` says the draft differs from it.
+
+`install` pins the published version, and a member who installed the agent
+reads that version even after a newer publish; installing again moves the pin
+to the latest one. A reader who did not install it reads the latest published
+version. `get`, `bySlug`, `list` and `page` return the version they show as
+`version` (`undefined` for the owner's draft), so run the agent from that
+read. Skills, ratings and counts are not versioned. The `agents` table still
+holds the draft, and a member who may read the agent can select it with a
+direct table query; read agents through the block.
+
 ## Paging agents
 
 `agents.page` pages agents by keyset (ADR 1077), with `facets` and `count`. `filters.mode` takes `store` (the default), `mine` or `installed`, and `includeArchived` is a flag filter (`["true"]` also reads archived agents). `visibility` filters by a list of values and is also the facet. Sorts are `updatedAt`, `createdAt`, `name` and `installCount`, and `q` searches the name and the description. `list` stays as the capped convenience.
@@ -165,7 +184,7 @@ export const GET = (request: Request) => agentCardResponse(request, card);
 ```
 
 `createA2AHandler` is a JSON-RPC endpoint for `SendMessage`,
-`SendStreamingMessage`, `GetTask` and `CancelTask`. A task is an
+`SendStreamingMessage`, `GetTask`, `ListTasks` and `CancelTask`. A task is an
 [ai-chat](/docs/blocks/ai-chat) run and its context is the chat. `resolve`
 returns a chat client that acts as the caller, or nothing for a 401, and `start`
 runs the model for the chat and returns the run id, so your app keeps the AI SDK
@@ -183,12 +202,26 @@ export const POST = createA2AHandler({
       user && {
         chat: aiChatFor(user),
         organizationId: user.organizationId,
-        start: ({ chatId, agent }) => runChat(user, chatId, agent),
+        actor: authorizationActorOf(user.claims),
+        start: ({ chatId, agent, actor }) =>
+          runChat(user, chatId, agent, actor),
       }
     );
   },
+  resourceMetadata: "https://example.com/.well-known/oauth-protected-resource",
+  authorizeSkill: ({ agent }) => agent === undefined || publicSkills.has(agent),
 });
 ```
+
+The session's `actor` (the remote agent or OAuth client acting for the user)
+reaches `start`, so the run keeps the user as the principal and the caller as
+the actor. `resourceMetadata` adds `resource_metadata` to the 401 challenge so
+a client can find the authorization server. `authorizeSkill` runs before a
+message starts a run and answers 403 when it returns `false`; without it any
+authenticated caller may use every skill. A run with an undecided tool approval
+reads as `TASK_STATE_INPUT_REQUIRED`, and a blocking `SendMessage` or a stream
+returns on it. `ListTasks` pages through the caller's own runs (`pageSize` up
+to 100, `nextPageToken` empty on the last page).
 
 Only text parts and the JSON-RPC binding are supported, and push notifications
 are not. Pass the agent's slug as `params.metadata.agent` to pick one skill.

@@ -527,7 +527,7 @@ begin
 end;
 $$;
 
--- A tenant's API keys for its managers (the caller's own otherwise) or, without a tenant, the caller's personal keys, as a keyset page, newest first (ADR 1077). filters is { userId, revoked (each a value or a list), search, sort (createdAt, name, expiresAt, lastUsedAt), direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- A tenant's API keys for its managers (the caller's own otherwise) or, without a tenant, the caller's personal keys, as a keyset page, newest first (ADR 1077). filters is { userId, revoked (each a value or a list), search, sort (createdAt, name, expiresAt, lastUsedAt), direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_api_keys")}(tenant ${id} default null, filters jsonb default '{}')
 returns jsonb
 language plpgsql

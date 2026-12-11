@@ -70,6 +70,21 @@ describe("knowledge module", () => {
     expect(search).toContain("'organization_id'");
   });
 
+  it("pins query and stored embeddings to their model", () => {
+    const sql = body();
+
+    const search = sql.slice(
+      sql.indexOf('function "better_supabase"."knowledge_search"'),
+    );
+
+    expect(search).toContain("model text default null\n)");
+    expect(search).toContain("KNOWLEDGE_MODEL_REQUIRED");
+    expect(search).toContain(
+      "select docs.id from docs where docs.model = knowledge_search.model",
+    );
+    expect(sql).toContain("KNOWLEDGE_MODEL_MISMATCH");
+  });
+
   it("keeps an embedding only while the content and model stay the same", () => {
     const sql = body();
     expect(sql).toContain("md5(");

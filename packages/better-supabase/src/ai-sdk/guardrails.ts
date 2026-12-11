@@ -7,6 +7,8 @@ import type {
   GuardTextOptions,
 } from "../blocks/ai-guardrails/ai-guardrails.ts";
 
+import { unavailableVerdict } from "../blocks/ai-guardrails/unavailable.ts";
+
 type WrapGenerate = NonNullable<LanguageModelMiddleware["wrapGenerate"]>;
 
 type WrapStream = NonNullable<LanguageModelMiddleware["wrapStream"]>;
@@ -113,24 +115,9 @@ export function guardrailsMiddleware(
       ...(options.chatId ? { chatId: options.chatId } : {}),
     });
 
-    if (checked.ok) {
-      return checked.data;
-    }
-
-    return {
-      decision: options.failOpen ? "allow" : "block",
-      text,
-      reasons: options.failOpen
-        ? []
-        : [
-            {
-              code: "injection",
-              detail: "guardrail_unavailable",
-              blocking: true,
-            },
-          ],
-      logged: undefined,
-    };
+    return checked.ok
+      ? checked.data
+      : unavailableVerdict(text, options.failOpen);
   };
 
   /** The prompt to send, or `undefined` when the input is blocked. */
@@ -308,11 +295,14 @@ function valueOf(original: unknown, redacted: string): unknown {
 /**
  * Wraps each tool's `execute` so the ai-guardrails policy runs on what the
  * model sends and on what the tool returns. The input is checked as JSON at the
- * `input` stage, with the number of tool calls so far as `toolDepth`. A `block`
- * skips the tool and returns the refusal as its output, a `redact` runs it on
- * the rewritten input. The output is checked at the `output` stage the same
- * way, so injected instructions in a web page or a document the tool fetched
- * never reach the model as they came. A tool without `execute` is left alone.
+ * `tool_input` stage, with the number of tool calls so far as `toolDepth`. A
+ * `block` skips the tool and returns the refusal as its output, a `redact` runs
+ * it on the rewritten input. The output is checked at the `tool_output` stage
+ * the same way, with the injection heuristics, so injected instructions in a
+ * web page or a document the tool fetched never reach the model as they came. A
+ * stage without its own policy uses the `output` policy for `tool_input` and
+ * the `input` policy for `tool_output`. A tool without `execute` is left
+ * alone.
  *
  * A check that cannot run blocks the stage unless `failOpen` is set.
  */
@@ -340,16 +330,9 @@ export function guardTools<TOOLS extends ToolSet>(
       ...(options.chatId ? { chatId: options.chatId } : {}),
     });
 
-    if (checked.ok) {
-      return checked.data;
-    }
-
-    return {
-      decision: options.failOpen ? "allow" : "block",
-      text,
-      reasons: [],
-      logged: undefined,
-    };
+    return checked.ok
+      ? checked.data
+      : unavailableVerdict(text, options.failOpen);
   };
 
   const guardOutput = async (value: unknown, toolDepth: number) => {
@@ -359,7 +342,7 @@ export function guardTools<TOOLS extends ToolSet>(
       return value;
     }
 
-    const verdict = await run("output", text, toolDepth);
+    const verdict = await run("tool_output", text, toolDepth);
 
     if (verdict.decision === "block") {
       return refusal;
@@ -380,7 +363,7 @@ export function guardTools<TOOLS extends ToolSet>(
       execute: async (input: unknown, context: unknown) => {
         depth += 1;
         const toolDepth = depth;
-        const checked = await run("input", jsonOf(input), toolDepth);
+        const checked = await run("tool_input", jsonOf(input), toolDepth);
 
         if (checked.decision === "block") {
           return refusal;

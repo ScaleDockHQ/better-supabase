@@ -158,9 +158,10 @@ $$;
 revoke execute on function ${fn("import_clear_issues")}(uuid, text, text) from public, anon, authenticated;
 
 -- Pages the issues of one run by keyset on (created_at, id): pass the previous page's next_cursor as
--- after. row_offset still works when after is null. The total counts at most 10,000 rows and is
--- null on a keyset page, so a caller keeps the one it read on the first page.
-create or replace function ${fn("list_import_issues")}(run uuid, entity text default null, row_limit integer default 50, row_offset integer default 0, after text default null)
+-- after; there is no offset (ADR 1357). The total counts at most 10,000 rows and is null on a
+-- keyset page, so a caller keeps the one it read on the first page.
+drop function if exists ${fn("list_import_issues")}(uuid, text, integer, integer, text);
+create or replace function ${fn("list_import_issues")}(run uuid, entity text default null, row_limit integer default 50, after text default null)
 returns jsonb
 language plpgsql
 stable
@@ -211,7 +212,6 @@ begin
         and (v_after_at is null or (i."created_at", i."id") > (v_after_at, v_after_id))
       order by i."created_at", i."id"
       limit v_limit + 1
-      offset case when list_import_issues.after is null then greatest(coalesce(list_import_issues.row_offset, 0), 0) else 0 end
     ) p
   ) t;
   return jsonb_build_object(
@@ -222,7 +222,7 @@ begin
   );
 end;
 $$;
-${userGrant(`${fn("list_import_issues")}(uuid, text, integer, integer, text)`)}
+${userGrant(`${fn("list_import_issues")}(uuid, text, integer, text)`)}
 
 -- Every conflict of one run, paged by keyset on (created_at, id), where a batch's
 -- conflictKeys stops at 100. Pass the previous page's next_cursor as after.
@@ -277,8 +277,9 @@ $$;
 ${userGrant(`${fn("list_import_conflicts")}(uuid, text, text, integer)`)}
 
 -- Counts and the changed fields of a dry run, paged by position in the diff: pass the previous
--- page's next_cursor as after. row_offset still works when after is null.
-create or replace function ${fn("list_import_diff")}(run uuid, entity text default null, row_limit integer default 50, row_offset integer default 0, after text default null)
+-- page's next_cursor as after; there is no offset (ADR 1357).
+drop function if exists ${fn("list_import_diff")}(uuid, text, integer, integer, text);
+create or replace function ${fn("list_import_diff")}(run uuid, entity text default null, row_limit integer default 50, after text default null)
 returns jsonb
 language plpgsql
 stable
@@ -318,7 +319,6 @@ begin
       where e.ord > v_after
         and (list_import_diff.entity is null or e.value ->> 'entity' = list_import_diff.entity)
       order by e.ord
-      offset case when list_import_diff.after is null then greatest(coalesce(list_import_diff.row_offset, 0), 0) else 0 end
       limit v_limit + 1
     ) p
   ) d;
@@ -329,7 +329,7 @@ begin
   );
 end;
 $$;
-${userGrant(`${fn("list_import_diff")}(uuid, text, integer, integer, text)`)}
+${userGrant(`${fn("list_import_diff")}(uuid, text, integer, text)`)}
 
 create or replace function ${fn("resolve_import_conflict")}(tenant ${ctx.idType}, source text, entity text, key text, action text)
 returns jsonb

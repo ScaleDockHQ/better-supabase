@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { SQL_MODULES } from "../../../src/sql/registry.ts";
+import { upgradePlan } from "../../../src/sql/upgrade.ts";
 import { ownTablesOf } from "../../fixtures/own-tables.ts";
 import { renderBlocks } from "../app-columns.ts";
 
@@ -14,6 +15,30 @@ const body = (
     .join("\n");
 
 describe("employees module", () => {
+  it("checks a private IBAN with validate_iban, check digits included", () => {
+    const sql = body(["employees"]);
+
+    // A null IBAN passes: validate_iban(null) is false, which failed every row.
+    expect(sql).toContain(
+      `add constraint "bsb_employees_iban_valid"\n  check ("iban" is null or ("iban" = upper("iban") and "iban" !~ '\\s' and better_supabase.validate_iban("iban")))`,
+    );
+    expect(sql).not.toContain("[A-Z0-9]{8,30}");
+  });
+
+  it("keeps stored IBANs when upgrading from version 3 and adds the check not valid", () => {
+    const [plan] = upgradePlan([{ module: "employees", version: 3 }]);
+    const step = plan?.steps.find((each) => each.from === 3);
+
+    expect(plan?.to).toBe(4);
+    expect(step?.sql).toContain(
+      'drop constraint if exists "bsb_employee_private_details_iban_check"',
+    );
+    expect(step?.sql).toContain(
+      'better_supabase.validate_iban("iban"))) not valid;',
+    );
+    expect(step?.sql).not.toContain("update ");
+  });
+
   it("needs the private details write key with read_sensitive when set", () => {
     const sql = body(["employees"], {
       modules: {

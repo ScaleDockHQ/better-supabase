@@ -245,7 +245,7 @@ end;
 $$;
 ${userGrant(`${fn("list_consent_purposes")}(${ctx.idType}, boolean)`)}
 
--- The purposes as a keyset page: the organization's own and the system ones, by key, the newest version first (ADR 1077). filters is { key, legalBasis (each a value or a list), archived, search (key and title), sort (key, createdAt), direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- The purposes as a keyset page: the organization's own and the system ones, by key, the newest version first (ADR 1077). filters is { key, legalBasis (each a value or a list), archived, search (key and title), sort (key, createdAt), direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_consent_purposes")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

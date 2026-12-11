@@ -667,6 +667,6 @@ export const rsPipelineOverviewResult: v.GenericSchema<Json> = json;
 
 export const rsWorkspaceSummaryResult: v.GenericSchema<Json> = json;
 
-export const searchNotesScoresResult: v.GenericSchema<({ id: Json | null; score: number | null })[]> = v.array(v.object({ id: v.nullable(json), score: v.nullable(v.number()) }));
+export const searchNotesScoresResult: v.GenericSchema<({ id: Json | null; rank: number | null; score: number | null })[]> = v.array(v.object({ id: v.nullable(json), rank: v.nullable(v.pipe(v.number(), v.integer())), score: v.nullable(v.number()) }));
 
 export const shellBootstrapResult: v.GenericSchema<Json> = json;

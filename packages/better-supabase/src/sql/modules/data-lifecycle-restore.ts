@@ -65,6 +65,8 @@ export const CONTROL_MODULES: readonly string[] = [
  * tenant table whose name says it decides access and neither list has it.
  */
 export const CONTROL_TABLES: readonly string[] = [
+  // A tool approval lets an agent's tool call run; a restore must not revive one.
+  "ai-chat.approvals",
   "drive.grants",
   "drive.driveGrants",
   "inspections.members",

@@ -31,7 +31,27 @@ export const FLAGS = [
 ] as const;
 
 /** An observation's status, as FHIR R4 Observation.status names them. */
-export const STATUSES = ["final", "amended", "entered_in_error"] as const;
+export const STATUSES = [
+  "registered",
+  "preliminary",
+  "final",
+  "amended",
+  "corrected",
+  "cancelled",
+  "entered_in_error",
+] as const;
+
+/** The statuses whose value is current: what reads show by default. */
+export const CURRENT = "('final', 'corrected')";
+
+/** The statuses `ingest_observations` takes from a source. */
+export const INGEST_STATUSES = [
+  "registered",
+  "preliminary",
+  "final",
+  "corrected",
+  "cancelled",
+] as const;
 
 /** Where an observation came from. */
 export const SOURCES = ["manual", "form", "device", "import"] as const;

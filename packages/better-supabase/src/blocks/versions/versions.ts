@@ -27,6 +27,8 @@ import { withBlockHooks } from "../../core/block-hooks.ts";
 import { subjectRefOf } from "../../core/block-subjects.ts";
 import { requireTenant } from "../../core/block-tenant.ts";
 import { entityList, tenantOrOption } from "../../core/entity-list.ts";
+import { jcs } from "../../core/jcs.ts";
+import { sha256Hex } from "../../core/sha256.ts";
 import {
   applyTemporal,
   blockCall,
@@ -76,11 +78,16 @@ export interface Version<F extends object = Record<never, never>> {
   readonly storagePath?: string;
   /**
    * The SHA-256 of the file's bytes (lowercase hex) when the snapshot was
-   * written with one; the content hash then covers it (`hashVersion` 2).
+   * written with one; the content hash then covers it.
    */
   readonly fileSha256?: string;
-  /** 1 hashes the content and `storagePath`; 2 the content and `fileSha256`. */
-  readonly hashVersion: 1 | 2;
+  /**
+   * How `contentHash` was computed: 1 over the content's jsonb text and
+   * `storagePath`, 2 over the content's jsonb text and `fileSha256`, 3 (every
+   * new version) over the RFC 8785 canonical JSON of the content and
+   * `fileSha256`, else `storagePath`. Recompute a 3 with `versionContentHash`.
+   */
+  readonly hashVersion: 1 | 2 | 3;
   readonly createdBy?: string;
   readonly createdAt: Temporal.Instant;
   readonly content?: JsonValue;
@@ -216,7 +223,7 @@ function versionOf(value: unknown, fn: string): Version {
     source: enumOrThrow(row["source"], SOURCES, "version source"),
     frozen: row["frozen"] === true,
     contentHash: textOf(row["contentHash"]),
-    hashVersion: Number(row["hashVersion"]) === 2 ? 2 : 1,
+    hashVersion: hashVersionOf(row["hashVersion"]),
     createdAt: requiredInstant(row["createdAt"], "createdAt"),
     ...(label === undefined ? {} : { label }),
     ...(storagePath === undefined ? {} : { storagePath }),
@@ -225,6 +232,32 @@ function versionOf(value: unknown, fn: string): Version {
     ...("content" in row ? { content: jsonOf(row["content"]) } : {}),
     fields: isRecord(row["fields"]) ? row["fields"] : {},
   };
+}
+
+function hashVersionOf(value: unknown): 1 | 2 | 3 {
+  const version = Number(value);
+
+  return version === 3 ? 3 : version === 2 ? 2 : 1;
+}
+
+/**
+ * The `contentHash` of a `hashVersion` 3 version, computed as the database
+ * does: the hex SHA-256 of the RFC 8785 canonical JSON of `content` (empty
+ * without content) followed by `fileSha256`, else `storagePath`. Compare it
+ * with a version's `contentHash` to prove the content was not changed. An
+ * erased version keeps its hash but no longer has the content to recompute it.
+ */
+export function versionContentHash(input: {
+  readonly content?: JsonValue | null;
+  readonly fileSha256?: string;
+  readonly storagePath?: string;
+}): Promise<string> {
+  const content =
+    input.content === undefined || input.content === null
+      ? ""
+      : jcs(input.content);
+
+  return sha256Hex(content + (input.fileSha256 ?? input.storagePath ?? ""));
 }
 
 // SAFETY: jsonb arrives parsed, so it is a JSON value.

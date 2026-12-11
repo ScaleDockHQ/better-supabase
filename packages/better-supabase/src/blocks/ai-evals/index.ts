@@ -32,12 +32,14 @@ export {
   type PromptfooConfig,
   type PromptfooItem,
   type PromptfooOptions,
+  type PromptfooProvider,
   type PromptfooTest,
   toPromptfooConfig,
 } from "./promptfoo.ts";
 
 export {
   type EvalJudge,
+  type EvalRunConfig,
   type EvalScorer,
   type ScoreInput,
   type ScoreResult,
@@ -46,6 +48,7 @@ export {
   describeScorer,
   exactMatch,
   jsonSchema,
+  judgeProblem,
   llmJudge,
 } from "./scorers.ts";
 

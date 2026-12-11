@@ -56,3 +56,11 @@ export type {
   QualificationTypeArchivedEventData,
   QualificationTypeSavedEventData,
 } from "./events.ts";
+
+export {
+  qualificationBadge,
+  qualificationFromBadge,
+  type QualificationBadgeOptions,
+  type QualificationBadgeProblem,
+  type QualificationFromBadgeOptions,
+} from "./open-badges.ts";

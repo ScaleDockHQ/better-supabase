@@ -23,6 +23,7 @@ import {
   DAM_USAGE_RIGHT_STATUSES,
 } from "../../sql/modules/dam-values.ts";
 import { stored } from "../attachments/attachments.ts";
+import { mediaTypeEssence } from "../attachments/sniff.ts";
 import { previewRendererOf } from "../drive/preview.ts";
 import {
   applyTemporal,
@@ -52,6 +53,7 @@ export interface DamRendition {
   readonly nodeId: string;
   readonly kind: DamRenditionKind;
   readonly status: DamRenditionStatus;
+  /** The full media type, such as `image/webp`. */
   readonly format?: string;
   readonly width?: number;
   readonly height?: number;
@@ -66,6 +68,7 @@ export interface DamRendition {
 export interface DamRenditionInput {
   /** Default `ready`. */
   readonly status?: DamRenditionStatus;
+  /** The full media type (RFC 6838), such as `image/webp`. */
   readonly format?: string;
   readonly width?: number;
   readonly height?: number;
@@ -80,7 +83,10 @@ export interface DamUsageRight {
   readonly organizationId: string;
   readonly nodeId: string;
   readonly licensee: string;
-  /** Absent for every territory. */
+  /**
+   * An ISO 3166-1 alpha-2 code or `EU` (`DAM_TERRITORIES`). Absent for every
+   * territory.
+   */
   readonly territory?: string;
   /** Absent for every channel. */
   readonly channel?: string;
@@ -97,6 +103,7 @@ export interface DamUsageRight {
 export interface DamUsageRightInput {
   readonly nodeId: string;
   readonly licensee: string;
+  /** An ISO 3166-1 alpha-2 code or `EU`, in any case. */
   readonly territory?: string | null;
   readonly channel?: string | null;
   /** Default today. */
@@ -113,7 +120,6 @@ export interface DamUsageRightListOptions {
   readonly expiringWithinDays?: number;
   /** 1 to 200. Default 50. */
   readonly limit?: number;
-  readonly offset?: number;
 }
 
 /** The answer of {@link Dam.checkUsage}. */
@@ -438,7 +444,7 @@ export function createDam(options: DamOptions): Dam {
 
             const recorded = await record(organizationId, input.nodeId, kind, {
               status: "ready",
-              format: body.contentType.split("/")[1] ?? body.contentType,
+              format: mediaTypeEssence(body.contentType),
               sizeBytes: body.body.size,
               path,
             });

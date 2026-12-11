@@ -616,6 +616,14 @@ always agree:
 | no `kind`, from an OAuth client or an agent chain                                               | `oauth-client`, with the `chain`                          | not set                | the `scope` claim and the chain |
 | none, with a `client_id` (Supabase's OAuth server)                                              | `oauth-client`                                            | not set                | the `scope` claim               |
 
+An agent's `tools` and `read_only` default closed: a missing or empty `tools`
+list delegates no tool, and an agent is read-only unless `read_only` is
+`false` (`agentClaims` writes both). Approvals refuse any caller with an `act`
+claim or a `client_id`: `caller_is_principal()` in SQL is true only for the
+user acting alone, and every decide function checks it
+(`ACTOR_APPROVAL_FORBIDDEN`), so an agent or client never approves its own
+request.
+
 An `oauth-client` actor is limited to the scopes the user delegated, and so
 is an `agent` on a token that carries a `scope`: the `scopes` guard option
 checks a support or impersonated session, and an agent on the user's own
@@ -698,8 +706,10 @@ const legacy = supabaseInvalidClaimFixtures.legacySupportSession;
 `better-supabase/testing/act-cases.json` (also `actCases` from
 `better-supabase/testing`) lists `act` chains with the verdict for each:
 `valid`, the actor `kind`, `readOnly`, `tools` and what `actor_may_write()`
-returns as `mayWrite`. It is versioned (`version: 1`), so another library
-that parses the same claims can run the same cases:
+returns as `mayWrite`. An agent level is read-only unless it says
+`read_only: false`, so `actor_may_write()` refuses an invalid chain that names
+an agent too. It is versioned (`version: 2`), so another library that parses
+the same claims can run the same cases:
 
 ```ts title="tests/act.test.ts"
 import cases from "better-supabase/testing/act-cases.json" with { type: "json" };

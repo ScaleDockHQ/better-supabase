@@ -137,7 +137,7 @@ create table if not exists ${sql.prescriptions} (
   check (${p("status")} not in ('sent', 'dispensed') or (${p("sentAt")} is not null and ${p("gateway")} is not null)),
   check (${p("status")} <> 'dispensed' or ${p("dispensedAt")} is not null),
   check (${p("status")} <> 'cancelled' or ${p("cancelledAt")} is not null),
-  foreign key (${p("tenant")}, ${p("order")}) references ${orders} (${o("tenant")}, ${o("id")})
+  foreign key (${p("tenant")}, ${p("order")}) references ${orders} (${o("tenant")}, ${o("id")}) on delete no action
 );${appKey}
 create unique index if not exists ${name("live_order_key")} on ${sql.prescriptions} (${p("tenant")}, ${p("order")}) where ${p("status")} <> 'cancelled';
 create index if not exists ${name("order_idx")} on ${sql.prescriptions} (${p("tenant")}, ${p("order")});

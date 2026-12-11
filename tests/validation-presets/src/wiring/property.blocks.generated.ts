@@ -29,6 +29,7 @@ import {
   type Tasks,
   type TaskSetResult,
   type TasksEvents,
+  type TasksIcsOptions,
   type TaskState,
   type TaskUpdateOptions,
   type TaskWatcher,
@@ -154,6 +155,9 @@ export type MaintenanceRequestSetResult = RenamedType<TaskSetResult, Maintenance
 
 /** @public */
 export type MaintenanceEvents = RenamedEvents<TasksEvents, MaintenanceRenamesEvents>;
+
+/** @public */
+export type MaintenanceRequestsIcsOptions = RenamedType<TasksIcsOptions, MaintenanceRenames>;
 
 /** @public */
 export type MaintenanceRequestState = RenamedType<TaskState, MaintenanceRenames>;

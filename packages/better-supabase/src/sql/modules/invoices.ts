@@ -84,6 +84,7 @@ import {
 } from "./invoices-open-items.ts";
 import {
   OPEN_ITEMS_TABLE,
+  openItemCurrencyUpgrade,
   rebuildOpenItemsData,
 } from "./invoices-open-store.ts";
 import {
@@ -249,6 +250,8 @@ const NAMES: BlockSqlNames = {
             ...PURCHASE_COLUMNS,
             ...COLLECTION_COLUMNS,
             "buyer",
+            "buyerReference",
+            "orderReference",
             ...TERMS_COLUMNS,
             ...HANDOVER_COLUMNS,
           ].filter(
@@ -303,6 +306,8 @@ const NAMES: BlockSqlNames = {
         archivedAt: "archived_at",
         direction: "direction",
         supplierReference: "supplier_reference",
+        buyerReference: "buyer_reference",
+        orderReference: "order_reference",
         purchaseOrder: "purchase_order_id",
         dimensions: "dimensions",
         dunningLevel: "dunning_level",
@@ -344,6 +349,8 @@ const NAMES: BlockSqlNames = {
         ...PURCHASE_COLUMNS,
         ...COLLECTION_COLUMNS,
         "buyer",
+        "buyerReference",
+        "orderReference",
         ...TERMS_COLUMNS,
         ...HANDOVER_COLUMNS,
         "createdBy",
@@ -352,14 +359,16 @@ const NAMES: BlockSqlNames = {
       ],
       typed: ["status", "kind", "direction"],
     },
-    lines: withFiscalParent(
-      lineTableSpec("invoice_lines", {
-        tax: true,
-        sales: true,
-        purchase: true,
-        fixedTax: "lines",
-      }),
-      "invoices",
+    lines: withLineUnit(
+      withFiscalParent(
+        lineTableSpec("invoice_lines", {
+          tax: true,
+          sales: true,
+          purchase: true,
+          fixedTax: "lines",
+        }),
+        "invoices",
+      ),
     ),
     charges: {
       name: "invoice_charges",
@@ -397,6 +406,27 @@ const NAMES: BlockSqlNames = {
     purchaseOrderLines: PURCHASE_ORDER_LINES_TABLE,
   },
 };
+
+/**
+ * The line's UN/ECE Recommendation 20 unit (BT-130), which an e-invoice states
+ * per line. An app's own line table has it only when the config maps it.
+ */
+function withLineUnit(spec: BlockSqlTableSpec): BlockSqlTableSpec {
+  return {
+    ...spec,
+    app: {
+      ...spec.app,
+      unused: (ctx) => [
+        ...(spec.app?.unused?.(ctx) ?? []),
+        ...(typeof ctx.config.columns["lines"]?.["unit"] === "string"
+          ? []
+          : ["unit"]),
+      ],
+    },
+    columns: { ...spec.columns, unit: "unit" },
+    optional: [...(spec.optional ?? []), "unit"],
+  };
+}
 
 /** The line table follows its invoice for fiscal retention. */
 function withFiscalParent(
@@ -509,7 +539,7 @@ create table if not exists ${t("invoices")} (
   ${i("kind")} text not null default 'invoice' check (${i("kind")} in ('invoice', 'credit_note')),
   ${i("number")} bigint,
   ${i("identifier")} text,
-  ${i("original")} uuid references ${t("invoices")} (${i("id")}),
+  ${i("original")} uuid references ${t("invoices")} (${i("id")}) on delete no action,
   ${i("title")} text not null check (length(${i("title")}) between 1 and 300),${column("companyType", "text")}${column("companyId", "text")}${column("contactType", "text")}${column("contactId", "text")}
   ${i("currency")} char(3) not null check (${i("currency")} ~ '^[A-Z]{3}$'),
   ${i("status")} text not null default 'draft' check (${i("status")} in ('draft', 'issued', 'partially_paid', 'paid', 'void', 'uncollectible'${ctx.flag("creditedStatus", false) ? ", 'credited'" : ""})),
@@ -519,7 +549,7 @@ create table if not exists ${t("invoices")} (
   ${i("paidTotal")} bigint not null default 0,
   ${i("creditedTotal")} bigint not null default 0,
   ${i("paidAt")} timestamptz,
-  ${i("voidedAt")} timestamptz,${column("voidReason", "text")}${column("note", "text")}${column("originType", "text")}${column("originId", "text")}${ctx.has("invoices", "depositBps") ? `\n  ${i("depositBps")} integer check (${i("depositBps")} > 0 and ${i("depositBps")} < 10000),` : ""}${column("pricesIncludeTax", "boolean not null default false")}${column("direction", (name) => `text not null default 'sales' check (${name} in ('sales', 'purchase'))`)}${column("supplierReference", (name) => `text check (length(${name}) <= 200)`)}${column("purchaseOrder", "uuid")}${column("dimensions", (name) => `jsonb not null default '{}'::jsonb check (jsonb_typeof(${name}) = 'object')`)}${collectionColumnsSql(column)}${column("buyer", "jsonb")}${termsColumnsSql(column)}${column("createdBy", "uuid")}
+  ${i("voidedAt")} timestamptz,${column("voidReason", "text")}${column("note", "text")}${column("originType", "text")}${column("originId", "text")}${ctx.has("invoices", "depositBps") ? `\n  ${i("depositBps")} integer check (${i("depositBps")} > 0 and ${i("depositBps")} < 10000),` : ""}${column("pricesIncludeTax", "boolean not null default false")}${column("direction", (name) => `text not null default 'sales' check (${name} in ('sales', 'purchase'))`)}${column("supplierReference", (name) => `text check (length(${name}) <= 200)`)}${column("buyerReference", (name) => `text check (length(${name}) between 1 and 200)`)}${column("orderReference", (name) => `text check (length(${name}) between 1 and 200)`)}${column("purchaseOrder", "uuid")}${column("dimensions", (name) => `jsonb not null default '{}'::jsonb check (jsonb_typeof(${name}) = 'object')`)}${collectionColumnsSql(column)}${column("buyer", "jsonb")}${termsColumnsSql(column)}${column("createdBy", "uuid")}
   ${i("createdAt")} timestamptz not null default now(),
   ${i("updatedAt")} timestamptz not null default now(),
   ${totalColumnsSql(ctx, "invoices")},
@@ -915,7 +945,8 @@ export const INVOICES: BlockSqlDefinition = {
   ],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 4,
+  version: 5,
+  upgrades: [openItemCurrencyUpgrade],
   data: (ctx) => (openItemsEnabled(ctx) ? rebuildOpenItemsData(ctx) : ""),
   names: NAMES,
   contributes: {

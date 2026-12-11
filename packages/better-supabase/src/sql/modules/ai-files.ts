@@ -21,10 +21,16 @@ import {
   NAMES,
   PROVIDER_FILES,
   SUGGESTIONS,
+  provenanceUpgrade,
+  TRAINED_ALGORITHMIC_MEDIA,
 } from "./ai-files-names.ts";
 import { aiFilePageSql } from "./ai-files-pages.ts";
 import { lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
+
+/** An IPTC digital source type URI, the vocabulary C2PA actions use. */
+const IPTC_SOURCE_TYPE =
+  "^http://cv\\.iptc\\.org/newscodes/digitalsourcetype/[A-Za-z]+$";
 
 /** A Storage bucket id: Supabase allows 1 to 100 characters. */
 const BUCKET = /^[a-z0-9._-]{1,100}$/;
@@ -179,7 +185,7 @@ function build(ctx: BlockSqlContext): string {
     ctx.has(table, logical) ? `\n${text}` : "";
 
   const fileJson = (row: string): string =>
-    `jsonb_build_object('id', ${row}.${f.id}, 'organization_id', ${row}.${f.tenant}, 'owner_id', ${row}.${f.owner}, 'chat_id', ${row}.${f.chat}, 'project_id', ${or("files", row, "project", "null")}, 'bucket', ${row}.${f.bucket}, 'path', ${row}.${f.path}, 'media_type', ${row}.${f.mediaType}, 'filename', ${row}.${f.filename}, 'byte_size', ${row}.${f.size}, 'sha256', ${or("files", row, "sha256", "null")}, 'status', ${row}.${f.status}, 'source', ${or("files", row, "source", "'upload'")}, 'created_at', ${row}.${f.createdAt}, 'uploaded_at', ${or("files", row, "uploadedAt", "null")}, 'expires_at', ${or("files", row, "expiresAt", "null")}${extraFieldsJson(row, extras)})`;
+    `jsonb_build_object('id', ${row}.${f.id}, 'organization_id', ${row}.${f.tenant}, 'owner_id', ${row}.${f.owner}, 'chat_id', ${row}.${f.chat}, 'project_id', ${or("files", row, "project", "null")}, 'bucket', ${row}.${f.bucket}, 'path', ${row}.${f.path}, 'media_type', ${row}.${f.mediaType}, 'filename', ${row}.${f.filename}, 'byte_size', ${row}.${f.size}, 'sha256', ${or("files", row, "sha256", "null")}, 'status', ${row}.${f.status}, 'source', ${or("files", row, "source", "'upload'")}, 'ai_generated', ${or("files", row, "aiGenerated", "false")}, 'digital_source_type', ${or("files", row, "digitalSourceType", "null")}, 'c2pa_status', ${or("files", row, "c2paStatus", "null")}, 'created_at', ${row}.${f.createdAt}, 'uploaded_at', ${or("files", row, "uploadedAt", "null")}, 'expires_at', ${or("files", row, "expiresAt", "null")}${extraFieldsJson(row, extras)})`;
 
   const setExtras = (name: string): string =>
     writeExtraColumns(
@@ -268,7 +274,24 @@ function build(ctx: BlockSqlContext): string {
         : "",
     ],
     ["sha256", "lower(store_ai_file.sha256)"],
+    [
+      "aiGenerated",
+      "coalesce(store_ai_file.source, 'generated') = 'generated'",
+    ],
+    [
+      "digitalSourceType",
+      `case when coalesce(store_ai_file.source, 'generated') = 'generated' then ${sqlString(TRAINED_ALGORITHMIC_MEDIA)} end`,
+    ],
     ["uploadedAt", "now()"],
+  ];
+
+  const provenanceSets: readonly Pair[] = [
+    ["aiGenerated", "coalesce(set_ai_file_provenance.ai_generated, false)"],
+    ["digitalSourceType", "set_ai_file_provenance.digital_source_type"],
+    [
+      "c2paStatus",
+      `coalesce(set_ai_file_provenance.c2pa_status, x.${f.c2paStatus})`,
+    ],
   ];
 
   const providerInsert: readonly Pair[] = [
@@ -353,6 +376,15 @@ ${create("files", [
   [
     "source",
     `${f.source} text not null default 'upload' check (${f.source} in ('upload', 'generated', 'provider'))`,
+  ],
+  ["aiGenerated", `${f.aiGenerated} boolean not null default false`],
+  [
+    "digitalSourceType",
+    `${f.digitalSourceType} text check (${f.digitalSourceType} ~ '${IPTC_SOURCE_TYPE}')`,
+  ],
+  [
+    "c2paStatus",
+    `${f.c2paStatus} text check (${f.c2paStatus} in ('absent', 'invalid', 'valid', 'trusted'))`,
   ],
   ["createdAt", `${f.createdAt} timestamptz not null default now()`],
   ["uploadedAt", `${f.uploadedAt} timestamptz`],
@@ -648,6 +680,29 @@ begin
 end;
 $$;
 ${serviceGrant(`${fn("store_ai_file")}(${id}, uuid, text, text, bigint, uuid, text, text${extraFieldsArg(extras).type})`)}
+
+-- Records where a file came from (service role): whether a model made it, its
+-- IPTC digital source type, and what reading its C2PA manifest found (absent,
+-- valid or invalid; null keeps the last reading). Returns the file, or null.
+create or replace function ${fn("set_ai_file_provenance")}(file_id uuid, ai_generated boolean, digital_source_type text default null, c2pa_status text default null)
+returns jsonb
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_row ${files}%rowtype;
+begin
+  update ${files} x set
+    ${sets("files", provenanceSets, ",\n    ") || `${f.id} = x.${f.id}`}
+  where x.${f.id} = set_ai_file_provenance.file_id
+  returning * into v_row;
+  if not found then
+    return null;
+  end if;
+  return ${fileJson("v_row")};
+end;
+$$;
+${serviceGrant(`${fn("set_ai_file_provenance")}(uuid, boolean, text, text)`)}
 
 create or replace function ${fn("set_ai_provider_file")}(file_id uuid, provider text, reference text, expires_at timestamptz default null)
 returns boolean
@@ -1004,9 +1059,10 @@ export const AI_FILES: BlockSqlDefinition = {
   integrates: ["ai-chat"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 3,
+  version: 4,
   names: NAMES,
   contract,
+  upgrades: [provenanceUpgrade],
   build,
   data,
 };

@@ -376,7 +376,7 @@ ${userGrant(`${fn("take_forecast_snapshot")}(${ctx.idType}, uuid, date, date, te
 -- The organization's snapshots as a keyset page, newest first (ADR 1077).
 -- Needs forecasts.read. filters is { pipelineId, currency, since, until (each a
 -- value or a list), sort (takenAt, since, dealCount), direction, facet, count,
--- limit, after, offset, paged, total, totalCap }.
+-- limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_forecast_snapshots")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

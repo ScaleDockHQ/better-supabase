@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
--- @bsb-block document-templates@1 managed
--- @bsb-hash sha256:8f675a4f8a41499d87cf35c3a7ea77b287eabecf3b6ace0bef898970e7177f36
+-- @bsb-block document-templates@2 managed
+-- @bsb-hash sha256:41850a59bb631beebe45b0a26340454ba6054d6eb7e4e8d6c5852be262504e42
 -- Templates for invoices, credit notes, quotes, orders, dunning letters, delivery notes and statements per legal entity and language, reusable text blocks, one versioned variable contract per document type, and render_document, which returns the variables, the chosen template and its texts. An issued invoice or credit note is frozen with the template version it used, so rendering it again never changes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -244,7 +244,8 @@ grant all on "better_supabase"."rendered_documents" to service_role;
 create policy bsb_rendered_documents_read on "better_supabase"."rendered_documents"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))) and (case when "document_type" = 'statement' then "tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.manage'))) else "better_supabase"."document_visible"("tenant_id", "document_type", "document_id") end));
-
+alter table "better_supabase"."rendered_documents" add constraint "bsb_rendered_documents_language"
+  check ("language" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$');
 
 -- The variable contract of a document type: its version and the paths and
 -- types a template can read. Null names every type. A text block reads any of
@@ -629,7 +630,7 @@ grant execute on function "better_supabase"."list_document_templates"(uuid, text
 -- The organization's templates as a keyset page, by name (ADR 1077). filters is
 -- { documentType, legalEntityId, language, active (each a value or a list),
 -- search, sort (name, updatedAt), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function "better_supabase"."page_document_templates"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -643,7 +644,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -657,8 +657,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DOCUMENT_TEMPLATE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DOCUMENT_TEMPLATE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('documentType', 'active', 'language') then
@@ -722,7 +722,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."name", t."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by t."name" asc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -745,7 +745,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."name" <= (v_after ->> 0)::text and ((t."name" < (v_after ->> 0)::text) or (t."name" = (v_after ->> 0)::text and t."id" > (v_after ->> 1)::uuid))))
       order by t."name" desc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -768,7 +768,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."name", t."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by t."name" asc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -791,7 +791,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."name" <= (v_after ->> 0)::text and ((t."name" < (v_after ->> 0)::text) or (t."name" = (v_after ->> 0)::text and t."id" > (v_after ->> 1)::uuid))))
       order by t."name" desc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -814,7 +814,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."updated_at", t."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by t."updated_at" asc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -837,7 +837,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."updated_at" <= (v_after ->> 0)::timestamptz and ((t."updated_at" < (v_after ->> 0)::timestamptz) or (t."updated_at" = (v_after ->> 0)::timestamptz and t."id" > (v_after ->> 1)::uuid))))
       order by t."updated_at" desc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   end if;
@@ -1390,24 +1390,31 @@ create policy bsb_tenant_scope_delete on "better_supabase"."rendered_documents" 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."document_templates"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."document_text_blocks"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block-data document-templates
--- @bsb-hash sha256:78c1630b141d582941b9c29d483d8b522b90759b462aa33a62301aff19a8ff53
+-- @bsb-hash sha256:3b21071608f539dfa3681119b54982f6f423e6732dcdde5470d2e05762a1080c
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('document-templates', 1, 'managed')
+values ('document-templates', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
--- @bsb-block document-templates@1 managed
--- @bsb-hash sha256:05637cef23826a92e1fa86aef6d6ad2c03586d5c747096f15568d7afa252c209
+-- @bsb-block document-templates@2 managed
+-- @bsb-hash sha256:15ca467e61862c0df134c9947e281303e299afda8342e12fc399e21dd21eb363
 -- Templates for invoices, credit notes, quotes, orders, dunning letters, delivery notes and statements per legal entity and language, reusable text blocks, one versioned variable contract per document type, and render_document, which returns the variables, the chosen template and its texts. An issued invoice or credit note is frozen with the template version it used, so rendering it again never changes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2104,7 +2111,8 @@ grant all on "better_supabase"."rendered_documents" to service_role;
 create policy bsb_rendered_documents_read on "better_supabase"."rendered_documents"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))) and (case when "document_type" = 'statement' then "tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.manage'))) else "better_supabase"."document_visible"("tenant_id", "document_type", "document_id") end));
-
+alter table "better_supabase"."rendered_documents" add constraint "bsb_rendered_documents_language"
+  check ("language" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$');
 
 -- The variable contract of a document type: its version and the paths and
 -- types a template can read. Null names every type. A text block reads any of
@@ -2516,7 +2524,7 @@ grant execute on function "better_supabase"."list_document_templates"(uuid, text
 -- The organization's templates as a keyset page, by name (ADR 1077). filters is
 -- { documentType, legalEntityId, language, active (each a value or a list),
 -- search, sort (name, updatedAt), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function "better_supabase"."page_document_templates"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -2530,7 +2538,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2544,8 +2551,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DOCUMENT_TEMPLATE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DOCUMENT_TEMPLATE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('documentType', 'active', 'language') then
@@ -2609,7 +2616,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."name", t."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by t."name" asc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -2632,7 +2639,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."name" <= (v_after ->> 0)::text and ((t."name" < (v_after ->> 0)::text) or (t."name" = (v_after ->> 0)::text and t."id" > (v_after ->> 1)::uuid))))
       order by t."name" desc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2655,7 +2662,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."name", t."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by t."name" asc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2678,7 +2685,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."name" <= (v_after ->> 0)::text and ((t."name" < (v_after ->> 0)::text) or (t."name" = (v_after ->> 0)::text and t."id" > (v_after ->> 1)::uuid))))
       order by t."name" desc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2701,7 +2708,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."updated_at", t."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by t."updated_at" asc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2724,7 +2731,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."updated_at" <= (v_after ->> 0)::timestamptz and ((t."updated_at" < (v_after ->> 0)::timestamptz) or (t."updated_at" = (v_after ->> 0)::timestamptz and t."id" > (v_after ->> 1)::uuid))))
       order by t."updated_at" desc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   end if;
@@ -3330,6 +3337,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."rendered_documents" 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."document_templates"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."document_text_blocks"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.document_templates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"document_template","event_prefix":"document_template"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.document_text_blocks deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"document_text_block","event_prefix":"document_text_block"}');
@@ -3338,21 +3352,21 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block-data document-templates
--- @bsb-hash sha256:78c1630b141d582941b9c29d483d8b522b90759b462aa33a62301aff19a8ff53
+-- @bsb-hash sha256:3b21071608f539dfa3681119b54982f6f423e6732dcdde5470d2e05762a1080c
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('document-templates', 1, 'managed')
+values ('document-templates', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
--- @bsb-block document-templates@1 managed
--- @bsb-hash sha256:7051fd0b0c2d033842d90ea5713d1f98231e6834c8fe8691591e948982611c03
+-- @bsb-block document-templates@2 managed
+-- @bsb-hash sha256:e587731a23f1101f0f5c3ad95ddc9fc49f5ca5c99ff38539f4c135e40a16c7e6
 -- Templates for invoices, credit notes, quotes, orders, dunning letters, delivery notes and statements per legal entity and language, reusable text blocks, one versioned variable contract per document type, and render_document, which returns the variables, the chosen template and its texts. An issued invoice or credit note is frozen with the template version it used, so rendering it again never changes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3600,7 +3614,8 @@ grant all on "app_private"."rendered_documents" to service_role;
 create policy bsb_rendered_documents_read on "app_private"."rendered_documents"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))) and (case when "document_type" = 'statement' then "tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.manage'))) else "app_private"."document_visible"("tenant_id", "document_type", "document_id") end));
-
+alter table "app_private"."rendered_documents" add constraint "bsb_rendered_documents_language"
+  check ("language" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$');
 
 -- The variable contract of a document type: its version and the paths and
 -- types a template can read. Null names every type. A text block reads any of
@@ -3985,7 +4000,7 @@ grant execute on function "app_private"."list_document_templates"(uuid, text, uu
 -- The organization's templates as a keyset page, by name (ADR 1077). filters is
 -- { documentType, legalEntityId, language, active (each a value or a list),
 -- search, sort (name, updatedAt), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function "app_private"."page_document_templates"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -3999,7 +4014,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -4013,8 +4027,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DOCUMENT_TEMPLATE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DOCUMENT_TEMPLATE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('documentType', 'active', 'language') then
@@ -4078,7 +4092,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."name", t."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by t."name" asc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -4101,7 +4115,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."name" <= (v_after ->> 0)::text and ((t."name" < (v_after ->> 0)::text) or (t."name" = (v_after ->> 0)::text and t."id" > (v_after ->> 1)::uuid))))
       order by t."name" desc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -4124,7 +4138,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."name", t."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by t."name" asc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -4147,7 +4161,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."name" <= (v_after ->> 0)::text and ((t."name" < (v_after ->> 0)::text) or (t."name" = (v_after ->> 0)::text and t."id" > (v_after ->> 1)::uuid))))
       order by t."name" desc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4170,7 +4184,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."updated_at", t."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by t."updated_at" asc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4193,7 +4207,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."updated_at" <= (v_after ->> 0)::timestamptz and ((t."updated_at" < (v_after ->> 0)::timestamptz) or (t."updated_at" = (v_after ->> 0)::timestamptz and t."id" > (v_after ->> 1)::uuid))))
       order by t."updated_at" desc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   end if;
@@ -4746,24 +4760,31 @@ create policy bsb_tenant_scope_delete on "app_private"."rendered_documents" as r
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "app_private"."document_templates"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."document_text_blocks"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block-data document-templates
--- @bsb-hash sha256:78c1630b141d582941b9c29d483d8b522b90759b462aa33a62301aff19a8ff53
+-- @bsb-hash sha256:3b21071608f539dfa3681119b54982f6f423e6732dcdde5470d2e05762a1080c
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('document-templates', 1, 'managed')
+values ('document-templates', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
--- @bsb-block document-templates@1 managed
--- @bsb-hash sha256:1d771df2548e095d23cbf1d8148265707e0876f4513186723f3090d4f5fc6d5b
+-- @bsb-block document-templates@2 managed
+-- @bsb-hash sha256:cfc5f78cbc61938be6aaaf1fe1f65109d503e2743bb75f20761873ccc98981d6
 -- Templates for invoices, credit notes, quotes, orders, dunning letters, delivery notes and statements per legal entity and language, reusable text blocks, one versioned variable contract per document type, and render_document, which returns the variables, the chosen template and its texts. An issued invoice or credit note is frozen with the template version it used, so rendering it again never changes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5006,7 +5027,8 @@ grant all on "better_supabase"."rendered_documents" to service_role;
 create policy bsb_rendered_documents_read on "better_supabase"."rendered_documents"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))) and (case when "document_type" = 'statement' then "tenant_id" = any(array(select better_supabase.tenant_ids_with('document_templates.manage'))) else "better_supabase"."document_visible"("tenant_id", "document_type", "document_id") end));
-
+alter table "better_supabase"."rendered_documents" add constraint "bsb_rendered_documents_language"
+  check ("language" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$');
 
 -- The variable contract of a document type: its version and the paths and
 -- types a template can read. Null names every type. A text block reads any of
@@ -5391,7 +5413,7 @@ grant execute on function "better_supabase"."list_document_templates"(uuid, text
 -- The organization's templates as a keyset page, by name (ADR 1077). filters is
 -- { documentType, legalEntityId, language, active (each a value or a list),
 -- search, sort (name, updatedAt), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function "better_supabase"."page_document_templates"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -5405,7 +5427,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -5419,8 +5440,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DOCUMENT_TEMPLATE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DOCUMENT_TEMPLATE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('documentType', 'active', 'language') then
@@ -5484,7 +5505,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."name", t."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by t."name" asc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -5507,7 +5528,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."name" <= (v_after ->> 0)::text and ((t."name" < (v_after ->> 0)::text) or (t."name" = (v_after ->> 0)::text and t."id" > (v_after ->> 1)::uuid))))
       order by t."name" desc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -5530,7 +5551,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."name", t."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by t."name" asc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -5553,7 +5574,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."name" <= (v_after ->> 0)::text and ((t."name" < (v_after ->> 0)::text) or (t."name" = (v_after ->> 0)::text and t."id" > (v_after ->> 1)::uuid))))
       order by t."name" desc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -5576,7 +5597,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."updated_at", t."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by t."updated_at" asc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -5599,7 +5620,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."updated_at" <= (v_after ->> 0)::timestamptz and ((t."updated_at" < (v_after ->> 0)::timestamptz) or (t."updated_at" = (v_after ->> 0)::timestamptz and t."id" > (v_after ->> 1)::uuid))))
       order by t."updated_at" desc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   end if;
@@ -6152,6 +6173,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."rendered_documents" 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."document_templates"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."document_text_blocks"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.document-templates.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -6412,21 +6440,21 @@ grant execute on function "api"."seed_document_templates_defaults"(uuid, text, t
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block-data document-templates
--- @bsb-hash sha256:78c1630b141d582941b9c29d483d8b522b90759b462aa33a62301aff19a8ff53
+-- @bsb-hash sha256:3b21071608f539dfa3681119b54982f6f423e6732dcdde5470d2e05762a1080c
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('document-templates', 1, 'managed')
+values ('document-templates', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
--- @bsb-block document-templates@1 managed
--- @bsb-hash sha256:52ef077d7bdb539b62d9a011d71215352df9bd8e68d9ebd63374dd0f3ac0f754
+-- @bsb-block document-templates@2 managed
+-- @bsb-hash sha256:8fae157cfb56d006196794c5110491c507b745b41dd6d93bd86ae09820d98f73
 -- Templates for invoices, credit notes, quotes, orders, dunning letters, delivery notes and statements per legal entity and language, reusable text blocks, one versioned variable contract per document type, and render_document, which returns the variables, the chosen template and its texts. An issued invoice or credit note is frozen with the template version it used, so rendering it again never changes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7042,7 +7070,7 @@ grant execute on function "better_supabase"."list_document_templates"(uuid, text
 -- The organization's templates as a keyset page, by name (ADR 1077). filters is
 -- { documentType, legalEntityId, language, active (each a value or a list),
 -- search, sort (name, updatedAt), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function "better_supabase"."page_document_templates"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -7056,7 +7084,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -7070,8 +7097,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DOCUMENT_TEMPLATE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DOCUMENT_TEMPLATE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('documentType', 'active', 'language') then
@@ -7135,7 +7162,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."name", t."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by t."name" asc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -7158,7 +7185,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."name" <= (v_after ->> 0)::text and ((t."name" < (v_after ->> 0)::text) or (t."name" = (v_after ->> 0)::text and t."id" > (v_after ->> 1)::uuid))))
       order by t."name" desc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -7181,7 +7208,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."name", t."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by t."name" asc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -7204,7 +7231,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."name" <= (v_after ->> 0)::text and ((t."name" < (v_after ->> 0)::text) or (t."name" = (v_after ->> 0)::text and t."id" > (v_after ->> 1)::uuid))))
       order by t."name" desc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -7227,7 +7254,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."updated_at", t."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by t."updated_at" asc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -7250,7 +7277,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."updated_at" <= (v_after ->> 0)::timestamptz and ((t."updated_at" < (v_after ->> 0)::timestamptz) or (t."updated_at" = (v_after ->> 0)::timestamptz and t."id" > (v_after ->> 1)::uuid))))
       order by t."updated_at" desc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   end if;
@@ -7803,24 +7830,31 @@ create policy bsb_tenant_scope_delete on "better_supabase"."rendered_documents" 
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
 
+create trigger bsb_updated_at before update on "better_supabase"."document_templates"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."document_text_blocks"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block-data document-templates
--- @bsb-hash sha256:78c1630b141d582941b9c29d483d8b522b90759b462aa33a62301aff19a8ff53
+-- @bsb-hash sha256:3b21071608f539dfa3681119b54982f6f423e6732dcdde5470d2e05762a1080c
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('document-templates', 1, 'managed')
+values ('document-templates', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
--- @bsb-block document-templates@1 managed
--- @bsb-hash sha256:e66841cc67b4817b35ce0cb494b1cdfba2f65bb88e18bca4408e0018402460fb
+-- @bsb-block document-templates@2 managed
+-- @bsb-hash sha256:4a00342c0e23daefb92aef2ba2e670e5e29702a350063598bb90fb4fe08c6209
 -- Templates for invoices, credit notes, quotes, orders, dunning letters, delivery notes and statements per legal entity and language, reusable text blocks, one versioned variable contract per document type, and render_document, which returns the variables, the chosen template and its texts. An issued invoice or credit note is frozen with the template version it used, so rendering it again never changes it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8063,7 +8097,8 @@ grant all on "better_supabase"."rendered_documents" to service_role;
 create policy bsb_rendered_documents_read on "better_supabase"."rendered_documents"
   for select to authenticated
   using ("org_id" = any(array(select better_supabase.tenant_ids_with('document_templates.read'))) and (case when "document_type" = 'statement' then "org_id" = any(array(select better_supabase.tenant_ids_with('document_templates.manage'))) else "better_supabase"."document_visible"("org_id", "document_type", "document_id") end));
-
+alter table "better_supabase"."rendered_documents" add constraint "bsb_rendered_documents_language"
+  check ("language" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$');
 
 -- The variable contract of a document type: its version and the paths and
 -- types a template can read. Null names every type. A text block reads any of
@@ -8448,7 +8483,7 @@ grant execute on function "better_supabase"."list_document_templates"(uuid, text
 -- The organization's templates as a keyset page, by name (ADR 1077). filters is
 -- { documentType, legalEntityId, language, active (each a value or a list),
 -- search, sort (name, updatedAt), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function "better_supabase"."page_document_templates"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -8462,7 +8497,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -8476,8 +8510,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DOCUMENT_TEMPLATE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DOCUMENT_TEMPLATE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('documentType', 'active', 'language') then
@@ -8541,7 +8575,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."name", t."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by t."name" asc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -8564,7 +8598,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."name" <= (v_after ->> 0)::text and ((t."name" < (v_after ->> 0)::text) or (t."name" = (v_after ->> 0)::text and t."id" > (v_after ->> 1)::uuid))))
       order by t."name" desc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -8587,7 +8621,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."name", t."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by t."name" asc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -8610,7 +8644,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."name" <= (v_after ->> 0)::text and ((t."name" < (v_after ->> 0)::text) or (t."name" = (v_after ->> 0)::text and t."id" > (v_after ->> 1)::uuid))))
       order by t."name" desc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -8633,7 +8667,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."updated_at", t."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by t."updated_at" asc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -8656,7 +8690,7 @@ begin
         and (v_search is null or t."name" ilike v_search or t."document_type" ilike v_search or t."body" ilike v_search)
         and (v_after is null or (t."updated_at" <= (v_after ->> 0)::timestamptz and ((t."updated_at" < (v_after ->> 0)::timestamptz) or (t."updated_at" = (v_after ->> 0)::timestamptz and t."id" > (v_after ->> 1)::uuid))))
       order by t."updated_at" desc, t."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) t
   ) p;
   end if;
@@ -9209,16 +9243,23 @@ create policy bsb_tenant_scope_delete on "better_supabase"."rendered_documents" 
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."document_templates"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."document_text_blocks"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_164_document_templates.sql
 -- better-supabase module: document-templates
 -- @bsb-block-data document-templates
--- @bsb-hash sha256:78c1630b141d582941b9c29d483d8b522b90759b462aa33a62301aff19a8ff53
+-- @bsb-hash sha256:3b21071608f539dfa3681119b54982f6f423e6732dcdde5470d2e05762a1080c
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('document-templates', 1, 'managed')
+values ('document-templates', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

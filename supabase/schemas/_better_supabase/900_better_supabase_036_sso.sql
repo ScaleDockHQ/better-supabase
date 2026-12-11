@@ -1,6 +1,6 @@
 -- better-supabase module: sso
--- @bsb-block sso@2 managed
--- @bsb-hash sha256:a6966f7a962bafece9414695ceb6d7b74862258052346ad5b8622d45bc9ffb90
+-- @bsb-block sso@3 managed
+-- @bsb-hash sha256:ec6e306f2d0f6c137cbc2df06820ea072e421c6142d47208daa4556bd73c1f7c
 -- Verified email domains with auto-join and SSO enforcement, SAML providers per organization registered with Supabase Auth, and SCIM 2.0 users and groups that provision memberships and map groups to roles.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -13,7 +13,7 @@ grant usage on schema better_supabase to supabase_auth_admin;
 create table "better_supabase"."sso_domains" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
-  "domain" text not null constraint bsb_sso_domains_domain_check check ("domain" ~ '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+[a-z]{2,63}$'),
+  "domain" text not null constraint bsb_sso_domains_domain_check check ((length("domain") <= 253 and "domain" ~ '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+([a-z]{2,63}|xn--[a-z0-9]([a-z0-9-]{0,57}[a-z0-9])?)$' and "domain" !~ '(^|[.])(?!xn--)[a-z0-9]{2}--')),
   "verification_token" text not null default replace(gen_random_uuid()::text, '-', ''),
   "verified_at" timestamptz,
   "auto_join_role" text constraint bsb_sso_domains_auto_join_role_check check ("auto_join_role" = any (array['admin', 'member', 'viewer']::text[])),
@@ -44,8 +44,9 @@ revoke all on "better_supabase"."sso_providers" from public, anon, authenticated
 grant all on "better_supabase"."sso_providers" to service_role;
 
 -- SCIM 2.0 users and groups per organization, written by the SCIM handler.
--- A user links to an account whose confirmed email is at a verified domain
--- of the organization; groups map to roles.
+-- A user links to an account that signed in through one of the
+-- organization's SAML providers, by externalId (the NameID) or else by email
+-- at a verified domain; groups map to roles.
 create table "better_supabase"."scim_users" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
@@ -111,9 +112,46 @@ as $$
   )
 $$;
 
--- Brings one SCIM user's membership in line: removed when inactive, else
--- the highest role of its groups (roleOrder) or defaultRole. Owners are
--- never changed.
+-- Ends a member's access to one organization: removes the membership, which
+-- moves their authorization version (sessions with authzVersions) and cancels
+-- their pending approval requests there (approvals), and with end_sessions
+-- ends every session of the user (sessions). Returns whether a membership
+-- went. Service role only.
+create or replace function "better_supabase"."deprovision_member"(tenant uuid, member uuid, end_sessions boolean default true)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tenant uuid := deprovision_member.tenant;
+  v_user uuid := deprovision_member.member;
+  v_found boolean;
+begin
+  delete from "public"."memberships" mm where mm."organization_id" = v_tenant and mm."user_id" = v_user;
+  v_found := found;
+  if v_found then
+    perform "better_supabase".emit_event('organization.member_removed', jsonb_build_object('organizationId', v_tenant::text, 'userId', v_user), 'organizations/' || v_tenant::text, (v_tenant)::text, null, 'better-supabase/sso');
+  perform better_supabase.audit_event(
+    event_type => 'organization.member_removed',
+    category => 'membership',
+    target_type => 'user',
+    record_id => v_user::text,
+    tenant => (v_tenant)::uuid,
+    metadata => jsonb_build_object('organizationId', v_tenant::text, 'userId', v_user)
+  );
+  end if;
+  if deprovision_member.end_sessions then
+    perform better_supabase.end_sessions(v_user);
+  end if;
+  return v_found;
+end;
+$$;
+
+-- Brings one SCIM user's membership in line: deprovisioned when inactive,
+-- else the highest role of its groups (roleOrder) or defaultRole. An owner's
+-- role never changes; deactivating the only owner raises SCIM_SOLE_OWNER, so
+-- the organization keeps one.
 create or replace function "better_supabase"."scim_sync_member"(scim_user uuid)
 returns void
 language plpgsql
@@ -134,22 +172,20 @@ begin
   v_tenant := v_row."tenant_id";
   v_user := v_row."user_id";
   select (select r."key" from "better_supabase"."roles" r where r."id" = mm."role") into v_current from "public"."memberships" mm where mm."organization_id" = v_tenant and mm."user_id" = v_user;
-  if v_current = 'owner' then
+  if not v_row."active" then
+    if v_current is null then
+      return;
+    end if;
+    if v_current = 'owner' and not exists (
+      select 1 from "public"."memberships" mm
+      where mm."organization_id" = v_tenant and mm."user_id" <> v_user and (select r."key" from "better_supabase"."roles" r where r."id" = mm."role") = 'owner'
+    ) then
+      raise exception 'The user is the organization''s only owner; transfer ownership before deprovisioning them' using errcode = 'PT409', hint = 'SCIM_SOLE_OWNER';
+    end if;
+    perform "better_supabase"."deprovision_member"(v_tenant, v_user);
     return;
   end if;
-  if not v_row."active" then
-    delete from "public"."memberships" mm where mm."organization_id" = v_tenant and mm."user_id" = v_user;
-    if found then
-      perform "better_supabase".emit_event('organization.member_removed', jsonb_build_object('organizationId', v_tenant::text, 'userId', v_user), 'organizations/' || v_tenant::text, (v_tenant)::text, null, 'better-supabase/sso');
-  perform better_supabase.audit_event(
-    event_type => 'organization.member_removed',
-    category => 'membership',
-    target_type => 'user',
-    record_id => v_user::text,
-    tenant => (v_tenant)::uuid,
-    metadata => jsonb_build_object('organizationId', v_tenant::text, 'userId', v_user)
-  );
-    end if;
+  if v_current = 'owner' then
     return;
   end if;
   select coalesce((
@@ -203,7 +239,7 @@ begin
   if not coalesce(better_supabase.can('tenant', create_organization_domain.tenant, 'sso.manage'), false) then
     raise exception 'You may not manage this organization''s domains' using errcode = '42501', hint = 'SSO_FORBIDDEN';
   end if;
-  if v_domain !~ '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+[a-z]{2,63}$' then
+  if not (length(v_domain) <= 253 and v_domain ~ '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+([a-z]{2,63}|xn--[a-z0-9]([a-z0-9-]{0,57}[a-z0-9])?)$' and v_domain !~ '(^|[.])(?!xn--)[a-z0-9]{2}--') then
     raise exception 'Not a domain name: %', create_organization_domain.domain using errcode = '22023', hint = 'SSO_DOMAIN_INVALID';
   end if;
   insert into "better_supabase"."sso_domains" as x ("tenant_id", "domain") values (create_organization_domain.tenant, v_domain)
@@ -242,7 +278,7 @@ begin
 end;
 $$;
 
--- An organization's claimed domains as a keyset page, with the record to publish (ADR 1077). filters is { verified, enforceSso, autoJoinRole (each a value or a list), search, sort (domain, verifiedAt), direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- An organization's claimed domains as a keyset page, with the record to publish (ADR 1077). filters is { verified, enforceSso, autoJoinRole (each a value or a list), search, sort (domain, verifiedAt), direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_organization_domains"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -256,7 +292,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -273,8 +308,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not coalesce(better_supabase.can('tenant', page_organization_domains.tenant, 'sso.manage'), false) then
     raise exception 'You may not manage this organization''s domains' using errcode = '42501', hint = 'SSO_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SSO_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SSO_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('verified', 'enforceSso') then
@@ -335,7 +370,7 @@ begin
         and (v_search is null or x."domain" ilike v_search)
         and (v_after is null or (x."domain", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."domain" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -357,7 +392,7 @@ begin
         and (v_search is null or x."domain" ilike v_search)
         and (v_after is null or (x."domain" <= (v_after ->> 0)::text and ((x."domain" < (v_after ->> 0)::text) or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."domain" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'domain' and coalesce(v_dir, 'asc') = 'asc' then
@@ -379,7 +414,7 @@ begin
         and (v_search is null or x."domain" ilike v_search)
         and (v_after is null or (x."domain", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."domain" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'domain' and coalesce(v_dir, 'asc') = 'desc' then
@@ -401,7 +436,7 @@ begin
         and (v_search is null or x."domain" ilike v_search)
         and (v_after is null or (x."domain" <= (v_after ->> 0)::text and ((x."domain" < (v_after ->> 0)::text) or (x."domain" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."domain" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'verifiedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -423,7 +458,7 @@ begin
         and (v_search is null or x."domain" ilike v_search)
         and (v_after is null or (x."verified_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."verified_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'verifiedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -445,7 +480,7 @@ begin
         and (v_search is null or x."domain" ilike v_search)
         and (v_after is null or (x."verified_at" <= (v_after ->> 0)::timestamptz and ((x."verified_at" < (v_after ->> 0)::timestamptz) or (x."verified_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."verified_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -750,7 +785,7 @@ begin
 end;
 $$;
 
--- An organization's SSO providers as a keyset page, oldest first (ADR 1077). filters is { type (a value or a list), sort (createdAt), direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- An organization's SSO providers as a keyset page, oldest first (ADR 1077). filters is { type (a value or a list), sort (createdAt), direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_sso_providers"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -764,7 +799,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -781,8 +815,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not coalesce(better_supabase.can('tenant', page_sso_providers.tenant, 'sso.manage'), false) then
     raise exception 'You may not manage this organization''s SSO' using errcode = '42501', hint = 'SSO_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SSO_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SSO_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('type') then
@@ -834,7 +868,7 @@ begin
         and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -853,7 +887,7 @@ begin
         and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'asc') = 'asc' then
@@ -872,7 +906,7 @@ begin
         and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'asc') = 'desc' then
@@ -891,7 +925,7 @@ begin
         and (not (v_filters -> 'type' is not null and jsonb_typeof(v_filters -> 'type') <> 'null' and not (jsonb_typeof(v_filters -> 'type') = 'array' and jsonb_array_length(v_filters -> 'type') = 0)) or x."type"::text = any((case when jsonb_typeof(v_filters -> 'type') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'type')) else array[v_filters ->> 'type'] end)::text[]))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -936,7 +970,8 @@ $$;
 
 -- Call from the custom access token hook. Returns the event unchanged, or
 -- an error when the user's email domain enforces SSO and the session did
--- not sign in with SAML:
+-- not sign in through one of that organization's SAML providers (the amr
+-- entry's provider, or the user's sso:<provider id> identity):
 --   result := better_supabase.sso_access_token_check(event);
 --   if result ? 'error' then return result; end if;
 create or replace function "better_supabase"."sso_access_token_check"(event jsonb)
@@ -947,20 +982,29 @@ security definer
 set search_path = ''
 as $$
 declare
+  v_user uuid := nullif(sso_access_token_check.event ->> 'user_id', '')::uuid;
   v_email text;
+  v_tenant uuid;
 begin
-  select au.email into v_email from auth.users au where au.id = (sso_access_token_check.event ->> 'user_id')::uuid;
-  if v_email is null or not exists (
-    select 1 from "better_supabase"."sso_domains" x
-    where x."verified_at" is not null and x."enforce_sso" and x."domain" = lower(split_part(v_email, '@', 2))
-  ) then
+  select au.email into v_email from auth.users au where au.id = v_user;
+  if v_email is null then
     return sso_access_token_check.event;
   end if;
-  if sso_access_token_check.event ->> 'authentication_method' = 'sso/saml'
-    or exists (
+  select x."tenant_id" into v_tenant from "better_supabase"."sso_domains" x
+  where x."verified_at" is not null and x."enforce_sso" and x."domain" = lower(split_part(v_email, '@', 2))
+  limit 1;
+  if v_tenant is null then
+    return sso_access_token_check.event;
+  end if;
+  if exists (
       select 1 from jsonb_array_elements(coalesce(sso_access_token_check.event -> 'claims' -> 'amr', '[]'::jsonb)) a(entry)
       where a.entry ->> 'method' = 'sso/saml'
-    ) then
+        and ('sso:' || (a.entry ->> 'provider')) in (select 'sso:' || sp."id"::text from "better_supabase"."sso_providers" sp where sp."tenant_id" = v_tenant)
+    )
+    or (sso_access_token_check.event ->> 'authentication_method' = 'sso/saml' and exists (
+      select 1 from auth.identities i
+      where i.user_id = v_user and i.provider in (select 'sso:' || sp."id"::text from "better_supabase"."sso_providers" sp where sp."tenant_id" = v_tenant)
+    )) then
     return sso_access_token_check.event;
   end if;
   return jsonb_build_object('error', jsonb_build_object(
@@ -970,9 +1014,12 @@ begin
 end;
 $$;
 
--- On a confirmed email: links waiting SCIM users of organizations that
--- verified the domain, then adds the user to organizations whose domain
--- auto-joins. A failure warns instead of aborting the sign-up.
+-- On a new SAML identity (provider sso:<id>) of a provider registered here:
+-- links a waiting SCIM user of the provider's organization, by externalId
+-- (the NameID) first and else by email at a verified domain, then adds the
+-- user to that organization when the email's domain auto-joins. Accounts
+-- from another identity provider, or with a password, never link or join.
+-- A failure warns instead of aborting the sign-in.
 create or replace function "better_supabase"."sso_on_auth_user"()
 returns trigger
 language plpgsql
@@ -980,48 +1027,60 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_scim record;
-  v_join record;
+  v_scim uuid;
+  v_role text;
+  v_provider uuid;
   v_tenant uuid;
-  v_user uuid := new.id;
+  v_user uuid := new.user_id;
+  v_email text;
 begin
-  if new.email is null or new.email_confirmed_at is null then
+  if tg_table_name <> 'identities' then
     return new;
   end if;
-  if tg_op = 'UPDATE' and old.email is not distinct from new.email and old.email_confirmed_at is not null then
+  if new.provider !~ '^sso:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
     return new;
   end if;
+  v_provider := substr(new.provider, 5)::uuid;
+  select sp."tenant_id" into v_tenant from "better_supabase"."sso_providers" sp where sp."id" = v_provider;
+  if v_tenant is null then
+    return new;
+  end if;
+  select lower(au.email) into v_email from auth.users au where au.id = v_user;
   begin
-    for v_scim in
-      update "better_supabase"."scim_users" x set "user_id" = new.id
-      where x."user_id" is null and x."email" = lower(new.email)
-        and exists (select 1 from "better_supabase"."sso_domains" vd where vd."tenant_id" = x."tenant_id" and vd."verified_at" is not null and vd."domain" = lower(split_part(new.email, '@', 2)))
-        and not exists (select 1 from "better_supabase"."scim_users" y where y."tenant_id" = x."tenant_id" and y."user_id" = new.id)
-      returning x."id" as id
-    loop
-      perform "better_supabase"."scim_sync_member"(v_scim.id);
-    end loop;
-    for v_join in
-      select x."tenant_id" as tenant, x."auto_join_role" as role from "better_supabase"."sso_domains" x
-      where x."verified_at" is not null and x."auto_join_role" is not null
-        and x."domain" = lower(split_part(new.email, '@', 2))
-        and not exists (select 1 from "better_supabase"."scim_users" y where y."tenant_id" = x."tenant_id" and y."user_id" = new.id)
-        and not exists (select 1 from "public"."memberships" mm where mm."organization_id" = x."tenant_id" and mm."user_id" = new.id)
-    loop
-      v_tenant := v_join.tenant;
-      insert into "public"."memberships" ("organization_id", "user_id", "role") values (v_tenant, v_user, (select r."id" from "better_supabase"."roles" r where (r."id"::text = (v_join.role)::text or r."key" = (v_join.role)::text) order by (r."id"::text = (v_join.role)::text) desc limit 1));
-      perform "better_supabase".emit_event('organization.member_added', jsonb_build_object('organizationId', v_tenant::text, 'userId', v_user, 'role', v_join.role), 'organizations/' || v_tenant::text, (v_tenant)::text, null, 'better-supabase/sso');
+    if not exists (select 1 from "better_supabase"."scim_users" y where y."tenant_id" = v_tenant and y."user_id" = v_user) then
+      select x."id" into v_scim from "better_supabase"."scim_users" x
+      where x."tenant_id" = v_tenant and x."user_id" is null
+        and ((x."external_id" is not null and x."external_id" = new.provider_id)
+          or (v_email is not null and x."email" = v_email and exists (select 1 from "better_supabase"."sso_domains" vd where vd."tenant_id" = v_tenant and vd."verified_at" is not null and vd."domain" = lower(split_part(v_email, '@', 2)))))
+      order by (x."external_id" is not distinct from new.provider_id) desc, x."created_at"
+      limit 1
+      for update;
+      if v_scim is not null then
+        update "better_supabase"."scim_users" x set "user_id" = v_user where x."id" = v_scim;
+        perform "better_supabase"."scim_sync_member"(v_scim);
+      end if;
+    end if;
+    if v_email is not null
+      and not exists (select 1 from "better_supabase"."scim_users" y where y."tenant_id" = v_tenant and y."user_id" = v_user)
+      and not exists (select 1 from "public"."memberships" mm where mm."organization_id" = v_tenant and mm."user_id" = v_user) then
+      select x."auto_join_role" into v_role from "better_supabase"."sso_domains" x
+      where x."tenant_id" = v_tenant and x."verified_at" is not null and x."auto_join_role" is not null
+        and x."domain" = lower(split_part(v_email, '@', 2));
+      if v_role is not null then
+        insert into "public"."memberships" ("organization_id", "user_id", "role") values (v_tenant, v_user, (select r."id" from "better_supabase"."roles" r where (r."id"::text = (v_role)::text or r."key" = (v_role)::text) order by (r."id"::text = (v_role)::text) desc limit 1));
+        perform "better_supabase".emit_event('organization.member_added', jsonb_build_object('organizationId', v_tenant::text, 'userId', v_user, 'role', v_role), 'organizations/' || v_tenant::text, (v_tenant)::text, null, 'better-supabase/sso');
   perform better_supabase.audit_event(
     event_type => 'organization.member_added',
     category => 'membership',
     target_type => 'user',
     record_id => v_user::text,
     tenant => (v_tenant)::uuid,
-    metadata => jsonb_build_object('organizationId', v_tenant::text, 'userId', v_user, 'role', v_join.role)
+    metadata => jsonb_build_object('organizationId', v_tenant::text, 'userId', v_user, 'role', v_role)
   );
-    end loop;
+      end if;
+    end if;
   exception when others then
-    raise warning 'SSO membership for user % failed: % (SQLSTATE %)', new.id, sqlerrm, sqlstate;
+    raise warning 'SSO membership for user % failed: % (SQLSTATE %)', v_user, sqlerrm, sqlstate;
   end;
   return new;
 end;
@@ -1131,10 +1190,14 @@ begin
     where x."id" = v_row."id"
     returning * into v_row;
   end if;
-  if v_row."user_id" is null and v_email is not null and exists (select 1 from "better_supabase"."sso_domains" vd where vd."tenant_id" = scim_save_user.tenant and vd."verified_at" is not null and vd."domain" = lower(split_part(v_email, '@', 2))) then
-    select au.id into v_user from auth.users au
-    where lower(au.email) = v_email and au.email_confirmed_at is not null
-      and not exists (select 1 from "better_supabase"."scim_users" y where y."tenant_id" = scim_save_user.tenant and y."user_id" = au.id)
+  if v_row."user_id" is null then
+    select i.user_id into v_user from auth.identities i
+    join auth.users au on au.id = i.user_id
+    where i.provider in (select 'sso:' || sp."id"::text from "better_supabase"."sso_providers" sp where sp."tenant_id" = scim_save_user.tenant)
+      and not exists (select 1 from "better_supabase"."scim_users" y where y."tenant_id" = scim_save_user.tenant and y."user_id" = i.user_id)
+      and ((v_row."external_id" is not null and i.provider_id = v_row."external_id")
+        or (v_email is not null and lower(au.email) = v_email and exists (select 1 from "better_supabase"."sso_domains" vd where vd."tenant_id" = scim_save_user.tenant and vd."verified_at" is not null and vd."domain" = lower(split_part(v_email, '@', 2)))))
+    order by (i.provider_id is not distinct from v_row."external_id") desc
     limit 1;
     if v_user is not null then
       update "better_supabase"."scim_users" x set "user_id" = v_user where x."id" = v_row."id" returning * into v_row;
@@ -1170,7 +1233,7 @@ begin
 end;
 $$;
 
--- Deprovisions (removes the membership) and deletes a SCIM user.
+-- Deprovisions (deprovision_member) and deletes a SCIM user.
 create or replace function "better_supabase"."scim_delete_user"(tenant uuid, id uuid)
 returns boolean
 language plpgsql
@@ -1377,6 +1440,7 @@ end;
 $$;
 revoke execute on function "better_supabase"."scim_group_role"(text) from public, anon, authenticated;
 revoke execute on function "better_supabase"."scim_sync_member"(uuid) from public, anon, authenticated;
+revoke execute on function "better_supabase"."deprovision_member"(uuid, uuid, boolean) from public, anon, authenticated;
 revoke execute on function "better_supabase"."sso_on_auth_user"() from public, anon, authenticated;
 revoke execute on function "better_supabase"."create_organization_domain"(uuid, text) from public, anon;
 revoke execute on function "better_supabase"."list_organization_domains"(uuid) from public, anon;
@@ -1403,6 +1467,7 @@ revoke execute on function "better_supabase"."scim_save_group"(uuid, uuid, jsonb
 revoke execute on function "better_supabase"."scim_delete_group"(uuid, uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."scim_group_role"(text) to service_role;
 grant execute on function "better_supabase"."scim_sync_member"(uuid) to service_role;
+grant execute on function "better_supabase"."deprovision_member"(uuid, uuid, boolean) to service_role;
 grant execute on function "better_supabase"."create_organization_domain"(uuid, text) to authenticated, service_role;
 grant execute on function "better_supabase"."list_organization_domains"(uuid) to authenticated, service_role;
 grant execute on function "better_supabase"."organization_domain"(uuid) to authenticated, service_role;
@@ -1427,6 +1492,13 @@ grant execute on function "better_supabase"."scim_get_group"(uuid, uuid) to serv
 grant execute on function "better_supabase"."scim_save_group"(uuid, uuid, jsonb, integer) to service_role;
 grant execute on function "better_supabase"."scim_delete_group"(uuid, uuid) to service_role;
 
+create trigger bsb_updated_at before update on "better_supabase"."scim_users"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."scim_groups"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.sso.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -1449,6 +1521,15 @@ set search_path = ''
 as $$ select "better_supabase"."scim_sync_member"($1) $$;
 revoke execute on function "api"."scim_sync_member"(uuid) from public, anon, authenticated;
 grant execute on function "api"."scim_sync_member"(uuid) to service_role;
+
+create or replace function "api"."deprovision_member"(tenant uuid, member uuid, end_sessions boolean default true)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."deprovision_member"($1, $2, $3) $$;
+revoke execute on function "api"."deprovision_member"(uuid, uuid, boolean) from public, anon, authenticated;
+grant execute on function "api"."deprovision_member"(uuid, uuid, boolean) to service_role;
 
 create or replace function "api"."create_organization_domain"(tenant uuid, domain text)
 returns jsonb

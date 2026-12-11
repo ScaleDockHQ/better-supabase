@@ -70,7 +70,7 @@ export function definitionPageSql(s: BuilderSql): string {
   return `-- The definitions the caller may read as a keyset page (ADR 1077), by name.
 -- filters is { state (published, draft or new; a value or a list), search
 -- (name and slug), sort (name, updatedAt, createdAt), direction, facet
--- (state), count, limit, after, offset, paged, total, totalCap }. With
+-- (state), count, limit, after, paged, total, totalCap }. With
 -- tenant, the tenant's definitions and the system ones, as
 -- workflow_definitions_list returns them.
 create or replace function ${fn("page_workflow_definitions")}(tenant ${id} default null, filters jsonb default '{}'::jsonb)

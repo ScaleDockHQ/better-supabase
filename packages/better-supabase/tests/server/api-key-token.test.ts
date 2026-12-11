@@ -136,7 +136,7 @@ describe("an API key without direct Postgres", () => {
       );
 
     const answer = await app.request("/keys/customers", {
-      headers: { "x-api-key": KEY },
+      headers: { "api-key": KEY },
     });
 
     expect(await answer.json()).toEqual({ rows: 0, supabase: "function" });
@@ -146,7 +146,7 @@ describe("an API key without direct Postgres", () => {
 
     expect(request.url).toContain(`${PROJECT_URL}/rest/v1/customers`);
     expect(request.headers.get("apikey")).toBe(env.publishableKey);
-    expect(request.headers.get("x-bsb-tenant")).toBe(ORG);
+    expect(request.headers.get("bsb-tenant")).toBe(ORG);
 
     const { payload } = await verifyCompact(bearer!, {
       keys: [{ ...publicJwk(privateKey), kid }],
@@ -166,7 +166,7 @@ describe("an API key without direct Postgres", () => {
     });
 
     const ctx = await bsb.context(
-      new Request(`${PROJECT_URL}/keys`, { headers: { "x-api-key": KEY } }),
+      new Request(`${PROJECT_URL}/keys`, { headers: { "api-key": KEY } }),
     );
 
     expect(ctx.auth.kind).toBe("apiKey");

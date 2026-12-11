@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_022_profiles.sql
 -- better-supabase module: profiles
--- @bsb-block profiles@3 managed
--- @bsb-hash sha256:35b532e22b789bce81ddae117bb12bd3ce327577838e02107d5dcc9760d216b2
+-- @bsb-block profiles@4 managed
+-- @bsb-hash sha256:dedab016e668a759173d50caa00d7c8efe9bb4dbcfc5620a7145dff7817f2bfe
 -- A profile per user, created on sign-up from auth metadata with a unique username, an email mirror, column-level update grants and a guard on columns the service owns.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -41,7 +41,8 @@ create policy bsb_profiles_update on "better_supabase"."profiles"
   with check (("id" = (select auth.uid())) and (select better_supabase.actor_may_write()));
 grant select on "better_supabase"."profiles" to authenticated;
 grant all on "better_supabase"."profiles" to service_role;
-
+alter table "better_supabase"."profiles" add constraint "bsb_profiles_locale"
+  check ("locale" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$');
 
 -- Users update only these columns; the rest go through the module's functions.
 revoke update on "better_supabase"."profiles" from authenticated;
@@ -267,7 +268,7 @@ revoke execute on function "better_supabase"."mirror_profile_email"() from publi
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_022_profiles.sql
 -- better-supabase module: profiles
 -- @bsb-block-data profiles
--- @bsb-hash sha256:ab80b3837365dff9910f5918c9250069c5fc621b6f8fe7ab925508801c48eb9f
+-- @bsb-hash sha256:0642dcff191f394b96252ab885accdbc5eb1aa97f14723c2cb528081b36227d1
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -277,14 +278,14 @@ revoke execute on function "better_supabase"."mirror_profile_email"() from publi
 select better_supabase.replace_equivalent_triggers('auth.users', 'bsb_profile_sync', '(handle_new_user|create_profile|new_user_profile)', false);
 
 insert into better_supabase.blocks (name, version, mode)
-values ('profiles', 3, 'managed')
+values ('profiles', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_022_profiles.sql
 -- better-supabase module: profiles
--- @bsb-block profiles@3 managed
--- @bsb-hash sha256:195e9272e4038d73a415119cebb19fcbe8ab10857e3096a69c84629a29759033
+-- @bsb-block profiles@4 managed
+-- @bsb-hash sha256:6bf97099857879770dea3f6d31cb644604ae78773516d6de47a37ec523615133
 -- A profile per user, created on sign-up from auth metadata with a unique username, an email mirror, column-level update grants and a guard on columns the service owns.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -326,7 +327,8 @@ create policy bsb_profiles_update on "better_supabase"."profiles"
   with check (("id" = (select auth.uid())) and (select better_supabase.actor_may_write()));
 grant select on "better_supabase"."profiles" to authenticated;
 grant all on "better_supabase"."profiles" to service_role;
-
+alter table "better_supabase"."profiles" add constraint "bsb_profiles_locale"
+  check ("locale" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$');
 
 -- Users update only these columns; the rest go through the module's functions.
 revoke update on "better_supabase"."profiles" from authenticated;
@@ -550,11 +552,14 @@ begin
 end;
 $$;
 revoke execute on function "better_supabase"."mirror_profile_email"() from public, anon, authenticated;
+create trigger bsb_updated_at before update on "better_supabase"."profiles"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_022_profiles.sql
 -- better-supabase module: profiles
 -- @bsb-block-data profiles
--- @bsb-hash sha256:ab80b3837365dff9910f5918c9250069c5fc621b6f8fe7ab925508801c48eb9f
+-- @bsb-hash sha256:0642dcff191f394b96252ab885accdbc5eb1aa97f14723c2cb528081b36227d1
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -564,14 +569,14 @@ revoke execute on function "better_supabase"."mirror_profile_email"() from publi
 select better_supabase.replace_equivalent_triggers('auth.users', 'bsb_profile_sync', '(handle_new_user|create_profile|new_user_profile)', false);
 
 insert into better_supabase.blocks (name, version, mode)
-values ('profiles', 3, 'managed')
+values ('profiles', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_022_profiles.sql
 -- better-supabase module: profiles
--- @bsb-block profiles@3 managed
--- @bsb-hash sha256:b9dd3902741ea2cdaadbc599e095a6fbbf02ef7bc6a2addc6003f7b3cfc68915
+-- @bsb-block profiles@4 managed
+-- @bsb-hash sha256:1b647da43fcf9fb07709037ef82d9df224da46368be12b3df95926696bc833bc
 -- A profile per user, created on sign-up from auth metadata with a unique username, an email mirror, column-level update grants and a guard on columns the service owns.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -616,7 +621,8 @@ create policy bsb_profiles_update on "app_private"."profiles"
   with check (("id" = (select auth.uid())) and (select better_supabase.actor_may_write()));
 grant select on "app_private"."profiles" to authenticated;
 grant all on "app_private"."profiles" to service_role;
-
+alter table "app_private"."profiles" add constraint "bsb_profiles_locale"
+  check ("locale" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$');
 
 -- Users update only these columns; the rest go through the module's functions.
 revoke update on "app_private"."profiles" from authenticated;
@@ -842,7 +848,7 @@ revoke execute on function "app_private"."mirror_profile_email"() from public, a
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_022_profiles.sql
 -- better-supabase module: profiles
 -- @bsb-block-data profiles
--- @bsb-hash sha256:ab80b3837365dff9910f5918c9250069c5fc621b6f8fe7ab925508801c48eb9f
+-- @bsb-hash sha256:0642dcff191f394b96252ab885accdbc5eb1aa97f14723c2cb528081b36227d1
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -852,14 +858,14 @@ revoke execute on function "app_private"."mirror_profile_email"() from public, a
 select better_supabase.replace_equivalent_triggers('auth.users', 'bsb_profile_sync', '(handle_new_user|create_profile|new_user_profile)', false);
 
 insert into better_supabase.blocks (name, version, mode)
-values ('profiles', 3, 'managed')
+values ('profiles', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_022_profiles.sql
 -- better-supabase module: profiles
--- @bsb-block profiles@3 managed
--- @bsb-hash sha256:ea0d7afe0966995022980bcf4d6c46bcd17d3c78e2e2f0eabb1ed3bd4bbf6b5d
+-- @bsb-block profiles@4 managed
+-- @bsb-hash sha256:39cd7d416a8ec0bbbff5705cf77fcfc1ae9ae5e7f4e2cc34eff37d4a01c8c301
 -- A profile per user, created on sign-up from auth metadata with a unique username, an email mirror, column-level update grants and a guard on columns the service owns.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -899,7 +905,8 @@ create policy bsb_profiles_update on "better_supabase"."profiles"
   with check (("id" = (select auth.uid())) and (select better_supabase.actor_may_write()));
 grant select on "better_supabase"."profiles" to authenticated;
 grant all on "better_supabase"."profiles" to service_role;
-
+alter table "better_supabase"."profiles" add constraint "bsb_profiles_locale"
+  check ("locale" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$');
 
 -- Users update only these columns; the rest go through the module's functions.
 revoke update on "better_supabase"."profiles" from authenticated;
@@ -1175,7 +1182,7 @@ grant execute on function "api"."update_my_profile"(jsonb) to authenticated, ser
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_022_profiles.sql
 -- better-supabase module: profiles
 -- @bsb-block-data profiles
--- @bsb-hash sha256:ab80b3837365dff9910f5918c9250069c5fc621b6f8fe7ab925508801c48eb9f
+-- @bsb-hash sha256:0642dcff191f394b96252ab885accdbc5eb1aa97f14723c2cb528081b36227d1
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -1185,13 +1192,13 @@ grant execute on function "api"."update_my_profile"(jsonb) to authenticated, ser
 select better_supabase.replace_equivalent_triggers('auth.users', 'bsb_profile_sync', '(handle_new_user|create_profile|new_user_profile)', false);
 
 insert into better_supabase.blocks (name, version, mode)
-values ('profiles', 3, 'managed')
+values ('profiles', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_022_profiles.sql
 -- better-supabase module: profiles
--- @bsb-block profiles@3 managed
+-- @bsb-block profiles@4 managed
 -- @bsb-hash sha256:1b46c22be4c011276b379d9e6be169c09e10687d843d8c7c21cd436e256b8256
 -- A profile per user, created on sign-up from auth metadata with a unique username, an email mirror, column-level update grants and a guard on columns the service owns.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -1441,7 +1448,7 @@ revoke execute on function "better_supabase"."mirror_profile_email"() from publi
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_022_profiles.sql
 -- better-supabase module: profiles
 -- @bsb-block-data profiles
--- @bsb-hash sha256:ab80b3837365dff9910f5918c9250069c5fc621b6f8fe7ab925508801c48eb9f
+-- @bsb-hash sha256:0642dcff191f394b96252ab885accdbc5eb1aa97f14723c2cb528081b36227d1
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -1451,6 +1458,6 @@ revoke execute on function "better_supabase"."mirror_profile_email"() from publi
 select better_supabase.replace_equivalent_triggers('auth.users', 'bsb_profile_sync', '(handle_new_user|create_profile|new_user_profile)', false);
 
 insert into better_supabase.blocks (name, version, mode)
-values ('profiles', 3, 'managed')
+values ('profiles', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

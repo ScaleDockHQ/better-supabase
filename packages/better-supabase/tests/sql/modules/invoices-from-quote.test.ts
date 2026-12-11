@@ -119,7 +119,6 @@ const LINE_COLUMNS: AnyBlocksConfig = {
       lineExtraColumns: {
         discount_kind:
           "text not null default 'none' check (discount_kind in ('none', 'percent', 'fixed'))",
-        unit: "text",
       },
       quoteLineValues: { discount_kind: { percentage: "percent" } },
     },

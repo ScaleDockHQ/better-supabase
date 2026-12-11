@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_133_segments.sql
 -- better-supabase module: segments
 -- @bsb-block segments@1 managed
--- @bsb-hash sha256:512451e64d27b785da8f14701b819e42c05bdedfbbe8b0caaa7b09be1113f03c
+-- @bsb-hash sha256:0904b7ed81eee32137baf156e8692d1477bbbae5eecf7f92d642a07501b1906d
 -- Saved filters over a subject type, such as companies in a region or deals over a size: the matching records materialized as members, refreshed on demand or from a cron, with an event when a record enters or leaves.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -36,6 +36,7 @@ create table "better_supabase"."segment_members" (
   primary key ("segment_id", "subject_id")
 );
 create index segment_members_subject_idx on "better_supabase"."segment_members" ("tenant_id", "subject_id");
+create index segment_members_entered_idx on "better_supabase"."segment_members" ("segment_id", "entered_at" desc, "subject_id" desc);
 alter table "better_supabase"."segment_members" enable row level security;
 revoke all on "better_supabase"."segment_members" from public, anon, authenticated;
 grant select on "better_supabase"."segment_members" to authenticated;
@@ -193,7 +194,7 @@ grant execute on function "better_supabase"."segments_list"(uuid, text) to authe
 -- The organization's segments as a keyset page, by name (ADR 1077). Needs
 -- segments.read. filters is { subjectType (a value or a list), search (name,
 -- description), sort (name, createdAt, memberCount), direction, facet, count,
--- limit, after, offset, paged, total, totalCap }.
+-- limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_segments"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -207,7 +208,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -224,8 +224,8 @@ begin
   if not coalesce(better_supabase.can('tenant', page_segments.tenant, 'segments.read'), false) then
     raise exception 'You need segments.read to list segments' using errcode = '42501', hint = 'SEGMENT_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SEGMENT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SEGMENT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('subjectType') then
@@ -280,7 +280,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -300,7 +300,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -320,7 +320,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -340,7 +340,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -360,7 +360,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -380,7 +380,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'memberCount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -400,7 +400,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."member_count", x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."member_count" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'memberCount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -420,7 +420,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."member_count" <= (v_after ->> 0)::integer and ((x."member_count" < (v_after ->> 0)::integer) or (x."member_count" = (v_after ->> 0)::integer and x."id" > (v_after ->> 1)::uuid))))
       order by x."member_count" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -458,9 +458,10 @@ revoke execute on function "better_supabase"."segment_get"(uuid) from public, an
 grant execute on function "better_supabase"."segment_get"(uuid) to authenticated, service_role;
 
 -- A page of a segment's members, newest first: { subjectId, enteredAt }.
--- after is the last page's oldest enteredAt. The caller also needs the
--- subject type's read permission.
-create or replace function "better_supabase"."list_segment_members"(segment uuid, after timestamptz default null, max_count integer default null)
+-- after and after_id are the enteredAt and subjectId of the last page's last
+-- member. The caller also needs the subject type's read permission.
+
+create or replace function "better_supabase"."list_segment_members"(segment uuid, after timestamptz default null, max_count integer default null, after_id text default null)
 returns jsonb
 language plpgsql
 stable
@@ -476,19 +477,19 @@ begin
     raise exception 'No segment you can read has this id' using errcode = 'P0002', hint = 'SEGMENT_NOT_FOUND';
   end if;
   return coalesce((
-    select jsonb_agg(jsonb_build_object('subjectId', y."subject_id", 'enteredAt', y."entered_at") order by y."entered_at" desc, y."subject_id")
+    select jsonb_agg(jsonb_build_object('subjectId', y."subject_id", 'enteredAt', y."entered_at") order by y."entered_at" desc, y."subject_id" desc)
     from (
       select z.* from "better_supabase"."segment_members" z
       where z."segment_id" = v_row."id"
-        and (list_segment_members.after is null or z."entered_at" < list_segment_members.after)
-      order by z."entered_at" desc, z."subject_id"
+        and (list_segment_members.after is null or (z."entered_at", z."subject_id") < (list_segment_members.after, coalesce(list_segment_members.after_id, '')))
+      order by z."entered_at" desc, z."subject_id" desc
       limit least(greatest(coalesce(list_segment_members.max_count, 50), 1), 500)
     ) y
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_segment_members"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_segment_members"(uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_segment_members"(uuid, timestamptz, integer, text) from public, anon;
+grant execute on function "better_supabase"."list_segment_members"(uuid, timestamptz, integer, text) to authenticated, service_role;
 
 -- The segments a record is in, among those the caller can read.
 create or replace function "better_supabase"."segments_of"(subject_type text, subject_id text)
@@ -657,6 +658,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."segment_members" as 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."segments"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_133_segments.sql
 -- better-supabase module: segments
 -- @bsb-block-data segments
@@ -674,7 +679,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_133_segments.sql
 -- better-supabase module: segments
 -- @bsb-block segments@1 managed
--- @bsb-hash sha256:f48f2c1e6e9e8665f339beafef724d8cc8d12733d8a446daed953e481750dbd1
+-- @bsb-hash sha256:dc6d4bd805d66908121e142853c627f87bef33144943878fd8744c218bc91311
 -- Saved filters over a subject type, such as companies in a region or deals over a size: the matching records materialized as members, refreshed on demand or from a cron, with an event when a record enters or leaves.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -709,6 +714,7 @@ create table "better_supabase"."segment_members" (
   primary key ("segment_id", "subject_id")
 );
 create index segment_members_subject_idx on "better_supabase"."segment_members" ("tenant_id", "subject_id");
+create index segment_members_entered_idx on "better_supabase"."segment_members" ("segment_id", "entered_at" desc, "subject_id" desc);
 alter table "better_supabase"."segment_members" enable row level security;
 revoke all on "better_supabase"."segment_members" from public, anon, authenticated;
 grant select on "better_supabase"."segment_members" to authenticated;
@@ -893,7 +899,7 @@ grant execute on function "better_supabase"."segments_list"(uuid, text) to authe
 -- The organization's segments as a keyset page, by name (ADR 1077). Needs
 -- segments.read. filters is { subjectType (a value or a list), search (name,
 -- description), sort (name, createdAt, memberCount), direction, facet, count,
--- limit, after, offset, paged, total, totalCap }.
+-- limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_segments"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -907,7 +913,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -924,8 +929,8 @@ begin
   if not coalesce(better_supabase.can('tenant', page_segments.tenant, 'segments.read'), false) then
     raise exception 'You need segments.read to list segments' using errcode = '42501', hint = 'SEGMENT_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SEGMENT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SEGMENT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('subjectType') then
@@ -980,7 +985,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -1000,7 +1005,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1020,7 +1025,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1040,7 +1045,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1060,7 +1065,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1080,7 +1085,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'memberCount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1100,7 +1105,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."member_count", x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."member_count" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'memberCount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1120,7 +1125,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."member_count" <= (v_after ->> 0)::integer and ((x."member_count" < (v_after ->> 0)::integer) or (x."member_count" = (v_after ->> 0)::integer and x."id" > (v_after ->> 1)::uuid))))
       order by x."member_count" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1158,9 +1163,10 @@ revoke execute on function "better_supabase"."segment_get"(uuid) from public, an
 grant execute on function "better_supabase"."segment_get"(uuid) to authenticated, service_role;
 
 -- A page of a segment's members, newest first: { subjectId, enteredAt }.
--- after is the last page's oldest enteredAt. The caller also needs the
--- subject type's read permission.
-create or replace function "better_supabase"."list_segment_members"(segment uuid, after timestamptz default null, max_count integer default null)
+-- after and after_id are the enteredAt and subjectId of the last page's last
+-- member. The caller also needs the subject type's read permission.
+
+create or replace function "better_supabase"."list_segment_members"(segment uuid, after timestamptz default null, max_count integer default null, after_id text default null)
 returns jsonb
 language plpgsql
 stable
@@ -1176,19 +1182,19 @@ begin
     raise exception 'No segment you can read has this id' using errcode = 'P0002', hint = 'SEGMENT_NOT_FOUND';
   end if;
   return coalesce((
-    select jsonb_agg(jsonb_build_object('subjectId', y."subject_id", 'enteredAt', y."entered_at") order by y."entered_at" desc, y."subject_id")
+    select jsonb_agg(jsonb_build_object('subjectId', y."subject_id", 'enteredAt', y."entered_at") order by y."entered_at" desc, y."subject_id" desc)
     from (
       select z.* from "better_supabase"."segment_members" z
       where z."segment_id" = v_row."id"
-        and (list_segment_members.after is null or z."entered_at" < list_segment_members.after)
-      order by z."entered_at" desc, z."subject_id"
+        and (list_segment_members.after is null or (z."entered_at", z."subject_id") < (list_segment_members.after, coalesce(list_segment_members.after_id, '')))
+      order by z."entered_at" desc, z."subject_id" desc
       limit least(greatest(coalesce(list_segment_members.max_count, 50), 1), 500)
     ) y
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_segment_members"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_segment_members"(uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_segment_members"(uuid, timestamptz, integer, text) from public, anon;
+grant execute on function "better_supabase"."list_segment_members"(uuid, timestamptz, integer, text) to authenticated, service_role;
 
 -- The segments a record is in, among those the caller can read.
 create or replace function "better_supabase"."segments_of"(subject_type text, subject_id text)
@@ -1357,6 +1363,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."segment_members" as 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."segments"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.segments deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"segment","event_prefix":"segment"}');
 
@@ -1377,7 +1387,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_133_segments.sql
 -- better-supabase module: segments
 -- @bsb-block segments@1 managed
--- @bsb-hash sha256:e5a6ecd4a8758d16ff3af3a68497fbbc1ccb7c75f4be1e71256e8859b5ee3bbc
+-- @bsb-hash sha256:108de93738912f593355df46c4e2d1e43c5a6119a7966a5ba68f9d1735161455
 -- Saved filters over a subject type, such as companies in a region or deals over a size: the matching records materialized as members, refreshed on demand or from a cron, with an event when a record enters or leaves.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1417,6 +1427,7 @@ create table "app_private"."segment_members" (
   primary key ("segment_id", "subject_id")
 );
 create index segment_members_subject_idx on "app_private"."segment_members" ("tenant_id", "subject_id");
+create index segment_members_entered_idx on "app_private"."segment_members" ("segment_id", "entered_at" desc, "subject_id" desc);
 alter table "app_private"."segment_members" enable row level security;
 revoke all on "app_private"."segment_members" from public, anon, authenticated;
 grant select on "app_private"."segment_members" to authenticated;
@@ -1574,7 +1585,7 @@ grant execute on function "app_private"."segments_list"(uuid, text) to authentic
 -- The organization's segments as a keyset page, by name (ADR 1077). Needs
 -- segments.read. filters is { subjectType (a value or a list), search (name,
 -- description), sort (name, createdAt, memberCount), direction, facet, count,
--- limit, after, offset, paged, total, totalCap }.
+-- limit, after, paged, total, totalCap }.
 create or replace function "app_private"."page_segments"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -1588,7 +1599,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1605,8 +1615,8 @@ begin
   if not coalesce(better_supabase.can('tenant', page_segments.tenant, 'segments.read'), false) then
     raise exception 'You need segments.read to list segments' using errcode = '42501', hint = 'SEGMENT_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SEGMENT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SEGMENT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('subjectType') then
@@ -1661,7 +1671,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -1681,7 +1691,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1701,7 +1711,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1721,7 +1731,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1741,7 +1751,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1761,7 +1771,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'memberCount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1781,7 +1791,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."member_count", x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."member_count" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'memberCount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1801,7 +1811,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."member_count" <= (v_after ->> 0)::integer and ((x."member_count" < (v_after ->> 0)::integer) or (x."member_count" = (v_after ->> 0)::integer and x."id" > (v_after ->> 1)::uuid))))
       order by x."member_count" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1839,9 +1849,10 @@ revoke execute on function "app_private"."segment_get"(uuid) from public, anon;
 grant execute on function "app_private"."segment_get"(uuid) to authenticated, service_role;
 
 -- A page of a segment's members, newest first: { subjectId, enteredAt }.
--- after is the last page's oldest enteredAt. The caller also needs the
--- subject type's read permission.
-create or replace function "app_private"."list_segment_members"(segment uuid, after timestamptz default null, max_count integer default null)
+-- after and after_id are the enteredAt and subjectId of the last page's last
+-- member. The caller also needs the subject type's read permission.
+
+create or replace function "app_private"."list_segment_members"(segment uuid, after timestamptz default null, max_count integer default null, after_id text default null)
 returns jsonb
 language plpgsql
 stable
@@ -1857,19 +1868,19 @@ begin
     raise exception 'No segment you can read has this id' using errcode = 'P0002', hint = 'SEGMENT_NOT_FOUND';
   end if;
   return coalesce((
-    select jsonb_agg(jsonb_build_object('subjectId', y."subject_id", 'enteredAt', y."entered_at") order by y."entered_at" desc, y."subject_id")
+    select jsonb_agg(jsonb_build_object('subjectId', y."subject_id", 'enteredAt', y."entered_at") order by y."entered_at" desc, y."subject_id" desc)
     from (
       select z.* from "app_private"."segment_members" z
       where z."segment_id" = v_row."id"
-        and (list_segment_members.after is null or z."entered_at" < list_segment_members.after)
-      order by z."entered_at" desc, z."subject_id"
+        and (list_segment_members.after is null or (z."entered_at", z."subject_id") < (list_segment_members.after, coalesce(list_segment_members.after_id, '')))
+      order by z."entered_at" desc, z."subject_id" desc
       limit least(greatest(coalesce(list_segment_members.max_count, 50), 1), 500)
     ) y
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "app_private"."list_segment_members"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "app_private"."list_segment_members"(uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "app_private"."list_segment_members"(uuid, timestamptz, integer, text) from public, anon;
+grant execute on function "app_private"."list_segment_members"(uuid, timestamptz, integer, text) to authenticated, service_role;
 
 -- The segments a record is in, among those the caller can read.
 create or replace function "app_private"."segments_of"(subject_type text, subject_id text)
@@ -2038,6 +2049,10 @@ create policy bsb_tenant_scope_delete on "app_private"."segment_members" as rest
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "app_private"."segments"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_133_segments.sql
 -- better-supabase module: segments
 -- @bsb-block-data segments
@@ -2055,7 +2070,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_133_segments.sql
 -- better-supabase module: segments
 -- @bsb-block segments@1 managed
--- @bsb-hash sha256:b3223e6625fe0e1ebd3fc4537448ba1632e71ceeac9c8ea2e2551167b395b57f
+-- @bsb-hash sha256:7cc052916393d807e470231e090e10c07edc8cdd3bfbcf80239f570acb54a483
 -- Saved filters over a subject type, such as companies in a region or deals over a size: the matching records materialized as members, refreshed on demand or from a cron, with an event when a record enters or leaves.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2090,6 +2105,7 @@ create table "better_supabase"."segment_members" (
   primary key ("segment_id", "subject_id")
 );
 create index segment_members_subject_idx on "better_supabase"."segment_members" ("tenant_id", "subject_id");
+create index segment_members_entered_idx on "better_supabase"."segment_members" ("segment_id", "entered_at" desc, "subject_id" desc);
 alter table "better_supabase"."segment_members" enable row level security;
 revoke all on "better_supabase"."segment_members" from public, anon, authenticated;
 grant select on "better_supabase"."segment_members" to authenticated;
@@ -2247,7 +2263,7 @@ grant execute on function "better_supabase"."segments_list"(uuid, text) to authe
 -- The organization's segments as a keyset page, by name (ADR 1077). Needs
 -- segments.read. filters is { subjectType (a value or a list), search (name,
 -- description), sort (name, createdAt, memberCount), direction, facet, count,
--- limit, after, offset, paged, total, totalCap }.
+-- limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_segments"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -2261,7 +2277,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2278,8 +2293,8 @@ begin
   if not coalesce(better_supabase.can('tenant', page_segments.tenant, 'segments.read'), false) then
     raise exception 'You need segments.read to list segments' using errcode = '42501', hint = 'SEGMENT_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SEGMENT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SEGMENT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('subjectType') then
@@ -2334,7 +2349,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -2354,7 +2369,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2374,7 +2389,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2394,7 +2409,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2414,7 +2429,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2434,7 +2449,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'memberCount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2454,7 +2469,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."member_count", x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."member_count" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'memberCount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2474,7 +2489,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."member_count" <= (v_after ->> 0)::integer and ((x."member_count" < (v_after ->> 0)::integer) or (x."member_count" = (v_after ->> 0)::integer and x."id" > (v_after ->> 1)::uuid))))
       order by x."member_count" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2512,9 +2527,10 @@ revoke execute on function "better_supabase"."segment_get"(uuid) from public, an
 grant execute on function "better_supabase"."segment_get"(uuid) to authenticated, service_role;
 
 -- A page of a segment's members, newest first: { subjectId, enteredAt }.
--- after is the last page's oldest enteredAt. The caller also needs the
--- subject type's read permission.
-create or replace function "better_supabase"."list_segment_members"(segment uuid, after timestamptz default null, max_count integer default null)
+-- after and after_id are the enteredAt and subjectId of the last page's last
+-- member. The caller also needs the subject type's read permission.
+
+create or replace function "better_supabase"."list_segment_members"(segment uuid, after timestamptz default null, max_count integer default null, after_id text default null)
 returns jsonb
 language plpgsql
 stable
@@ -2530,19 +2546,19 @@ begin
     raise exception 'No segment you can read has this id' using errcode = 'P0002', hint = 'SEGMENT_NOT_FOUND';
   end if;
   return coalesce((
-    select jsonb_agg(jsonb_build_object('subjectId', y."subject_id", 'enteredAt', y."entered_at") order by y."entered_at" desc, y."subject_id")
+    select jsonb_agg(jsonb_build_object('subjectId', y."subject_id", 'enteredAt', y."entered_at") order by y."entered_at" desc, y."subject_id" desc)
     from (
       select z.* from "better_supabase"."segment_members" z
       where z."segment_id" = v_row."id"
-        and (list_segment_members.after is null or z."entered_at" < list_segment_members.after)
-      order by z."entered_at" desc, z."subject_id"
+        and (list_segment_members.after is null or (z."entered_at", z."subject_id") < (list_segment_members.after, coalesce(list_segment_members.after_id, '')))
+      order by z."entered_at" desc, z."subject_id" desc
       limit least(greatest(coalesce(list_segment_members.max_count, 50), 1), 500)
     ) y
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_segment_members"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_segment_members"(uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_segment_members"(uuid, timestamptz, integer, text) from public, anon;
+grant execute on function "better_supabase"."list_segment_members"(uuid, timestamptz, integer, text) to authenticated, service_role;
 
 -- The segments a record is in, among those the caller can read.
 create or replace function "better_supabase"."segments_of"(subject_type text, subject_id text)
@@ -2711,6 +2727,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."segment_members" as 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."segments"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.segments.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -2763,15 +2783,15 @@ as $$ select "better_supabase"."segment_get"($1) $$;
 revoke execute on function "api"."segment_get"(uuid) from public, anon;
 grant execute on function "api"."segment_get"(uuid) to authenticated, service_role;
 
-create or replace function "api"."list_segment_members"(segment uuid, after timestamptz default null, max_count integer default null)
+create or replace function "api"."list_segment_members"(segment uuid, after timestamptz default null, max_count integer default null, after_id text default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."list_segment_members"($1, $2, $3) $$;
-revoke execute on function "api"."list_segment_members"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "api"."list_segment_members"(uuid, timestamptz, integer) to authenticated, service_role;
+as $$ select "better_supabase"."list_segment_members"($1, $2, $3, $4) $$;
+revoke execute on function "api"."list_segment_members"(uuid, timestamptz, integer, text) from public, anon;
+grant execute on function "api"."list_segment_members"(uuid, timestamptz, integer, text) to authenticated, service_role;
 
 create or replace function "api"."segments_of"(subject_type text, subject_id text)
 returns jsonb
@@ -2818,7 +2838,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_133_segments.sql
 -- better-supabase module: segments
 -- @bsb-block segments@1 managed
--- @bsb-hash sha256:08dfb8abd59c6bdbd10384b9b7a964eb4d1275134b91b7913adfe648d45dbf2a
+-- @bsb-hash sha256:50e4e374c6c950f0c9198ad2e8be982e7179386c299ea618bc1fa4f676b01890
 -- Saved filters over a subject type, such as companies in a region or deals over a size: the matching records materialized as members, refreshed on demand or from a cron, with an event when a record enters or leaves.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2849,6 +2869,7 @@ alter table "better_supabase"."segment_members" add column if not exists "subjec
 alter table "better_supabase"."segment_members" add column if not exists "entered_at" timestamptz not null default now();
 create unique index if not exists "bsb_segment_members_subject_key" on "better_supabase"."segment_members" ("segment_id", "subject_id");
 create index if not exists segment_members_subject_idx on "better_supabase"."segment_members" ("tenant_id", "subject_id");
+create index if not exists segment_members_entered_idx on "better_supabase"."segment_members" ("segment_id", "entered_at" desc, "subject_id" desc);
 alter table "better_supabase"."segment_members" enable row level security;
 grant select on "better_supabase"."segment_members" to authenticated;
 grant all on "better_supabase"."segment_members" to service_role;
@@ -3005,7 +3026,7 @@ grant execute on function "better_supabase"."segments_list"(uuid, text) to authe
 -- The organization's segments as a keyset page, by name (ADR 1077). Needs
 -- segments.read. filters is { subjectType (a value or a list), search (name,
 -- description), sort (name, createdAt, memberCount), direction, facet, count,
--- limit, after, offset, paged, total, totalCap }.
+-- limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_segments"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -3019,7 +3040,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -3036,8 +3056,8 @@ begin
   if not coalesce(better_supabase.can('tenant', page_segments.tenant, 'segments.read'), false) then
     raise exception 'You need segments.read to list segments' using errcode = '42501', hint = 'SEGMENT_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SEGMENT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SEGMENT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('subjectType') then
@@ -3092,7 +3112,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -3112,7 +3132,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -3132,7 +3152,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3152,7 +3172,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3172,7 +3192,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3192,7 +3212,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'memberCount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3212,7 +3232,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."member_count", x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."member_count" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'memberCount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3232,7 +3252,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."member_count" <= (v_after ->> 0)::integer and ((x."member_count" < (v_after ->> 0)::integer) or (x."member_count" = (v_after ->> 0)::integer and x."id" > (v_after ->> 1)::uuid))))
       order by x."member_count" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -3270,9 +3290,10 @@ revoke execute on function "better_supabase"."segment_get"(uuid) from public, an
 grant execute on function "better_supabase"."segment_get"(uuid) to authenticated, service_role;
 
 -- A page of a segment's members, newest first: { subjectId, enteredAt }.
--- after is the last page's oldest enteredAt. The caller also needs the
--- subject type's read permission.
-create or replace function "better_supabase"."list_segment_members"(segment uuid, after timestamptz default null, max_count integer default null)
+-- after and after_id are the enteredAt and subjectId of the last page's last
+-- member. The caller also needs the subject type's read permission.
+
+create or replace function "better_supabase"."list_segment_members"(segment uuid, after timestamptz default null, max_count integer default null, after_id text default null)
 returns jsonb
 language plpgsql
 stable
@@ -3288,19 +3309,19 @@ begin
     raise exception 'No segment you can read has this id' using errcode = 'P0002', hint = 'SEGMENT_NOT_FOUND';
   end if;
   return coalesce((
-    select jsonb_agg(jsonb_build_object('subjectId', y."subject_id", 'enteredAt', y."entered_at") order by y."entered_at" desc, y."subject_id")
+    select jsonb_agg(jsonb_build_object('subjectId', y."subject_id", 'enteredAt', y."entered_at") order by y."entered_at" desc, y."subject_id" desc)
     from (
       select z.* from "better_supabase"."segment_members" z
       where z."segment_id" = v_row."id"
-        and (list_segment_members.after is null or z."entered_at" < list_segment_members.after)
-      order by z."entered_at" desc, z."subject_id"
+        and (list_segment_members.after is null or (z."entered_at", z."subject_id") < (list_segment_members.after, coalesce(list_segment_members.after_id, '')))
+      order by z."entered_at" desc, z."subject_id" desc
       limit least(greatest(coalesce(list_segment_members.max_count, 50), 1), 500)
     ) y
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_segment_members"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_segment_members"(uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_segment_members"(uuid, timestamptz, integer, text) from public, anon;
+grant execute on function "better_supabase"."list_segment_members"(uuid, timestamptz, integer, text) to authenticated, service_role;
 
 -- The segments a record is in, among those the caller can read.
 create or replace function "better_supabase"."segments_of"(subject_type text, subject_id text)
@@ -3469,6 +3490,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."segment_members" as 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."segments"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_133_segments.sql
 -- better-supabase module: segments
 -- @bsb-block-data segments
@@ -3486,7 +3511,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_133_segments.sql
 -- better-supabase module: segments
 -- @bsb-block segments@1 managed
--- @bsb-hash sha256:fa2f95ded759630b3de5fcb8d494fd29b9832ea14d705dfb184a34ac2722be8a
+-- @bsb-hash sha256:e551629e006ba83d6c4726a2311a801690cfe5e90f21495d4228d977fce0759c
 -- Saved filters over a subject type, such as companies in a region or deals over a size: the matching records materialized as members, refreshed on demand or from a cron, with an event when a record enters or leaves.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3521,6 +3546,7 @@ create table "better_supabase"."segment_members" (
   primary key ("segment_id", "subject_id")
 );
 create index segment_members_subject_idx on "better_supabase"."segment_members" ("org_id", "subject_id");
+create index segment_members_entered_idx on "better_supabase"."segment_members" ("segment_id", "entered_at" desc, "subject_id" desc);
 alter table "better_supabase"."segment_members" enable row level security;
 revoke all on "better_supabase"."segment_members" from public, anon, authenticated;
 grant select on "better_supabase"."segment_members" to authenticated;
@@ -3678,7 +3704,7 @@ grant execute on function "better_supabase"."segments_list"(uuid, text) to authe
 -- The organization's segments as a keyset page, by name (ADR 1077). Needs
 -- segments.read. filters is { subjectType (a value or a list), search (name,
 -- description), sort (name, createdAt, memberCount), direction, facet, count,
--- limit, after, offset, paged, total, totalCap }.
+-- limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_segments"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -3692,7 +3718,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -3709,8 +3734,8 @@ begin
   if not coalesce(better_supabase.can('tenant', page_segments.tenant, 'segments.read'), false) then
     raise exception 'You need segments.read to list segments' using errcode = '42501', hint = 'SEGMENT_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SEGMENT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SEGMENT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('subjectType') then
@@ -3765,7 +3790,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -3785,7 +3810,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -3805,7 +3830,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3825,7 +3850,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3845,7 +3870,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3865,7 +3890,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'memberCount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3885,7 +3910,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."member_count", x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."member_count" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'memberCount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3905,7 +3930,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."description" ilike v_search)
         and (v_after is null or (x."member_count" <= (v_after ->> 0)::integer and ((x."member_count" < (v_after ->> 0)::integer) or (x."member_count" = (v_after ->> 0)::integer and x."id" > (v_after ->> 1)::uuid))))
       order by x."member_count" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -3943,9 +3968,10 @@ revoke execute on function "better_supabase"."segment_get"(uuid) from public, an
 grant execute on function "better_supabase"."segment_get"(uuid) to authenticated, service_role;
 
 -- A page of a segment's members, newest first: { subjectId, enteredAt }.
--- after is the last page's oldest enteredAt. The caller also needs the
--- subject type's read permission.
-create or replace function "better_supabase"."list_segment_members"(segment uuid, after timestamptz default null, max_count integer default null)
+-- after and after_id are the enteredAt and subjectId of the last page's last
+-- member. The caller also needs the subject type's read permission.
+
+create or replace function "better_supabase"."list_segment_members"(segment uuid, after timestamptz default null, max_count integer default null, after_id text default null)
 returns jsonb
 language plpgsql
 stable
@@ -3961,19 +3987,19 @@ begin
     raise exception 'No segment you can read has this id' using errcode = 'P0002', hint = 'SEGMENT_NOT_FOUND';
   end if;
   return coalesce((
-    select jsonb_agg(jsonb_build_object('subjectId', y."subject_id", 'enteredAt', y."entered_at") order by y."entered_at" desc, y."subject_id")
+    select jsonb_agg(jsonb_build_object('subjectId', y."subject_id", 'enteredAt', y."entered_at") order by y."entered_at" desc, y."subject_id" desc)
     from (
       select z.* from "better_supabase"."segment_members" z
       where z."segment_id" = v_row."id"
-        and (list_segment_members.after is null or z."entered_at" < list_segment_members.after)
-      order by z."entered_at" desc, z."subject_id"
+        and (list_segment_members.after is null or (z."entered_at", z."subject_id") < (list_segment_members.after, coalesce(list_segment_members.after_id, '')))
+      order by z."entered_at" desc, z."subject_id" desc
       limit least(greatest(coalesce(list_segment_members.max_count, 50), 1), 500)
     ) y
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_segment_members"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."list_segment_members"(uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_segment_members"(uuid, timestamptz, integer, text) from public, anon;
+grant execute on function "better_supabase"."list_segment_members"(uuid, timestamptz, integer, text) to authenticated, service_role;
 
 -- The segments a record is in, among those the caller can read.
 create or replace function "better_supabase"."segments_of"(subject_type text, subject_id text)
@@ -4141,6 +4167,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."segment_members" as 
 create policy bsb_tenant_scope_delete on "better_supabase"."segment_members" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."segments"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_133_segments.sql
 -- better-supabase module: segments

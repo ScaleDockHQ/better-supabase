@@ -10,17 +10,40 @@ options.
 
 | Read              | What it does                                                                                                                   |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `page(options)`   | One keyset page: `items`, `hasMore` and `nextCursor`, which is `null` exactly when `hasMore` is `false`                        |
+| `page(options)`   | One keyset page: `items`, `hasMore` and `nextCursor`, an opaque string that is `null` exactly when `hasMore` is `false`        |
 | `q`               | Free text over the entity's search columns; an entity without `search` returns `invalid_input`                                 |
 | `sort`            | One declared sort or a list of up to three; the page's `sorted` lists the terms it applied and the ones it ignored             |
 | `filters`         | Column to a list of values; a row matches any of them, and an empty list leaves the filter off                                 |
-| `after`, `limit`  | The previous page's `nextCursor`, valid for the sort it came from, and the page size                                           |
+| `after`, `limit`  | The previous page's `nextCursor`, passed back unchanged and valid for the sort it came from, and the page size                 |
 | `facets(options)` | The values of each declared facet and their counts under the same `q` and filters                                              |
 | `count(options)`  | `{ value, exact }` under the same `q` and filters; `exact` is `false` when the count stopped at a cap or came from an estimate |
 | `get(id)`         | The row the list returns for that id, or a `not_found` error                                                                   |
 
 A block builds `page`, `facets` and `count` with `entityList`, so they read
-one SQL list function. The steps to give a block the contract are in
+one SQL list function.
+
+The cursor is opaque, as the ScaleDock HTTP API standard asks: base64url of
+the last row's sort keys. Callers store it and send it back as `after`; they
+never read it or build one. A string that no page returned fails the read with
+an `invalid_input` error whose hint is `CURSOR_INVALID`. A block that calls
+its SQL function itself decodes the cursor with `decodePageCursor` from
+`better-supabase/blocks` right before the call, because the function still
+takes the keys as `text[]`. `encodePageCursor` makes the cursor from the keys
+the function returns.
+
+```ts
+import { decodePageCursor } from "better-supabase/blocks";
+
+const keys = decodePageCursor(options.after);
+
+if (!keys.ok) {
+  return AsyncResult.err(keys.error);
+}
+
+// keys.data is the readonly string[] the SQL function takes as `after`.
+```
+
+The steps to give a block the contract are in
 [the list contract](/docs/extending/blocks#the-list-contract). The decision is
 ADR 1077, and adopting it never renames a call: a block that returned an array
 keeps `list` and adds `page`.

@@ -60,7 +60,7 @@ Verified email domains with auto-join and SSO enforcement, SAML providers per or
 - Client: `ssoBlock` from `better-supabase/blocks/sso`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`
-- Works with: `organizations`, `data-lifecycle`
+- Works with: `organizations`, `data-lifecycle`, `sessions`
 - Events (`SsoEvents`): `organization.member_added`, `organization.member_removed`, `organization.role_changed`, `scim_group.created`, `scim_group.deleted`, `scim_group.updated`, `scim_user.created`, `scim_user.deleted`, `scim_user.updated`, `sso_domain.created`, `sso_domain.deleted`, `sso_domain.updated`, `sso_domain.verified`, `sso_provider.registered`, `sso_provider.unregistered`
 
 ## subjects

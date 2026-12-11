@@ -775,7 +775,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
         "text",
         "text",
         "integer",
-        "integer",
+        "uuid",
       ],
       returns: "jsonb",
     },

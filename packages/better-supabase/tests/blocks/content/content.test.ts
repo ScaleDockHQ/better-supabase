@@ -285,6 +285,7 @@ describe("createContent", () => {
         locale: null,
         page_size: null,
         before: LATER,
+        before_id: null,
       },
     );
     await content.listPublished().orThrow();

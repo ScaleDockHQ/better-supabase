@@ -29,6 +29,11 @@ export const taskInputSchema: EntitySchema<TaskInput> = entitySchema<TaskInput>(
       startAt: { kind: "instant", optional: true },
       endAt: { kind: "instant", optional: true },
       dueAt: { kind: "instant", optional: true },
+      dueOn: {
+        kind: "plainDate",
+        optional: true,
+        description: "The day it is due, with no time or zone.",
+      },
       pipelineId: { kind: "uuid", optional: true },
       stageId: { kind: "uuid", optional: true },
       attachmentIds: { kind: "uuid", optional: true, array: true },

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_078_access_requests.sql
 -- better-supabase module: access-requests
 -- @bsb-block access-requests@1 managed
--- @bsb-hash sha256:8e3f06964a1f7fd2f4935adadf253b47180ceb774759d94ae63580afe06ba33c
+-- @bsb-hash sha256:fbb07ebaacddb442b89ce30a189f3d932478c95b93a44dab55755eeee7d36eaa
 -- Members ask for a role or for access to one record, for a set time if they like. The request goes through approvals; the final approval grants it, and the grant ends early on request or when it expires. Emergency access opens a record at once and waits for a review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -284,7 +284,7 @@ grant execute on function "better_supabase"."get_access_request"(uuid) to authen
 
 -- Newest first. Readers of the organization see every request; others see
 -- their own. filters is { status, mine, role, before, sort, direction, facet,
--- count, limit, after, offset, paged, total, totalCap } (ADR 0749); status and
+-- count, limit, after, paged, total, totalCap } (ADR 0749); status and
 -- role take a value or a list, mine takes true, and before is a timestamp that
 -- keeps older requests.
 create or replace function "better_supabase"."list_access_requests"(tenant uuid, filters jsonb default '{}')
@@ -299,7 +299,6 @@ as $$
 declare
   v_filters jsonb := coalesce(list_access_requests.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -313,8 +312,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'ACCESS_REQUEST_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'ACCESS_REQUEST_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'role') then
@@ -375,7 +374,7 @@ begin
         and (not (v_filters -> 'before' is not null and jsonb_typeof(v_filters -> 'before') <> 'null' and not (jsonb_typeof(v_filters -> 'before') = 'array' and jsonb_array_length(v_filters -> 'before') = 0)) or r."created_at" < (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, ''))::timestamptz)
         and (v_after is null or (r."created_at" >= (v_after ->> 0)::timestamptz and ((r."created_at" > (v_after ->> 0)::timestamptz) or (r."created_at" = (v_after ->> 0)::timestamptz and r."id" < (v_after ->> 1)::uuid))))
       order by r."created_at" asc, r."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) r
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -397,7 +396,7 @@ begin
         and (not (v_filters -> 'before' is not null and jsonb_typeof(v_filters -> 'before') <> 'null' and not (jsonb_typeof(v_filters -> 'before') = 'array' and jsonb_array_length(v_filters -> 'before') = 0)) or r."created_at" < (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, ''))::timestamptz)
         and (v_after is null or (r."created_at", r."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by r."created_at" desc, r."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) r
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -419,7 +418,7 @@ begin
         and (not (v_filters -> 'before' is not null and jsonb_typeof(v_filters -> 'before') <> 'null' and not (jsonb_typeof(v_filters -> 'before') = 'array' and jsonb_array_length(v_filters -> 'before') = 0)) or r."created_at" < (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, ''))::timestamptz)
         and (v_after is null or (r."created_at" >= (v_after ->> 0)::timestamptz and ((r."created_at" > (v_after ->> 0)::timestamptz) or (r."created_at" = (v_after ->> 0)::timestamptz and r."id" < (v_after ->> 1)::uuid))))
       order by r."created_at" asc, r."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) r
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -441,7 +440,7 @@ begin
         and (not (v_filters -> 'before' is not null and jsonb_typeof(v_filters -> 'before') <> 'null' and not (jsonb_typeof(v_filters -> 'before') = 'array' and jsonb_array_length(v_filters -> 'before') = 0)) or r."created_at" < (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, ''))::timestamptz)
         and (v_after is null or (r."created_at", r."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by r."created_at" desc, r."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) r
   ) p;
   end if;
@@ -504,7 +503,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_078_access_requests.sql
 -- better-supabase module: access-requests
 -- @bsb-block access-requests@1 managed
--- @bsb-hash sha256:58be52e909948d28e5e9595dfe9bedb89b1eb474f4df8288e0660be578e373bd
+-- @bsb-hash sha256:e4cf3e6122ac353ab8c7ee42644d1ed841c18380e361dafd309b2ae079325f08
 -- Members ask for a role or for access to one record, for a set time if they like. The request goes through approvals; the final approval grants it, and the grant ends early on request or when it expires. Emergency access opens a record at once and waits for a review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -538,7 +537,7 @@ create index "access_requests_approval_idx" on "better_supabase"."access_request
 create index "access_requests_expiry_idx" on "better_supabase"."access_requests" ("expires_at") where "granted_at" is not null and "ended_at" is null;
 alter table "better_supabase"."access_requests" alter column "role" drop not null;
 create index "access_requests_subject_idx" on "better_supabase"."access_requests" ("subject_type", "subject_id", "user_id") where "subject_type" is not null;
-create index "access_requests_emergency_idx" on "better_supabase"."access_requests" ("tenant_id", "created_at" desc) where "emergency";
+create index "access_requests_emergency_idx" on "better_supabase"."access_requests" ("tenant_id", "created_at" desc, "id" desc) where "emergency";
 alter table "better_supabase"."access_requests" enable row level security;
 revoke all on "better_supabase"."access_requests" from public, anon, authenticated;
 grant select on "better_supabase"."access_requests" to authenticated;
@@ -870,7 +869,7 @@ grant execute on function "better_supabase"."get_access_request"(uuid) to authen
 
 -- Newest first. Readers of the organization see every request; others see
 -- their own. filters is { status, mine, role, before, sort, direction, facet,
--- count, limit, after, offset, paged, total, totalCap } (ADR 0749); status and
+-- count, limit, after, paged, total, totalCap } (ADR 0749); status and
 -- role take a value or a list, mine takes true, and before is a timestamp that
 -- keeps older requests.
 create or replace function "better_supabase"."list_access_requests"(tenant uuid, filters jsonb default '{}')
@@ -885,7 +884,6 @@ as $$
 declare
   v_filters jsonb := coalesce(list_access_requests.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -899,8 +897,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'ACCESS_REQUEST_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'ACCESS_REQUEST_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'role') then
@@ -961,7 +959,7 @@ begin
         and (not (v_filters -> 'before' is not null and jsonb_typeof(v_filters -> 'before') <> 'null' and not (jsonb_typeof(v_filters -> 'before') = 'array' and jsonb_array_length(v_filters -> 'before') = 0)) or r."created_at" < (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, ''))::timestamptz)
         and (v_after is null or (r."created_at" >= (v_after ->> 0)::timestamptz and ((r."created_at" > (v_after ->> 0)::timestamptz) or (r."created_at" = (v_after ->> 0)::timestamptz and r."id" < (v_after ->> 1)::uuid))))
       order by r."created_at" asc, r."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) r
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -983,7 +981,7 @@ begin
         and (not (v_filters -> 'before' is not null and jsonb_typeof(v_filters -> 'before') <> 'null' and not (jsonb_typeof(v_filters -> 'before') = 'array' and jsonb_array_length(v_filters -> 'before') = 0)) or r."created_at" < (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, ''))::timestamptz)
         and (v_after is null or (r."created_at", r."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by r."created_at" desc, r."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) r
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1005,7 +1003,7 @@ begin
         and (not (v_filters -> 'before' is not null and jsonb_typeof(v_filters -> 'before') <> 'null' and not (jsonb_typeof(v_filters -> 'before') = 'array' and jsonb_array_length(v_filters -> 'before') = 0)) or r."created_at" < (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, ''))::timestamptz)
         and (v_after is null or (r."created_at" >= (v_after ->> 0)::timestamptz and ((r."created_at" > (v_after ->> 0)::timestamptz) or (r."created_at" = (v_after ->> 0)::timestamptz and r."id" < (v_after ->> 1)::uuid))))
       order by r."created_at" asc, r."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) r
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1027,7 +1025,7 @@ begin
         and (not (v_filters -> 'before' is not null and jsonb_typeof(v_filters -> 'before') <> 'null' and not (jsonb_typeof(v_filters -> 'before') = 'array' and jsonb_array_length(v_filters -> 'before') = 0)) or r."created_at" < (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, ''))::timestamptz)
         and (v_after is null or (r."created_at", r."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by r."created_at" desc, r."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) r
   ) p;
   end if;
@@ -1268,8 +1266,10 @@ revoke execute on function "better_supabase"."review_emergency_access"(uuid, tex
 grant execute on function "better_supabase"."review_emergency_access"(uuid, text, text) to authenticated, service_role;
 
 -- Emergency accesses in an organization, newest first; by default the ones
--- nobody has reviewed. Empty for a caller without access_requests.review.
-create or replace function "better_supabase"."list_emergency_access"(tenant uuid, unreviewed boolean default true, page_size integer default null, before timestamptz default null)
+-- nobody has reviewed. before and before_id (the last row's createdAt and id)
+-- page back. Empty for a caller without access_requests.review.
+
+create or replace function "better_supabase"."list_emergency_access"(tenant uuid, unreviewed boolean default true, page_size integer default null, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language sql
 stable
@@ -1277,20 +1277,20 @@ security definer
 set search_path = ''
 set intervalstyle = 'iso_8601'
 as $$
-  select coalesce(jsonb_agg(item order by created desc), '[]'::jsonb)
+  select coalesce(jsonb_agg(item order by created desc, id desc), '[]'::jsonb)
   from (
-    select jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'userId', r."user_id", 'role', r."role", 'target', r."target", 'subjectType', r."subject_type", 'subjectId', r."subject_id", 'action', r."action", 'emergency', r."emergency", 'review', case when r."reviewed_at" is null then null else jsonb_build_object('verdict', r."review_verdict", 'note', r."review_note", 'reviewedBy', r."reviewed_by", 'reviewedAt', r."reviewed_at") end, 'previousRole', r."previous_role", 'reason', r."reason", 'duration', r."duration"::text, 'status', case when r."ended_at" is not null then 'ended' else 'granted' end, 'approvalId', r."approval_id", 'grantedAt', r."granted_at", 'expiresAt', r."expires_at", 'endedAt', r."ended_at", 'createdAt', r."created_at") as item, r."created_at" as created
+    select jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'userId', r."user_id", 'role', r."role", 'target', r."target", 'subjectType', r."subject_type", 'subjectId', r."subject_id", 'action', r."action", 'emergency', r."emergency", 'review', case when r."reviewed_at" is null then null else jsonb_build_object('verdict', r."review_verdict", 'note', r."review_note", 'reviewedBy', r."reviewed_by", 'reviewedAt', r."reviewed_at") end, 'previousRole', r."previous_role", 'reason', r."reason", 'duration', r."duration"::text, 'status', case when r."ended_at" is not null then 'ended' else 'granted' end, 'approvalId', r."approval_id", 'grantedAt', r."granted_at", 'expiresAt', r."expires_at", 'endedAt', r."ended_at", 'createdAt', r."created_at") as item, r."created_at" as created, r."id" as id
     from "better_supabase"."access_requests" r
     where r."tenant_id" = list_emergency_access.tenant and r."emergency"
       and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_emergency_access.tenant, 'access_requests.review'), false))
       and (not coalesce(list_emergency_access.unreviewed, true) or r."reviewed_at" is null)
-      and (list_emergency_access.before is null or r."created_at" < list_emergency_access.before)
-    order by r."created_at" desc
+      and (list_emergency_access.before is null or (r."created_at", r."id") < (list_emergency_access.before, coalesce(list_emergency_access.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
+    order by r."created_at" desc, r."id" desc
     limit least(greatest(coalesce(list_emergency_access.page_size, 50), 1), 200)
   ) items
 $$;
-revoke execute on function "better_supabase"."list_emergency_access"(uuid, boolean, integer, timestamptz) from public, anon;
-grant execute on function "better_supabase"."list_emergency_access"(uuid, boolean, integer, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_emergency_access"(uuid, boolean, integer, timestamptz, uuid) from public, anon;
+grant execute on function "better_supabase"."list_emergency_access"(uuid, boolean, integer, timestamptz, uuid) to authenticated, service_role;
 
 -- The access requests on one record, newest first: every one for a holder of
 -- access_requests.read, a team lead or one of the record's approvers, and the
@@ -1374,7 +1374,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_078_access_requests.sql
 -- better-supabase module: access-requests
 -- @bsb-block access-requests@1 managed
--- @bsb-hash sha256:f4444c2629c5380aaf33ab294df6e787e01ccc2b5bf96592024f9e6a5f78e6b8
+-- @bsb-hash sha256:80327766d613210f04add051147a3ffae7c65ec5f745ae51504e7ddcb4568ac7
 -- Members ask for a role or for access to one record, for a set time if they like. The request goes through approvals; the final approval grants it, and the grant ends early on request or when it expires. Emergency access opens a record at once and waits for a review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1662,7 +1662,7 @@ grant execute on function "app_private"."get_access_request"(uuid) to authentica
 
 -- Newest first. Readers of the organization see every request; others see
 -- their own. filters is { status, mine, role, before, sort, direction, facet,
--- count, limit, after, offset, paged, total, totalCap } (ADR 0749); status and
+-- count, limit, after, paged, total, totalCap } (ADR 0749); status and
 -- role take a value or a list, mine takes true, and before is a timestamp that
 -- keeps older requests.
 create or replace function "app_private"."list_access_requests"(tenant uuid, filters jsonb default '{}')
@@ -1677,7 +1677,6 @@ as $$
 declare
   v_filters jsonb := coalesce(list_access_requests.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1691,8 +1690,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'ACCESS_REQUEST_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'ACCESS_REQUEST_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'role') then
@@ -1753,7 +1752,7 @@ begin
         and (not (v_filters -> 'before' is not null and jsonb_typeof(v_filters -> 'before') <> 'null' and not (jsonb_typeof(v_filters -> 'before') = 'array' and jsonb_array_length(v_filters -> 'before') = 0)) or r."created_at" < (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, ''))::timestamptz)
         and (v_after is null or (r."created_at" >= (v_after ->> 0)::timestamptz and ((r."created_at" > (v_after ->> 0)::timestamptz) or (r."created_at" = (v_after ->> 0)::timestamptz and r."id" < (v_after ->> 1)::uuid))))
       order by r."created_at" asc, r."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) r
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -1775,7 +1774,7 @@ begin
         and (not (v_filters -> 'before' is not null and jsonb_typeof(v_filters -> 'before') <> 'null' and not (jsonb_typeof(v_filters -> 'before') = 'array' and jsonb_array_length(v_filters -> 'before') = 0)) or r."created_at" < (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, ''))::timestamptz)
         and (v_after is null or (r."created_at", r."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by r."created_at" desc, r."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) r
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1797,7 +1796,7 @@ begin
         and (not (v_filters -> 'before' is not null and jsonb_typeof(v_filters -> 'before') <> 'null' and not (jsonb_typeof(v_filters -> 'before') = 'array' and jsonb_array_length(v_filters -> 'before') = 0)) or r."created_at" < (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, ''))::timestamptz)
         and (v_after is null or (r."created_at" >= (v_after ->> 0)::timestamptz and ((r."created_at" > (v_after ->> 0)::timestamptz) or (r."created_at" = (v_after ->> 0)::timestamptz and r."id" < (v_after ->> 1)::uuid))))
       order by r."created_at" asc, r."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) r
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1819,7 +1818,7 @@ begin
         and (not (v_filters -> 'before' is not null and jsonb_typeof(v_filters -> 'before') <> 'null' and not (jsonb_typeof(v_filters -> 'before') = 'array' and jsonb_array_length(v_filters -> 'before') = 0)) or r."created_at" < (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, ''))::timestamptz)
         and (v_after is null or (r."created_at", r."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by r."created_at" desc, r."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) r
   ) p;
   end if;
@@ -1882,7 +1881,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_078_access_requests.sql
 -- better-supabase module: access-requests
 -- @bsb-block access-requests@1 managed
--- @bsb-hash sha256:f8a790d239ad459871bebb03cfa997b0d1043dc11835a58e20ca22ac590f2ebd
+-- @bsb-hash sha256:f86dd39b04a9e10ea2b0b61ca6b716724ec1758e2feb5349c19fa83cb1ff553a
 -- Members ask for a role or for access to one record, for a set time if they like. The request goes through approvals; the final approval grants it, and the grant ends early on request or when it expires. Emergency access opens a record at once and waits for a review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2165,7 +2164,7 @@ grant execute on function "better_supabase"."get_access_request"(uuid) to authen
 
 -- Newest first. Readers of the organization see every request; others see
 -- their own. filters is { status, mine, role, before, sort, direction, facet,
--- count, limit, after, offset, paged, total, totalCap } (ADR 0749); status and
+-- count, limit, after, paged, total, totalCap } (ADR 0749); status and
 -- role take a value or a list, mine takes true, and before is a timestamp that
 -- keeps older requests.
 create or replace function "better_supabase"."list_access_requests"(tenant uuid, filters jsonb default '{}')
@@ -2180,7 +2179,6 @@ as $$
 declare
   v_filters jsonb := coalesce(list_access_requests.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2194,8 +2192,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'ACCESS_REQUEST_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'ACCESS_REQUEST_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'role') then
@@ -2256,7 +2254,7 @@ begin
         and (not (v_filters -> 'before' is not null and jsonb_typeof(v_filters -> 'before') <> 'null' and not (jsonb_typeof(v_filters -> 'before') = 'array' and jsonb_array_length(v_filters -> 'before') = 0)) or r."created_at" < (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, ''))::timestamptz)
         and (v_after is null or (r."created_at" >= (v_after ->> 0)::timestamptz and ((r."created_at" > (v_after ->> 0)::timestamptz) or (r."created_at" = (v_after ->> 0)::timestamptz and r."id" < (v_after ->> 1)::uuid))))
       order by r."created_at" asc, r."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) r
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -2278,7 +2276,7 @@ begin
         and (not (v_filters -> 'before' is not null and jsonb_typeof(v_filters -> 'before') <> 'null' and not (jsonb_typeof(v_filters -> 'before') = 'array' and jsonb_array_length(v_filters -> 'before') = 0)) or r."created_at" < (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, ''))::timestamptz)
         and (v_after is null or (r."created_at", r."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by r."created_at" desc, r."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) r
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2300,7 +2298,7 @@ begin
         and (not (v_filters -> 'before' is not null and jsonb_typeof(v_filters -> 'before') <> 'null' and not (jsonb_typeof(v_filters -> 'before') = 'array' and jsonb_array_length(v_filters -> 'before') = 0)) or r."created_at" < (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, ''))::timestamptz)
         and (v_after is null or (r."created_at" >= (v_after ->> 0)::timestamptz and ((r."created_at" > (v_after ->> 0)::timestamptz) or (r."created_at" = (v_after ->> 0)::timestamptz and r."id" < (v_after ->> 1)::uuid))))
       order by r."created_at" asc, r."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) r
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2322,7 +2320,7 @@ begin
         and (not (v_filters -> 'before' is not null and jsonb_typeof(v_filters -> 'before') <> 'null' and not (jsonb_typeof(v_filters -> 'before') = 'array' and jsonb_array_length(v_filters -> 'before') = 0)) or r."created_at" < (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, ''))::timestamptz)
         and (v_after is null or (r."created_at", r."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by r."created_at" desc, r."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) r
   ) p;
   end if;
@@ -2436,7 +2434,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_078_access_requests.sql
 -- better-supabase module: access-requests
 -- @bsb-block access-requests@1 managed
--- @bsb-hash sha256:012f0a5a18cfe8c21c6930e54c5c680ebafdf0590b426b1aed9ea7be4127f52b
+-- @bsb-hash sha256:a8add31f6156e8303ff30dda631f0e355f58300322bb0ae5547493008e5f3a2a
 -- Members ask for a role or for access to one record, for a set time if they like. The request goes through approvals; the final approval grants it, and the grant ends early on request or when it expires. Emergency access opens a record at once and waits for a review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2717,7 +2715,7 @@ grant execute on function "better_supabase"."get_access_request"(uuid) to authen
 
 -- Newest first. Readers of the organization see every request; others see
 -- their own. filters is { status, mine, role, before, sort, direction, facet,
--- count, limit, after, offset, paged, total, totalCap } (ADR 0749); status and
+-- count, limit, after, paged, total, totalCap } (ADR 0749); status and
 -- role take a value or a list, mine takes true, and before is a timestamp that
 -- keeps older requests.
 create or replace function "better_supabase"."list_access_requests"(tenant uuid, filters jsonb default '{}')
@@ -2732,7 +2730,6 @@ as $$
 declare
   v_filters jsonb := coalesce(list_access_requests.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2746,8 +2743,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'ACCESS_REQUEST_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'ACCESS_REQUEST_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'role') then
@@ -2808,7 +2805,7 @@ begin
         and (not (v_filters -> 'before' is not null and jsonb_typeof(v_filters -> 'before') <> 'null' and not (jsonb_typeof(v_filters -> 'before') = 'array' and jsonb_array_length(v_filters -> 'before') = 0)) or r."created_at" < (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, ''))::timestamptz)
         and (v_after is null or (r."created_at" >= (v_after ->> 0)::timestamptz and ((r."created_at" > (v_after ->> 0)::timestamptz) or (r."created_at" = (v_after ->> 0)::timestamptz and r."id" < (v_after ->> 1)::uuid))))
       order by r."created_at" asc, r."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) r
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -2830,7 +2827,7 @@ begin
         and (not (v_filters -> 'before' is not null and jsonb_typeof(v_filters -> 'before') <> 'null' and not (jsonb_typeof(v_filters -> 'before') = 'array' and jsonb_array_length(v_filters -> 'before') = 0)) or r."created_at" < (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, ''))::timestamptz)
         and (v_after is null or (r."created_at", r."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by r."created_at" desc, r."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) r
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2852,7 +2849,7 @@ begin
         and (not (v_filters -> 'before' is not null and jsonb_typeof(v_filters -> 'before') <> 'null' and not (jsonb_typeof(v_filters -> 'before') = 'array' and jsonb_array_length(v_filters -> 'before') = 0)) or r."created_at" < (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, ''))::timestamptz)
         and (v_after is null or (r."created_at" >= (v_after ->> 0)::timestamptz and ((r."created_at" > (v_after ->> 0)::timestamptz) or (r."created_at" = (v_after ->> 0)::timestamptz and r."id" < (v_after ->> 1)::uuid))))
       order by r."created_at" asc, r."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) r
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2874,7 +2871,7 @@ begin
         and (not (v_filters -> 'before' is not null and jsonb_typeof(v_filters -> 'before') <> 'null' and not (jsonb_typeof(v_filters -> 'before') = 'array' and jsonb_array_length(v_filters -> 'before') = 0)) or r."created_at" < (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, ''))::timestamptz)
         and (v_after is null or (r."created_at", r."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by r."created_at" desc, r."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) r
   ) p;
   end if;
@@ -2937,7 +2934,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_078_access_requests.sql
 -- better-supabase module: access-requests
 -- @bsb-block access-requests@1 managed
--- @bsb-hash sha256:6421106b48e18af36c591aa4a3aa4bda09ac95fa66909187dfd54792ebcb1966
+-- @bsb-hash sha256:272955f097972a5e996210abcaa317d8b2924d7007733adcabd0e7f3f1117cee
 -- Members ask for a role or for access to one record, for a set time if they like. The request goes through approvals; the final approval grants it, and the grant ends early on request or when it expires. Emergency access opens a record at once and waits for a review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3220,7 +3217,7 @@ grant execute on function "better_supabase"."get_access_request"(uuid) to authen
 
 -- Newest first. Readers of the organization see every request; others see
 -- their own. filters is { status, mine, role, before, sort, direction, facet,
--- count, limit, after, offset, paged, total, totalCap } (ADR 0749); status and
+-- count, limit, after, paged, total, totalCap } (ADR 0749); status and
 -- role take a value or a list, mine takes true, and before is a timestamp that
 -- keeps older requests.
 create or replace function "better_supabase"."list_access_requests"(tenant uuid, filters jsonb default '{}')
@@ -3235,7 +3232,6 @@ as $$
 declare
   v_filters jsonb := coalesce(list_access_requests.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -3249,8 +3245,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'ACCESS_REQUEST_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'ACCESS_REQUEST_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'role') then
@@ -3311,7 +3307,7 @@ begin
         and (not (v_filters -> 'before' is not null and jsonb_typeof(v_filters -> 'before') <> 'null' and not (jsonb_typeof(v_filters -> 'before') = 'array' and jsonb_array_length(v_filters -> 'before') = 0)) or r."created_at" < (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, ''))::timestamptz)
         and (v_after is null or (r."created_at" >= (v_after ->> 0)::timestamptz and ((r."created_at" > (v_after ->> 0)::timestamptz) or (r."created_at" = (v_after ->> 0)::timestamptz and r."id" < (v_after ->> 1)::uuid))))
       order by r."created_at" asc, r."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) r
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -3333,7 +3329,7 @@ begin
         and (not (v_filters -> 'before' is not null and jsonb_typeof(v_filters -> 'before') <> 'null' and not (jsonb_typeof(v_filters -> 'before') = 'array' and jsonb_array_length(v_filters -> 'before') = 0)) or r."created_at" < (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, ''))::timestamptz)
         and (v_after is null or (r."created_at", r."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by r."created_at" desc, r."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) r
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3355,7 +3351,7 @@ begin
         and (not (v_filters -> 'before' is not null and jsonb_typeof(v_filters -> 'before') <> 'null' and not (jsonb_typeof(v_filters -> 'before') = 'array' and jsonb_array_length(v_filters -> 'before') = 0)) or r."created_at" < (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, ''))::timestamptz)
         and (v_after is null or (r."created_at" >= (v_after ->> 0)::timestamptz and ((r."created_at" > (v_after ->> 0)::timestamptz) or (r."created_at" = (v_after ->> 0)::timestamptz and r."id" < (v_after ->> 1)::uuid))))
       order by r."created_at" asc, r."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) r
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3377,7 +3373,7 @@ begin
         and (not (v_filters -> 'before' is not null and jsonb_typeof(v_filters -> 'before') <> 'null' and not (jsonb_typeof(v_filters -> 'before') = 'array' and jsonb_array_length(v_filters -> 'before') = 0)) or r."created_at" < (nullif(case when jsonb_typeof(v_filters -> 'before') = 'array' then v_filters #>> '{before,0}' else v_filters ->> 'before' end, ''))::timestamptz)
         and (v_after is null or (r."created_at", r."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by r."created_at" desc, r."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) r
   ) p;
   end if;

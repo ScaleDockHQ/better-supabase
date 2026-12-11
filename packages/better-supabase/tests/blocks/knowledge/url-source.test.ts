@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { Knowledge } from "../../../src/blocks/knowledge/index.ts";
+import type {
+  Knowledge,
+  UrlSourceOptions,
+} from "../../../src/blocks/knowledge/index.ts";
 
 import {
   createUrlSource,
@@ -13,7 +16,7 @@ import { AsyncResult } from "../../../src/core/result.ts";
 const page = (body: string, type = "text/html", status = 200) =>
   new Response(body, { status, headers: { "content-type": type } });
 
-function fixture(fetcher: typeof fetch) {
+function fixture(fetcher: typeof fetch, extra: Partial<UrlSourceOptions> = {}) {
   const ingested: Record<string, unknown>[] = [];
   const written: Record<string, unknown>[] = [];
 
@@ -54,7 +57,7 @@ function fixture(fetcher: typeof fetch) {
   return {
     ingested,
     written,
-    source: createUrlSource({ knowledge, fetch: fetcher }),
+    source: createUrlSource({ knowledge, fetch: fetcher, ...extra }),
   };
 }
 
@@ -391,6 +394,109 @@ describe("createUrlSource", () => {
       resynced: 1,
       changed: 0,
       failed: [{ documentId: "d2" }],
+    });
+  });
+
+  it("stores the Content-Usage preferences and refuses ai-use=n", async () => {
+    const usage = (value: string) =>
+      new Response("<p>text</p>", {
+        headers: { "content-type": "text/html", "content-usage": value },
+      });
+
+    const allowed = fixture(() =>
+      Promise.resolve(usage("train-ai=n, ai-use=y")),
+    );
+
+    await allowed.source
+      .ingest({ organizationId: "o1", url: "https://docs.example.com/a" })
+      .orThrow();
+    expect(allowed.ingested[0]).toMatchObject({
+      document: {
+        metadata: {
+          contentUsage: {
+            "train-ai": "disallowed",
+            "ai-use": "allowed",
+            search: "unknown",
+          },
+        },
+      },
+    });
+
+    const refused = fixture(() => Promise.resolve(usage("ai-use=n")));
+
+    const result = await refused.source.ingest({
+      organizationId: "o1",
+      url: "https://docs.example.com/a",
+    });
+
+    expect(result.ok ? undefined : result.error.hint).toBe(
+      "KNOWLEDGE_URL_AI_USE_REFUSED",
+    );
+    expect(refused.ingested).toEqual([]);
+
+    const ignored = fixture(() => Promise.resolve(usage("ai-use=n")), {
+      respectContentUsage: false,
+    });
+
+    await ignored.source
+      .ingest({ organizationId: "o1", url: "https://docs.example.com/a" })
+      .orThrow();
+    expect(ignored.ingested[0]).toMatchObject({
+      document: { metadata: { contentUsage: { "ai-use": "disallowed" } } },
+    });
+  });
+
+  it("combines the robots.txt rule for the crawler with the header", async () => {
+    const requested: string[] = [];
+
+    const fetcher = (input: string | URL | Request) => {
+      const address = String(input);
+      requested.push(address);
+
+      return Promise.resolve(
+        address.endsWith("/robots.txt")
+          ? new Response(
+              "User-Agent: *\nAllow: /\nContent-Usage: ai-use=y\nContent-Usage: /private/ ai-use=n\n",
+              { headers: { "content-type": "text/plain" } },
+            )
+          : page("<p>text</p>"),
+      );
+    };
+
+    const { source } = fixture(fetcher, {
+      robotsTxt: { productToken: "ExampleBot" },
+    });
+
+    await source
+      .ingest({ organizationId: "o1", url: "https://docs.example.com/a" })
+      .orThrow();
+
+    const refused = await source.ingest({
+      organizationId: "o1",
+      url: "https://docs.example.com/private/b",
+    });
+
+    expect(refused.ok ? undefined : refused.error.hint).toBe(
+      "KNOWLEDGE_URL_AI_USE_REFUSED",
+    );
+    expect(requested).toContain("https://docs.example.com/robots.txt");
+
+    // A missing robots.txt leaves only the header.
+    const missing = fixture(
+      (input: string | URL | Request) =>
+        Promise.resolve(
+          String(input).endsWith("/robots.txt")
+            ? page("", "text/plain", 404)
+            : page("<p>text</p>"),
+        ),
+      { robotsTxt: { productToken: "ExampleBot" } },
+    );
+
+    await missing.source
+      .ingest({ organizationId: "o1", url: "https://docs.example.com/a" })
+      .orThrow();
+    expect(missing.ingested[0]).toMatchObject({
+      document: { metadata: { contentUsage: { "ai-use": "unknown" } } },
     });
   });
 });

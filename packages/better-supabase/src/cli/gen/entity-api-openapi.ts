@@ -6,6 +6,7 @@ import type {
   EntityApiEmitter,
 } from "./entity-api-shared.ts";
 
+import { SPEC_PINS } from "../../index.ts";
 import {
   API_GENERATED_HEADER,
   bodySchema,
@@ -81,9 +82,9 @@ export function entityApiOpenApi(
       properties: {
         items: { type: "array", items: { type: "object" } },
         nextCursor: {
-          type: ["array", "null"],
-          items: { type: "string" },
-          description: "Pass it back as `after` for the next page.",
+          type: ["string", "null"],
+          description:
+            "An opaque cursor: pass it back unchanged as `after` for the next page. Null on the last page.",
         },
       },
       required: ["items"],
@@ -191,9 +192,9 @@ export function entityApiOpenApi(
           {
             name: "after",
             in: "query",
-            description: "The previous page's `nextCursor`, one value each.",
-            schema: { type: "array", items: { type: "string" } },
-            explode: true,
+            description:
+              "The previous page's `nextCursor`, passed back unchanged.",
+            schema: { type: "string" },
           },
           ...list.filters.map((filter) => ({
             name: filter,
@@ -262,7 +263,7 @@ export function entityApiOpenApi(
   }
 
   return {
-    openapi: "3.1.1",
+    openapi: SPEC_PINS.openapi32,
     info: context.info,
     tags: context.entities.map((entity) => ({ name: entity.entity })),
     paths,

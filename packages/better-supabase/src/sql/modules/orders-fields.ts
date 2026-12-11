@@ -462,7 +462,7 @@ export function orderPage(ctx: BlockSqlContext, names: OrdersNames): string {
 -- security decides what the caller sees. filters is { status, customerId,
 -- partyId, channel, source, currency (each a value or a list), from and to
 -- (placed at), search (number, email, external id), sort (placedAt, number,
--- total), direction, facet, count, limit, after, offset, paged, total,
+-- total), direction, facet, count, limit, after, paged, total,
 -- totalCap }. Amounts are text.
 create or replace function ${fn}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb

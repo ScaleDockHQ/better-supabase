@@ -31,6 +31,7 @@ export const PRELUDE_MODULE = "prelude";
 export const PRELUDE_FUNCTIONS: ReadonlySet<string> = new Set([
   "acting_member",
   "actor_may_write",
+  "caller_is_principal",
   "support_session_live",
   "support_tenant_id",
   "support_session_kind",

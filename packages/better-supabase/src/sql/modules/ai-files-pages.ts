@@ -75,7 +75,7 @@ export function aiFilePageSql(
   return `-- The files of a tenant the caller can read as a keyset page (ADR 1077),
 -- oldest first. filters is { chatId (one uuid), status, source, mediaType (a
 -- value or a list), search (filename), sort (createdAt, filename, size),
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_ai_files")}(tenant ${deps.id}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

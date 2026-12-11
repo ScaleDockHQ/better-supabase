@@ -43,11 +43,22 @@ describe("drive retention per label and the changes feed", () => {
     );
   });
 
-  it("renders the changes feed and the bin touch trigger", () => {
+  it("renders the changes feed and leaves the bin to the shared trigger", () => {
     const sql = sqlOf(BASE);
 
     expect(sql).toContain("drive_changes");
-    expect(sql).toContain("drive_node_bin_touch");
     expect(sql).toContain("DRIVE_CURSOR_INVALID");
+    // The block creates drive_nodes and updated-at is installed, so the shared
+    // bsb_updated_at trigger stamps a move into the bin; the old bin trigger
+    // would run a second time on the same write (doctor BS310).
+    expect(
+      renderBlocks(BASE, LAYOUT)
+        .filter((file) => file.module === "drive")
+        .map((file) => file.contents)
+        .join("\n"),
+    ).toContain(
+      'create trigger bsb_updated_at before update on "better_supabase"."drive_nodes"',
+    );
+    expect(sql).not.toContain("create trigger drive_node_bin_touch");
   });
 });

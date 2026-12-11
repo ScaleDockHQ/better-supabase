@@ -817,7 +817,6 @@ export function createNotifications<
           ...filtersOf(pageOptions),
           ...cursorOf(pageOf(pageOptions).cursor),
           max_items: pageOptions.limit ?? 50,
-          skip: pageOptions.offset ?? 0,
           ...pageFiltersOf(pageOptions),
         },
         (value) => ({
@@ -950,6 +949,7 @@ export function createNotifications<
           channel: input.channel,
           enabled: input.enabled,
           tenant: input.tenant ?? null,
+          member: input.userId ?? null,
         },
         () => undefined,
       );

@@ -353,7 +353,7 @@ ${userGrant(`${fn("list_knowledge_collections")}(${id})`)}
 -- The collections the caller can read in a tenant as a keyset page (ADR 1077),
 -- system ones included, ${priorityDirection(ctx) === "asc" ? "lowest" : "highest"} priority first. filters is { visibility (a
 -- value or a list), search (name, description), sort (priority, name,
--- createdAt), direction, facet, count, limit, after, offset, paged, total,
+-- createdAt), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function ${fn("page_knowledge_collections")}(tenant ${id}, filters jsonb default '{}')
 returns jsonb

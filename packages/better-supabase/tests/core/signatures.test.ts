@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { problemResponse } from "../../src/core/problem.ts";
 import {
   hmacHex,
   signWebhook,
@@ -51,5 +52,24 @@ describe("signatures", () => {
         "",
       ),
     ).toBe(false);
+  });
+});
+
+describe("a failed signature check", () => {
+  it("answers 401 without a Bearer challenge", async () => {
+    const result = await verifyWebhook(
+      { headers: {}, body: "{}" },
+      "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw",
+    );
+
+    expect(result.ok).toBe(false);
+
+    const response = problemResponse(result.error!);
+
+    expect(response.status).toBe(401);
+    expect(response.headers.has("www-authenticate")).toBe(false);
+    expect(await response.json()).toMatchObject({
+      code: "WEBHOOK_MISSING_HEADERS",
+    });
   });
 });

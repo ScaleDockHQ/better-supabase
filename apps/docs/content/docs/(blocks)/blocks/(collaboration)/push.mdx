@@ -1,6 +1,6 @@
 ---
 title: Push notifications
-description: Push tokens per device with RLS, Expo device registration, and a sender for the Expo Push API that prunes dead tokens.
+description: Push tokens per device with RLS, Expo device registration, and senders for the Expo Push API and Web Push that prune dead tokens.
 ---
 
 The `push` block stores the push tokens of each user's devices and sends to
@@ -186,6 +186,50 @@ export async function GET(): Promise<Response> {
 Pass `push` when the sender needs an access token; it defaults to
 `expoPush({ devices })`. `limit` and `olderThan` (a `Temporal.Duration`)
 change how many tickets one run reads and how old they must be.
+
+## Web Push
+
+Browsers register with `provider: "webpush"`, and the token is the JSON of
+the browser's push subscription (`webPushToken` in `better-supabase/client`
+gives it). `register` checks that it holds an `https:` endpoint and both
+keys. `webPush` sends to those subscriptions with Web Crypto and `fetch`
+only: it encrypts the payload with `aes128gcm` (RFC 8291), signs a VAPID
+token with ES256 for the push service's origin (RFC 8292) and posts it with
+`TTL`, and optionally `Urgency` and `Topic` (RFC 8030). A subscription the
+push service answers 404 or 410 for is gone, and `devices.prune` deletes it.
+
+```ts title="server/push.ts"
+import { webPush, webPushChannel } from "better-supabase/blocks/push";
+
+const push = webPush({
+  vapid: {
+    publicKey: env.VAPID_PUBLIC_KEY,
+    privateKey: env.VAPID_PRIVATE_KEY,
+    subject: "mailto:ops@acme.com",
+  },
+  devices,
+});
+
+await push.send(tokens, { title: "Hi" }, { ttl: 3600, urgency: "high" });
+
+createNotifications({
+  transport,
+  types,
+  channels: [webPushChannel({ devices, push })],
+});
+```
+
+A payload holds at most 3,993 octets. The VAPID keys are base64url: the
+65-octet public point and the 32-octet private scalar, as `web-push
+generate-vapid-keys` prints them. The token lives 12 hours by default
+(`tokenLifetime`, at most a day).
+
+## Providers without a sender
+
+The library sends through Expo and Web Push. `register` refuses a token for
+`fcm` or `apns` with `PUSH_PROVIDER_UNSUPPORTED`, so no device waits for a
+push that never comes. An app with its own sender for them lists them:
+`createPush({ transport, providers: ["expo", "webpush", "fcm"] })`.
 
 ## Without the client
 

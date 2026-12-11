@@ -113,9 +113,16 @@ describe("a contract-first router under Hono", () => {
   it("rejects an anonymous caller before the handler runs", async () => {
     const response = await call("/api/me");
     expect(response.status).toBe(401);
+    expect(response.headers.get("content-type")).toBe(
+      "application/problem+json",
+    );
+    expect(response.headers.get("www-authenticate")).toBe(
+      'Bearer realm="supabase"',
+    );
     expect(await response.json()).toMatchObject({
-      code: "UNAUTHORIZED",
-      data: { kind: "unauthorized" },
+      status: 401,
+      kind: "unauthorized",
+      code: "MISSING_CREDENTIALS",
     });
   });
 
@@ -124,9 +131,18 @@ describe("a contract-first router under Hono", () => {
     const missing = await call("/api/customers/missing", {}, token);
     expect(missing.status).toBe(404);
     expect(await missing.json()).toMatchObject({
-      code: "NOT_FOUND",
-      data: { kind: "not_found", detail: "No such customer" },
+      type: "about:blank",
+      status: 404,
+      kind: "not_found",
+      detail: "No such customer",
+      instance: "/api/customers/missing",
     });
+
+    const unmatched = await call("/api/nowhere", {}, token);
+    expect(unmatched.status).toBe(404);
+    expect(unmatched.headers.get("content-type")).toBe(
+      "application/problem+json",
+    );
 
     const denied = await call(
       "/api/customers/c1",
@@ -136,8 +152,8 @@ describe("a contract-first router under Hono", () => {
 
     expect(denied.status).toBe(403);
     expect(await denied.json()).toMatchObject({
-      code: "FORBIDDEN",
-      data: { kind: "forbidden", status: 403 },
+      kind: "forbidden",
+      status: 403,
     });
   });
 });
@@ -206,8 +222,9 @@ describe("a permission on one contract procedure", () => {
     const response = await call("DELETE");
     expect(response.status).toBe(403);
     expect(await response.json()).toMatchObject({
-      code: "FORBIDDEN",
-      data: { code: "PERMISSION_DENIED" },
+      status: 403,
+      kind: "forbidden",
+      code: "PERMISSION_DENIED",
     });
   });
 });

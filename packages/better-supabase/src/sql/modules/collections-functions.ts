@@ -345,7 +345,7 @@ ${userGrant(`${fn("list_collections")}(${ctx.idType}, text, boolean)`)}
 -- The collections the caller sees as a keyset page, by name (ADR 1077). filters
 -- is { subjectType, scope (each a value or a list), includeArchived (true),
 -- search, sort (name, createdAt), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }. Row security decides what is visible.
+-- paged, total, totalCap }. Row security decides what is visible.
 create or replace function ${fn("page_collections")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

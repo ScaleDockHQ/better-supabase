@@ -6,6 +6,7 @@ import type { BlockTransport } from "../../src/blocks/prompts/index.ts";
 import { createAiEvals } from "../../src/blocks/ai-evals/index.ts";
 import { createAiGuardrails } from "../../src/blocks/ai-guardrails/index.ts";
 import { createPrompts, sqlTransport } from "../../src/blocks/prompts/index.ts";
+import { encodePageCursor } from "../../src/core/cursor.ts";
 import { BlockSession, dbUrl, reachable } from "./block-session.ts";
 
 const live = await reachable();
@@ -40,9 +41,9 @@ describe.skipIf(!live)("AI list reads", () => {
         },
       };
 
-      const prompts = createPrompts({ transport });
-      const evals = createAiEvals({ transport });
-      const guardrails = createAiGuardrails({ transport });
+      const prompts = createPrompts({ access: "trusted", transport });
+      const evals = createAiEvals({ access: "trusted", transport });
+      const guardrails = createAiGuardrails({ access: "trusted", transport });
 
       // The SQL transport sends a JS array as a Postgres array, not jsonb.
       for (const name of ["a", "b", "c"]) {
@@ -116,7 +117,7 @@ describe.skipIf(!live)("AI list reads", () => {
       expect(
         policies.items.map((policy) => `${policy.agent}:${policy.stage}`),
       ).toEqual(["*:input", "*:output", "sales:input"]);
-      expect(policies.nextCursor).toEqual(["sales", "input"]);
+      expect(policies.nextCursor).toBe(encodePageCursor(["sales", "input"]));
 
       const rest = await guardrails.policies
         .list({

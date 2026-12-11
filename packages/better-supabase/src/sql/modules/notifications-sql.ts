@@ -640,6 +640,7 @@ drop function if exists ${ctx.fn("list_notifications")}(${id}, text, text[], tim
 drop function if exists ${ctx.fn("notification_page")}(${id}, text, text[], text[], text, integer, integer);
 drop function if exists ${ctx.fn("notification_page")}(${id}, text, text[], text[], text, integer, integer, boolean, boolean, boolean);
 drop function if exists ${ctx.fn("notification_page")}(${id}, text, text[], text[], text, integer, integer, boolean, boolean, boolean, timestamptz, uuid, integer);
+drop function if exists ${ctx.fn("notification_page")}(${id}, text, text[], text[], text, integer, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text);
 drop function if exists ${ctx.fn("notification_counts")}(${id}, text[]);
 ${integerMutations(ctx)}
 -- The signed-in user's notifications, newest first, without dismissed ones.
@@ -688,7 +689,7 @@ end;
 $$;
 
 ${notificationPage(ctx, n, {
-  where: `${dynamicWhere("notification_page", true)}${pageFilters(n)}`,
+  where: `${dynamicWhere("notification_page", false)}${pageFilters(n)}`,
   search: searchPattern("notification_page"),
 })}
 -- Unread and, for the types in actionable, unresolved counts. Each count stops
@@ -812,7 +813,7 @@ $$;`,
 
   const grants = [
     `list_notifications(${id}, text, text[], timestamptz, integer, uuid, text[], text, boolean, boolean, boolean)`,
-    `notification_page(${id}, text, text[], text[], text, integer, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text)`,
+    `notification_page(${id}, text, text[], text[], text, integer, boolean, boolean, boolean, timestamptz, uuid, integer, text[], text[], jsonb, text)`,
     `notification_counts(${id}, text[], integer)`,
     `mark_notifications_unread(uuid[], ${id})`,
     `mark_notifications_read(uuid[], ${id})`,
@@ -1023,29 +1024,36 @@ grant execute on function ${ctx.fn(fn)}(text, text, text, ${id}, uuid, boolean) 
     const fn = "set_notification_preference";
     parts.push(`
 -- Turns a type ('*' for all) on or off on a channel, for one organization or
--- everywhere (tenant null); a null enabled removes the choice.
-create or replace function ${ctx.fn(fn)}(type text, channel text, enabled boolean, tenant ${id} default null)
+-- everywhere (tenant null); a null enabled removes the choice. The service
+-- sets it for another member, such as a one-click unsubscribe (RFC 8058).
+drop function if exists ${ctx.fn(fn)}(text, text, boolean, ${id});
+create or replace function ${ctx.fn(fn)}(type text, channel text, enabled boolean, tenant ${id} default null, member uuid default null)
 returns void
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_user uuid := coalesce(${fn}.member, auth.uid());
 begin
-  if auth.uid() is null then
+  if v_user is null then
     ${fail("NOTIFICATION_FORBIDDEN", "Sign in to change notification preferences")}
+  end if;
+  if v_user is distinct from auth.uid() and not (${SERVICE_CALLER}) then
+    ${fail("NOTIFICATION_FORBIDDEN", "Only the service sets preferences for another member")}
   end if;${member(fn)}
   delete from ${n.table("preferences")} p
-  where p.${p("user")} = auth.uid()
+  where p.${p("user")} = v_user
     and p.${p("type")} = ${fn}.type
     and p.${p("channel")} = ${fn}.channel${t ? `\n    and p.${p("tenant")} is not distinct from ${fn}.tenant` : ""};
   if ${fn}.enabled is not null then
     insert into ${n.table("preferences")} (${[p("user"), ...(t ? [p("tenant")] : []), p("type"), p("channel"), p("enabled")].join(", ")})
-    values (${["auth.uid()", ...(t ? [`${fn}.tenant`] : []), `${fn}.type`, `${fn}.channel`, `${fn}.enabled`].join(", ")});
+    values (${["v_user", ...(t ? [`${fn}.tenant`] : []), `${fn}.type`, `${fn}.channel`, `${fn}.enabled`].join(", ")});
   end if;
 end;
 $$;
-revoke execute on function ${ctx.fn(fn)}(text, text, boolean, ${id}) from public, anon;
-grant execute on function ${ctx.fn(fn)}(text, text, boolean, ${id}) to authenticated, service_role;`);
+revoke execute on function ${ctx.fn(fn)}(text, text, boolean, ${id}, uuid) from public, anon;
+grant execute on function ${ctx.fn(fn)}(text, text, boolean, ${id}, uuid) to authenticated, service_role;`);
   }
 
   return parts.join("\n");

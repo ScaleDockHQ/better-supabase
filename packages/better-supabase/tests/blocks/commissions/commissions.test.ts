@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createCommissions } from "../../../src/blocks/commissions/index.ts";
 import { money } from "../../../src/commerce/money.ts";
+import { encodePageCursor } from "../../../src/core/cursor.ts";
 import { temporal } from "../../../src/core/temporal-required.ts";
 import { fieldsTransport } from "../fields-transport.ts";
 
@@ -194,7 +195,10 @@ describe("createCommissions", () => {
     const count = await block.commissionCount().orThrow();
 
     expect(page.items).toHaveLength(1);
-    expect(page).toMatchObject({ hasMore: true, nextCursor: ["a", "b"] });
+    expect(page).toMatchObject({
+      hasMore: true,
+      nextCursor: encodePageCursor(["a", "b"]),
+    });
     expect(t.calls[0]?.[1]).toMatchObject({
       tenant: "org-1",
       filters: { limit: 1, sort: "occurredOn", direction: "asc", paged: true },
@@ -251,7 +255,10 @@ describe("createCommissions", () => {
     const count = await block.statementCount().orThrow();
 
     expect(page.items).toHaveLength(1);
-    expect(page).toMatchObject({ hasMore: true, nextCursor: ["a", "b"] });
+    expect(page).toMatchObject({
+      hasMore: true,
+      nextCursor: encodePageCursor(["a", "b"]),
+    });
     expect(t.calls[0]?.[1]).toMatchObject({
       tenant: "org-1",
       filters: { limit: 1, sort: "endsOn", direction: "asc", paged: true },

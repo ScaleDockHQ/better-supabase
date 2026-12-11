@@ -25,6 +25,7 @@ describe("mcp authorization hooks", () => {
         defineTool({
           name: "export",
           description: "Exports.",
+          permission: null,
           meta: { key: "reports.export" },
           run: () => null,
         }),
@@ -78,6 +79,7 @@ describe("betterSupabase.claims(schema) in MCP", () => {
     bsb.tool({
       name: "whoami",
       description: "The caller's role.",
+      permission: null,
       run: (_args, ctx) => {
         expectTypeOf(ctx.auth).toEqualTypeOf<AuthState<Claims>>();
 

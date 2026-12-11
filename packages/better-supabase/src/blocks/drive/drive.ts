@@ -472,7 +472,13 @@ export interface Drive<F extends object = Record<never, never>>
           readonly parentId?: string | null;
           /** A top-level listing of one drive, with drives enabled. */
           readonly driveId?: string | null;
-          readonly skip?: number;
+          /**
+           * The id of the last node of the previous page: the page continues
+           * strictly after it (keyset paging, there is no offset). An id that
+           * is not a node of the organization fails with
+           * `DRIVE_CURSOR_INVALID`.
+           */
+          readonly after?: string;
         })
       | undefined;
   }): AsyncResult<readonly DriveNode<F>[]>;
@@ -555,7 +561,11 @@ export interface Drive<F extends object = Record<never, never>>
     organizationId: string;
     options?:
       | (DrivePage & {
-          readonly skip?: number;
+          /**
+           * The id of the last drive of the previous page: the page continues
+           * strictly after it, by name (keyset paging, there is no offset).
+           */
+          readonly after?: string;
           /** Also return archived drives. Default false. */
           readonly includeArchived?: boolean;
         })
@@ -665,7 +675,14 @@ export interface Drive<F extends object = Record<never, never>>
   /** A signed URL for the file's current content, behind the scan gate. */
   download(input: {
     id: string;
-    options?: { readonly as?: string | boolean } | undefined;
+    options?:
+      | {
+          /** The name to save the file under; default the file's name. */
+          readonly as?: string;
+          /** Shows the file in the browser; only safe types allow it. */
+          readonly inline?: boolean;
+        }
+      | undefined;
   }): AsyncResult<AttachmentDownload>;
   revisions(id: string): AsyncResult<readonly DriveRevision[]>;
   restoreRevision(input: {
@@ -678,10 +695,18 @@ export interface Drive<F extends object = Record<never, never>>
   restore(
     input: { binId: string } & { readonly conflict?: DriveConflict },
   ): AsyncResult<DriveBatch & { readonly node: DriveNode<F> }>;
-  /** The bin, newest first: the entries the caller may restore. */
+  /**
+   * The bin, newest first: the entries the caller may restore. `before` and
+   * `beforeId` (the last entry's `trashedAt` and `id`) page back.
+   */
   bin(input: {
     organizationId: string;
-    options?: (DrivePage & { readonly before?: Temporal.Instant }) | undefined;
+    options?:
+      | (DrivePage & {
+          readonly before?: Temporal.Instant;
+          readonly beforeId?: string;
+        })
+      | undefined;
   }): AsyncResult<readonly DriveBinEntry<F>[]>;
   /** Deletes a bin entry for good; returns how many nodes went. */
   purge(binId: string): AsyncResult<number>;
@@ -875,7 +900,7 @@ export function createDrive<S extends StandardSchemaV1 | undefined = undefined>(
         tenant: organizationId,
         parent: list.parentId ?? null,
         page_size: list.pageSize ?? null,
-        skip: list.skip ?? null,
+        after: list.after ?? null,
         drive: list.driveId ?? null,
       }),
     shared: ({ organizationId, ...list }) =>
@@ -1010,7 +1035,7 @@ export function createDrive<S extends StandardSchemaV1 | undefined = undefined>(
         {
           tenant: organizationId,
           page_size: list.pageSize ?? null,
-          skip: list.skip ?? null,
+          after: list.after ?? null,
           include_archived: list.includeArchived ?? false,
         },
         (value) => drivesOf(value, "drive_list_drives"),
@@ -1279,6 +1304,7 @@ export function createDrive<S extends StandardSchemaV1 | undefined = undefined>(
           tenant: organizationId,
           page_size: list.pageSize ?? null,
           before: list.before?.toString() ?? null,
+          before_id: list.beforeId ?? null,
         },
         (value) => recordsOf(value, "drive_bin").map(binEntryOf),
       ),

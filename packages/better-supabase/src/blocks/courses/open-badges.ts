@@ -59,10 +59,15 @@ export interface OpenBadgeCredential {
   readonly proof?: unknown;
 }
 
+/**
+ * The salted hash of an email, lowercased first so `Ada@Example.com` and
+ * `ada@example.com` verify against the same credential (Open Badges hashes the
+ * identifier as a verifier will compare it).
+ */
 async function hashedIdentity(email: string, salt: string): Promise<string> {
   const digest = await crypto.subtle.digest(
     "SHA-256",
-    new TextEncoder().encode(`${email}${salt}`),
+    new TextEncoder().encode(`${email.trim().toLowerCase()}${salt}`),
   );
 
   const hex = [...new Uint8Array(digest)]
@@ -78,7 +83,8 @@ async function hashedIdentity(email: string, salt: string): Promise<string> {
  * yet a verifiable credential. Sign it with `signer`, such as a function over
  * `better-supabase/verifiable-credentials` once that is installed, or hand the
  * document to your own issuer. The email goes into the credential only as
- * `sha256$<hex of email + salt>` unless `recipient.hashed` is `false`.
+ * `sha256$<hex of lowercased email + salt>` unless `recipient.hashed` is
+ * `false`.
  */
 export async function openBadgeCredential(
   input: OpenBadgeInput,

@@ -14,7 +14,7 @@ import {
   importSigningKey,
   signCompact,
 } from "../../../src/core/jws.ts";
-import { AsyncResult } from "../../../src/core/result.ts";
+import { AsyncResult, ok } from "../../../src/core/result.ts";
 import { fieldsTransport } from "../fields-transport.ts";
 
 const AT = "2026-10-29T10:00:00Z";
@@ -73,7 +73,11 @@ describe("createAgentCheckout", () => {
       create_checkout_session: () => ({ ...SESSION, replayed: true }),
     });
 
-    const checkout = createAgentCheckout({ transport: t, tenant: "org-1" });
+    const checkout = createAgentCheckout({
+      principal: "u1",
+      transport: t,
+      tenant: "org-1",
+    });
 
     const session = await checkout
       .createSession({
@@ -99,6 +103,7 @@ describe("createAgentCheckout", () => {
 
   it("asks for orders and signing instead of failing late", async () => {
     const checkout = createAgentCheckout({
+      principal: "u1",
       transport: fieldsTransport({}),
       tenant: "org-1",
     });
@@ -107,7 +112,6 @@ describe("createAgentCheckout", () => {
 
     const signed = await checkout.signMandate({
       kind: "open",
-      subject: "u1",
       maxTotal: money(100n, "EUR"),
       expiresAt: Temporal.Now.instant().add({ hours: 1 }),
     });
@@ -119,6 +123,7 @@ describe("createAgentCheckout", () => {
 
   it("signs an open mandate and verifies it against the JWKS", async () => {
     const checkout = createAgentCheckout({
+      principal: "u1",
       transport: fieldsTransport({}),
       tenant: "org-1",
       signing: await signing(),
@@ -127,7 +132,6 @@ describe("createAgentCheckout", () => {
     const credential = await checkout
       .signMandate({
         kind: "open",
-        subject: "u1",
         maxTotal: money(7500n, "EUR"),
         expiresAt: Temporal.Now.instant().add({ hours: 1 }),
       })
@@ -138,7 +142,6 @@ describe("createAgentCheckout", () => {
     expect(verified).toMatchObject({
       kind: "open",
       vct: "mandate.checkout.open.1",
-      subject: "u1",
       maxTotal: money(7500n, "EUR"),
     });
 
@@ -152,6 +155,7 @@ describe("createAgentCheckout", () => {
     const t = fieldsTransport({ get_checkout_session: () => SESSION });
 
     const checkout = createAgentCheckout({
+      principal: "u1",
       transport: t,
       tenant: "org-1",
       orders: orders(),
@@ -161,7 +165,6 @@ describe("createAgentCheckout", () => {
     const credential = await checkout
       .signMandate({
         kind: "closed",
-        subject: "u1",
         sessionId: "s1",
         expiresAt: Temporal.Now.instant().add({ hours: 1 }),
       })
@@ -171,12 +174,11 @@ describe("createAgentCheckout", () => {
 
     expect(verified.kind).toBe("closed");
     expect(verified.sessionId).toBe("s1");
+    expect(verified.checkoutJwt).toBeTypeOf("string");
     expect(verified.checkoutHash).toBe(
-      await checkoutHash("cart-1", money(5000n, "EUR")),
+      await checkoutHash(verified.checkoutJwt ?? ""),
     );
-    expect(await checkoutHash("cart-1", money(5001n, "EUR"))).not.toBe(
-      verified.checkoutHash,
-    );
+    expect(verified.checkoutHash).toMatch(/^[\w-]{43}$/u);
   });
 
   it("refuses to complete a session that is not ready", async () => {
@@ -185,6 +187,7 @@ describe("createAgentCheckout", () => {
     });
 
     const checkout = createAgentCheckout({
+      principal: "u1",
       transport: t,
       tenant: "org-1",
       orders: orders(),
@@ -200,6 +203,7 @@ describe("createAgentCheckout", () => {
     const t = fieldsTransport({ get_checkout_session: () => SESSION });
 
     const checkout = createAgentCheckout({
+      principal: "u1",
       transport: t,
       tenant: "org-1",
       orders: orders(),
@@ -242,7 +246,12 @@ async function minter() {
 
   const keys = {
     jwks: () => AsyncResult.ok({ keys: [{ ...publicKey, kid, alg: "ES256" }] }),
-    signer: () => ({}),
+    signer: () => ({
+      signJwt: (claims: Record<string, unknown>) =>
+        AsyncResult.from(async () =>
+          ok(await signCompact(key, "ES256", { alg: "ES256", kid }, claims)),
+        ),
+    }),
   };
 
   // SAFETY: the test double implements the methods the block calls.
@@ -283,7 +292,12 @@ describe("createAgentCheckout reads and writes", () => {
       update_checkout_session: () => full,
     });
 
-    const checkout = createAgentCheckout({ transport: t, tenant: "org-1" });
+    const checkout = createAgentCheckout({
+      principal: "u1",
+      transport: t,
+      tenant: "org-1",
+    });
+
     const got = await checkout.getSession("s1").orThrow();
 
     expect(got.buyer).toEqual({ name: "Ada" });
@@ -339,7 +353,11 @@ describe("createAgentCheckout reads and writes", () => {
       revoke_agent_mandate: FAIL,
     });
 
-    const checkout = createAgentCheckout({ transport: t, tenant: "org-1" });
+    const checkout = createAgentCheckout({
+      principal: "u1",
+      transport: t,
+      tenant: "org-1",
+    });
 
     expect((await checkout.getSession("s1")).ok).toBe(false);
     expect((await checkout.sessionPage()).ok).toBe(false);
@@ -359,7 +377,10 @@ describe("createAgentCheckout reads and writes", () => {
   });
 
   it("needs a tenant to create and list", async () => {
-    const checkout = createAgentCheckout({ transport: fieldsTransport({}) });
+    const checkout = createAgentCheckout({
+      principal: "u1",
+      transport: fieldsTransport({}),
+    });
 
     const created = await checkout.createSession({
       cartId: "c",
@@ -390,7 +411,12 @@ describe("createAgentCheckout reads and writes", () => {
       revoke_agent_mandate: () => true,
     });
 
-    const checkout = createAgentCheckout({ transport: t, tenant: "org-1" });
+    const checkout = createAgentCheckout({
+      principal: "u1",
+      transport: t,
+      tenant: "org-1",
+    });
+
     const got = await checkout.getMandate("m1").orThrow();
 
     expect(got).toMatchObject({
@@ -412,6 +438,7 @@ describe("createAgentCheckout reads and writes", () => {
     const { options, mint } = await minter();
 
     const checkout = createAgentCheckout({
+      principal: "u1",
       transport: fieldsTransport({}),
       tenant: "org-1",
       signing: options,
@@ -459,6 +486,7 @@ describe("createAgentCheckout reads and writes", () => {
     const t = fieldsTransport({ store_agent_mandate: () => MANDATE });
 
     const checkout = createAgentCheckout({
+      principal: "u1",
       transport: t,
       tenant: "org-1",
       signing: options,
@@ -485,6 +513,7 @@ describe("createAgentCheckout reads and writes", () => {
     const { options } = await minter();
 
     const checkout = createAgentCheckout({
+      principal: "u1",
       transport: fieldsTransport({}),
       tenant: "org-1",
       signing: {
@@ -506,15 +535,18 @@ describe("createAgentCheckout reads and writes", () => {
 
     expect(
       (
-        await createAgentCheckout({ ...base, transport: failing }).priceSession(
-          "s",
-        )
+        await createAgentCheckout({
+          principal: "u1",
+          ...base,
+          transport: failing,
+        }).priceSession("s")
       ).ok,
     ).toBe(false);
 
     const t = fieldsTransport({ get_checkout_session: () => SESSION });
 
     const problems = createAgentCheckout({
+      principal: "u1",
       transport: t,
       tenant: "org-1",
       orders: orders(money(1n, "EUR"), [{ code: "x" }]),
@@ -525,6 +557,7 @@ describe("createAgentCheckout reads and writes", () => {
     );
 
     const cartFails = createAgentCheckout({
+      principal: "u1",
       transport: t,
       tenant: "org-1",
       orders: {
@@ -536,6 +569,7 @@ describe("createAgentCheckout reads and writes", () => {
     expect((await cartFails.priceSession("s1")).ok).toBe(false);
 
     const closed = createAgentCheckout({
+      principal: "u1",
       transport: failing,
       tenant: "org-1",
       orders: orders(),
@@ -544,7 +578,6 @@ describe("createAgentCheckout reads and writes", () => {
 
     const signed = await closed.signMandate({
       kind: "closed",
-      subject: "u1",
       sessionId: "s1",
       expiresAt: Temporal.Now.instant().add({ hours: 1 }),
     });
@@ -555,6 +588,7 @@ describe("createAgentCheckout reads and writes", () => {
   it("completes only sessions in a completable state", async () => {
     const run = (row: Record<string, unknown>) =>
       createAgentCheckout({
+        principal: "u1",
         transport: fieldsTransport({ get_checkout_session: () => row }),
         tenant: "org-1",
         orders: orders(),
@@ -574,6 +608,7 @@ describe("createAgentCheckout reads and writes", () => {
     );
 
     const noOrders = createAgentCheckout({
+      principal: "u1",
       transport: fieldsTransport({}),
       tenant: "org-1",
     });
@@ -583,6 +618,7 @@ describe("createAgentCheckout reads and writes", () => {
     ).toBe("AGENT_CHECKOUT_NOT_CONFIGURED");
 
     const failing = createAgentCheckout({
+      principal: "u1",
       transport: fieldsTransport({ get_checkout_session: FAIL }),
       tenant: "org-1",
       orders: orders(),
@@ -591,6 +627,7 @@ describe("createAgentCheckout reads and writes", () => {
     expect((await failing.completeSession({ sessionId: "s1" })).ok).toBe(false);
 
     const unpriced = createAgentCheckout({
+      principal: "u1",
       transport: fieldsTransport({ get_checkout_session: () => SESSION }),
       tenant: "org-1",
       orders: orders(money(1n, "EUR"), [{ code: "x" }]),
@@ -611,15 +648,27 @@ describe("createAgentCheckout reads and writes", () => {
       }),
     });
 
+    const asked: unknown[] = [];
+
     const checkout = createAgentCheckout({
+      principal: "u1",
       transport: t,
       tenant: "org-1",
       orders: orders(),
+      signing: await signing(),
+      mandates: "optional",
+      approve: (request) => {
+        asked.push(request.checkoutHash);
+
+        return Promise.resolve(true);
+      },
     });
 
     const result = await checkout
       .completeSession({ sessionId: "s1" })
       .orThrow();
+
+    expect(asked).toHaveLength(1);
 
     expect(result.session.status).toBe("completed");
     expect(result.payment).toMatchObject({ id: "p1" });
@@ -637,10 +686,12 @@ describe("createAgentCheckout reads and writes", () => {
 
     const make = (total: ReturnType<typeof money>) =>
       createAgentCheckout({
+        principal: "u1",
         transport: t,
         tenant: "org-1",
         orders: orders(total),
         signing: options,
+        approve: () => Promise.resolve(true),
       });
 
     const credential = await mint({ ...OPEN_CLAIMS, exp: future() });
@@ -672,13 +723,23 @@ describe("createAgentCheckout reads and writes", () => {
     const { options, mint } = await minter();
     const total = money(5000n, "EUR");
 
-    const closedClaims = async (sessionId: string, cartId = "cart-1") => ({
-      vct: "mandate.checkout.1",
-      sub: "u1",
-      exp: future(),
-      session_id: sessionId,
-      checkout_hash: await checkoutHash(cartId, total),
-    });
+    const closedClaims = async (sessionId: string, cartId = "cart-1") => {
+      const jwt = await mint({
+        typ: "checkout",
+        session_id: sessionId,
+        cart_id: cartId,
+        total: { amount: total.amount.toString(), currency: total.currency },
+      });
+
+      return {
+        vct: "mandate.checkout.1",
+        sub: "u1",
+        exp: future(),
+        session_id: sessionId,
+        checkout_jwt: jwt,
+        checkout_hash: await checkoutHash(jwt),
+      };
+    };
 
     const results: Record<string, () => unknown> = {
       get_checkout_session: () => SESSION,
@@ -693,6 +754,7 @@ describe("createAgentCheckout reads and writes", () => {
       return {
         t,
         checkout: createAgentCheckout({
+          principal: "u1",
           transport: t,
           tenant: "org-1",
           orders: orders(total),
@@ -760,6 +822,7 @@ describe("createAgentCheckout reads and writes", () => {
 
   it("returns the orders checkout error", async () => {
     const checkout = createAgentCheckout({
+      principal: "u1",
       transport: fieldsTransport({ get_checkout_session: () => SESSION }),
       tenant: "org-1",
       // SAFETY: the test double implements the methods the block calls.
@@ -773,5 +836,109 @@ describe("createAgentCheckout reads and writes", () => {
     expect((await checkout.completeSession({ sessionId: "s1" })).ok).toBe(
       false,
     );
+  });
+});
+
+describe("agent checkout authorization", () => {
+  const ready = () =>
+    fieldsTransport({
+      get_checkout_session: () => SESSION,
+      store_agent_mandate: () => MANDATE,
+      complete_checkout_session: () => ({ ...SESSION, status: "completed" }),
+    });
+
+  it("requires a mandate by default", async () => {
+    const result = await createAgentCheckout({
+      principal: "u1",
+      transport: ready(),
+      tenant: "org-1",
+      orders: orders(),
+    }).completeSession({ sessionId: "s1" });
+
+    expect(result.error?.hint).toBe("AGENT_MANDATE_REQUIRED");
+  });
+
+  it("refuses an open mandate without the user's approval", async () => {
+    const { options, mint } = await minter();
+    const credential = await mint({ ...OPEN_CLAIMS, exp: future() });
+
+    const base = {
+      principal: "u1",
+      transport: ready(),
+      tenant: "org-1",
+      orders: orders(),
+      signing: options,
+    };
+
+    const unasked = await createAgentCheckout(base).completeSession({
+      sessionId: "s1",
+      mandate: credential,
+    });
+
+    const declined = await createAgentCheckout({
+      ...base,
+      approve: () => Promise.resolve(false),
+    }).completeSession({ sessionId: "s1", mandate: credential });
+
+    expect(unasked.error?.hint).toBe("AGENT_CHECKOUT_APPROVAL_REQUIRED");
+    expect(declined.error?.hint).toBe("AGENT_CHECKOUT_NOT_APPROVED");
+  });
+
+  it("refuses a mandate signed for another user", async () => {
+    const { options, mint } = await minter();
+    const credential = await mint({ ...OPEN_CLAIMS, exp: future() });
+
+    const result = await createAgentCheckout({
+      principal: "u2",
+      transport: ready(),
+      tenant: "org-1",
+      orders: orders(),
+      signing: options,
+      approve: () => Promise.resolve(true),
+    }).completeSession({ sessionId: "s1", mandate: credential });
+
+    expect(result.error?.hint).toBe("AGENT_MANDATE_SUBJECT");
+  });
+
+  it("fails closed on a constraint it cannot enforce", async () => {
+    const { options, mint } = await minter();
+
+    const credential = await mint({
+      ...OPEN_CLAIMS,
+      exp: future(),
+      merchant_allowlist: ["acme"],
+    });
+
+    const verified = await createAgentCheckout({
+      transport: ready(),
+      tenant: "org-1",
+      signing: options,
+    }).verifyMandate(credential);
+
+    expect(verified.error?.hint).toBe("AGENT_MANDATE_INVALID");
+  });
+
+  it("hashes the request body, so a changed body is a new request", async () => {
+    const t = fieldsTransport({
+      create_checkout_session: () => ({ ...SESSION, replayed: false }),
+    });
+
+    const checkout = createAgentCheckout({ transport: t, tenant: "org-1" });
+    const input = { cartId: "cart-1", protocol: "acp", idempotencyKey: "k1" };
+
+    await checkout
+      .createSession({ ...input, protocol: "acp", body: { a: 1, b: 2 } })
+      .orThrow();
+    await checkout
+      .createSession({ ...input, protocol: "acp", body: { b: 2, a: 1 } })
+      .orThrow();
+    await checkout
+      .createSession({ ...input, protocol: "acp", body: { a: 1, b: 3 } })
+      .orThrow();
+
+    const hashes = t.calls.map(([, args]) => args["request_hash"]);
+
+    expect(hashes[0]).toBe(hashes[1]);
+    expect(hashes[2]).not.toBe(hashes[0]);
   });
 });

@@ -115,6 +115,40 @@ describe("template variables and previews", () => {
     expect(example.body).toMatchObject({ subject: "Hi Ada" });
   });
 
+  it("escapes strings under html keys by default, or as the type says", async () => {
+    const fake = transport({
+      template_get: () => ({
+        ...TEMPLATE,
+        published: {
+          ...VERSION,
+          body: { subject: "{{ name }}", html: "<p>{{ name }}</p>" },
+        },
+      }),
+    });
+
+    const values = { name: "<Bo>" };
+
+    const byKey = await createTemplates({ transport: fake, types: { email } })
+      .preview({ template: "t1", values })
+      .orThrow();
+
+    expect(byKey.body).toEqual({ subject: "<Bo>", html: "<p>&lt;Bo&gt;</p>" });
+
+    const html = defineTemplateType({ mergeFields: catalog, escape: "html" });
+
+    const byType = await createTemplates({
+      transport: fake,
+      types: { email: html },
+    })
+      .preview({ template: "t1", values })
+      .orThrow();
+
+    expect(byType.body).toEqual({
+      subject: "&lt;Bo&gt;",
+      html: "<p>&lt;Bo&gt;</p>",
+    });
+  });
+
   it("previews the draft, falls back between versions and handles no versions", async () => {
     let detail: Record<string, unknown> = {
       ...TEMPLATE,

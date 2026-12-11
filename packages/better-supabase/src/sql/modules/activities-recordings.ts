@@ -1,20 +1,54 @@
 import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
+import type { BlockSqlUpgrade } from "../module-types.ts";
 
-import { sqlIdent } from "../../core/template.ts";
+import { sqlIdent, sqlString } from "../../core/template.ts";
+import {
+  columnCheck,
+  localeCheck,
+  localeStep,
+  ownedColumn,
+  validLocale,
+} from "../codes.ts";
+import { bsbConstraintName } from "../policy-names.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
+  conflict,
   fail,
   lockTable,
   pageSize,
   serviceGrant,
   userGrant,
 } from "../shared.ts";
+import { LEGAL_BASES } from "./consents-sql.ts";
 
 /** The queue `attach_activity_recording` enqueues a transcription job on. */
 const TRANSCRIBE_QUEUE = "activities.transcribe";
 
 /** The most segments one transcript keeps. */
 const MAX_SEGMENTS = 20_000;
+
+const basisList = LEGAL_BASES.map((basis) => sqlString(basis)).join(", ");
+
+/**
+ * The columns that record the GDPR lawful basis (Art. 6(1)) for processing a
+ * recording and when the people on it were told (Art. 13 and 14). Both stay
+ * null on recordings attached before they existed.
+ */
+function consentColumnDefinitions(ctx: BlockSqlContext): readonly string[] {
+  const r = (column: string): string => ctx.col("recordings", column);
+
+  // Named as the render names an inline check, so the upgrade adds the same.
+  const name = sqlIdent(
+    bsbConstraintName(
+      `${ctx.tableName("recordings").name}_${ctx.colName("recordings", "consentBasis")}_check`,
+    ),
+  );
+
+  return [
+    `${r("consentBasis")} text constraint ${name} check (${r("consentBasis")} is null or ${r("consentBasis")} in (${basisList}))`,
+    `${r("notifiedAt")} timestamptz`,
+  ];
+}
 
 /** The tables `options.recordings` adds, for the module's names. */
 export const RECORDING_TABLES = {
@@ -38,6 +72,8 @@ export const RECORDING_TABLES = {
       filename: "filename",
       mediaType: "media_type",
       status: "status",
+      consentBasis: "consent_basis",
+      notifiedAt: "notified_at",
       language: "language",
       durationSeconds: "duration_seconds",
       error: "error",
@@ -169,7 +205,9 @@ export function recordingsSql(
       ["file", `fx.${f("id")}`],
       ["filename", `fx.${f("filename")}`],
       ["mediaType", `fx.${f("mediaType")}`],
-      ["language", "nullif(trim(attach_activity_recording.language), '')"],
+      ["language", validLocale("attach_activity_recording.language")],
+      ["consentBasis", "attach_activity_recording.consent_basis"],
+      ["notifiedAt", "attach_activity_recording.notified_at"],
       ["createdBy", "auth.uid()"],
     ] as const
   ).filter(([column]) => ctx.has("recordings", column));
@@ -207,7 +245,7 @@ export function recordingsSql(
   ).filter(([column]) => ctx.has("notes", column));
 
   const recordingJson = (alias: string): string =>
-    `jsonb_build_object('id', ${alias}.${r("id")}, 'organizationId', ${alias}.${r("tenant")}, 'activityId', ${alias}.${r("activity")}, 'fileId', ${alias}.${r("file")}, 'filename', ${alias}.${r("filename")}, 'mediaType', ${alias}.${r("mediaType")}, 'status', ${alias}.${r("status")}, 'language', ${field("recordings", alias, "language")}, 'durationSeconds', ${field("recordings", alias, "durationSeconds")}, 'error', ${field("recordings", alias, "error")}, 'model', ${field("recordings", alias, "model")}, 'segmentCount', (select count(*)::integer from ${t("segments")} sc where sc.${s("recording")} = ${alias}.${r("id")}), 'createdBy', ${field("recordings", alias, "createdBy")}, 'createdAt', ${alias}.${r("createdAt")}, 'transcribedAt', ${field("recordings", alias, "transcribedAt")})`;
+    `jsonb_build_object('id', ${alias}.${r("id")}, 'organizationId', ${alias}.${r("tenant")}, 'activityId', ${alias}.${r("activity")}, 'fileId', ${alias}.${r("file")}, 'filename', ${alias}.${r("filename")}, 'mediaType', ${alias}.${r("mediaType")}, 'status', ${alias}.${r("status")}, 'consentBasis', ${alias}.${r("consentBasis")}, 'notifiedAt', ${alias}.${r("notifiedAt")}, 'language', ${field("recordings", alias, "language")}, 'durationSeconds', ${field("recordings", alias, "durationSeconds")}, 'error', ${field("recordings", alias, "error")}, 'model', ${field("recordings", alias, "model")}, 'segmentCount', (select count(*)::integer from ${t("segments")} sc where sc.${s("recording")} = ${alias}.${r("id")}), 'createdBy', ${field("recordings", alias, "createdBy")}, 'createdAt', ${alias}.${r("createdAt")}, 'transcribedAt', ${field("recordings", alias, "transcribedAt")})`;
 
   const oneRecording = (id: string): string =>
     `(select ${recordingJson("rx")} from ${t("recordings")} rx where rx.${r("id")} = ${id})`;
@@ -256,10 +294,24 @@ export function recordingsSql(
   const recordingPayload = (recording: string): string =>
     `'recordingId', ${recording}`;
 
+  // A transcription job goes on the queue only once the recording has a
+  // lawful basis and a notice time.
   const enqueue = ctx.installed("queue")
     ? `
-  ${ctx.enqueue(TRANSCRIBE_QUEUE, "jsonb_build_object('recordingId', v_recording)", "'activities.transcribe:' || v_recording::text")}`
+  if v_ready then
+    ${ctx.enqueue(TRANSCRIBE_QUEUE, "jsonb_build_object('recordingId', v_recording)", "'activities.transcribe:' || v_recording::text")}
+  end if;`
     : "";
+
+  // The checks of a basis and a notice time given as arguments of `name`.
+  const consentChecks = (
+    name: string,
+  ): string => `if ${name}.consent_basis is not null and ${name}.consent_basis not in (${basisList}) then
+    ${fail("ACTIVITY_RECORDING_INVALID", "consent_basis must be a GDPR Art. 6(1) lawful basis", "22023")}
+  end if;
+  if ${name}.notified_at > now() + interval '5 minutes' then
+    ${fail("ACTIVITY_RECORDING_INVALID", "notified_at can't be in the future", "22023")}
+  end if;`;
 
   const tables = ctx.manages
     ? `
@@ -272,7 +324,8 @@ create table if not exists ${t("recordings")} (
   ${r("file")} uuid not null references ${fileTable} (${f("id")}) on delete cascade,
   ${r("filename")} text not null,
   ${r("mediaType")} text not null,
-  ${r("status")} text not null default 'pending' check (${r("status")} in ('pending', 'transcribed', 'failed')),${optional("recordings", "language", (x) => `${x} text`)}${optional("recordings", "durationSeconds", (x) => `${x} integer check (${x} >= 0)`)}${optional("recordings", "error", (x) => `${x} text`)}${optional("recordings", "model", (x) => `${x} text`)}${optional("recordings", "createdBy", (x) => `${x} uuid`)}
+  ${r("status")} text not null default 'pending' check (${r("status")} in ('pending', 'transcribed', 'failed')),
+  ${consentColumnDefinitions(ctx).join(",\n  ")},${optional("recordings", "language", (x) => `${x} text`)}${optional("recordings", "durationSeconds", (x) => `${x} integer check (${x} >= 0)`)}${optional("recordings", "error", (x) => `${x} text`)}${optional("recordings", "model", (x) => `${x} text`)}${optional("recordings", "createdBy", (x) => `${x} uuid`)}
   ${r("createdAt")} timestamptz not null default now(),${optional("recordings", "transcribedAt", (x) => `${x} timestamptz`)}
   unique (${r("activity")}, ${r("file")})
 );${key("recordings", "file_key", `${r("activity")}, ${r("file")}`)}
@@ -340,9 +393,13 @@ ${renderPolicy(makePolicy({ table: t("actions"), name: `${ctx.tableName("actions
   return `${tables}
 -- Attaches a ready ai-files file of the activity's tenant as a recording.
 -- The author, the owner and activities.manage may attach; the file must be
--- the caller's own unless they manage activities. With the jobs block a
--- transcription job goes on the ${TRANSCRIBE_QUEUE} queue.
-create or replace function ${fn("attach_activity_recording")}(activity uuid, file uuid, language text)
+-- the caller's own unless they manage activities. consent_basis is the GDPR
+-- lawful basis for processing the recording and notified_at when the people
+-- on it were told; a recording without both is stored but not transcribed.
+-- With the jobs block and both set, a transcription job goes on the
+-- ${TRANSCRIBE_QUEUE} queue.
+drop function if exists ${fn("attach_activity_recording")}(uuid, uuid, text);
+create or replace function ${fn("attach_activity_recording")}(activity uuid, file uuid, language text, consent_basis text default null, notified_at timestamptz default null)
 returns jsonb
 language plpgsql
 security definer
@@ -352,6 +409,7 @@ declare
   v_tenant ${ctx.idType};
   v_type text;
   v_recording uuid;
+  v_ready boolean := attach_activity_recording.consent_basis is not null and attach_activity_recording.notified_at is not null;
   v_subjects jsonb;
   v_first jsonb;
 begin
@@ -360,6 +418,7 @@ begin
   if v_tenant is null then
     ${fail("ACTIVITY_NOT_FOUND", "no such activity you can edit", "P0002")}
   end if;
+  ${consentChecks("attach_activity_recording")}
   if not exists (
     select 1 from ${fileTable} fx
     where fx.${f("id")} = attach_activity_recording.file
@@ -382,7 +441,42 @@ begin
   return ${oneRecording("v_recording")};
 end;
 $$;
-${userGrant(`${fn("attach_activity_recording")}(uuid, uuid, text)`)}
+${userGrant(`${fn("attach_activity_recording")}(uuid, uuid, text, text, timestamptz)`)}
+
+-- Records the lawful basis for processing a recording and when the people on
+-- it were told. Once both are set, a pending recording can be transcribed,
+-- and with the jobs block its transcription job goes on the queue.
+create or replace function ${fn("set_activity_recording_consent")}(recording uuid, consent_basis text, notified_at timestamptz)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_recording uuid := set_activity_recording_consent.recording;
+  v_status text;
+  v_ready boolean;
+begin
+  select rx.${r("status")} into v_status
+  from ${t("recordings")} rx
+  join ${t("activities")} x on x.${e("id")} = rx.${r("activity")}
+  where rx.${r("id")} = v_recording and ${editable("x")}
+  for update of rx;
+  if v_status is null then
+    ${fail("ACTIVITY_RECORDING_NOT_FOUND", "no such recording you can edit", "P0002")}
+  end if;
+  if set_activity_recording_consent.consent_basis is null or set_activity_recording_consent.notified_at is null then
+    ${fail("ACTIVITY_RECORDING_INVALID", "a recording needs a consent_basis and notified_at", "22023")}
+  end if;
+  ${consentChecks("set_activity_recording_consent")}
+  update ${t("recordings")} rx
+  set ${r("consentBasis")} = set_activity_recording_consent.consent_basis, ${r("notifiedAt")} = set_activity_recording_consent.notified_at
+  where rx.${r("id")} = v_recording;
+  v_ready := v_status = 'pending';${enqueue}
+  return ${oneRecording("v_recording")};
+end;
+$$;
+${userGrant(`${fn("set_activity_recording_consent")}(uuid, text, timestamptz)`)}
 
 -- An activity's recordings, oldest first, as the caller may read them.
 create or replace function ${fn("activity_recordings")}(activity uuid)
@@ -460,6 +554,12 @@ begin
   if v_activity is null then
     ${fail("ACTIVITY_RECORDING_NOT_FOUND", "no such recording you can edit", "P0002")}
   end if;
+  if exists (
+    select 1 from ${t("recordings")} rx
+    where rx.${r("id")} = v_recording and (rx.${r("consentBasis")} is null or rx.${r("notifiedAt")} is null)
+  ) then
+    ${conflict("ACTIVITY_RECORDING_CONSENT_MISSING", "record the recording's consent_basis and notified_at before it is transcribed")}
+  end if;
   if jsonb_typeof(upsert_activity_transcript.segments) is distinct from 'array'
     or jsonb_array_length(upsert_activity_transcript.segments) > ${MAX_SEGMENTS} then
     ${fail("ACTIVITY_TRANSCRIPT_INVALID", `segments must be a list of at most ${MAX_SEGMENTS} { startMs, endMs, text }`, "22023")}
@@ -480,7 +580,7 @@ begin
   select ${segmented.map(([, value]) => value).join(", ")}
   from jsonb_array_elements(upsert_activity_transcript.segments) with ordinality i;
   update ${t("recordings")} rx set
-    ${r("status")} = 'transcribed'${set("recordings", "error", "null")}${set("recordings", "language", `coalesce(nullif(upsert_activity_transcript.attrs ->> 'language', ''), ${field("recordings", "rx", "language")})`)}${set("recordings", "durationSeconds", `coalesce((upsert_activity_transcript.attrs ->> 'durationSeconds')::integer, ${field("recordings", "rx", "durationSeconds")})`)}${set("recordings", "model", `coalesce(nullif(upsert_activity_transcript.attrs ->> 'model', ''), ${field("recordings", "rx", "model")})`)}${set("recordings", "transcribedAt", "now()")}
+    ${r("status")} = 'transcribed'${set("recordings", "error", "null")}${set("recordings", "language", `coalesce(${validLocale("upsert_activity_transcript.attrs ->> 'language'")}, ${field("recordings", "rx", "language")})`)}${set("recordings", "durationSeconds", `coalesce((upsert_activity_transcript.attrs ->> 'durationSeconds')::integer, ${field("recordings", "rx", "durationSeconds")})`)}${set("recordings", "model", `coalesce(nullif(upsert_activity_transcript.attrs ->> 'model', ''), ${field("recordings", "rx", "model")})`)}${set("recordings", "transcribedAt", "now()")}
   where rx.${r("id")} = v_recording;
   ${loadSubjects("v_activity")}
   ${record("activity.transcribed", "v_activity", "v_type", "v_tenant", recordingPayload("v_recording"), "'activity.transcribed:' || v_recording::text || ':' || md5(upsert_activity_transcript.segments::text)")}
@@ -505,8 +605,8 @@ as $$
 $$;
 ${serviceGrant(`${fn("fail_activity_recording")}(uuid, text)`)}
 
--- Recordings that wait for a transcript, oldest first, for a drain without
--- the jobs block. Service only.
+-- Recordings that wait for a transcript and have a lawful basis and a notice
+-- time, oldest first, for a drain without the jobs block. Service only.
 create or replace function ${fn("pending_activity_recordings")}(batch integer)
 returns uuid[]
 language sql
@@ -518,12 +618,13 @@ as $$
   from (
     select rx.${r("id")} as id, rx.${r("createdAt")} as at
     from ${t("recordings")} rx
-    where rx.${r("status")} = 'pending'${
-      ctx.has("activities", "archivedAt")
-        ? `
+    where rx.${r("status")} = 'pending'
+      and rx.${r("consentBasis")} is not null and rx.${r("notifiedAt")} is not null${
+        ctx.has("activities", "archivedAt")
+          ? `
       and not exists (select 1 from ${t("activities")} ax where ax.${e("id")} = rx.${r("activity")} and ax.${e("archivedAt")} is not null)`
-        : ""
-    }
+          : ""
+      }
     order by rx.${r("createdAt")}
     limit ${pageSize("pending_activity_recordings.batch", 20, 200)}
   ) p
@@ -626,7 +727,12 @@ export function recordingsContract(): readonly BlockSqlContractFunction[] {
   return [
     {
       name: "attach_activity_recording",
-      args: ["uuid", "uuid", "text"],
+      args: ["uuid", "uuid", "text", "text", "timestamptz"],
+      returns: "jsonb",
+    },
+    {
+      name: "set_activity_recording_consent",
+      args: ["uuid", "text", "timestamptz"],
       returns: "jsonb",
     },
     { name: "activity_recordings", args: ["uuid"], returns: "jsonb" },
@@ -660,3 +766,54 @@ export function recordingsContract(): readonly BlockSqlContractFunction[] {
     { name: "activity_with_transcripts", args: ["uuid"], returns: "jsonb" },
   ];
 }
+
+const LANGUAGE_CHECK = "bsb_activity_recordings_language";
+
+/** A recording's language is a BCP 47 tag. */
+export const recordingLanguageCheck = (ctx: BlockSqlContext): string =>
+  ctx.hasTable("recordings")
+    ? columnCheck(ctx, "recordings", "language", LANGUAGE_CHECK, localeCheck)
+    : "";
+
+/**
+ * Version 4 to 5: rewrites stored recording languages as BCP 47 tags and clears
+ * the ones that aren't, then adds the check.
+ */
+export const recordingLanguageUpgrade: BlockSqlUpgrade = {
+  from: 4,
+  description:
+    "Normalizes stored recording languages to BCP 47 tags, clearing invalid ones, then adds their check",
+  sql: (ctx) =>
+    ctx.hasTable("recordings")
+      ? localeStep(ctx, "recordings", "language", LANGUAGE_CHECK, true)
+      : "",
+};
+
+/**
+ * Version 5 to 6: recordings get `consent_basis` and `notified_at`. Stored
+ * recordings keep null in both; a recording without them is not transcribed
+ * again until they are set.
+ */
+export const recordingConsentUpgrade: BlockSqlUpgrade = {
+  from: 5,
+  description:
+    "Adds consent_basis and notified_at to recordings; stored recordings keep null and need both before a new transcription",
+  sql: (ctx) => {
+    if (
+      !recordingsOn(ctx) ||
+      !ctx.hasTable("recordings") ||
+      ownedColumn(ctx, "recordings", "status") === undefined
+    ) {
+      return "";
+    }
+
+    const table = ctx.table("recordings");
+
+    return consentColumnDefinitions(ctx)
+      .map(
+        (definition) =>
+          `alter table if exists ${table} add column if not exists ${definition};`,
+      )
+      .join("\n");
+  },
+};

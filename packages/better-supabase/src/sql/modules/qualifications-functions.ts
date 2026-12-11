@@ -550,7 +550,7 @@ ${userGrant(`${fn("list_qualification_types")}(${idType}, boolean)`)}
 -- The organization's qualification types as a keyset page, by name (ADR 1077).
 -- Row security decides what the caller sees. filters is { state (active,
 -- archived), expiry (never, expires), search, sort (name, key), direction,
--- facet, count, limit, after, offset, paged, total, totalCap }.
+-- facet, count, limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_qualification_types")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

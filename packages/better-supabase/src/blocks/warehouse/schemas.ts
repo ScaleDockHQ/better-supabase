@@ -56,7 +56,12 @@ export const countPlanInputSchema: EntitySchema<CountPlanInput> =
       locationId: { kind: "uuid" },
       everyDays: { kind: "integer", minimum: 1, maximum: 3660 },
       variantIds: { kind: "uuid", array: true, optional: true },
-      varianceLimitPct: { kind: "number", optional: true, minimum: 0 },
+      varianceLimitBps: {
+        kind: "integer",
+        optional: true,
+        minimum: 0,
+        maximum: 999_900,
+      },
       startsOn: { kind: "string", optional: true },
     },
   });

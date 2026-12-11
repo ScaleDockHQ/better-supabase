@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { fail, pageSize, userGrant } from "../shared.ts";
 import { courseSql } from "./courses-sql.ts";
+import { keysetBefore } from "./keyset.ts";
 
 const notEnrolled = fail(
   "COURSE_NOT_ENROLLED",
@@ -480,8 +481,10 @@ $$;
 ${userGrant(`${fn("course_progress")}(uuid, uuid)`)}
 
 -- The course's learners, most recently changed first: courses.enroll or
--- courses.manage.
-create or replace function ${fn("list_course_learners")}(course_id uuid, status text default null, page_size integer default null, before timestamptz default null)
+-- courses.manage. before and before_id (the last learner's updatedAt and
+-- enrollment id) page back.
+drop function if exists ${fn("list_course_learners")}(uuid, text, integer, timestamptz);
+create or replace function ${fn("list_course_learners")}(course_id uuid, status text default null, page_size integer default null, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -503,19 +506,19 @@ begin
     ${q.invalid("status must be active, completed or cancelled")}
   end if;
   return coalesce((
-    select jsonb_agg(${fn("course_learner_json")}(y.${e("id")}) order by y.${e("updatedAt")} desc, y.${e("id")})
+    select jsonb_agg(${fn("course_learner_json")}(y.${e("id")}) order by y.${e("updatedAt")} desc, y.${e("id")} desc)
     from (
       select x.${e("id")}, x.${e("updatedAt")} from ${q.enrollments} x
       where x.${e("tenant")} = v_course.${c("tenant")} and x.${e("program")} = ${q.program(`v_course.${c("id")}`)}
         and (list_course_learners.status is null or x.${e("status")} = ${q.enrolled.cast("enrollments", "status", "list_course_learners.status")})
-        and (list_course_learners.before is null or x.${e("updatedAt")} < list_course_learners.before)
-      order by x.${e("updatedAt")} desc, x.${e("id")}
+        and ${keysetBefore(`x.${e("updatedAt")}`, `x.${e("id")}`, "list_course_learners.before", "list_course_learners.before_id")}
+      order by x.${e("updatedAt")} desc, x.${e("id")} desc
       limit ${pageSize("list_course_learners.page_size", 50, 200)}
     ) y
   ), '[]'::jsonb);
 end;
 $$;
-${userGrant(`${fn("list_course_learners")}(uuid, text, integer, timestamptz)`)}
+${userGrant(`${fn("list_course_learners")}(uuid, text, integer, timestamptz, uuid)`)}
 
 -- Checks a certificate by the code its link carries. Anyone with the code
 -- learns the course, when it was issued, when it expires and whether it was

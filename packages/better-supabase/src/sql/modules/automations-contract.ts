@@ -72,7 +72,7 @@ export function contract(): readonly BlockSqlContractFunction[] {
     { name: "reset_default_rule", args: ["uuid"], returns: "jsonb" },
     {
       name: "rule_evaluations_list",
-      args: ["uuid", "timestamptz", "integer"],
+      args: ["uuid", "timestamptz", "bigint", "integer"],
       returns: "jsonb",
     },
   ];

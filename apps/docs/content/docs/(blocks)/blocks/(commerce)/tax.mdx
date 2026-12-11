@@ -61,6 +61,13 @@ invoice line names it by text.
 | `intra_eu_goods`, `intra_eu_services` | no           | Feed the EU sales list                  |
 | `export`                              | no           | Outside the EU, 0%                      |
 
+`vatCategoryOf(type)` from `better-supabase/e-invoicing` gives each type its
+UNCL 5305 VAT category and exemption for an e-invoice: `sales` and `purchase`
+are `S`, `zero` is `Z`, `exempt` is `E`, `reverse_charge` is `AE`, the two
+intra-EU types are `K`, `export` is `G` and `margin` is `E` with
+`VATEX-EU-F`. Hand your codes to `peppolBis3Format({ taxCodes })` and each line
+gets its category from its code.
+
 ```ts
 const code = await db.tax
   .saveCode({

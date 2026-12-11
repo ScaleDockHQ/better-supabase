@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:f3345df44576b9b982e73cc13ceda15462ba910a36b82aee6ef075582f64debb
+-- @bsb-hash sha256:f0f5d4027d15dd2f751006ac1ab8681adaefeeceac78459e6d855d63e6c804b0
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -28,7 +28,7 @@ create table "better_supabase"."approval_requests" (
 );
 create unique index "approval_requests_pending_idx" on "better_supabase"."approval_requests" ("subject_type", "subject_id", "action") where "status" = 'pending';
 create index "approval_requests_subject_idx" on "better_supabase"."approval_requests" ("subject_type", "subject_id");
-create index "approval_requests_tenant_idx" on "better_supabase"."approval_requests" ("tenant_id", "status", "created_at" desc);
+create index "approval_requests_tenant_idx" on "better_supabase"."approval_requests" ("tenant_id", "status", "created_at" desc, "id" desc);
 alter table "better_supabase"."approval_requests" enable row level security;
 revoke all on "better_supabase"."approval_requests" from public, anon, authenticated;
 grant select on "better_supabase"."approval_requests" to authenticated;
@@ -714,7 +714,8 @@ grant execute on function "better_supabase"."consume_approval"(uuid, text) to au
 -- all needs an approval from each named approver or their delegate until it
 -- escalates. The service
 -- role decides for the user in decided_by, who is recorded as the approver;
--- it skips the approver check, never the requester's.
+-- it skips the approver check, never the requester's. An agent or OAuth client
+-- holding the user's delegated token may not decide (ACTOR_APPROVAL_FORBIDDEN).
 
 create or replace function "better_supabase"."decide_approval"(request_id uuid, decision text, comment text default null, decided_by uuid default null)
 returns jsonb
@@ -731,6 +732,9 @@ declare
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (v_service) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if decide_approval.decision not in ('approved', 'rejected') then
     raise exception 'decision must be approved or rejected' using errcode = '22023', hint = 'APPROVAL_DECISION_INVALID';
@@ -913,7 +917,8 @@ grant execute on function "better_supabase"."request_approval_items"(uuid, text,
 -- and rejecting an item rejects the pending items that depend on it. The
 -- request settles when no item is pending: approved when any item was
 -- approved, rejected otherwise. The service role decides for the user in
--- decided_by, who is recorded on the items.
+-- decided_by, who is recorded on the items. An agent or OAuth client acting for
+-- the user may not decide (ACTOR_APPROVAL_FORBIDDEN).
 create or replace function "better_supabase"."decide_approval_items"(request_id uuid, decisions jsonb, decided_by uuid default null)
 returns jsonb
 language plpgsql
@@ -934,6 +939,9 @@ declare
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (v_service) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if jsonb_typeof(decide_approval_items.decisions) is distinct from 'array' or jsonb_array_length(decide_approval_items.decisions) = 0 then
     raise exception 'decisions must be a non-empty array' using errcode = '22023', hint = 'APPROVAL_DECISION_INVALID';
@@ -1404,6 +1412,54 @@ $$;
 revoke execute on function "better_supabase"."cancel_approval"(uuid, text) from public, anon;
 grant execute on function "better_supabase"."cancel_approval"(uuid, text) to authenticated, service_role;
 
+-- Cancels every pending request a member filed in one organization, such as
+-- when they leave it or SCIM deprovisions them. Returns how many went.
+-- Service role only; the trigger below calls it when a membership goes.
+create or replace function "better_supabase"."cancel_approvals_for"(member uuid, tenant uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."approval_requests"%rowtype;
+  v_count integer := 0;
+begin
+  for v_req in
+    update "better_supabase"."approval_requests" r set "status" = 'cancelled', "decided_at" = now()
+    where r."id" in (
+      select x."id" from "better_supabase"."approval_requests" x
+      where x."tenant_id" = cancel_approvals_for.tenant
+        and x."requested_by" = cancel_approvals_for.member
+        and x."status" = 'pending'
+      for update
+    )
+    returning r.*
+  loop
+    null;
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."cancel_approvals_for"(uuid, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."cancel_approvals_for"(uuid, uuid) to service_role;
+
+create or replace function "better_supabase"."cancel_departed_approvals"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform "better_supabase"."cancel_approvals_for"(old."user_id", old."organization_id");
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."cancel_departed_approvals"() from public, anon, authenticated;
+create trigger "bsb_approvals_member_removed" after delete on "better_supabase"."memberships"
+  for each row execute function "better_supabase"."cancel_departed_approvals"();
+
 create or replace function "better_supabase"."get_approval"(request_id uuid)
 returns jsonb
 language plpgsql
@@ -1471,8 +1527,10 @@ $$;
 revoke execute on function "better_supabase"."get_approvals"(uuid[]) from public, anon;
 grant execute on function "better_supabase"."get_approvals"(uuid[]) to authenticated, service_role;
 
--- assigned: only requests whose current step the caller can decide.
-create or replace function "better_supabase"."list_approvals"(tenant uuid, status text default 'pending', assigned boolean default false, subject_type text default null, subject_id text default null, page_size integer default 50, before timestamptz default null)
+-- assigned: only requests whose current step the caller can decide. Newest
+-- first; before and before_id (the last row's createdAt and id) page back.
+
+create or replace function "better_supabase"."list_approvals"(tenant uuid, status text default 'pending', assigned boolean default false, subject_type text default null, subject_id text default null, page_size integer default 50, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -1483,7 +1541,7 @@ declare
   v_rows jsonb;
   v_read boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_approvals.tenant, 'approvals.read'), false);
 begin
-  select coalesce(jsonb_agg(t.j order by t.at desc, t.id), '[]'::jsonb) into v_rows
+  select coalesce(jsonb_agg(t.j order by t.at desc, t.id desc), '[]'::jsonb) into v_rows
   from (
     select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'action', x."action", 'status', x."status", 'step', x."step", 'steps', x."policy" -> 'steps', 'requestedBy', x."requested_by", 'reason', x."reason", 'payload', x."payload", 'expiresAt', x."expires_at", 'decidedAt', x."decided_at", 'mode', coalesce(x."policy" ->> 'mode', 'authorize'), 'fingerprint', x."fingerprint", 'consumedAt', x."consumed_at", 'createdAt', x."created_at") as j, x."created_at" as at, x."id" as id
     from "better_supabase"."approval_requests" x
@@ -1491,24 +1549,24 @@ begin
       and (list_approvals.status is null or x."status" = list_approvals.status)
       and (list_approvals.subject_type is null or x."subject_type" = list_approvals.subject_type)
       and (list_approvals.subject_id is null or x."subject_id" = list_approvals.subject_id)
-      and (list_approvals.before is null or x."created_at" < list_approvals.before)
+      and (list_approvals.before is null or (x."created_at", x."id") < (list_approvals.before, coalesce(list_approvals.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and case
         when list_approvals.assigned then x."id" in (select "better_supabase"."approval_eligible_ids"(list_approvals.tenant))
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "better_supabase"."approval_eligible_ids"(list_approvals.tenant))
       end
-    order by x."created_at" desc, x."id"
+    order by x."created_at" desc, x."id" desc
     limit least(greatest(coalesce(list_approvals.page_size, 50), 1), 200)
   ) t;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz) from public, anon;
-grant execute on function "better_supabase"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz, uuid) from public, anon;
+grant execute on function "better_supabase"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz, uuid) to authenticated, service_role;
 
 -- The requests of an organization as a keyset page (ADR 0749, 0949), newest
 -- first. filters is { status, subjectType, subjectId, action (each a value or
 -- a list of them), assigned (only requests the caller can decide), sort,
--- direction, facet, count, limit, after, offset, paged, total, totalCap }. The
+-- direction, facet, count, limit, after, paged, total, totalCap }. The
 -- caller sees the same requests list_approvals shows.
 create or replace function "better_supabase"."page_approvals"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -1522,7 +1580,6 @@ declare
   v_filters jsonb := coalesce(page_approvals.filters, '{}'::jsonb);
   v_read boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_approvals.tenant, 'approvals.read'), false);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1539,8 +1596,8 @@ begin
   if jsonb_typeof(v_filters) <> 'object' then
     raise exception 'filters must be an object' using errcode = '22023', hint = 'APPROVAL_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'APPROVAL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'APPROVAL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'subjectType') then
@@ -1607,7 +1664,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -1631,7 +1688,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1655,7 +1712,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1679,7 +1736,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'action' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1703,7 +1760,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."action" >= (v_after ->> 0)::text and ((x."action" > (v_after ->> 0)::text) or (x."action" = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by x."action" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'action' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1727,7 +1784,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."action", x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."action" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2235,7 +2292,7 @@ rollback;
 -- ==== with every module: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:944033b08cd17abea0393cc758ed52a59173be7977e8182ab8cd95b292d0bab2
+-- @bsb-hash sha256:55888c6bdbe31d14d70b68bf352533965da7c23f3b394f6c26bb63653ad9a133
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2262,7 +2319,7 @@ create table "better_supabase"."approval_requests" (
 );
 create unique index "approval_requests_pending_idx" on "better_supabase"."approval_requests" ("subject_type", "subject_id", "action") where "status" = 'pending';
 create index "approval_requests_subject_idx" on "better_supabase"."approval_requests" ("subject_type", "subject_id");
-create index "approval_requests_tenant_idx" on "better_supabase"."approval_requests" ("tenant_id", "status", "created_at" desc);
+create index "approval_requests_tenant_idx" on "better_supabase"."approval_requests" ("tenant_id", "status", "created_at" desc, "id" desc);
 alter table "better_supabase"."approval_requests" enable row level security;
 revoke all on "better_supabase"."approval_requests" from public, anon, authenticated;
 grant select on "better_supabase"."approval_requests" to authenticated;
@@ -3220,7 +3277,8 @@ grant execute on function "better_supabase"."consume_approval"(uuid, text) to au
 -- all needs an approval from each named approver or their delegate until it
 -- escalates. The service
 -- role decides for the user in decided_by, who is recorded as the approver;
--- it skips the approver check, never the requester's.
+-- it skips the approver check, never the requester's. An agent or OAuth client
+-- holding the user's delegated token may not decide (ACTOR_APPROVAL_FORBIDDEN).
 
 create or replace function "better_supabase"."decide_approval"(request_id uuid, decision text, comment text default null, decided_by uuid default null)
 returns jsonb
@@ -3237,6 +3295,9 @@ declare
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (v_service) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if decide_approval.decision not in ('approved', 'rejected') then
     raise exception 'decision must be approved or rejected' using errcode = '22023', hint = 'APPROVAL_DECISION_INVALID';
@@ -3447,7 +3508,8 @@ grant execute on function "better_supabase"."request_approval_items"(uuid, text,
 -- and rejecting an item rejects the pending items that depend on it. The
 -- request settles when no item is pending: approved when any item was
 -- approved, rejected otherwise. The service role decides for the user in
--- decided_by, who is recorded on the items.
+-- decided_by, who is recorded on the items. An agent or OAuth client acting for
+-- the user may not decide (ACTOR_APPROVAL_FORBIDDEN).
 create or replace function "better_supabase"."decide_approval_items"(request_id uuid, decisions jsonb, decided_by uuid default null)
 returns jsonb
 language plpgsql
@@ -3468,6 +3530,9 @@ declare
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (v_service) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if jsonb_typeof(decide_approval_items.decisions) is distinct from 'array' or jsonb_array_length(decide_approval_items.decisions) = 0 then
     raise exception 'decisions must be a non-empty array' using errcode = '22023', hint = 'APPROVAL_DECISION_INVALID';
@@ -3981,6 +4046,67 @@ $$;
 revoke execute on function "better_supabase"."cancel_approval"(uuid, text) from public, anon;
 grant execute on function "better_supabase"."cancel_approval"(uuid, text) to authenticated, service_role;
 
+-- Cancels every pending request a member filed in one organization, such as
+-- when they leave it or SCIM deprovisions them. Returns how many went.
+-- Service role only; the trigger below calls it when a membership goes.
+create or replace function "better_supabase"."cancel_approvals_for"(member uuid, tenant uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."approval_requests"%rowtype;
+  v_count integer := 0;
+begin
+  for v_req in
+    update "better_supabase"."approval_requests" r set "status" = 'cancelled', "decided_at" = now()
+    where r."id" in (
+      select x."id" from "better_supabase"."approval_requests" x
+      where x."tenant_id" = cancel_approvals_for.tenant
+        and x."requested_by" = cancel_approvals_for.member
+        and x."status" = 'pending'
+      for update
+    )
+    returning r.*
+  loop
+    perform "better_supabase".emit_event('approval.cancelled', jsonb_build_object('organizationId', v_req."tenant_id"::text, 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'id', v_req."id", 'action', v_req."action", 'status', v_req."status", 'step', v_req."step") || jsonb_build_object('decidedBy', null, 'comment', null), 'approval-requests/' || v_req."id"::text, (v_req."tenant_id")::text, null, 'better-supabase/approvals');
+  perform better_supabase.audit_event(
+    event_type => 'approval.cancelled',
+    category => 'data',
+    target_type => 'approval_request',
+    record_id => v_req."id"::text,
+    summary => 'cancelled' || ' ' || v_req."action" || ' on ' || v_req."subject_type" || ' ' || v_req."subject_id" || coalesce(': ' || 'the requester left the organization', ''),
+    tenant => (v_req."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_req."tenant_id"::text, 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'id', v_req."id", 'action', v_req."action", 'status', v_req."status", 'step', v_req."step") || jsonb_build_object('decidedBy', null, 'comment', null)
+  );
+  if v_req."subject_type" = 'leave_request' then
+    perform "better_supabase"."leave_approval_decided"((case when v_req."subject_id" ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then v_req."subject_id"::uuid end), 'cancelled', null, auth.uid())
+    where exists (select 1 from "better_supabase"."leave_requests" x where x."id" = (case when v_req."subject_id" ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then v_req."subject_id"::uuid end) and x."approval_id" = v_req."id");
+  end if;
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."cancel_approvals_for"(uuid, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."cancel_approvals_for"(uuid, uuid) to service_role;
+
+create or replace function "better_supabase"."cancel_departed_approvals"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform "better_supabase"."cancel_approvals_for"(old."user_id", old."organization_id");
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."cancel_departed_approvals"() from public, anon, authenticated;
+create trigger "bsb_approvals_member_removed" after delete on "better_supabase"."memberships"
+  for each row execute function "better_supabase"."cancel_departed_approvals"();
+
 create or replace function "better_supabase"."get_approval"(request_id uuid)
 returns jsonb
 language plpgsql
@@ -4048,8 +4174,10 @@ $$;
 revoke execute on function "better_supabase"."get_approvals"(uuid[]) from public, anon;
 grant execute on function "better_supabase"."get_approvals"(uuid[]) to authenticated, service_role;
 
--- assigned: only requests whose current step the caller can decide.
-create or replace function "better_supabase"."list_approvals"(tenant uuid, status text default 'pending', assigned boolean default false, subject_type text default null, subject_id text default null, page_size integer default 50, before timestamptz default null)
+-- assigned: only requests whose current step the caller can decide. Newest
+-- first; before and before_id (the last row's createdAt and id) page back.
+
+create or replace function "better_supabase"."list_approvals"(tenant uuid, status text default 'pending', assigned boolean default false, subject_type text default null, subject_id text default null, page_size integer default 50, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -4060,7 +4188,7 @@ declare
   v_rows jsonb;
   v_read boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_approvals.tenant, 'approvals.read'), false);
 begin
-  select coalesce(jsonb_agg(t.j order by t.at desc, t.id), '[]'::jsonb) into v_rows
+  select coalesce(jsonb_agg(t.j order by t.at desc, t.id desc), '[]'::jsonb) into v_rows
   from (
     select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'action', x."action", 'status', x."status", 'step', x."step", 'steps', x."policy" -> 'steps', 'requestedBy', x."requested_by", 'reason', x."reason", 'payload', x."payload", 'expiresAt', x."expires_at", 'decidedAt', x."decided_at", 'mode', coalesce(x."policy" ->> 'mode', 'authorize'), 'fingerprint', x."fingerprint", 'consumedAt', x."consumed_at", 'createdAt', x."created_at") as j, x."created_at" as at, x."id" as id
     from "better_supabase"."approval_requests" x
@@ -4068,24 +4196,24 @@ begin
       and (list_approvals.status is null or x."status" = list_approvals.status)
       and (list_approvals.subject_type is null or x."subject_type" = list_approvals.subject_type)
       and (list_approvals.subject_id is null or x."subject_id" = list_approvals.subject_id)
-      and (list_approvals.before is null or x."created_at" < list_approvals.before)
+      and (list_approvals.before is null or (x."created_at", x."id") < (list_approvals.before, coalesce(list_approvals.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and case
         when list_approvals.assigned then x."id" in (select "better_supabase"."approval_eligible_ids"(list_approvals.tenant))
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (not x."subject_type" in ('support_request', 'ai_tool_approval') and (x."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'funding_claim', 'warranty_claim', 'appraisal') or (case when x."subject_type" = 'drive_node' then coalesce(case when x."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((x."subject_id")::uuid, 'viewer') end, false) else true end))))) or x."id" in (select "better_supabase"."approval_eligible_ids"(list_approvals.tenant))
       end
-    order by x."created_at" desc, x."id"
+    order by x."created_at" desc, x."id" desc
     limit least(greatest(coalesce(list_approvals.page_size, 50), 1), 200)
   ) t;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz) from public, anon;
-grant execute on function "better_supabase"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz, uuid) from public, anon;
+grant execute on function "better_supabase"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz, uuid) to authenticated, service_role;
 
 -- The requests of an organization as a keyset page (ADR 0749, 0949), newest
 -- first. filters is { status, subjectType, subjectId, action (each a value or
 -- a list of them), assigned (only requests the caller can decide), sort,
--- direction, facet, count, limit, after, offset, paged, total, totalCap }. The
+-- direction, facet, count, limit, after, paged, total, totalCap }. The
 -- caller sees the same requests list_approvals shows.
 create or replace function "better_supabase"."page_approvals"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -4099,7 +4227,6 @@ declare
   v_filters jsonb := coalesce(page_approvals.filters, '{}'::jsonb);
   v_read boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_approvals.tenant, 'approvals.read'), false);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -4116,8 +4243,8 @@ begin
   if jsonb_typeof(v_filters) <> 'object' then
     raise exception 'filters must be an object' using errcode = '22023', hint = 'APPROVAL_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'APPROVAL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'APPROVAL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'subjectType') then
@@ -4184,7 +4311,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (not x."subject_type" in ('support_request', 'ai_tool_approval') and (x."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'funding_claim', 'warranty_claim', 'appraisal') or (case when x."subject_type" = 'drive_node' then coalesce(case when x."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((x."subject_id")::uuid, 'viewer') end, false) else true end))))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -4208,7 +4335,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (not x."subject_type" in ('support_request', 'ai_tool_approval') and (x."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'funding_claim', 'warranty_claim', 'appraisal') or (case when x."subject_type" = 'drive_node' then coalesce(case when x."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((x."subject_id")::uuid, 'viewer') end, false) else true end))))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4232,7 +4359,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (not x."subject_type" in ('support_request', 'ai_tool_approval') and (x."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'funding_claim', 'warranty_claim', 'appraisal') or (case when x."subject_type" = 'drive_node' then coalesce(case when x."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((x."subject_id")::uuid, 'viewer') end, false) else true end))))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4256,7 +4383,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (not x."subject_type" in ('support_request', 'ai_tool_approval') and (x."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'funding_claim', 'warranty_claim', 'appraisal') or (case when x."subject_type" = 'drive_node' then coalesce(case when x."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((x."subject_id")::uuid, 'viewer') end, false) else true end))))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'action' and coalesce(v_dir, 'asc') = 'asc' then
@@ -4280,7 +4407,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (not x."subject_type" in ('support_request', 'ai_tool_approval') and (x."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'funding_claim', 'warranty_claim', 'appraisal') or (case when x."subject_type" = 'drive_node' then coalesce(case when x."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((x."subject_id")::uuid, 'viewer') end, false) else true end))))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."action" >= (v_after ->> 0)::text and ((x."action" > (v_after ->> 0)::text) or (x."action" = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by x."action" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'action' and coalesce(v_dir, 'asc') = 'desc' then
@@ -4304,7 +4431,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (not x."subject_type" in ('support_request', 'ai_tool_approval') and (x."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'funding_claim', 'warranty_claim', 'appraisal') or (case when x."subject_type" = 'drive_node' then coalesce(case when x."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((x."subject_id")::uuid, 'viewer') end, false) else true end))))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."action", x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."action" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -4879,7 +5006,7 @@ rollback;
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:d83814561b908dd17eb96973a115223741db3580f52e3e9a6fdd1ee2f754e213
+-- @bsb-hash sha256:4ad694ee36deec47caa03f6e70d8374351f9a695a5493bd8f266a9526360c2a0
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4911,7 +5038,7 @@ create table "app_private"."approval_requests" (
 );
 create unique index "approval_requests_pending_idx" on "app_private"."approval_requests" ("subject_type", "subject_id", "action") where "status" = 'pending';
 create index "approval_requests_subject_idx" on "app_private"."approval_requests" ("subject_type", "subject_id");
-create index "approval_requests_tenant_idx" on "app_private"."approval_requests" ("tenant_id", "status", "created_at" desc);
+create index "approval_requests_tenant_idx" on "app_private"."approval_requests" ("tenant_id", "status", "created_at" desc, "id" desc);
 alter table "app_private"."approval_requests" enable row level security;
 revoke all on "app_private"."approval_requests" from public, anon, authenticated;
 grant select on "app_private"."approval_requests" to authenticated;
@@ -5597,7 +5724,8 @@ grant execute on function "app_private"."consume_approval"(uuid, text) to authen
 -- all needs an approval from each named approver or their delegate until it
 -- escalates. The service
 -- role decides for the user in decided_by, who is recorded as the approver;
--- it skips the approver check, never the requester's.
+-- it skips the approver check, never the requester's. An agent or OAuth client
+-- holding the user's delegated token may not decide (ACTOR_APPROVAL_FORBIDDEN).
 
 create or replace function "app_private"."decide_approval"(request_id uuid, decision text, comment text default null, decided_by uuid default null)
 returns jsonb
@@ -5614,6 +5742,9 @@ declare
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (v_service) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if decide_approval.decision not in ('approved', 'rejected') then
     raise exception 'decision must be approved or rejected' using errcode = '22023', hint = 'APPROVAL_DECISION_INVALID';
@@ -5796,7 +5927,8 @@ grant execute on function "app_private"."request_approval_items"(uuid, text, tex
 -- and rejecting an item rejects the pending items that depend on it. The
 -- request settles when no item is pending: approved when any item was
 -- approved, rejected otherwise. The service role decides for the user in
--- decided_by, who is recorded on the items.
+-- decided_by, who is recorded on the items. An agent or OAuth client acting for
+-- the user may not decide (ACTOR_APPROVAL_FORBIDDEN).
 create or replace function "app_private"."decide_approval_items"(request_id uuid, decisions jsonb, decided_by uuid default null)
 returns jsonb
 language plpgsql
@@ -5817,6 +5949,9 @@ declare
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (v_service) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if jsonb_typeof(decide_approval_items.decisions) is distinct from 'array' or jsonb_array_length(decide_approval_items.decisions) = 0 then
     raise exception 'decisions must be a non-empty array' using errcode = '22023', hint = 'APPROVAL_DECISION_INVALID';
@@ -6287,6 +6422,54 @@ $$;
 revoke execute on function "app_private"."cancel_approval"(uuid, text) from public, anon;
 grant execute on function "app_private"."cancel_approval"(uuid, text) to authenticated, service_role;
 
+-- Cancels every pending request a member filed in one organization, such as
+-- when they leave it or SCIM deprovisions them. Returns how many went.
+-- Service role only; the trigger below calls it when a membership goes.
+create or replace function "app_private"."cancel_approvals_for"(member uuid, tenant uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "app_private"."approval_requests"%rowtype;
+  v_count integer := 0;
+begin
+  for v_req in
+    update "app_private"."approval_requests" r set "status" = 'cancelled', "decided_at" = now()
+    where r."id" in (
+      select x."id" from "app_private"."approval_requests" x
+      where x."tenant_id" = cancel_approvals_for.tenant
+        and x."requested_by" = cancel_approvals_for.member
+        and x."status" = 'pending'
+      for update
+    )
+    returning r.*
+  loop
+    null;
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+revoke execute on function "app_private"."cancel_approvals_for"(uuid, uuid) from public, anon, authenticated;
+grant execute on function "app_private"."cancel_approvals_for"(uuid, uuid) to service_role;
+
+create or replace function "app_private"."cancel_departed_approvals"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform "app_private"."cancel_approvals_for"(old."user_id", old."organization_id");
+  return null;
+end;
+$$;
+revoke execute on function "app_private"."cancel_departed_approvals"() from public, anon, authenticated;
+create trigger "bsb_approvals_member_removed" after delete on "better_supabase"."memberships"
+  for each row execute function "app_private"."cancel_departed_approvals"();
+
 create or replace function "app_private"."get_approval"(request_id uuid)
 returns jsonb
 language plpgsql
@@ -6354,8 +6537,10 @@ $$;
 revoke execute on function "app_private"."get_approvals"(uuid[]) from public, anon;
 grant execute on function "app_private"."get_approvals"(uuid[]) to authenticated, service_role;
 
--- assigned: only requests whose current step the caller can decide.
-create or replace function "app_private"."list_approvals"(tenant uuid, status text default 'pending', assigned boolean default false, subject_type text default null, subject_id text default null, page_size integer default 50, before timestamptz default null)
+-- assigned: only requests whose current step the caller can decide. Newest
+-- first; before and before_id (the last row's createdAt and id) page back.
+
+create or replace function "app_private"."list_approvals"(tenant uuid, status text default 'pending', assigned boolean default false, subject_type text default null, subject_id text default null, page_size integer default 50, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -6366,7 +6551,7 @@ declare
   v_rows jsonb;
   v_read boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_approvals.tenant, 'approvals.read'), false);
 begin
-  select coalesce(jsonb_agg(t.j order by t.at desc, t.id), '[]'::jsonb) into v_rows
+  select coalesce(jsonb_agg(t.j order by t.at desc, t.id desc), '[]'::jsonb) into v_rows
   from (
     select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'action', x."action", 'status', x."status", 'step', x."step", 'steps', x."policy" -> 'steps', 'requestedBy', x."requested_by", 'reason', x."reason", 'payload', x."payload", 'expiresAt', x."expires_at", 'decidedAt', x."decided_at", 'mode', coalesce(x."policy" ->> 'mode', 'authorize'), 'fingerprint', x."fingerprint", 'consumedAt', x."consumed_at", 'createdAt', x."created_at") as j, x."created_at" as at, x."id" as id
     from "app_private"."approval_requests" x
@@ -6374,24 +6559,24 @@ begin
       and (list_approvals.status is null or x."status" = list_approvals.status)
       and (list_approvals.subject_type is null or x."subject_type" = list_approvals.subject_type)
       and (list_approvals.subject_id is null or x."subject_id" = list_approvals.subject_id)
-      and (list_approvals.before is null or x."created_at" < list_approvals.before)
+      and (list_approvals.before is null or (x."created_at", x."id") < (list_approvals.before, coalesce(list_approvals.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and case
         when list_approvals.assigned then x."id" in (select "app_private"."approval_eligible_ids"(list_approvals.tenant))
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "app_private"."approval_eligible_ids"(list_approvals.tenant))
       end
-    order by x."created_at" desc, x."id"
+    order by x."created_at" desc, x."id" desc
     limit least(greatest(coalesce(list_approvals.page_size, 50), 1), 200)
   ) t;
   return v_rows;
 end;
 $$;
-revoke execute on function "app_private"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz) from public, anon;
-grant execute on function "app_private"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz) to authenticated, service_role;
+revoke execute on function "app_private"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz, uuid) from public, anon;
+grant execute on function "app_private"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz, uuid) to authenticated, service_role;
 
 -- The requests of an organization as a keyset page (ADR 0749, 0949), newest
 -- first. filters is { status, subjectType, subjectId, action (each a value or
 -- a list of them), assigned (only requests the caller can decide), sort,
--- direction, facet, count, limit, after, offset, paged, total, totalCap }. The
+-- direction, facet, count, limit, after, paged, total, totalCap }. The
 -- caller sees the same requests list_approvals shows.
 create or replace function "app_private"."page_approvals"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -6405,7 +6590,6 @@ declare
   v_filters jsonb := coalesce(page_approvals.filters, '{}'::jsonb);
   v_read boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_approvals.tenant, 'approvals.read'), false);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -6422,8 +6606,8 @@ begin
   if jsonb_typeof(v_filters) <> 'object' then
     raise exception 'filters must be an object' using errcode = '22023', hint = 'APPROVAL_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'APPROVAL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'APPROVAL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'subjectType') then
@@ -6490,7 +6674,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "app_private"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -6514,7 +6698,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "app_private"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -6538,7 +6722,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "app_private"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -6562,7 +6746,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "app_private"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'action' and coalesce(v_dir, 'asc') = 'asc' then
@@ -6586,7 +6770,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "app_private"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."action" >= (v_after ->> 0)::text and ((x."action" > (v_after ->> 0)::text) or (x."action" = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by x."action" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'action' and coalesce(v_dir, 'asc') = 'desc' then
@@ -6610,7 +6794,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "app_private"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."action", x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."action" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -7118,7 +7302,7 @@ rollback;
 -- ==== api schema: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:67b054e3eb4dc44d1a0af1664d648d8329264c67fb6dd791f3a073267225c6fc
+-- @bsb-hash sha256:9f0d6acad3f2231bacc54188c721682a1414729b2b25ad6889a0146c292708a8
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7145,7 +7329,7 @@ create table "better_supabase"."approval_requests" (
 );
 create unique index "approval_requests_pending_idx" on "better_supabase"."approval_requests" ("subject_type", "subject_id", "action") where "status" = 'pending';
 create index "approval_requests_subject_idx" on "better_supabase"."approval_requests" ("subject_type", "subject_id");
-create index "approval_requests_tenant_idx" on "better_supabase"."approval_requests" ("tenant_id", "status", "created_at" desc);
+create index "approval_requests_tenant_idx" on "better_supabase"."approval_requests" ("tenant_id", "status", "created_at" desc, "id" desc);
 alter table "better_supabase"."approval_requests" enable row level security;
 revoke all on "better_supabase"."approval_requests" from public, anon, authenticated;
 grant select on "better_supabase"."approval_requests" to authenticated;
@@ -7831,7 +8015,8 @@ grant execute on function "better_supabase"."consume_approval"(uuid, text) to au
 -- all needs an approval from each named approver or their delegate until it
 -- escalates. The service
 -- role decides for the user in decided_by, who is recorded as the approver;
--- it skips the approver check, never the requester's.
+-- it skips the approver check, never the requester's. An agent or OAuth client
+-- holding the user's delegated token may not decide (ACTOR_APPROVAL_FORBIDDEN).
 
 create or replace function "better_supabase"."decide_approval"(request_id uuid, decision text, comment text default null, decided_by uuid default null)
 returns jsonb
@@ -7848,6 +8033,9 @@ declare
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (v_service) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if decide_approval.decision not in ('approved', 'rejected') then
     raise exception 'decision must be approved or rejected' using errcode = '22023', hint = 'APPROVAL_DECISION_INVALID';
@@ -8030,7 +8218,8 @@ grant execute on function "better_supabase"."request_approval_items"(uuid, text,
 -- and rejecting an item rejects the pending items that depend on it. The
 -- request settles when no item is pending: approved when any item was
 -- approved, rejected otherwise. The service role decides for the user in
--- decided_by, who is recorded on the items.
+-- decided_by, who is recorded on the items. An agent or OAuth client acting for
+-- the user may not decide (ACTOR_APPROVAL_FORBIDDEN).
 create or replace function "better_supabase"."decide_approval_items"(request_id uuid, decisions jsonb, decided_by uuid default null)
 returns jsonb
 language plpgsql
@@ -8051,6 +8240,9 @@ declare
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (v_service) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if jsonb_typeof(decide_approval_items.decisions) is distinct from 'array' or jsonb_array_length(decide_approval_items.decisions) = 0 then
     raise exception 'decisions must be a non-empty array' using errcode = '22023', hint = 'APPROVAL_DECISION_INVALID';
@@ -8521,6 +8713,54 @@ $$;
 revoke execute on function "better_supabase"."cancel_approval"(uuid, text) from public, anon;
 grant execute on function "better_supabase"."cancel_approval"(uuid, text) to authenticated, service_role;
 
+-- Cancels every pending request a member filed in one organization, such as
+-- when they leave it or SCIM deprovisions them. Returns how many went.
+-- Service role only; the trigger below calls it when a membership goes.
+create or replace function "better_supabase"."cancel_approvals_for"(member uuid, tenant uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."approval_requests"%rowtype;
+  v_count integer := 0;
+begin
+  for v_req in
+    update "better_supabase"."approval_requests" r set "status" = 'cancelled', "decided_at" = now()
+    where r."id" in (
+      select x."id" from "better_supabase"."approval_requests" x
+      where x."tenant_id" = cancel_approvals_for.tenant
+        and x."requested_by" = cancel_approvals_for.member
+        and x."status" = 'pending'
+      for update
+    )
+    returning r.*
+  loop
+    null;
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."cancel_approvals_for"(uuid, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."cancel_approvals_for"(uuid, uuid) to service_role;
+
+create or replace function "better_supabase"."cancel_departed_approvals"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform "better_supabase"."cancel_approvals_for"(old."user_id", old."organization_id");
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."cancel_departed_approvals"() from public, anon, authenticated;
+create trigger "bsb_approvals_member_removed" after delete on "better_supabase"."memberships"
+  for each row execute function "better_supabase"."cancel_departed_approvals"();
+
 create or replace function "better_supabase"."get_approval"(request_id uuid)
 returns jsonb
 language plpgsql
@@ -8588,8 +8828,10 @@ $$;
 revoke execute on function "better_supabase"."get_approvals"(uuid[]) from public, anon;
 grant execute on function "better_supabase"."get_approvals"(uuid[]) to authenticated, service_role;
 
--- assigned: only requests whose current step the caller can decide.
-create or replace function "better_supabase"."list_approvals"(tenant uuid, status text default 'pending', assigned boolean default false, subject_type text default null, subject_id text default null, page_size integer default 50, before timestamptz default null)
+-- assigned: only requests whose current step the caller can decide. Newest
+-- first; before and before_id (the last row's createdAt and id) page back.
+
+create or replace function "better_supabase"."list_approvals"(tenant uuid, status text default 'pending', assigned boolean default false, subject_type text default null, subject_id text default null, page_size integer default 50, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -8600,7 +8842,7 @@ declare
   v_rows jsonb;
   v_read boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_approvals.tenant, 'approvals.read'), false);
 begin
-  select coalesce(jsonb_agg(t.j order by t.at desc, t.id), '[]'::jsonb) into v_rows
+  select coalesce(jsonb_agg(t.j order by t.at desc, t.id desc), '[]'::jsonb) into v_rows
   from (
     select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'action', x."action", 'status', x."status", 'step', x."step", 'steps', x."policy" -> 'steps', 'requestedBy', x."requested_by", 'reason', x."reason", 'payload', x."payload", 'expiresAt', x."expires_at", 'decidedAt', x."decided_at", 'mode', coalesce(x."policy" ->> 'mode', 'authorize'), 'fingerprint', x."fingerprint", 'consumedAt', x."consumed_at", 'createdAt', x."created_at") as j, x."created_at" as at, x."id" as id
     from "better_supabase"."approval_requests" x
@@ -8608,24 +8850,24 @@ begin
       and (list_approvals.status is null or x."status" = list_approvals.status)
       and (list_approvals.subject_type is null or x."subject_type" = list_approvals.subject_type)
       and (list_approvals.subject_id is null or x."subject_id" = list_approvals.subject_id)
-      and (list_approvals.before is null or x."created_at" < list_approvals.before)
+      and (list_approvals.before is null or (x."created_at", x."id") < (list_approvals.before, coalesce(list_approvals.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and case
         when list_approvals.assigned then x."id" in (select "better_supabase"."approval_eligible_ids"(list_approvals.tenant))
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "better_supabase"."approval_eligible_ids"(list_approvals.tenant))
       end
-    order by x."created_at" desc, x."id"
+    order by x."created_at" desc, x."id" desc
     limit least(greatest(coalesce(list_approvals.page_size, 50), 1), 200)
   ) t;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz) from public, anon;
-grant execute on function "better_supabase"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz, uuid) from public, anon;
+grant execute on function "better_supabase"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz, uuid) to authenticated, service_role;
 
 -- The requests of an organization as a keyset page (ADR 0749, 0949), newest
 -- first. filters is { status, subjectType, subjectId, action (each a value or
 -- a list of them), assigned (only requests the caller can decide), sort,
--- direction, facet, count, limit, after, offset, paged, total, totalCap }. The
+-- direction, facet, count, limit, after, paged, total, totalCap }. The
 -- caller sees the same requests list_approvals shows.
 create or replace function "better_supabase"."page_approvals"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -8639,7 +8881,6 @@ declare
   v_filters jsonb := coalesce(page_approvals.filters, '{}'::jsonb);
   v_read boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_approvals.tenant, 'approvals.read'), false);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -8656,8 +8897,8 @@ begin
   if jsonb_typeof(v_filters) <> 'object' then
     raise exception 'filters must be an object' using errcode = '22023', hint = 'APPROVAL_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'APPROVAL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'APPROVAL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'subjectType') then
@@ -8724,7 +8965,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -8748,7 +8989,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -8772,7 +9013,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -8796,7 +9037,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'action' and coalesce(v_dir, 'asc') = 'asc' then
@@ -8820,7 +9061,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."action" >= (v_after ->> 0)::text and ((x."action" > (v_after ->> 0)::text) or (x."action" = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by x."action" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'action' and coalesce(v_dir, 'asc') = 'desc' then
@@ -8844,7 +9085,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."action", x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."action" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -9465,6 +9706,15 @@ as $$ select "better_supabase"."cancel_approval"($1, $2) $$;
 revoke execute on function "api"."cancel_approval"(uuid, text) from public, anon;
 grant execute on function "api"."cancel_approval"(uuid, text) to authenticated, service_role;
 
+create or replace function "api"."cancel_approvals_for"(member uuid, tenant uuid)
+returns integer
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."cancel_approvals_for"($1, $2) $$;
+revoke execute on function "api"."cancel_approvals_for"(uuid, uuid) from public, anon, authenticated;
+grant execute on function "api"."cancel_approvals_for"(uuid, uuid) to service_role;
+
 create or replace function "api"."get_approval"(request_id uuid)
 returns jsonb
 language sql
@@ -9485,15 +9735,15 @@ as $$ select "better_supabase"."get_approvals"($1) $$;
 revoke execute on function "api"."get_approvals"(uuid[]) from public, anon;
 grant execute on function "api"."get_approvals"(uuid[]) to authenticated, service_role;
 
-create or replace function "api"."list_approvals"(tenant uuid, status text default 'pending', assigned boolean default false, subject_type text default null, subject_id text default null, page_size integer default 50, before timestamptz default null)
+create or replace function "api"."list_approvals"(tenant uuid, status text default 'pending', assigned boolean default false, subject_type text default null, subject_id text default null, page_size integer default 50, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."list_approvals"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz) from public, anon;
-grant execute on function "api"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz) to authenticated, service_role;
+as $$ select "better_supabase"."list_approvals"($1, $2, $3, $4, $5, $6, $7, $8) $$;
+revoke execute on function "api"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz, uuid) from public, anon;
+grant execute on function "api"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz, uuid) to authenticated, service_role;
 
 create or replace function "api"."page_approvals"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -9631,7 +9881,7 @@ rollback;
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:7df7dcb98d0abe5f664c3e2612aeeb8c6e8b05a5cbcc643517703a5c113d615e
+-- @bsb-hash sha256:0b30876a62a94a7126ad59f02fba8cf4a7fda1ecc4635192cb6ed04d358c6c5c
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9658,7 +9908,7 @@ alter table "better_supabase"."approval_requests" add column if not exists "fing
 alter table "better_supabase"."approval_requests" add column if not exists "consumed_at" timestamptz;
 create unique index if not exists "approval_requests_pending_idx" on "better_supabase"."approval_requests" ("subject_type", "subject_id", "action") where "status" = 'pending';
 create index if not exists "approval_requests_subject_idx" on "better_supabase"."approval_requests" ("subject_type", "subject_id");
-create index if not exists "approval_requests_tenant_idx" on "better_supabase"."approval_requests" ("tenant_id", "status", "created_at" desc);
+create index if not exists "approval_requests_tenant_idx" on "better_supabase"."approval_requests" ("tenant_id", "status", "created_at" desc, "id" desc);
 alter table "better_supabase"."approval_requests" enable row level security;
 grant select on "better_supabase"."approval_requests" to authenticated;
 grant all on "better_supabase"."approval_requests" to service_role;
@@ -10334,7 +10584,8 @@ grant execute on function "better_supabase"."consume_approval"(uuid, text) to au
 -- all needs an approval from each named approver or their delegate until it
 -- escalates. The service
 -- role decides for the user in decided_by, who is recorded as the approver;
--- it skips the approver check, never the requester's.
+-- it skips the approver check, never the requester's. An agent or OAuth client
+-- holding the user's delegated token may not decide (ACTOR_APPROVAL_FORBIDDEN).
 
 create or replace function "better_supabase"."decide_approval"(request_id uuid, decision text, comment text default null, decided_by uuid default null)
 returns jsonb
@@ -10351,6 +10602,9 @@ declare
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (v_service) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if decide_approval.decision not in ('approved', 'rejected') then
     raise exception 'decision must be approved or rejected' using errcode = '22023', hint = 'APPROVAL_DECISION_INVALID';
@@ -10533,7 +10787,8 @@ grant execute on function "better_supabase"."request_approval_items"(uuid, text,
 -- and rejecting an item rejects the pending items that depend on it. The
 -- request settles when no item is pending: approved when any item was
 -- approved, rejected otherwise. The service role decides for the user in
--- decided_by, who is recorded on the items.
+-- decided_by, who is recorded on the items. An agent or OAuth client acting for
+-- the user may not decide (ACTOR_APPROVAL_FORBIDDEN).
 create or replace function "better_supabase"."decide_approval_items"(request_id uuid, decisions jsonb, decided_by uuid default null)
 returns jsonb
 language plpgsql
@@ -10554,6 +10809,9 @@ declare
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (v_service) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if jsonb_typeof(decide_approval_items.decisions) is distinct from 'array' or jsonb_array_length(decide_approval_items.decisions) = 0 then
     raise exception 'decisions must be a non-empty array' using errcode = '22023', hint = 'APPROVAL_DECISION_INVALID';
@@ -11024,6 +11282,54 @@ $$;
 revoke execute on function "better_supabase"."cancel_approval"(uuid, text) from public, anon;
 grant execute on function "better_supabase"."cancel_approval"(uuid, text) to authenticated, service_role;
 
+-- Cancels every pending request a member filed in one organization, such as
+-- when they leave it or SCIM deprovisions them. Returns how many went.
+-- Service role only; the trigger below calls it when a membership goes.
+create or replace function "better_supabase"."cancel_approvals_for"(member uuid, tenant uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."approval_requests"%rowtype;
+  v_count integer := 0;
+begin
+  for v_req in
+    update "better_supabase"."approval_requests" r set "status" = 'cancelled', "decided_at" = now()
+    where r."id" in (
+      select x."id" from "better_supabase"."approval_requests" x
+      where x."tenant_id" = cancel_approvals_for.tenant
+        and x."requested_by" = cancel_approvals_for.member
+        and x."status" = 'pending'
+      for update
+    )
+    returning r.*
+  loop
+    null;
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."cancel_approvals_for"(uuid, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."cancel_approvals_for"(uuid, uuid) to service_role;
+
+create or replace function "better_supabase"."cancel_departed_approvals"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform "better_supabase"."cancel_approvals_for"(old."user_id", old."organization_id");
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."cancel_departed_approvals"() from public, anon, authenticated;
+create trigger "bsb_approvals_member_removed" after delete on "better_supabase"."memberships"
+  for each row execute function "better_supabase"."cancel_departed_approvals"();
+
 create or replace function "better_supabase"."get_approval"(request_id uuid)
 returns jsonb
 language plpgsql
@@ -11091,8 +11397,10 @@ $$;
 revoke execute on function "better_supabase"."get_approvals"(uuid[]) from public, anon;
 grant execute on function "better_supabase"."get_approvals"(uuid[]) to authenticated, service_role;
 
--- assigned: only requests whose current step the caller can decide.
-create or replace function "better_supabase"."list_approvals"(tenant uuid, status text default 'pending', assigned boolean default false, subject_type text default null, subject_id text default null, page_size integer default 50, before timestamptz default null)
+-- assigned: only requests whose current step the caller can decide. Newest
+-- first; before and before_id (the last row's createdAt and id) page back.
+
+create or replace function "better_supabase"."list_approvals"(tenant uuid, status text default 'pending', assigned boolean default false, subject_type text default null, subject_id text default null, page_size integer default 50, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -11103,7 +11411,7 @@ declare
   v_rows jsonb;
   v_read boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_approvals.tenant, 'approvals.read'), false);
 begin
-  select coalesce(jsonb_agg(t.j order by t.at desc, t.id), '[]'::jsonb) into v_rows
+  select coalesce(jsonb_agg(t.j order by t.at desc, t.id desc), '[]'::jsonb) into v_rows
   from (
     select jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'action', x."action", 'status', x."status", 'step', x."step", 'steps', x."policy" -> 'steps', 'requestedBy', x."requested_by", 'reason', x."reason", 'payload', x."payload", 'expiresAt', x."expires_at", 'decidedAt', x."decided_at", 'mode', coalesce(x."policy" ->> 'mode', 'authorize'), 'fingerprint', x."fingerprint", 'consumedAt', x."consumed_at", 'createdAt', x."created_at") as j, x."created_at" as at, x."id" as id
     from "better_supabase"."approval_requests" x
@@ -11111,24 +11419,24 @@ begin
       and (list_approvals.status is null or x."status"::text = list_approvals.status)
       and (list_approvals.subject_type is null or x."subject_type" = list_approvals.subject_type)
       and (list_approvals.subject_id is null or x."subject_id" = list_approvals.subject_id)
-      and (list_approvals.before is null or x."created_at" < list_approvals.before)
+      and (list_approvals.before is null or (x."created_at", x."id") < (list_approvals.before, coalesce(list_approvals.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and case
         when list_approvals.assigned then x."id" in (select "better_supabase"."approval_eligible_ids"(list_approvals.tenant))
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "better_supabase"."approval_eligible_ids"(list_approvals.tenant))
       end
-    order by x."created_at" desc, x."id"
+    order by x."created_at" desc, x."id" desc
     limit least(greatest(coalesce(list_approvals.page_size, 50), 1), 200)
   ) t;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz) from public, anon;
-grant execute on function "better_supabase"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz, uuid) from public, anon;
+grant execute on function "better_supabase"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz, uuid) to authenticated, service_role;
 
 -- The requests of an organization as a keyset page (ADR 0749, 0949), newest
 -- first. filters is { status, subjectType, subjectId, action (each a value or
 -- a list of them), assigned (only requests the caller can decide), sort,
--- direction, facet, count, limit, after, offset, paged, total, totalCap }. The
+-- direction, facet, count, limit, after, paged, total, totalCap }. The
 -- caller sees the same requests list_approvals shows.
 create or replace function "better_supabase"."page_approvals"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -11142,7 +11450,6 @@ declare
   v_filters jsonb := coalesce(page_approvals.filters, '{}'::jsonb);
   v_read boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_approvals.tenant, 'approvals.read'), false);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -11159,8 +11466,8 @@ begin
   if jsonb_typeof(v_filters) <> 'object' then
     raise exception 'filters must be an object' using errcode = '22023', hint = 'APPROVAL_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'APPROVAL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'APPROVAL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'subjectType') then
@@ -11227,7 +11534,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -11251,7 +11558,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -11275,7 +11582,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -11299,7 +11606,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'action' and coalesce(v_dir, 'asc') = 'asc' then
@@ -11323,7 +11630,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."action" >= (v_after ->> 0)::text and ((x."action" > (v_after ->> 0)::text) or (x."action" = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by x."action" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'action' and coalesce(v_dir, 'asc') = 'desc' then
@@ -11347,7 +11654,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."action", x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."action" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -11855,7 +12162,7 @@ rollback;
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:a67b1c3ff37d64c3144f7b50e47acb19e1caa905b4e66d502daed11a4a691ef3
+-- @bsb-hash sha256:3bffcfd7119bb3d505b940238ee88820292931d15a8dfa8c7a3d57fab97427e4
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11882,7 +12189,7 @@ create table "better_supabase"."approval_requests" (
 );
 create unique index "approval_requests_pending_idx" on "better_supabase"."approval_requests" ("subject_type", "subject_id", "action") where "status" = 'pending';
 create index "approval_requests_subject_idx" on "better_supabase"."approval_requests" ("subject_type", "subject_id");
-create index "approval_requests_tenant_idx" on "better_supabase"."approval_requests" ("org_id", "status", "created_at" desc);
+create index "approval_requests_tenant_idx" on "better_supabase"."approval_requests" ("org_id", "status", "created_at" desc, "id" desc);
 alter table "better_supabase"."approval_requests" enable row level security;
 revoke all on "better_supabase"."approval_requests" from public, anon, authenticated;
 grant select on "better_supabase"."approval_requests" to authenticated;
@@ -12568,7 +12875,8 @@ grant execute on function "better_supabase"."consume_approval"(uuid, text) to au
 -- all needs an approval from each named approver or their delegate until it
 -- escalates. The service
 -- role decides for the user in decided_by, who is recorded as the approver;
--- it skips the approver check, never the requester's.
+-- it skips the approver check, never the requester's. An agent or OAuth client
+-- holding the user's delegated token may not decide (ACTOR_APPROVAL_FORBIDDEN).
 
 create or replace function "better_supabase"."decide_approval"(request_id uuid, decision text, comment text default null, decided_by uuid default null)
 returns jsonb
@@ -12585,6 +12893,9 @@ declare
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (v_service) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if decide_approval.decision not in ('approved', 'rejected') then
     raise exception 'decision must be approved or rejected' using errcode = '22023', hint = 'APPROVAL_DECISION_INVALID';
@@ -12767,7 +13078,8 @@ grant execute on function "better_supabase"."request_approval_items"(uuid, text,
 -- and rejecting an item rejects the pending items that depend on it. The
 -- request settles when no item is pending: approved when any item was
 -- approved, rejected otherwise. The service role decides for the user in
--- decided_by, who is recorded on the items.
+-- decided_by, who is recorded on the items. An agent or OAuth client acting for
+-- the user may not decide (ACTOR_APPROVAL_FORBIDDEN).
 create or replace function "better_supabase"."decide_approval_items"(request_id uuid, decisions jsonb, decided_by uuid default null)
 returns jsonb
 language plpgsql
@@ -12788,6 +13100,9 @@ declare
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (v_service) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide an approval, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
   end if;
   if jsonb_typeof(decide_approval_items.decisions) is distinct from 'array' or jsonb_array_length(decide_approval_items.decisions) = 0 then
     raise exception 'decisions must be a non-empty array' using errcode = '22023', hint = 'APPROVAL_DECISION_INVALID';
@@ -13258,6 +13573,54 @@ $$;
 revoke execute on function "better_supabase"."cancel_approval"(uuid, text) from public, anon;
 grant execute on function "better_supabase"."cancel_approval"(uuid, text) to authenticated, service_role;
 
+-- Cancels every pending request a member filed in one organization, such as
+-- when they leave it or SCIM deprovisions them. Returns how many went.
+-- Service role only; the trigger below calls it when a membership goes.
+create or replace function "better_supabase"."cancel_approvals_for"(member uuid, tenant uuid)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_req "better_supabase"."approval_requests"%rowtype;
+  v_count integer := 0;
+begin
+  for v_req in
+    update "better_supabase"."approval_requests" r set "status" = 'cancelled', "decided_at" = now()
+    where r."id" in (
+      select x."id" from "better_supabase"."approval_requests" x
+      where x."org_id" = cancel_approvals_for.tenant
+        and x."requested_by" = cancel_approvals_for.member
+        and x."status" = 'pending'
+      for update
+    )
+    returning r.*
+  loop
+    null;
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."cancel_approvals_for"(uuid, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."cancel_approvals_for"(uuid, uuid) to service_role;
+
+create or replace function "better_supabase"."cancel_departed_approvals"()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform "better_supabase"."cancel_approvals_for"(old."user_id", old."org_id");
+  return null;
+end;
+$$;
+revoke execute on function "better_supabase"."cancel_departed_approvals"() from public, anon, authenticated;
+create trigger "bsb_approvals_member_removed" after delete on "better_supabase"."memberships"
+  for each row execute function "better_supabase"."cancel_departed_approvals"();
+
 create or replace function "better_supabase"."get_approval"(request_id uuid)
 returns jsonb
 language plpgsql
@@ -13325,8 +13688,10 @@ $$;
 revoke execute on function "better_supabase"."get_approvals"(uuid[]) from public, anon;
 grant execute on function "better_supabase"."get_approvals"(uuid[]) to authenticated, service_role;
 
--- assigned: only requests whose current step the caller can decide.
-create or replace function "better_supabase"."list_approvals"(tenant uuid, status text default 'pending', assigned boolean default false, subject_type text default null, subject_id text default null, page_size integer default 50, before timestamptz default null)
+-- assigned: only requests whose current step the caller can decide. Newest
+-- first; before and before_id (the last row's createdAt and id) page back.
+
+create or replace function "better_supabase"."list_approvals"(tenant uuid, status text default 'pending', assigned boolean default false, subject_type text default null, subject_id text default null, page_size integer default 50, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -13337,7 +13702,7 @@ declare
   v_rows jsonb;
   v_read boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_approvals.tenant, 'approvals.read'), false);
 begin
-  select coalesce(jsonb_agg(t.j order by t.at desc, t.id), '[]'::jsonb) into v_rows
+  select coalesce(jsonb_agg(t.j order by t.at desc, t.id desc), '[]'::jsonb) into v_rows
   from (
     select jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'subjectType', x."subject_type", 'subjectId', x."subject_id", 'action', x."action", 'status', x."status", 'step', x."step", 'steps', x."policy" -> 'steps', 'requestedBy', x."requested_by", 'reason', x."reason", 'payload', x."payload", 'expiresAt', x."expires_at", 'decidedAt', x."decided_at", 'mode', coalesce(x."policy" ->> 'mode', 'authorize'), 'fingerprint', x."fingerprint", 'consumedAt', x."consumed_at", 'createdAt', x."created_at") as j, x."created_at" as at, x."id" as id
     from "better_supabase"."approval_requests" x
@@ -13345,24 +13710,24 @@ begin
       and (list_approvals.status is null or x."status" = list_approvals.status)
       and (list_approvals.subject_type is null or x."subject_type" = list_approvals.subject_type)
       and (list_approvals.subject_id is null or x."subject_id" = list_approvals.subject_id)
-      and (list_approvals.before is null or x."created_at" < list_approvals.before)
+      and (list_approvals.before is null or (x."created_at", x."id") < (list_approvals.before, coalesce(list_approvals.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and case
         when list_approvals.assigned then x."id" in (select "better_supabase"."approval_eligible_ids"(list_approvals.tenant))
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "better_supabase"."approval_eligible_ids"(list_approvals.tenant))
       end
-    order by x."created_at" desc, x."id"
+    order by x."created_at" desc, x."id" desc
     limit least(greatest(coalesce(list_approvals.page_size, 50), 1), 200)
   ) t;
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz) from public, anon;
-grant execute on function "better_supabase"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz, uuid) from public, anon;
+grant execute on function "better_supabase"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz, uuid) to authenticated, service_role;
 
 -- The requests of an organization as a keyset page (ADR 0749, 0949), newest
 -- first. filters is { status, subjectType, subjectId, action (each a value or
 -- a list of them), assigned (only requests the caller can decide), sort,
--- direction, facet, count, limit, after, offset, paged, total, totalCap }. The
+-- direction, facet, count, limit, after, paged, total, totalCap }. The
 -- caller sees the same requests list_approvals shows.
 create or replace function "better_supabase"."page_approvals"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -13376,7 +13741,6 @@ declare
   v_filters jsonb := coalesce(page_approvals.filters, '{}'::jsonb);
   v_read boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_approvals.tenant, 'approvals.read'), false);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -13393,8 +13757,8 @@ begin
   if jsonb_typeof(v_filters) <> 'object' then
     raise exception 'filters must be an object' using errcode = '22023', hint = 'APPROVAL_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'APPROVAL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'APPROVAL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'subjectType') then
@@ -13461,7 +13825,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -13485,7 +13849,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -13509,7 +13873,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -13533,7 +13897,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'action' and coalesce(v_dir, 'asc') = 'asc' then
@@ -13557,7 +13921,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."action" >= (v_after ->> 0)::text and ((x."action" > (v_after ->> 0)::text) or (x."action" = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by x."action" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'action' and coalesce(v_dir, 'asc') = 'desc' then
@@ -13581,7 +13945,7 @@ begin
         else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."action", x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."action" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;

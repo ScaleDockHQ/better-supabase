@@ -2,7 +2,7 @@
 -- better-supabase module: vector-search
 -- @bsb-block vector-search@1 managed
 -- @bsb-hash sha256:dfb5926803fb3f01f1bdab4e2af760dea49ad3570d13abc9984b7682fe2d755a
--- search_<table>(query, k) for each table in vectorSearch: the k nearest rows the caller can read, with pgvector iterative index scans so RLS filters still return k rows.
+-- search_<table>(query, k) for each table in vectorSearch: the k nearest rows the caller can read, with pgvector iterative index scans so RLS filters still return k rows. search_<table>_scores returns each row's rank, and its score only to the service role.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -33,7 +33,7 @@ on conflict (name) do update
 -- better-supabase module: vector-search
 -- @bsb-block vector-search@1 managed
 -- @bsb-hash sha256:dfb5926803fb3f01f1bdab4e2af760dea49ad3570d13abc9984b7682fe2d755a
--- search_<table>(query, k) for each table in vectorSearch: the k nearest rows the caller can read, with pgvector iterative index scans so RLS filters still return k rows.
+-- search_<table>(query, k) for each table in vectorSearch: the k nearest rows the caller can read, with pgvector iterative index scans so RLS filters still return k rows. search_<table>_scores returns each row's rank, and its score only to the service role.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -64,7 +64,7 @@ on conflict (name) do update
 -- better-supabase module: vector-search
 -- @bsb-block vector-search@1 managed
 -- @bsb-hash sha256:dfb5926803fb3f01f1bdab4e2af760dea49ad3570d13abc9984b7682fe2d755a
--- search_<table>(query, k) for each table in vectorSearch: the k nearest rows the caller can read, with pgvector iterative index scans so RLS filters still return k rows.
+-- search_<table>(query, k) for each table in vectorSearch: the k nearest rows the caller can read, with pgvector iterative index scans so RLS filters still return k rows. search_<table>_scores returns each row's rank, and its score only to the service role.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -95,7 +95,7 @@ on conflict (name) do update
 -- better-supabase module: vector-search
 -- @bsb-block vector-search@1 managed
 -- @bsb-hash sha256:dfb5926803fb3f01f1bdab4e2af760dea49ad3570d13abc9984b7682fe2d755a
--- search_<table>(query, k) for each table in vectorSearch: the k nearest rows the caller can read, with pgvector iterative index scans so RLS filters still return k rows.
+-- search_<table>(query, k) for each table in vectorSearch: the k nearest rows the caller can read, with pgvector iterative index scans so RLS filters still return k rows. search_<table>_scores returns each row's rank, and its score only to the service role.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 

@@ -136,12 +136,15 @@ export interface StateMachine<S extends string = string> {
   /** The record's status, progress, flags, pause and pinned version. */
   state(subject: RecordRef<S>): AsyncResult<StatusState>;
   /**
-   * Status changes, newest first; page with the last `createdAt` as `cursor`.
-   * Default 50, at most 500.
+   * Status changes, newest first; page with the last change's `createdAt` as
+   * `cursor` and its `id` as `cursorId`, so changes made at the same time are
+   * neither skipped nor repeated. Default 50, at most 500.
    */
   history(input: {
     subject: RecordRef<S>;
-    page?: CursorPageOptions<Temporal.Instant> | undefined;
+    page?:
+      | (CursorPageOptions<Temporal.Instant> & { readonly cursorId?: string })
+      | undefined;
   }): AsyncResult<readonly StatusChange[]>;
   /**
    * The stages timeline in display order; empty for a machine without `stages:
@@ -259,6 +262,7 @@ export function createStateMachine<S extends string = string>(
           subject_type: subject.type,
           subject_id: subject.id,
           before: instantArg(pageOf(page).cursor),
+          before_id: page?.cursorId,
           max_rows: page?.limit,
         },
         (value) => recordsOf(value, "list_status_history").map(changeOf),

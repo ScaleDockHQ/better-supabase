@@ -83,5 +83,5 @@ export const sessionsSqlOptions: BlockOptionsSchema<SessionsSqlOptions> =
     bootstrap: option.unknown<NonNullable<SessionsSqlOptions["bootstrap"]>>(),
     exclude: option.strings({ default: [] }),
     hook: option.unknown<NonNullable<SessionsSqlOptions["hook"]>>(),
-    policies: option.boolean({ default: false }),
+    policies: option.boolean({ default: true }),
   });

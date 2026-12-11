@@ -41,7 +41,7 @@ describe("signing-keys block", () => {
     await signer.signJwt({ sub: "u2", exp: exp + 60 }).orThrow();
     const jwks = jwksOf(await keys.jwks({ owner: OWNER }).orThrow());
     const verified = await verifyCompact(token, jwks);
-    expect(verified.header).toMatchObject({ alg: "EdDSA", typ: "JWT" });
+    expect(verified.header).toMatchObject({ alg: "Ed25519", typ: "JWT" });
     expect(verified.payload).toMatchObject({ sub: "u1" });
     const notes = t.calls.filter(([fn]) => fn === "note_signing_key_exp");
     expect(notes).toHaveLength(1);
@@ -146,6 +146,23 @@ describe("signing-keys block", () => {
     expect(await keys.remove(OWNER).orThrow()).toBe(0);
   });
 
+  it("revokes a key: it leaves the JWKS at once and the signer makes a new one", async () => {
+    const t = store();
+    const keys = createSigningKeys({ transport: t });
+    const signer = keys.signer({ owner: OWNER, create: "Ed25519" });
+    const first = await signer.sign(new Uint8Array([1])).orThrow();
+
+    expect(await keys.revoke(first.kid).orThrow()).toBe(true);
+    expect(await keys.revoke(first.kid).orThrow()).toBe(false);
+    expect(
+      (await keys.jwks({ owner: OWNER }).orThrow()).keys.map((key) => key.kid),
+    ).toEqual([]);
+
+    const next = await signer.sign(new Uint8Array([2])).orThrow();
+    expect(next.kid).not.toBe(first.kid);
+    expect(t.calls.some(([fn]) => fn === "revoke_signing_key")).toBe(true);
+  });
+
   it("rotates an owner without a key to Ed25519, and to the type it is given", async () => {
     const keys = createSigningKeys({ transport: store() });
     expect((await keys.rotate({ owner: OWNER }).orThrow()).alg).toBe("Ed25519");
@@ -243,7 +260,7 @@ describe("signing-keys with a key provider", () => {
       new TextDecoder().decode(fromBase64(token.split(".")[0] ?? "")),
     ).toBe(
       JSON.stringify({
-        alg: "EdDSA",
+        alg: "Ed25519",
         kid: t.rows[0]!.kid,
         typ: "JWT",
         cty: "x",

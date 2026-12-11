@@ -1,8 +1,11 @@
 import type { BlockSqlContext } from "../context.ts";
 import type { ImportTargetContribution } from "../contributions.ts";
+import type { BlockSqlUpgrade } from "../module-types.ts";
 
+import { CURRENCY_PATTERN, matches, whenColumn } from "../codes.ts";
+import { minorUnitsOf } from "../money-sql.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { fail, serviceGrant } from "../shared.ts";
+import { ensureCheck, fail, serviceGrant } from "../shared.ts";
 import { lockModuleTable } from "./over-app.ts";
 
 const plain = (qualified: string): string => qualified.replaceAll('"', "");
@@ -17,7 +20,7 @@ export const ORGANIZATION_PROFILE_TABLES = {
       tenant: "tenant_id",
       vatId: "vat_id",
       registrationId: "registration_id",
-      defaultRate: "default_rate",
+      defaultRateMinor: "default_rate_minor",
       currency: "currency",
       updatedAt: "updated_at",
     },
@@ -56,10 +59,15 @@ create table if not exists ${profile} (
   ${p("tenant")} ${ctx.idType} primary key,
   ${p("vatId")} text,
   ${p("registrationId")} text,
-  ${p("defaultRate")} numeric,
+  ${p("defaultRateMinor")} bigint,
   ${p("currency")} text,
   ${p("updatedAt")} timestamptz not null default now()
-);
+);${
+    ctx.owns("profiles")
+      ? `\n${ensureCheck(profile, `bsb_${ctx.tableName("profiles").name}_currency`, matches(p("currency"), CURRENCY_PATTERN))}
+${ensureCheck(profile, `bsb_${ctx.tableName("profiles").name}_rate_currency`, `${p("defaultRateMinor")} is null or ${p("currency")} is not null`)}`
+      : ""
+  }
 ${lockModuleTable(ctx, "profiles", { read: true })}
 ${renderPolicy(
   makePolicy({
@@ -98,7 +106,9 @@ ${renderPolicy(
 )}
 
 -- The organization's VAT, registration, default rate, currency and payment
--- accounts. An IBAN matches on a repeat import. A missing value leaves the
+-- accounts. defaultRate is money as JSON, { amount, currency }: the amount in
+-- minor units as text and an ISO 4217 code, which becomes the profile's
+-- currency. An IBAN matches on a repeat import. A missing value leaves the
 -- stored one, and the stored primary account stays unless an account says
 -- isPrimary. A VAT number that is only a country prefix is skipped.
 create or replace function ${fn("import_organization_profile")}(run uuid, item jsonb, subject_id text)
@@ -111,6 +121,9 @@ declare
   v_data jsonb := import_organization_profile.item -> 'data';
   v_tenant ${ctx.idType} := (import_organization_profile.item ->> 'tenant')::${ctx.idType};
   v_vat text := nullif(upper(btrim(v_data ->> 'vatId')), '');
+  v_rate jsonb := nullif(v_data -> 'defaultRate', 'null'::jsonb);
+  v_rate_minor bigint;
+  v_currency text := nullif(upper(btrim(v_data ->> 'currency')), '');
   v_warnings jsonb := '[]'::jsonb;
   v_account jsonb;
   v_iban text;
@@ -120,6 +133,26 @@ declare
 begin
   if jsonb_typeof(v_data) is distinct from 'object' then
     ${fail("IMPORT_ITEM_INVALID", "an organization profile needs data", "22023")}
+  end if;
+  if v_rate is not null then
+    if jsonb_typeof(v_rate) <> 'object' or coalesce(v_rate ->> 'amount', '') !~ '^-?[0-9]{1,18}$'
+      or coalesce(v_rate ->> 'currency', '') !~ ${CURRENCY_PATTERN} then
+      ${fail("IMPORT_ITEM_INVALID", "defaultRate is { amount, currency }: minor units as text and an ISO 4217 code", "22023")}
+    end if;
+    if v_currency is not null and v_currency <> v_rate ->> 'currency' then
+      ${fail("IMPORT_ITEM_INVALID", "defaultRate is in another currency than currency", "22023")}
+    end if;
+    v_rate_minor := (v_rate ->> 'amount')::bigint;
+    v_currency := v_rate ->> 'currency';
+  end if;
+  if v_currency is not null and v_currency !~ ${CURRENCY_PATTERN} then
+    ${fail("IMPORT_ITEM_INVALID", "currency is an ISO 4217 code", "22023")}
+  end if;
+  if v_rate_minor is null and v_currency is not null and exists (
+    select 1 from ${profile} x
+    where x.${p("tenant")} = v_tenant and x.${p("defaultRateMinor")} is not null and x.${p("currency")} is distinct from v_currency
+  ) then
+    ${fail("IMPORT_ITEM_INVALID", "the currency changes only together with defaultRate", "22023")}
   end if;
   if v_vat ~ '^[A-Z]{2}$' then
     v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_VAT_PREFIX', 'message', 'a VAT number that is only a country prefix was skipped'));
@@ -131,16 +164,16 @@ begin
     where x.${p("tenant")} = v_tenant
       and (v_vat is null or x.${p("vatId")} is not distinct from v_vat)
       and (v_data ->> 'registrationId' is null or x.${p("registrationId")} is not distinct from nullif(btrim(v_data ->> 'registrationId'), ''))
-      and (v_data ->> 'defaultRate' is null or x.${p("defaultRate")} is not distinct from (v_data ->> 'defaultRate')::numeric)
-      and (v_data ->> 'currency' is null or x.${p("currency")} is not distinct from nullif(btrim(v_data ->> 'currency'), ''))
+      and (v_rate_minor is null or x.${p("defaultRateMinor")} is not distinct from v_rate_minor)
+      and (v_currency is null or x.${p("currency")} is not distinct from v_currency)
   ) then
     v_updated := (select x.${p("updatedAt")} from ${profile} x where x.${p("tenant")} = v_tenant);
   else
     update ${profile} x set
       ${p("vatId")} = coalesce(v_vat, x.${p("vatId")}),
       ${p("registrationId")} = coalesce(nullif(btrim(v_data ->> 'registrationId'), ''), x.${p("registrationId")}),
-      ${p("defaultRate")} = coalesce((v_data ->> 'defaultRate')::numeric, x.${p("defaultRate")}),
-      ${p("currency")} = coalesce(nullif(btrim(v_data ->> 'currency'), ''), x.${p("currency")}),
+      ${p("defaultRateMinor")} = coalesce(v_rate_minor, x.${p("defaultRateMinor")}),
+      ${p("currency")} = coalesce(v_currency, x.${p("currency")}),
       ${p("updatedAt")} = now()
     where x.${p("tenant")} = v_tenant
     returning x.${p("updatedAt")} into v_updated;
@@ -192,6 +225,38 @@ ${serviceGrant(`${fn("organization_profile_updated_at")}(text)`)}
 `;
 }
 
+/**
+ * Organizations version 1 to 2: the profile's `default_rate numeric` becomes
+ * `default_rate_minor bigint` in the minor units of the profile's currency, and
+ * the currency is an upper case ISO 4217 code. A currency that is still not a
+ * code after upper-casing is cleared, and a rate without a known currency is
+ * cleared with it, since its minor units are unknown.
+ */
+function organizationProfileUpgrade(ctx: BlockSqlContext): string {
+  if (
+    ctx.mode === "custom" ||
+    !ctx.hasTable("profiles") ||
+    !ctx.owns("profiles")
+  ) {
+    return "";
+  }
+
+  const profile = ctx.table("profiles");
+  const currency = ctx.col("profiles", "currency");
+  const minor = ctx.col("profiles", "defaultRateMinor");
+
+  return `update ${profile} set ${currency} = upper(btrim(${currency})) where ${currency} <> upper(btrim(${currency}));
+update ${profile} set ${currency} = null where ${currency} !~ ${CURRENCY_PATTERN};
+${whenColumn(
+  ctx,
+  "profiles",
+  "default_rate",
+  `alter table ${profile} add column if not exists ${minor} bigint;
+update ${profile} set ${minor} = round(default_rate * power(10::numeric, ${minorUnitsOf(currency)}))::bigint where default_rate is not null;
+alter table ${profile} drop column default_rate;`,
+)}`;
+}
+
 /** The organization profile import target. */
 export function organizationProfileTargets(
   own: BlockSqlContext,
@@ -209,3 +274,11 @@ export function organizationProfileTargets(
     },
   ];
 }
+
+/** Version 1 to 2 of organizations: the profile rate in minor units. */
+export const ORGANIZATION_PROFILE_RATE_UPGRADE: BlockSqlUpgrade = {
+  from: 1,
+  description:
+    "organization_profiles.default_rate numeric becomes default_rate_minor bigint in the minor units of the profile's currency, which is checked as an upper case ISO 4217 code. The step upper-cases stored currencies, clears the ones that are still not a code, and converts each stored rate with its currency's minor units; a rate without a known currency is cleared. The import takes defaultRate as money JSON, { amount, currency }.",
+  sql: organizationProfileUpgrade,
+};

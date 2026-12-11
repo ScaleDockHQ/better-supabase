@@ -8,6 +8,7 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { codeStep, columnCheck, lowerCheck } from "../codes.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { lockTable, schemaPreamble } from "../shared.ts";
 import { mailSyncFunctions } from "./mail-sync-functions.ts";
@@ -349,7 +350,7 @@ create table if not exists ${t("threads")} (
   ${h("lastMessageAt")} timestamptz,${line("threads", "messageCount", (c) => `${c} integer not null default 0,`)}${line("threads", "activity", (c) => `${c} uuid${activity},`)}${line("threads", "createdAt", (c) => `${c} timestamptz not null default now(),`)}${line("threads", "updatedAt", (c) => `${c} timestamptz not null default now(),`)}
   unique (${h("account")}, ${h("externalId")})
 );${unique("threads", "external", `${h("account")}, ${h("externalId")}`)}
-create index if not exists ${ctx.naming.rename("mail_threads_tenant_recent_idx")} on ${t("threads")} (${h("tenant")}, ${h("lastMessageAt")} desc);
+create index if not exists ${ctx.naming.rename("mail_threads_tenant_recent_idx")} on ${t("threads")} (${h("tenant")}, ${h("lastMessageAt")} desc, ${h("id")} desc);
 ${ctx.has("threads", "activity") ? `create index if not exists ${ctx.naming.rename("mail_threads_activity_idx")} on ${t("threads")} (${h("activity")}) where ${h("activity")} is not null;\n` : ""}${lockTable(t("threads"), { read: true })}
 create table if not exists ${t("messages")} (
   ${m("id")} uuid primary key default gen_random_uuid(),
@@ -439,7 +440,37 @@ function build(ctx: BlockSqlContext): string {
   return `${schemaPreamble(ctx)}
 -- Gmail, Outlook and other mailboxes synced per member: threads and messages
 -- linked to the people and companies they involve, logged as activities.
-${tables(ctx, n)}${mailSyncFunctions(ctx, n)}`;
+${tables(ctx, n)}${addressChecks(ctx)}
+${mailSyncFunctions(ctx, n)}`;
+}
+
+/** `column` (a `text[]` of addresses) holds only lower-case addresses. */
+const lowerList = (column: string): string =>
+  `${column}::text = lower(${column}::text)`;
+
+/** `column` (a `text[]`) with each address in lower case, in order. */
+const lowerEach = (column: string): string =>
+  `array(select lower(x.address) from unnest(${column}) with ordinality as x (address, at) order by x.at)`;
+
+/** The message address columns and their checks, kept in lower case. */
+const ADDRESS_COLUMNS = [
+  [
+    "fromAddress",
+    "bsb_mail_sync_from_lower",
+    lowerCheck,
+    (c: string) => `lower(${c})`,
+  ],
+  ["to", "bsb_mail_sync_to_lower", lowerList, lowerEach],
+  ["cc", "bsb_mail_sync_cc_lower", lowerList, lowerEach],
+] as const;
+
+function addressChecks(ctx: BlockSqlContext): string {
+  return ADDRESS_COLUMNS.map(([column, name, check]) =>
+    columnCheck(ctx, "messages", column, name, check),
+  )
+    .filter((sql) => sql !== "")
+    .map((sql) => `\n${sql}`)
+    .join("");
 }
 
 function contract(): readonly BlockSqlContractFunction[] {
@@ -481,12 +512,12 @@ function contract(): readonly BlockSqlContractFunction[] {
     },
     {
       name: "mail_threads_of",
-      args: ["text", "text", "timestamptz", "integer"],
+      args: ["text", "text", "timestamptz", "integer", "uuid"],
       returns: "jsonb",
     },
     {
       name: "list_mail_threads",
-      args: ["{id}", "uuid", "timestamptz", "integer"],
+      args: ["{id}", "uuid", "timestamptz", "integer", "uuid"],
       returns: "jsonb",
     },
     { name: "page_mail_threads", args: ["{id}", "jsonb"], returns: "jsonb" },
@@ -515,7 +546,27 @@ export const MAIL_SYNC: BlockSqlDefinition = {
   integrates: ["outbox", "audit", "contacts", "activities", "data-lifecycle"],
   target: "schema",
   modes: ["managed"],
-  version: 2,
+  version: 3,
+  upgrades: [
+    {
+      from: 2,
+      description:
+        "Lowercases the stored from, to and cc addresses of mail messages, then checks them",
+      sql: (ctx) =>
+        ADDRESS_COLUMNS.map(([column, name, check, normalize]) =>
+          codeStep(ctx, {
+            table: "messages",
+            column,
+            name,
+            nullable: true,
+            normalize,
+            check,
+          }),
+        )
+          .filter((sql) => sql !== "")
+          .join("\n"),
+    },
+  ],
   names: NAMES,
   contract,
   build,

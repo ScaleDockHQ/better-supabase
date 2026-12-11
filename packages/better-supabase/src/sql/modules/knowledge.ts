@@ -2,7 +2,6 @@ import type { BlockSqlContext, BlockSqlNames } from "../context.ts";
 import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
-import { httpPostCall, PG_NET_DEFAULT_TIMEOUT_MS } from "../http-post-call.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   raise,
@@ -24,6 +23,7 @@ import {
   collectionSearched,
   knowledgeCollectionsSql,
 } from "./knowledge-collections.ts";
+import { autoEmbedSql } from "./knowledge-embed.ts";
 import { knowledgeDocumentPage } from "./knowledge-pages.ts";
 import { asText } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
@@ -91,7 +91,6 @@ const NAMES: BlockSqlNames = {
         "metadata",
         "error",
         "chunkCount",
-        "model",
         "collection",
         "subjectType",
         "subjectId",
@@ -812,9 +811,13 @@ ${userGrant(`${fn("delete_knowledge_document")}(uuid)`)}
 -- chunk_id, organization_id, content, metadata, title, score}; chunk_id is
 -- ${chunkIds(ctx) ? "the chunk's uuid" : "the document id and idx joined by '#'"}, and organization_id is null for a
 -- system document. The custom plan setting lets the planner fold the null
--- collections parameter, so the collection filter can use its index.
+-- collections parameter, so the collection filter can use its index. A
+-- query embedding needs the model that made it: only chunks of documents
+-- embedded by that model are compared, since vectors of two models live in
+-- different spaces.
 drop function if exists ${fn("knowledge_search")}(${id}, ${embedding.type}, text, jsonb, integer, jsonb);
 drop function if exists ${fn("knowledge_search")}(${id}, ${embedding.type}, text, jsonb, integer, jsonb, uuid[]);
+drop function if exists ${fn("knowledge_search")}(${id}, ${embedding.type}, text, jsonb, integer, jsonb, uuid[], boolean);
 create or replace function ${fn("knowledge_search")}(
   tenant ${id},
   query_embedding ${embedding.type} default null,
@@ -823,7 +826,8 @@ create or replace function ${fn("knowledge_search")}(
   k integer default 8,
   filter jsonb default null,
   collections uuid[] default null,
-  priority_order boolean default true
+  priority_order boolean default true,
+  model text default null
 )
 returns jsonb
 language plpgsql
@@ -838,9 +842,12 @@ declare
   v_scopes jsonb := case when jsonb_typeof(knowledge_search.scopes) = 'object' then knowledge_search.scopes -> 'items' else knowledge_search.scopes end;
   v_rows jsonb;
 begin
+  if knowledge_search.query_embedding is not null and knowledge_search.model is null then
+    ${raise("a query embedding needs the model that made it", "22023", "KNOWLEDGE_MODEL_REQUIRED")}
+  end if;
   perform set_config('hnsw.iterative_scan', 'relaxed_order', true);
   with docs as materialized (
-    select x.${d.id} as id, x.${d.tenant} as doc_tenant, x.${d.title} as title, ${collected ? collectionPriority(ctx, `x.${d.collection}`) : "0"} as priority from ${documents} x
+    select x.${d.id} as id, x.${d.tenant} as doc_tenant, x.${d.title} as title, x.${d.model} as model, ${collected ? collectionPriority(ctx, `x.${d.collection}`) : "0"} as priority from ${documents} x
     where (x.${d.tenant} = knowledge_search.tenant or x.${d.tenant} is null)${
       collected
         ? `
@@ -866,7 +873,7 @@ begin
     select t.${c.document} as document_id, t.${c.index} as idx, t.${c.embedding} ${embedding.distance} knowledge_search.query_embedding as distance
     from ${chunks} t
     where knowledge_search.query_embedding is not null and t.${c.embedding} is not null
-      and t.${c.document} in (select docs.id from docs)
+      and t.${c.document} in (select docs.id from docs where docs.model = knowledge_search.model)
     order by t.${c.embedding} ${embedding.distance} knowledge_search.query_embedding
     limit v_candidates
   ),
@@ -904,7 +911,7 @@ begin
   return v_rows;
 end;
 $$;
-${userGrant(`${fn("knowledge_search")}(${id}, ${embedding.type}, text, jsonb, integer, jsonb, uuid[], boolean)`)}
+${userGrant(`${fn("knowledge_search")}(${id}, ${embedding.type}, text, jsonb, integer, jsonb, uuid[], boolean, text)`)}
 
 -- The chunks of a document still waiting for an embedding, for the worker,
 -- with the md5 of each content it passes back to set_knowledge_embeddings.
@@ -928,7 +935,10 @@ ${serviceGrant(`${fn("pending_knowledge_chunks")}(uuid, integer)`)}
 -- Stores embeddings ([{"idx", "hash", "embedding"}], or {"items": list}) and marks the
 -- document ready once no chunk is missing one. Returns how many chunks still wait.
 -- hash is the md5 of the content that was embedded: a chunk rewritten since
--- then keeps waiting instead of taking a vector of its old text.
+-- then keeps waiting instead of taking a vector of its old text. Every
+-- embedding is pinned to a model: the call names it unless the document
+-- already has one, and a document keeps one model, so another model is
+-- refused while chunks still hold vectors of the first (reembed clears them).
 create or replace function ${fn("set_knowledge_embeddings")}(document_id uuid, embeddings jsonb, model text default null)
 returns integer
 language plpgsql
@@ -937,8 +947,17 @@ set search_path = ''
 as $$
 declare
   v_remaining integer;
+  v_model text;
   v_items jsonb := case when jsonb_typeof(set_knowledge_embeddings.embeddings) = 'object' then set_knowledge_embeddings.embeddings -> 'items' else set_knowledge_embeddings.embeddings end;
 begin
+  select x.${d.model} into v_model from ${documents} x where x.${d.id} = set_knowledge_embeddings.document_id for update;
+  if coalesce(set_knowledge_embeddings.model, v_model) is null then
+    ${raise("embeddings need the model that made them", "22023", "KNOWLEDGE_MODEL_REQUIRED")}
+  end if;
+  if set_knowledge_embeddings.model is distinct from v_model and set_knowledge_embeddings.model is not null and v_model is not null
+    and exists (select 1 from ${chunks} t where t.${c.document} = set_knowledge_embeddings.document_id and t.${c.embedding} is not null) then
+    ${raise("document % is embedded by %, not %", "22023", "KNOWLEDGE_MODEL_MISMATCH", "set_knowledge_embeddings.document_id", "v_model", "set_knowledge_embeddings.model")}
+  end if;
   update ${chunks} t set
     ${c.embedding} = (e.value ->> 'embedding')::${embedding.column}${chunk("hash") ? `,\n    ${c.hash} = e.value ->> 'hash'` : ""}
   from jsonb_array_elements(coalesce(v_items, '[]')) e
@@ -947,7 +966,8 @@ begin
   select count(*)::integer into v_remaining from ${chunks} t
   where t.${c.document} = set_knowledge_embeddings.document_id and t.${c.embedding} is null;
   update ${documents} x set
-    ${d.status} = ${status(`case when v_remaining = 0 then 'ready' else ${asText(ctx, "documents", `x.${d.status}`)} end`)},${doc("model") ? `\n    ${d.model} = coalesce(set_knowledge_embeddings.model, x.${d.model}),` : ""}
+    ${d.status} = ${status(`case when v_remaining = 0 then 'ready' else ${asText(ctx, "documents", `x.${d.status}`)} end`)},
+    ${d.model} = coalesce(set_knowledge_embeddings.model, x.${d.model}),
     ${d.updatedAt} = now()
   where x.${d.id} = set_knowledge_embeddings.document_id;
   return v_remaining;
@@ -1049,81 +1069,6 @@ $$;
 ${serviceGrant(`${fn("reembed_knowledge")}(${id}, text)`)}${autoEmbedSql(ctx)}`;
 }
 
-/**
- * `blocks.knowledge.options.autoEmbed` (ADR 0229): a pg_cron job that sends the
- * pending chunks of waiting documents to an embedding worker through pg_net.
- * Each chunk is one job with the id `<document id>:<chunk index>` and no queue
- * message (`msgId` 0). The worker stores them with `set_knowledge_embeddings`,
- * which is idempotent (it checks each chunk's hash), so a batch sent twice does
- * no harm. The worker URL and token come from the Vault secrets
- * `embedding_worker_url` and `embedding_worker_token`.
- */
-function autoEmbedSql(ctx: BlockSqlContext): string {
-  if (!ctx.flag("autoEmbed", false)) {
-    return "";
-  }
-
-  const fn = (name: string): string => ctx.fn(name);
-
-  return `
--- Sends the pending documents to the embedding worker (options.autoEmbed).
-create extension if not exists pg_net;
-
-create or replace function ${fn("process_knowledge_embeddings")}(batch integer default 5) returns void
-language plpgsql security definer set search_path = '' as $$
-declare
-  v_url text;
-  v_token text;
-  v_jobs jsonb;
-begin
-  select decrypted_secret into v_url from vault.decrypted_secrets where name = 'embedding_worker_url';
-  select decrypted_secret into v_token from vault.decrypted_secrets where name = 'embedding_worker_token';
-
-  -- While pg_net holds more than 10 seconds of requests it sends nothing; the
-  -- chunks stay pending for the next run.
-  if v_url is null or v_token is null or better_supabase.http_capacity(10) < 1 then
-    return;
-  end if;
-
-  select coalesce(jsonb_agg(jsonb_build_object(
-    'msgId', 0,
-    'readCount', 0,
-    'id', (d.value #>> '{}') || ':' || (c.value ->> 'idx'),
-    'content', c.value ->> 'content',
-    'hash', c.value ->> 'hash'
-  )), '[]'::jsonb) into v_jobs
-  from jsonb_array_elements(${fn("pending_knowledge_documents")}(process_knowledge_embeddings.batch)) d
-  cross join lateral jsonb_array_elements(${fn("pending_knowledge_chunks")}((d.value #>> '{}')::uuid)) c;
-
-  if jsonb_array_length(v_jobs) = 0 then
-    return;
-  end if;
-
-  perform ${httpPostCall({
-    url: "v_url",
-    body: "jsonb_build_object('queue', 'knowledge', 'table', 'knowledge', 'jobs', v_jobs)",
-    headers:
-      "jsonb_build_object('content-type', 'application/json', 'authorization', 'Bearer ' || v_token)",
-    timeoutMs: PG_NET_DEFAULT_TIMEOUT_MS,
-    source: "knowledge.process_knowledge_embeddings",
-    maxWaitSeconds: 10,
-    skipOnReject: true,
-  })};
-end;
-$$;
-
-revoke all on function ${fn("process_knowledge_embeddings")}(integer) from public, anon, authenticated;
-
-do $bsb$
-begin
-  if pg_catalog.to_regprocedure('cron.schedule(text, text, text)') is not null then
-    perform cron.schedule('knowledge_embeddings', '10 seconds', ${sqlString(`select ${fn("process_knowledge_embeddings")}()`)});
-  end if;
-end;
-$bsb$;
-`;
-}
-
 export const KNOWLEDGE: BlockSqlDefinition = {
   name: "knowledge",
   scopes: ["tenant"],
@@ -1133,7 +1078,35 @@ export const KNOWLEDGE: BlockSqlDefinition = {
   requires: ["memberships", "permissions", "vector-search"],
   integrates: ["ai-chat", "ai-files", "drive", "queue", "subjects", "teams"],
   target: "schema",
-  version: 7,
+  version: 8,
   names: NAMES,
+  upgrades: [
+    {
+      from: 7,
+      description:
+        "Embeddings are pinned to their model. knowledge_search takes a model argument and compares a query embedding only with chunks of documents that model embedded; a query embedding without a model fails with KNOWLEDGE_MODEL_REQUIRED. set_knowledge_embeddings refuses embeddings without a model and a second model on a document that still holds vectors of the first (KNOWLEDGE_MODEL_MISMATCH). knowledge_documents.embedding_model is no longer optional. Documents whose chunks have embeddings but no model are set back to pending with their embeddings cleared, so the next drain or embed job embeds them again with a model.",
+      sql: (ctx) => {
+        const documents = ctx.table("documents");
+        const chunks = ctx.table("chunks");
+        const id = ctx.col("documents", "id");
+        const model = ctx.col("documents", "model");
+        const status = ctx.col("documents", "status");
+        const updatedAt = ctx.col("documents", "updatedAt");
+        const document = ctx.col("chunks", "document");
+        const embedding = ctx.col("chunks", "embedding");
+
+        const hash = ctx.has("chunks", "hash")
+          ? `, ${ctx.col("chunks", "hash")} = null`
+          : "";
+
+        return `with unpinned as (
+  update ${documents} x set ${status} = 'pending', ${updatedAt} = now()
+  where x.${model} is null and exists (select 1 from ${chunks} p where p.${document} = x.${id} and p.${embedding} is not null)
+  returning x.${id} as id
+)
+update ${chunks} t set ${embedding} = null${hash} from unpinned u where t.${document} = u.id;`;
+      },
+    },
+  ],
   build,
 };

@@ -50,13 +50,25 @@ export interface MailDraft {
   readonly subject: string;
   readonly text?: string;
   readonly html?: string;
+  /**
+   * More header fields, such as `List-Unsubscribe` and `List-Unsubscribe-Post`
+   * from `mailHeaders`. The fields the message builds itself (`From`, `To`,
+   * `Subject`, `Date`, `Message-ID`, the reply and MIME fields) are refused.
+   */
+  readonly headers?: Readonly<Record<string, string>>;
 }
 
 /** The message a reply answers, in the provider's ids. */
 export interface MailReplyTarget {
   readonly threadId: string;
   readonly externalId: string;
+  /** The parent's `Message-ID`, which becomes `In-Reply-To`. */
   readonly messageId?: string;
+  /**
+   * The parent's own `References`, oldest first. The reply's `References` is
+   * these followed by `messageId` (RFC 5322 section 3.6.4).
+   */
+  readonly references?: readonly string[];
 }
 
 /** What a provider returns for a sent message. */
@@ -167,6 +179,13 @@ interface Http {
     body: unknown,
     signal?: AbortSignal,
   ) => AsyncResult<Json>;
+  /** Posts `body` as it is, with its own content type. */
+  readonly postText: (
+    path: string,
+    body: string,
+    contentType: string,
+    signal?: AbortSignal,
+  ) => AsyncResult<Json>;
 }
 
 function http(
@@ -182,6 +201,7 @@ function http(
     path: string,
     init: RequestInit,
     signal: AbortSignal | undefined,
+    contentType = "application/json",
   ): AsyncResult<Json> =>
     AsyncResult.from(async () => {
       const response = await run(
@@ -192,9 +212,7 @@ function http(
             accept: "application/json",
             ...headers,
             ...token.headers,
-            ...(init.body === undefined
-              ? {}
-              : { "content-type": "application/json" }),
+            ...(init.body === undefined ? {} : { "content-type": contentType }),
           },
           ...(signal === undefined ? {} : { signal }),
         },
@@ -213,6 +231,8 @@ function http(
     get: (path, signal) => call(path, { method: "GET" }, signal),
     post: (path, body, signal) =>
       call(path, { method: "POST", body: JSON.stringify(body) }, signal),
+    postText: (path, body, contentType, signal) =>
+      call(path, { method: "POST", body }, signal, contentType),
   };
 }
 
@@ -293,55 +313,239 @@ function fromBase64Url(value: string): string {
 const headerValue = (value: string): string =>
   value.replaceAll(/[\r\n]+/g, " ");
 
-/** RFC 2047 for a header with non-ASCII text. */
-function encodedWord(value: string): string {
+/**
+ * The most UTF-8 octets one encoded-word carries: 45 octets are 60 base64
+ * characters.
+ */
+const WORD_OCTETS = 45;
+
+/**
+ * RFC 2047 encoded-words for non-ASCII text, each at most 75 characters and
+ * holding whole characters (RFC 2047 sections 2 and 5), separated by spaces
+ * that a reader drops between two encoded-words. Printable ASCII stays as it
+ * is.
+ */
+export function encodedWords(value: string): string {
   const clean = headerValue(value);
 
-  return /^[\u0020-\u007E]*$/.test(clean)
-    ? clean
-    : `=?UTF-8?B?${base64(encoder.encode(clean))}?=`;
+  if (/^[\u0020-\u007E]*$/.test(clean)) {
+    return clean;
+  }
+
+  const words: string[] = [];
+  let chunk: number[] = [];
+
+  for (const char of clean) {
+    const bytes = encoder.encode(char);
+
+    if (chunk.length + bytes.length > WORD_OCTETS) {
+      words.push(`=?UTF-8?B?${base64(Uint8Array.from(chunk))}?=`);
+      chunk = [];
+    }
+
+    chunk.push(...bytes);
+  }
+
+  if (chunk.length > 0) {
+    words.push(`=?UTF-8?B?${base64(Uint8Array.from(chunk))}?=`);
+  }
+
+  return words.join(" ");
 }
 
+/** Words of atext and spaces: a display-name that needs no quotes. */
+const ATOMS =
+  /^[A-Za-z0-9!#$%&'*+\-/=?^_`{|}~]+(?: [A-Za-z0-9!#$%&'*+\-/=?^_`{|}~]+)*$/;
+
+/**
+ * A display-name as an RFC 5322 phrase: atoms as they are, printable ASCII with
+ * specials (section 3.2.3) as a quoted-string, anything else as encoded-words.
+ */
+export function displayName(name: string): string {
+  const clean = headerValue(name).trim();
+
+  if (ATOMS.test(clean)) {
+    return clean;
+  }
+
+  if (/^[\u0020-\u007E]*$/.test(clean)) {
+    return `"${clean.replaceAll(/["\\]/g, (char) => `\\${char}`)}"`;
+  }
+
+  return encodedWords(clean);
+}
+
+/** A mailbox: the address alone, or a display-name and the angle address. */
 const formatAddress = (address: MailAddress): string =>
-  address.name === undefined
+  address.name === undefined || address.name.trim().length === 0
     ? headerValue(address.address)
-    : `${encodedWord(address.name)} <${headerValue(address.address)}>`;
+    : `${displayName(address.name)} <${headerValue(address.address)}>`;
+
+/** RFC 5322 section 2.1.1: lines SHOULD be at most 78 characters. */
+const LINE = 78;
+
+/**
+ * Folds a header field at its spaces so each line stays within 78 characters
+ * where a space allows it (RFC 5322 section 2.2.3). The fold puts CRLF before
+ * an existing space, so unfolding gives the field back.
+ */
+export function foldHeader(field: string): string {
+  const [first = "", ...rest] = field.split(" ");
+  const lines: string[] = [];
+  let line = first;
+
+  for (const word of rest) {
+    if (line.length + 1 + word.length > LINE && line.trim().length > 0) {
+      lines.push(line);
+      line = ` ${word}`;
+    } else {
+      line = `${line} ${word}`;
+    }
+  }
+
+  lines.push(line);
+
+  return lines.join("\r\n");
+}
+
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
+
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+const pad = (value: number): string => String(value).padStart(2, "0");
+
+/**
+ * An RFC 5322 section 3.3 date-time in UTC, such as `Thu, 10 Dec 2026 09:30:00
+ * +0000`.
+ */
+export function mailDate(instant: Temporal.Instant): string {
+  const at = instant.toZonedDateTimeISO("UTC");
+
+  return `${DAYS[at.dayOfWeek - 1] ?? "Mon"}, ${pad(at.day)} ${MONTHS[at.month - 1] ?? "Jan"} ${String(at.year)} ${pad(at.hour)}:${pad(at.minute)}:${pad(at.second)} +0000`;
+}
+
+/** A msg-id: `<id-left@id-right>` without spaces. */
+const MSG_ID = /^<[^<>\s@]+@[^<>\s@]+>$/;
+
+/**
+ * The `References` of a reply (RFC 5322 section 3.6.4): the parent's
+ * references, then the parent's own `Message-ID`, each once.
+ */
+export function referencesOf(reply: MailReplyTarget): readonly string[] {
+  const ids = [
+    ...(reply.references ?? []),
+    ...(reply.messageId === undefined ? [] : [reply.messageId]),
+  ]
+    .map((id) => id.trim())
+    .filter((id) => MSG_ID.test(id));
+
+  return [...new Set(ids)];
+}
+
+/** Header fields `buildMime` writes itself, which `MailDraft.headers` can't set. */
+const OWN_HEADERS = new Set([
+  "from",
+  "sender",
+  "to",
+  "cc",
+  "bcc",
+  "subject",
+  "date",
+  "message-id",
+  "in-reply-to",
+  "references",
+  "mime-version",
+  "content-type",
+  "content-transfer-encoding",
+]);
+
+/** An RFC 5322 field name: printable ASCII without the colon. */
+const FIELD_NAME = /^[!-9;-~]+$/;
+
+/**
+ * Why `headers` can't go on a message, or `undefined` when they can: a name
+ * that isn't a field name, or one of the fields the message builds itself.
+ */
+export function mailHeadersProblem(
+  headers: Readonly<Record<string, string>> | undefined,
+): string | undefined {
+  for (const name of Object.keys(headers ?? {})) {
+    if (!FIELD_NAME.test(name)) {
+      return `"${name}" is not a header field name`;
+    }
+
+    if (OWN_HEADERS.has(name.toLowerCase())) {
+      return `the ${name} header is set by the message itself`;
+    }
+  }
+
+  return undefined;
+}
 
 const wrap = (value: string): string =>
   (value.match(/.{1,76}/g) ?? []).join("\r\n");
 
 /**
  * The RFC 5322 message for a draft: a `multipart/alternative` with the text and
- * HTML parts, base64 encoded, and the reply headers when it answers one.
+ * HTML parts, base64 encoded, a `Date`, and the reply headers when it answers
+ * one. Display-names are quoted or encoded, non-ASCII text is split into
+ * encoded-words of at most 75 characters, and long fields are folded. Throws a
+ * `TypeError` for draft headers `mailHeadersProblem` refuses.
  */
 export function buildMime(input: {
   readonly from: MailAddress;
   readonly draft: MailDraft;
   readonly messageId: string;
   readonly reply?: MailReplyTarget;
+  /** The `Date` field. Default: now. */
+  readonly date?: Temporal.Instant;
 }): string {
   const { draft, from, reply } = input;
   const boundary = `bsb-${input.messageId.replaceAll(/[^A-Za-z0-9]/g, "")}`;
+  const problem = mailHeadersProblem(draft.headers);
+
+  if (problem !== undefined) {
+    throw new TypeError(problem);
+  }
 
   const join = (addresses: readonly MailAddress[] | undefined): string =>
     (addresses ?? []).map(formatAddress).join(", ");
 
+  const references = reply === undefined ? [] : referencesOf(reply);
+
+  const extra = Object.entries(draft.headers ?? {}).map(
+    ([name, value]) => `${name}: ${headerValue(value)}`,
+  );
+
   const headers = [
+    `Date: ${mailDate(input.date ?? temporal().Now.instant())}`,
     `From: ${formatAddress(from)}`,
     `To: ${join(draft.to)}`,
     ...((draft.cc ?? []).length > 0 ? [`Cc: ${join(draft.cc)}`] : []),
     ...((draft.bcc ?? []).length > 0 ? [`Bcc: ${join(draft.bcc)}`] : []),
-    `Subject: ${encodedWord(draft.subject)}`,
+    `Subject: ${encodedWords(draft.subject)}`,
     `Message-ID: ${headerValue(input.messageId)}`,
-    ...(reply?.messageId === undefined
+    ...(reply?.messageId === undefined || !MSG_ID.test(reply.messageId.trim())
       ? []
-      : [
-          `In-Reply-To: ${headerValue(reply.messageId)}`,
-          `References: ${headerValue(reply.messageId)}`,
-        ]),
+      : [`In-Reply-To: ${reply.messageId.trim()}`]),
+    ...(references.length === 0 ? [] : [`References: ${references.join(" ")}`]),
+    ...extra,
     "MIME-Version: 1.0",
     `Content-Type: multipart/alternative; boundary="${boundary}"`,
-  ];
+  ].map(foldHeader);
 
   const part = (type: string, body: string): string =>
     [
@@ -573,6 +777,13 @@ export function gmailMail(options: HttpMailOptions = {}): MailProvider {
     send: (input) => {
       const api = http("gmail", base, input.token, options);
       const messageId = newMessageId(input.from);
+      const problem = mailHeadersProblem(input.draft.headers);
+
+      if (problem !== undefined) {
+        return AsyncResult.err(
+          dbError("invalid_request", problem, { hint: "MAIL_HEADER_INVALID" }),
+        );
+      }
 
       const raw = base64Url(
         buildMime({
@@ -761,6 +972,13 @@ export function outlookMail(options: HttpMailOptions = {}): MailProvider {
       }),
     send: (input) => {
       const api = http("outlook", base, input.token, options);
+      const problem = mailHeadersProblem(input.draft.headers);
+
+      if (problem !== undefined) {
+        return AsyncResult.err(
+          dbError("invalid_request", problem, { hint: "MAIL_HEADER_INVALID" }),
+        );
+      }
 
       const message = {
         subject: input.draft.subject,
@@ -773,14 +991,35 @@ export function outlookMail(options: HttpMailOptions = {}): MailProvider {
         bccRecipients: recipients(input.draft.bcc),
       };
 
+      // Graph sets only x- headers on a JSON message, so a draft with its own
+      // headers is created from its MIME text, which carries the reply
+      // headers too.
       const draft =
-        input.reply === undefined
-          ? api.post("/me/messages", message, input.signal)
-          : api.post(
-              `/me/messages/${encodeURIComponent(input.reply.externalId)}/createReply`,
-              { message },
+        Object.keys(input.draft.headers ?? {}).length > 0
+          ? api.postText(
+              "/me/messages",
+              base64(
+                encoder.encode(
+                  buildMime({
+                    from: input.from,
+                    draft: input.draft,
+                    messageId: newMessageId(input.from),
+                    ...(input.reply === undefined
+                      ? {}
+                      : { reply: input.reply }),
+                  }),
+                ),
+              ),
+              "text/plain",
               input.signal,
-            );
+            )
+          : input.reply === undefined
+            ? api.post("/me/messages", message, input.signal)
+            : api.post(
+                `/me/messages/${encodeURIComponent(input.reply.externalId)}/createReply`,
+                { message },
+                input.signal,
+              );
 
       return draft.andThen((created) => {
         const id = String(created["id"] ?? "");

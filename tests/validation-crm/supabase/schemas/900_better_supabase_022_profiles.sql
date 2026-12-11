@@ -1,6 +1,6 @@
 -- better-supabase module: profiles
--- @bsb-block profiles@3 managed
--- @bsb-hash sha256:99ed9cea151d796fc488bb108c515d7b712a72ca78af0d0abcaf78c005f25017
+-- @bsb-block profiles@4 managed
+-- @bsb-hash sha256:a687788f8a54701b3759813d520c292cf9cb58fbfba382910f21257124bc88c0
 -- A profile per user, created on sign-up from auth metadata with a unique username, an email mirror, column-level update grants and a guard on columns the service owns.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -233,3 +233,4 @@ begin
 end;
 $$;
 revoke execute on function "better_supabase"."mirror_profile_email"() from public, anon, authenticated;
+-- public.profiles keeps updated_at current with its own trigger profiles_set_updated_at.

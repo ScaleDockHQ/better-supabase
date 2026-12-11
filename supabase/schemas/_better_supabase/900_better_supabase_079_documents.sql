@@ -1,6 +1,6 @@
 -- better-supabase module: documents
 -- @bsb-block documents@1 managed
--- @bsb-hash sha256:90711f19ad28e1cae4656822c148cc9513a970b9b81b948797b7a4d1f1232b71
+-- @bsb-hash sha256:6929209ab9556341c5549ba7a3007334fb29f6cfb1bd6c3d3bcd9da064059f44
 -- Yjs documents attached to any subject: an update log, a compacted snapshot, a private realtime topic per document for updates and presence, suggestions that editors accept into the log, and named versions through the versions module.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1552,6 +1552,9 @@ declare
   v_seq bigint;
   v_since bigint;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2779,6 +2782,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."documents" as restri
 create policy bsb_tenant_scope_delete on "better_supabase"."documents" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."documents"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger "bsb_search_document_index"
   after insert or delete on "better_supabase"."documents"
   for each row execute function "better_supabase"."search_index_row"('document', 'id');

@@ -129,12 +129,14 @@ export interface Segments {
   /** One segment by id, or a `not_found` error. */
   getSegment(segmentId: string): AsyncResult<Segment>;
   /**
-   * A page of members, newest first; `after` is the last page's oldest
-   * `enteredAt`.
+   * A page of members, newest first; `after` and `afterId` are the last page's
+   * last `enteredAt` and `subjectId`, so members that entered at the same time
+   * are neither skipped nor repeated.
    */
   members(
     input: { segmentId: string } & {
       readonly after?: Temporal.Instant;
+      readonly afterId?: string;
       readonly limit?: number;
     },
   ): AsyncResult<SegmentMember[]>;
@@ -222,6 +224,7 @@ export function createSegments(options: SegmentsOptions): Segments {
           segment: segmentId,
           after: instantArg(page.after) ?? null,
           max_count: page.limit ?? null,
+          after_id: page.afterId ?? null,
         },
         (value) =>
           recordsOf(value, "list_segment_members").map((row) => ({

@@ -1,6 +1,6 @@
 -- better-supabase module: imports
 -- @bsb-block imports@4 managed
--- @bsb-hash sha256:8c71aa2cf93dfb5604c6e10a60472cd9fc70341f08ae1cad8420531f0b2aba4a
+-- @bsb-hash sha256:64088b36e1e66da473eee3eb413c48b7f45c821b173bb1a736a4c8cecd3e3588
 -- Import runs and the external record map. import_upsert_batch writes items through the targets blocks and the app register, skips equal content, reports rows a user changed since the last import and marks missing keys on full runs. The dry run, parsing and mapping live in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -250,7 +250,7 @@ revoke execute on function "better_supabase"."get_import_run"(uuid) from public,
 grant execute on function "better_supabase"."get_import_run"(uuid) to authenticated, service_role;
 
 -- Newest first. filters is { source, status (each a value or a list), sort,
--- direction, facet, count, limit, after, offset, paged, total, totalCap }
+-- direction, facet, count, limit, after, paged, total, totalCap }
 -- (ADR 0749).
 create or replace function "better_supabase"."list_import_runs"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -263,7 +263,6 @@ as $$
 declare
   v_filters jsonb := coalesce(list_import_runs.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -280,8 +279,8 @@ begin
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', list_import_runs.tenant, 'imports.manage'), false)) then
     raise exception 'not allowed to list imports' using errcode = '42501', hint = 'IMPORT_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'IMPORT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'IMPORT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('source', 'status') then
@@ -354,7 +353,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or r."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (r."created_at" >= (v_after ->> 0)::timestamptz and ((r."created_at" > (v_after ->> 0)::timestamptz) or (r."created_at" = (v_after ->> 0)::timestamptz and r."id" < (v_after ->> 1)::uuid))))
       order by r."created_at" asc, r."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) r
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -392,7 +391,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or r."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (r."created_at", r."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by r."created_at" desc, r."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) r
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -430,7 +429,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or r."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (r."created_at" >= (v_after ->> 0)::timestamptz and ((r."created_at" > (v_after ->> 0)::timestamptz) or (r."created_at" = (v_after ->> 0)::timestamptz and r."id" < (v_after ->> 1)::uuid))))
       order by r."created_at" asc, r."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) r
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -468,7 +467,7 @@ begin
         and (not (v_filters -> 'status' is not null and jsonb_typeof(v_filters -> 'status') <> 'null' and not (jsonb_typeof(v_filters -> 'status') = 'array' and jsonb_array_length(v_filters -> 'status') = 0)) or r."status"::text = any((case when jsonb_typeof(v_filters -> 'status') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'status')) else array[v_filters ->> 'status'] end)::text[]))
         and (v_after is null or (r."created_at", r."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by r."created_at" desc, r."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) r
   ) p;
   end if;
@@ -662,9 +661,10 @@ $$;
 revoke execute on function "better_supabase"."import_clear_issues"(uuid, text, text) from public, anon, authenticated;
 
 -- Pages the issues of one run by keyset on (created_at, id): pass the previous page's next_cursor as
--- after. row_offset still works when after is null. The total counts at most 10,000 rows and is
--- null on a keyset page, so a caller keeps the one it read on the first page.
-create or replace function "better_supabase"."list_import_issues"(run uuid, entity text default null, row_limit integer default 50, row_offset integer default 0, after text default null)
+-- after; there is no offset (ADR 1357). The total counts at most 10,000 rows and is null on a
+-- keyset page, so a caller keeps the one it read on the first page.
+
+create or replace function "better_supabase"."list_import_issues"(run uuid, entity text default null, row_limit integer default 50, after text default null)
 returns jsonb
 language plpgsql
 stable
@@ -720,7 +720,6 @@ begin
         and (v_after_at is null or (i."created_at", i."id") > (v_after_at, v_after_id))
       order by i."created_at", i."id"
       limit v_limit + 1
-      offset case when list_import_issues.after is null then greatest(coalesce(list_import_issues.row_offset, 0), 0) else 0 end
     ) p
   ) t;
   return jsonb_build_object(
@@ -731,8 +730,8 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_import_issues"(uuid, text, integer, integer, text) from public, anon;
-grant execute on function "better_supabase"."list_import_issues"(uuid, text, integer, integer, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_import_issues"(uuid, text, integer, text) from public, anon;
+grant execute on function "better_supabase"."list_import_issues"(uuid, text, integer, text) to authenticated, service_role;
 
 -- Every conflict of one run, paged by keyset on (created_at, id), where a batch's
 -- conflictKeys stops at 100. Pass the previous page's next_cursor as after.
@@ -793,8 +792,9 @@ revoke execute on function "better_supabase"."list_import_conflicts"(uuid, text,
 grant execute on function "better_supabase"."list_import_conflicts"(uuid, text, text, integer) to authenticated, service_role;
 
 -- Counts and the changed fields of a dry run, paged by position in the diff: pass the previous
--- page's next_cursor as after. row_offset still works when after is null.
-create or replace function "better_supabase"."list_import_diff"(run uuid, entity text default null, row_limit integer default 50, row_offset integer default 0, after text default null)
+-- page's next_cursor as after; there is no offset (ADR 1357).
+
+create or replace function "better_supabase"."list_import_diff"(run uuid, entity text default null, row_limit integer default 50, after text default null)
 returns jsonb
 language plpgsql
 stable
@@ -839,7 +839,6 @@ begin
       where e.ord > v_after
         and (list_import_diff.entity is null or e.value ->> 'entity' = list_import_diff.entity)
       order by e.ord
-      offset case when list_import_diff.after is null then greatest(coalesce(list_import_diff.row_offset, 0), 0) else 0 end
       limit v_limit + 1
     ) p
   ) d;
@@ -850,8 +849,8 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."list_import_diff"(uuid, text, integer, integer, text) from public, anon;
-grant execute on function "better_supabase"."list_import_diff"(uuid, text, integer, integer, text) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_import_diff"(uuid, text, integer, text) from public, anon;
+grant execute on function "better_supabase"."list_import_diff"(uuid, text, integer, text) to authenticated, service_role;
 
 create or replace function "better_supabase"."resolve_import_conflict"(tenant uuid, source text, entity text, key text, action text)
 returns jsonb
@@ -3535,6 +3534,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."import_mappings" as 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."import_pulls"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."import_mappings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.imports.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
@@ -3622,15 +3628,15 @@ as $$ select "better_supabase"."import_note_warnings"($1, $2, $3) $$;
 revoke execute on function "api"."import_note_warnings"(uuid, text, jsonb) from public, anon, authenticated;
 grant execute on function "api"."import_note_warnings"(uuid, text, jsonb) to service_role;
 
-create or replace function "api"."list_import_issues"(run uuid, entity text default null, row_limit integer default 50, row_offset integer default 0, after text default null)
+create or replace function "api"."list_import_issues"(run uuid, entity text default null, row_limit integer default 50, after text default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."list_import_issues"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."list_import_issues"(uuid, text, integer, integer, text) from public, anon;
-grant execute on function "api"."list_import_issues"(uuid, text, integer, integer, text) to authenticated, service_role;
+as $$ select "better_supabase"."list_import_issues"($1, $2, $3, $4) $$;
+revoke execute on function "api"."list_import_issues"(uuid, text, integer, text) from public, anon;
+grant execute on function "api"."list_import_issues"(uuid, text, integer, text) to authenticated, service_role;
 
 create or replace function "api"."list_import_conflicts"(run uuid, entity text default null, after text default null, row_limit integer default 100)
 returns jsonb
@@ -3642,15 +3648,15 @@ as $$ select "better_supabase"."list_import_conflicts"($1, $2, $3, $4) $$;
 revoke execute on function "api"."list_import_conflicts"(uuid, text, text, integer) from public, anon;
 grant execute on function "api"."list_import_conflicts"(uuid, text, text, integer) to authenticated, service_role;
 
-create or replace function "api"."list_import_diff"(run uuid, entity text default null, row_limit integer default 50, row_offset integer default 0, after text default null)
+create or replace function "api"."list_import_diff"(run uuid, entity text default null, row_limit integer default 50, after text default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."list_import_diff"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."list_import_diff"(uuid, text, integer, integer, text) from public, anon;
-grant execute on function "api"."list_import_diff"(uuid, text, integer, integer, text) to authenticated, service_role;
+as $$ select "better_supabase"."list_import_diff"($1, $2, $3, $4) $$;
+revoke execute on function "api"."list_import_diff"(uuid, text, integer, text) from public, anon;
+grant execute on function "api"."list_import_diff"(uuid, text, integer, text) to authenticated, service_role;
 
 create or replace function "api"."resolve_import_conflict"(tenant uuid, source text, entity text, key text, action text)
 returns jsonb

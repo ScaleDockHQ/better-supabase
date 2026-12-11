@@ -29,7 +29,11 @@ import type { ApiRoute, ApiRouter, ApiRouterOptions } from "./router.ts";
 import { tenantOf, toSession } from "../auth/view.ts";
 import { claimsOf } from "../core/claims.ts";
 import { dbErrorOf } from "../core/errors.ts";
-import { toProblem } from "../core/problem.ts";
+import {
+  problemNotFound,
+  problemResponse,
+  toProblem,
+} from "../core/problem.ts";
 import { adapterBase } from "../server/adapter-base.ts";
 import { flushEvents } from "../server/adapter.ts";
 import { authorizeCaller } from "../server/kit.ts";
@@ -112,6 +116,15 @@ export interface OrpcFetchHandler {
 export interface OrpcFetchOptions {
   /** Path prefix the router is mounted under, e.g. `/rpc`. */
   readonly prefix?: `/${string}`;
+  /**
+   * How a refused or failed call answers. `problem` (the default) sends RFC
+   * 9457 `application/problem+json` with the headers `problemResponse` adds
+   * (`WWW-Authenticate` on 401, `Retry-After` and the RateLimit fields on 429),
+   * and a path no procedure matches gets a problem `404`. `orpc` keeps oRPC's
+   * own error body, which an `RPCLink` client needs to read typed errors: use
+   * it for an `RPCHandler`.
+   */
+  readonly errors?: "problem" | "orpc";
 }
 
 export type OrpcMiddleware<
@@ -254,7 +267,8 @@ export interface BetterOrpc<
   ): OrpcAuthed<M, F, E, C, P, B>;
   /**
    * A fetch handler for an oRPC handler: passes `{ request }` as the initial
-   * context, answers 404 when no procedure matched, and applies the cookies of
+   * context, answers a problem 404 when no procedure matched, turns errors into
+   * Problem Details (see `OrpcFetchOptions.errors`), and applies the cookies of
    * the request's context (`ctx.apply`). On Workers, pending event sends go to
    * the `ctx.waitUntil` of `fetch(request, env, ctx)` when
    * `OrpcOptions.waitUntil` is unset.
@@ -342,6 +356,26 @@ function withHeaders(
   return copy;
 }
 
+/** Headers of oRPC's error response that describe its body, not the answer. */
+const BODY_HEADERS: ReadonlySet<string> = new Set([
+  "content-type",
+  "content-length",
+  "content-encoding",
+]);
+
+/** The headers of `response` a problem body replacing it keeps. */
+function keptResponseHeaders(headers: Headers): Headers {
+  const kept = new Headers();
+
+  for (const [name, value] of headers) {
+    if (!BODY_HEADERS.has(name)) {
+      kept.append(name, value);
+    }
+  }
+
+  return kept;
+}
+
 const built = new WeakMap<Headers, Request>();
 
 /**
@@ -421,13 +455,32 @@ export function createOrpc<
     return kept;
   };
 
+  /** The `DbError` behind each `ORPCError` this adapter built. */
+  const causes = new WeakMap<object, DbError>();
+  /** The last `DbError` a request was refused with, for `fetchHandler`. */
+  const refusals = new WeakMap<Request, DbError>();
+
   const toOrpcError = (error: DbError): ORPCError<string, ProblemDetails> => {
     const problem = toProblem(error, { expose });
 
-    return new ORPCError(orpcCode(error), {
+    const orpcError = new ORPCError(orpcCode(error), {
       message: problem.detail ?? problem.title,
       data: problem,
     });
+
+    causes.set(orpcError, error);
+
+    return orpcError;
+  };
+
+  /** Records `error` as the request's refusal and returns its `ORPCError`. */
+  const refuse = (
+    request: Request,
+    error: DbError,
+  ): ORPCError<string, ProblemDetails> => {
+    refusals.set(request, error);
+
+    return toOrpcError(error);
   };
 
   const middleware = (
@@ -475,7 +528,7 @@ export function createOrpc<
         );
 
         if (denied) {
-          throw toOrpcError(denied);
+          throw refuse(request, denied);
         }
 
         const caller = await authorizeCaller(
@@ -488,7 +541,7 @@ export function createOrpc<
         );
 
         if ("kind" in caller) {
-          throw toOrpcError(caller);
+          throw refuse(request, caller);
         }
 
         try {
@@ -496,10 +549,20 @@ export function createOrpc<
             context: { bsb: ctx, db: ctx.db, auth: ctx.auth },
           });
         } catch (cause) {
+          const built =
+            typeof cause === "object" && cause !== null
+              ? causes.get(cause)
+              : undefined;
+
+          if (built) {
+            refusals.set(request, built);
+            throw cause;
+          }
+
           const thrown = dbErrorOf(cause);
 
           if (thrown) {
-            throw toOrpcError(thrown);
+            throw refuse(request, thrown);
           }
 
           throw cause;
@@ -525,7 +588,7 @@ export function createOrpc<
       ): ORPCError<string, ProblemDetails> => {
         const fallback = toOrpcError(error);
 
-        if (error.code !== "rate_limited" || !(code in errors)) {
+        if (error.kind !== "rate_limited" || !(code in errors)) {
           return fallback;
         }
 
@@ -568,6 +631,7 @@ export function createOrpc<
               }
 
               if (outcome.kind === "deny") {
+                refusals.set(request, outcome.error);
                 throw refusal(outcome.error, errors);
               }
 
@@ -582,6 +646,8 @@ export function createOrpc<
     },
 
     fetchHandler(handler, fetchOptions = {}) {
+      const problems = (fetchOptions.errors ?? "problem") === "problem";
+
       return async (request, _env, executionContext) => {
         try {
           const { response } = await handler.handle(request, {
@@ -590,9 +656,21 @@ export function createOrpc<
           });
 
           const ctx = contexts.get(request)?.ctx;
+          const instance = new URL(request.url).pathname;
+          const refused = refusals.get(request);
 
           const answer = withHeaders(
-            response ?? new Response("Not found", { status: 404 }),
+            response === undefined
+              ? problemNotFound({ instance })
+              : problems &&
+                  refused !== undefined &&
+                  response.status === refused.status
+                ? problemResponse(refused, {
+                    instance,
+                    expose,
+                    headers: keptResponseHeaders(response.headers),
+                  })
+                : response,
             limits.get(request),
           );
 

@@ -297,8 +297,10 @@ end;
 $$;
 ${userGrant(`${fn("care_decision_context")}(${idType}, text, text)`)}
 
--- A record's alerts, serious ones first. filters is { subjectType, subjectId,
--- status, kind, limit, offset }; without a status the resolved ones are left out.
+-- A record's alerts, serious ones first, then newest first. filters is
+-- { subjectType, subjectId, status, kind, limit, after }; without a status the
+-- resolved ones are left out. after is the id of the last alert of the
+-- previous page, and the page continues strictly after it (keyset, no offset).
 create or replace function ${fn("list_care_alerts")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -309,9 +311,27 @@ as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_care_alerts.filters, '{}'::jsonb);
+  v_after uuid;
+  v_rank integer;
+  v_at timestamptz;
 begin
   if not ${sql.allowed("list_care_alerts.tenant", sql.read)} then
     ${sql.forbidden("not allowed to read care alerts")}
+  end if;
+  if v_filters ? 'offset' then
+    ${sql.invalid("offset paging was removed; pass after, the id of the last alert of the previous page")}
+  end if;
+  if v_filters ->> 'after' is not null then
+    if v_filters ->> 'after' !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+      ${sql.invalid("after is the id of the last alert of the previous page")}
+    end if;
+    v_after := (v_filters ->> 'after')::uuid;
+    select ${rank("x")}, x.${a("createdAt")} into v_rank, v_at
+    from ${alerts} x
+    where x.${a("tenant")} = list_care_alerts.tenant and x.${a("id")} = v_after;
+    if not found then
+      ${sql.invalid("after is the id of an alert of the organization")}
+    end if;
   end if;
   return coalesce((
     select jsonb_agg(${sql.alertJson("q")} order by ${rank("q")}, q.${a("createdAt")} desc, q.${a("id")})
@@ -322,8 +342,11 @@ begin
         and (v_filters ->> 'subjectId' is null or y.${a("subjectId")} = v_filters ->> 'subjectId')
         and (v_filters ->> 'kind' is null or y.${a("kind")} = v_filters ->> 'kind')
         and ((v_filters ->> 'status' is null and y.${a("status")} <> 'resolved') or y.${a("status")} = v_filters ->> 'status')
-      order by y.${a("createdAt")} desc, y.${a("id")}
-      limit ${pageSize("(v_filters ->> 'limit')::int", 50, 200)} offset greatest(coalesce((v_filters ->> 'offset')::int, 0), 0)
+        and (v_after is null
+          or ${rank("y")} > v_rank
+          or (${rank("y")} = v_rank and (y.${a("createdAt")} < v_at or (y.${a("createdAt")} = v_at and y.${a("id")} > v_after))))
+      order by ${rank("y")}, y.${a("createdAt")} desc, y.${a("id")}
+      limit ${pageSize("(v_filters ->> 'limit')::int", 50, 200)}
     ) q
   ), '[]'::jsonb);
 end;

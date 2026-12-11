@@ -80,13 +80,13 @@ export function loadedPager<Item>(
               );
 
         const limit = options.limit ?? PAGE_SIZE;
-        const start = Number(options.after?.[0] ?? 0);
+        const start = Number(options.after ?? 0);
         const end = start + limit;
 
         return ok({
           items: sorted.slice(start, end),
           hasMore: end < sorted.length,
-          nextCursor: end < sorted.length ? [String(end)] : null,
+          nextCursor: end < sorted.length ? String(end) : null,
         });
       }),
     facets: (options) =>

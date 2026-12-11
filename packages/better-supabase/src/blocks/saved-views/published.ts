@@ -19,8 +19,8 @@ export interface PublishedRunInput {
   readonly query: Readonly<Record<string, unknown>>;
   /** At most the view's row cap. */
   readonly limit: number;
-  /** The previous page's `nextCursor`. */
-  readonly after?: readonly string[];
+  /** The previous page's opaque `nextCursor`. */
+  readonly after?: string;
 }
 
 /**
@@ -52,7 +52,7 @@ export interface PublishedPage {
   readonly columns: readonly PublishedColumn[];
   readonly rows: readonly Record<string, unknown>[];
   readonly hasMore: boolean;
-  readonly nextCursor: readonly string[] | null;
+  readonly nextCursor: string | null;
 }
 
 export interface PublishedRunOptions {
@@ -60,7 +60,8 @@ export interface PublishedRunOptions {
   readonly toolName: string;
   /** Default and maximum: the view's row cap. */
   readonly limit?: number;
-  readonly after?: readonly string[];
+  /** The previous page's opaque `nextCursor`. */
+  readonly after?: string;
   /** Default `api`. */
   readonly channel?: PublishedChannel;
 }
@@ -122,9 +123,8 @@ export function publishedTool(view: PublishedView): PublishedTool {
           description: "How many rows to return.",
         },
         after: {
-          type: "array",
-          items: { type: "string" },
-          description: "The nextCursor of the previous page.",
+          type: "string",
+          description: "The opaque nextCursor of the previous page.",
         },
       },
       additionalProperties: false,
@@ -144,7 +144,7 @@ export function publishedTool(view: PublishedView): PublishedTool {
           },
         },
         hasMore: { type: "boolean" },
-        nextCursor: { type: ["array", "null"], items: { type: "string" } },
+        nextCursor: { type: ["string", "null"] },
       },
       required: ["rows", "hasMore", "nextCursor"],
     },

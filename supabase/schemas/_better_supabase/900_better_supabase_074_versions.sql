@@ -1,6 +1,6 @@
 -- better-supabase module: versions
 -- @bsb-block versions@2 managed
--- @bsb-hash sha256:968e8d200d63988d56641715ddd00f5cfee66ae62e2991b12fe3bb203afe5ea3
+-- @bsb-hash sha256:c069d0958b0bde759594b033146d8987fbed54204af6417d272e7da8cd50df92
 -- Numbered snapshots of a subject's content: manual, debounced auto and frozen snapshots, restore through columns or an apply function, and retention.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -16,16 +16,18 @@ create table "better_supabase"."versions" (
   "storage_path" text,
   "content_hash" text not null,
   "file_hash" text constraint bsb_versions_file_hash_check check ("file_hash" ~ '^[0-9a-f]{64}$'),
-  "hash_version" smallint not null default 1 constraint bsb_versions_hash_version_check check ("hash_version" in (1, 2)),
+  "hash_version" smallint not null default 1 constraint bsb_versions_hash_version_check check ("hash_version" in (1, 2, 3)),
   "source" text not null default 'manual' constraint bsb_versions_source_check check ("source" in ('manual', 'auto', 'restore')),
   "frozen" boolean not null default false,
   "created_by" uuid,
   "created_at" timestamptz not null default now(),
-  unique ("subject_type", "subject_id", "number"),
-  constraint bsb_versions_check check ("content" is not null or "storage_path" is not null)
+  unique ("subject_type", "subject_id", "number")
 );
--- A hash_version 1 version hashes its content and storage path; version 2
--- hashes its content and the SHA-256 of the file's bytes (file_hash).
+-- A hash_version 1 version hashes its content's jsonb text and storage path;
+-- version 2 its content's jsonb text and the SHA-256 of the file's bytes
+-- (file_hash); version 3 the RFC 8785 canonical JSON of its content and the
+-- file's SHA-256, else the storage path. An erased version keeps its hash and
+-- loses its content and path.
 
 create index "versions_tenant_idx" on "better_supabase"."versions" ("tenant_id");
 alter table "better_supabase"."versions" enable row level security;
@@ -39,6 +41,117 @@ create policy bsb_versions_ai_documents on "better_supabase"."versions" as restr
   for select to authenticated
   using ("subject_type" <> 'ai_document');
 
+-- The UTF-16 code units of a key as big-endian bytes: RFC 8785 sorts object
+-- keys by them, which differs from the UTF-8 byte order above U+FFFF.
+create or replace function "better_supabase"."canonical_json_key"(key text)
+returns bytea
+language sql
+immutable
+strict
+parallel safe
+set search_path = ''
+as $$
+  select coalesce(string_agg(
+    case when ascii(t.c) < 65536
+      then decode(lpad(to_hex(ascii(t.c)), 4, '0'), 'hex')
+      else decode(to_hex(55296 + ((ascii(t.c) - 65536) >> 10)) || to_hex(56320 + ((ascii(t.c) - 65536) & 1023)), 'hex')
+    end, ''::bytea order by t.i), ''::bytea)
+  from regexp_split_to_table(canonical_json_key.key, '') with ordinality as t(c, i)
+$$;
+
+-- A JSON number as ECMAScript prints the nearest double (RFC 8785 section
+-- 3.2.2.3): the shortest digits that round-trip, plain notation from 1e-6 up
+-- to 1e21, exponent notation outside it.
+create or replace function "better_supabase"."canonical_json_number"(value numeric)
+returns text
+language plpgsql
+immutable
+strict
+parallel safe
+set search_path = ''
+set extra_float_digits = 1
+as $$
+declare
+  v_text text := canonical_json_number.value::float8::text;
+  v_sign text := '';
+  v_mantissa text;
+  v_exp integer := 0;
+  v_point integer;
+  v_digits text;
+  v_n integer;
+  v_k integer;
+begin
+  if left(v_text, 1) = '-' then
+    v_sign := '-';
+    v_text := substr(v_text, 2);
+  end if;
+  v_mantissa := split_part(v_text, 'e', 1);
+  if position('e' in v_text) > 0 then
+    v_exp := split_part(v_text, 'e', 2)::integer;
+  end if;
+  v_point := position('.' in v_mantissa);
+  if v_point = 0 then
+    v_point := length(v_mantissa) + 1;
+  end if;
+  v_digits := replace(v_mantissa, '.', '');
+  v_n := v_point - 1 + v_exp;
+  v_k := length(v_digits);
+  v_digits := ltrim(v_digits, '0');
+  v_n := v_n - (v_k - length(v_digits));
+  v_digits := rtrim(v_digits, '0');
+  v_k := length(v_digits);
+  if v_k = 0 then
+    return '0';
+  end if;
+  if v_k <= v_n and v_n <= 21 then
+    return v_sign || v_digits || repeat('0', v_n - v_k);
+  end if;
+  if v_n > 0 and v_n <= 21 then
+    return v_sign || left(v_digits, v_n) || '.' || substr(v_digits, v_n + 1);
+  end if;
+  if v_n > -6 and v_n <= 0 then
+    return v_sign || '0.' || repeat('0', -v_n) || v_digits;
+  end if;
+  return v_sign || left(v_digits, 1) || case when v_k > 1 then '.' || substr(v_digits, 2) else '' end
+    || 'e' || case when v_n - 1 >= 0 then '+' else '-' end || abs(v_n - 1)::text;
+end;
+$$;
+
+-- The RFC 8785 canonical JSON of a value; a version's hash_version 3 hashes it.
+create or replace function "better_supabase"."canonical_json"(value jsonb)
+returns text
+language plpgsql
+immutable
+strict
+parallel safe
+set search_path = ''
+as $$
+begin
+  case jsonb_typeof(canonical_json.value)
+    when 'object' then
+      return '{' || coalesce((
+        select string_agg(to_jsonb(e.key)::text || ':' || "better_supabase"."canonical_json"(e.value), ',' order by "better_supabase"."canonical_json_key"(e.key))
+        from jsonb_each(canonical_json.value) e
+      ), '') || '}';
+    when 'array' then
+      return '[' || coalesce((
+        select string_agg("better_supabase"."canonical_json"(e.value), ',' order by e.i)
+        from jsonb_array_elements(canonical_json.value) with ordinality as e(value, i)
+      ), '') || ']';
+    when 'number' then
+      return "better_supabase"."canonical_json_number"(canonical_json.value::numeric);
+    else
+      return canonical_json.value::text;
+  end case;
+end;
+$$;
+revoke execute on function "better_supabase"."canonical_json_key"(text) from public, anon;
+revoke execute on function "better_supabase"."canonical_json_number"(numeric) from public, anon;
+revoke execute on function "better_supabase"."canonical_json"(jsonb) from public, anon;
+grant execute on function "better_supabase"."canonical_json_key"(text) to authenticated, service_role;
+grant execute on function "better_supabase"."canonical_json_number"(numeric) to authenticated, service_role;
+grant execute on function "better_supabase"."canonical_json"(jsonb) to authenticated, service_role;
+
 -- Writes a version, numbered per subject. A version without a label whose
 -- content matches the latest is not written again; an auto snapshot within
 -- the debounce window of the previous auto snapshot replaces its content.
@@ -51,10 +164,8 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_hash text := case when version_insert.file_sha256 is null
-    then encode(extensions.digest(coalesce(version_insert.content::text, '') || coalesce(version_insert.storage_path, ''), 'sha256'), 'hex')
-    else encode(extensions.digest(coalesce(version_insert.content::text, '') || version_insert.file_sha256, 'sha256'), 'hex') end;
-  v_hash_version smallint := case when version_insert.file_sha256 is null then 1 else 2 end;
+  v_hash text := encode(extensions.digest(coalesce("better_supabase"."canonical_json"(nullif(version_insert.content, 'null'::jsonb)), '') || coalesce(version_insert.file_sha256, version_insert.storage_path, ''), 'sha256'), 'hex');
+  v_hash_version smallint := 3;
   v_last_id uuid;
   v_last_number integer;
   v_last_hash text;
@@ -64,6 +175,9 @@ declare
   v_id uuid;
   v_number integer;
 begin
+  if version_insert.content is null and version_insert.storage_path is null then
+    raise exception 'a version keeps content or a storage path' using errcode = '22023', hint = 'VERSION_CONTENT_REQUIRED';
+  end if;
   perform pg_advisory_xact_lock(hashtextextended('better_supabase.version:' || version_insert.subject_type || ':' || version_insert.subject_id, 0));
   select v."id", v."number", v."content_hash", v."label" is null and not v."frozen", v."source", v."created_at"
     into v_last_id, v_last_number, v_last_hash, v_last_open, v_last_source, v_last_at
@@ -201,7 +315,7 @@ grant execute on function "better_supabase"."list_versions"(uuid, text, text, in
 
 -- A keyset page of versions without content, newest first (ADR 1077). filters
 -- is { subjectType, subjectId, source (each a value or a list), search, sort
--- (createdAt, number), direction, facet, count, limit, after, offset, paged,
+-- (createdAt, number), direction, facet, count, limit, after, paged,
 -- total, totalCap }. The caller sees the versions of the records they can read.
 create or replace function "better_supabase"."page_versions"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -216,7 +330,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -233,8 +346,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_versions.tenant, 'versions.read'), false)) then
     raise exception 'not allowed to read these versions' using errcode = '42501', hint = 'VERSION_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'VERSION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'VERSION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('source', 'subjectType') then
@@ -310,7 +423,7 @@ begin
   end and x."subject_type" <> 'ai_document'))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -337,7 +450,7 @@ begin
   end and x."subject_type" <> 'ai_document'))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -364,7 +477,7 @@ begin
   end and x."subject_type" <> 'ai_document'))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -391,7 +504,7 @@ begin
   end and x."subject_type" <> 'ai_document'))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'number' and coalesce(v_dir, 'desc') = 'asc' then
@@ -418,7 +531,7 @@ begin
   end and x."subject_type" <> 'ai_document'))
         and (v_after is null or (x."number" >= (v_after ->> 0)::integer and ((x."number" > (v_after ->> 0)::integer) or (x."number" = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz) or (x."number" = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."number" asc, x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'number' and coalesce(v_dir, 'desc') = 'desc' then
@@ -445,7 +558,7 @@ begin
   end and x."subject_type" <> 'ai_document'))
         and (v_after is null or (x."number" <= (v_after ->> 0)::integer and ((x."number" < (v_after ->> 0)::integer) or (x."number" = (v_after ->> 0)::integer and x."created_at" < (v_after ->> 1)::timestamptz) or (x."number" = (v_after ->> 0)::integer and x."created_at" = (v_after ->> 1)::timestamptz and x."id" > (v_after ->> 2)::uuid))))
       order by x."number" desc, x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -590,14 +703,15 @@ declare
   v_subject_id text;
   v_number integer;
   v_content jsonb;
+  v_path text;
   v_current jsonb;
   v_result jsonb;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  select "tenant_id", "subject_type", "subject_id", "number", "content"
-    into v_tenant, v_subject_type, v_subject_id, v_number, v_content
+  select "tenant_id", "subject_type", "subject_id", "number", "content", "storage_path"
+    into v_tenant, v_subject_type, v_subject_id, v_number, v_content, v_path
     from "better_supabase"."versions" where "id" = restore_version.version_id;
   if v_subject_type is null then
     raise exception 'version not found' using errcode = 'P0002', hint = 'VERSION_NOT_FOUND';
@@ -614,6 +728,9 @@ begin
     else true
   end and v_subject_type <> 'ai_document')) then
     raise exception 'not allowed to restore this version' using errcode = '42501', hint = 'VERSION_FORBIDDEN';
+  end if;
+  if v_content is null and v_path is null then
+    raise exception 'the version''s content was erased; only its hash is kept' using errcode = '22023', hint = 'VERSION_ERASED';
   end if;
   if v_content is null then
     raise exception 'a version kept in Storage is restored by the app' using errcode = '22023', hint = 'VERSION_RESTORE_UNSUPPORTED';
@@ -852,6 +969,36 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 -- blocks.versions.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
+
+create or replace function "api"."canonical_json_key"(key text)
+returns bytea
+language sql
+immutable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."canonical_json_key"($1) $$;
+revoke execute on function "api"."canonical_json_key"(text) from public, anon;
+grant execute on function "api"."canonical_json_key"(text) to authenticated, service_role;
+
+create or replace function "api"."canonical_json_number"(value numeric)
+returns text
+language sql
+immutable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."canonical_json_number"($1) $$;
+revoke execute on function "api"."canonical_json_number"(numeric) from public, anon;
+grant execute on function "api"."canonical_json_number"(numeric) to authenticated, service_role;
+
+create or replace function "api"."canonical_json"(value jsonb)
+returns text
+language sql
+immutable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."canonical_json"($1) $$;
+revoke execute on function "api"."canonical_json"(jsonb) from public, anon;
+grant execute on function "api"."canonical_json"(jsonb) to authenticated, service_role;
 
 create or replace function "api"."version_insert"(tenant uuid, subject_type text, subject_id text, content jsonb, storage_path text, label text, source text, frozen boolean, actor uuid, file_sha256 text default null)
 returns jsonb

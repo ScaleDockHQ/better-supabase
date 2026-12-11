@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
--- @bsb-hash sha256:a23f47025d7916edbb0222dc8388a09e7084aa88fd0eb1e50bb9d3babaf3d133
+-- @bsb-hash sha256:830d2e8089f772763398d0709d392528dcec16e99be5d349456e2a2068b498b8
 -- Tenant rules for dose range, duplicate therapy and interactions over a record's medication orders, alerts that members acknowledge or override with a reason, and a decision context for external engines whose alerts are stored the same way.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -316,8 +316,10 @@ $$;
 revoke execute on function "better_supabase"."care_decision_context"(uuid, text, text) from public, anon;
 grant execute on function "better_supabase"."care_decision_context"(uuid, text, text) to authenticated, service_role;
 
--- A record's alerts, serious ones first. filters is { subjectType, subjectId,
--- status, kind, limit, offset }; without a status the resolved ones are left out.
+-- A record's alerts, serious ones first, then newest first. filters is
+-- { subjectType, subjectId, status, kind, limit, after }; without a status the
+-- resolved ones are left out. after is the id of the last alert of the
+-- previous page, and the page continues strictly after it (keyset, no offset).
 create or replace function "better_supabase"."list_care_alerts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -328,9 +330,27 @@ as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_care_alerts.filters, '{}'::jsonb);
+  v_after uuid;
+  v_rank integer;
+  v_at timestamptz;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_care_alerts.tenant is not null and coalesce(better_supabase.can('tenant', list_care_alerts.tenant, 'clinical_decision_support.read'), false))) then
     raise exception 'not allowed to read care alerts' using errcode = '42501', hint = 'DECISION_SUPPORT_ALERT_FORBIDDEN';
+  end if;
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the id of the last alert of the previous page' using errcode = '22023', hint = 'DECISION_SUPPORT_ALERT_INVALID';
+  end if;
+  if v_filters ->> 'after' is not null then
+    if v_filters ->> 'after' !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+      raise exception 'after is the id of the last alert of the previous page' using errcode = '22023', hint = 'DECISION_SUPPORT_ALERT_INVALID';
+    end if;
+    v_after := (v_filters ->> 'after')::uuid;
+    select case x."severity" when 'critical' then 0 when 'warning' then 1 else 2 end, x."created_at" into v_rank, v_at
+    from "better_supabase"."care_alerts" x
+    where x."tenant_id" = list_care_alerts.tenant and x."id" = v_after;
+    if not found then
+      raise exception 'after is the id of an alert of the organization' using errcode = '22023', hint = 'DECISION_SUPPORT_ALERT_INVALID';
+    end if;
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'kind', q."kind", 'severity', q."severity", 'source', q."source", 'ruleId', q."rule_id", 'orderIds', to_jsonb(q."order_ids"), 'message', q."message", 'details', q."details", 'fingerprint', q."fingerprint", 'status', q."status", 'decidedBy', q."decided_by", 'decidedAt', q."decided_at", 'decisionReason', q."decision_reason", 'createdAt', q."created_at", 'updatedAt', q."updated_at") order by case q."severity" when 'critical' then 0 when 'warning' then 1 else 2 end, q."created_at" desc, q."id")
@@ -341,8 +361,11 @@ begin
         and (v_filters ->> 'subjectId' is null or y."subject_id" = v_filters ->> 'subjectId')
         and (v_filters ->> 'kind' is null or y."kind" = v_filters ->> 'kind')
         and ((v_filters ->> 'status' is null and y."status" <> 'resolved') or y."status" = v_filters ->> 'status')
-      order by y."created_at" desc, y."id"
-      limit least(greatest(coalesce((v_filters ->> 'limit')::int, 50), 1), 200) offset greatest(coalesce((v_filters ->> 'offset')::int, 0), 0)
+        and (v_after is null
+          or case y."severity" when 'critical' then 0 when 'warning' then 1 else 2 end > v_rank
+          or (case y."severity" when 'critical' then 0 when 'warning' then 1 else 2 end = v_rank and (y."created_at" < v_at or (y."created_at" = v_at and y."id" > v_after))))
+      order by case y."severity" when 'critical' then 0 when 'warning' then 1 else 2 end, y."created_at" desc, y."id"
+      limit least(greatest(coalesce((v_filters ->> 'limit')::int, 50), 1), 200)
     ) q
   ), '[]'::jsonb);
 end;
@@ -595,6 +618,9 @@ declare
   v_row "better_supabase"."care_alerts";
   v_reason text := nullif(trim(decide_care_alert.reason), '');
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -680,6 +706,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."care_alerts" as rest
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."care_rules"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."care_alerts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block-data clinical-decision-support
@@ -697,7 +730,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
--- @bsb-hash sha256:b2f20312b0ae5347aed7ac12382d0becc91a2513024428b5b4983648c18b35ba
+-- @bsb-hash sha256:0a4d77f35f8ff87f408b99fbcc4e8b033114eaa38c5bd099277f72a9d7e03ec6
 -- Tenant rules for dose range, duplicate therapy and interactions over a record's medication orders, alerts that members acknowledge or override with a reason, and a decision context for external engines whose alerts are stored the same way.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1041,8 +1074,10 @@ $$;
 revoke execute on function "better_supabase"."care_decision_context"(uuid, text, text) from public, anon;
 grant execute on function "better_supabase"."care_decision_context"(uuid, text, text) to authenticated, service_role;
 
--- A record's alerts, serious ones first. filters is { subjectType, subjectId,
--- status, kind, limit, offset }; without a status the resolved ones are left out.
+-- A record's alerts, serious ones first, then newest first. filters is
+-- { subjectType, subjectId, status, kind, limit, after }; without a status the
+-- resolved ones are left out. after is the id of the last alert of the
+-- previous page, and the page continues strictly after it (keyset, no offset).
 create or replace function "better_supabase"."list_care_alerts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -1053,9 +1088,27 @@ as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_care_alerts.filters, '{}'::jsonb);
+  v_after uuid;
+  v_rank integer;
+  v_at timestamptz;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_care_alerts.tenant is not null and coalesce(better_supabase.can('tenant', list_care_alerts.tenant, 'clinical_decision_support.read'), false))) then
     raise exception 'not allowed to read care alerts' using errcode = '42501', hint = 'DECISION_SUPPORT_ALERT_FORBIDDEN';
+  end if;
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the id of the last alert of the previous page' using errcode = '22023', hint = 'DECISION_SUPPORT_ALERT_INVALID';
+  end if;
+  if v_filters ->> 'after' is not null then
+    if v_filters ->> 'after' !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+      raise exception 'after is the id of the last alert of the previous page' using errcode = '22023', hint = 'DECISION_SUPPORT_ALERT_INVALID';
+    end if;
+    v_after := (v_filters ->> 'after')::uuid;
+    select case x."severity" when 'critical' then 0 when 'warning' then 1 else 2 end, x."created_at" into v_rank, v_at
+    from "better_supabase"."care_alerts" x
+    where x."tenant_id" = list_care_alerts.tenant and x."id" = v_after;
+    if not found then
+      raise exception 'after is the id of an alert of the organization' using errcode = '22023', hint = 'DECISION_SUPPORT_ALERT_INVALID';
+    end if;
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'kind', q."kind", 'severity', q."severity", 'source', q."source", 'ruleId', q."rule_id", 'orderIds', to_jsonb(q."order_ids"), 'message', q."message", 'details', q."details", 'fingerprint', q."fingerprint", 'status', q."status", 'decidedBy', q."decided_by", 'decidedAt', q."decided_at", 'decisionReason', q."decision_reason", 'createdAt', q."created_at", 'updatedAt', q."updated_at") order by case q."severity" when 'critical' then 0 when 'warning' then 1 else 2 end, q."created_at" desc, q."id")
@@ -1066,8 +1119,11 @@ begin
         and (v_filters ->> 'subjectId' is null or y."subject_id" = v_filters ->> 'subjectId')
         and (v_filters ->> 'kind' is null or y."kind" = v_filters ->> 'kind')
         and ((v_filters ->> 'status' is null and y."status" <> 'resolved') or y."status" = v_filters ->> 'status')
-      order by y."created_at" desc, y."id"
-      limit least(greatest(coalesce((v_filters ->> 'limit')::int, 50), 1), 200) offset greatest(coalesce((v_filters ->> 'offset')::int, 0), 0)
+        and (v_after is null
+          or case y."severity" when 'critical' then 0 when 'warning' then 1 else 2 end > v_rank
+          or (case y."severity" when 'critical' then 0 when 'warning' then 1 else 2 end = v_rank and (y."created_at" < v_at or (y."created_at" = v_at and y."id" > v_after))))
+      order by case y."severity" when 'critical' then 0 when 'warning' then 1 else 2 end, y."created_at" desc, y."id"
+      limit least(greatest(coalesce((v_filters ->> 'limit')::int, 50), 1), 200)
     ) q
   ), '[]'::jsonb);
 end;
@@ -1370,6 +1426,9 @@ declare
   v_row "better_supabase"."care_alerts";
   v_reason text := nullif(trim(decide_care_alert.reason), '');
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -1465,6 +1524,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."care_alerts" as rest
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."care_rules"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."care_alerts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.care_alerts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"care_alert","event_prefix":"care_alert"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.care_rules deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"care_rule","event_prefix":"care_rule","archive_column":"archived_at"}');
@@ -1486,7 +1552,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
--- @bsb-hash sha256:860a7c939db75000a72b07259e9a8b899ec17991ad0c0fae3f6b2e6d55352acc
+-- @bsb-hash sha256:229dd3e750c3fb3d2ce8e6250834b2e0f9b55c833f11ddb2852dae93f41de06c
 -- Tenant rules for dose range, duplicate therapy and interactions over a record's medication orders, alerts that members acknowledge or override with a reason, and a decision context for external engines whose alerts are stored the same way.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1806,8 +1872,10 @@ $$;
 revoke execute on function "app_private"."care_decision_context"(uuid, text, text) from public, anon;
 grant execute on function "app_private"."care_decision_context"(uuid, text, text) to authenticated, service_role;
 
--- A record's alerts, serious ones first. filters is { subjectType, subjectId,
--- status, kind, limit, offset }; without a status the resolved ones are left out.
+-- A record's alerts, serious ones first, then newest first. filters is
+-- { subjectType, subjectId, status, kind, limit, after }; without a status the
+-- resolved ones are left out. after is the id of the last alert of the
+-- previous page, and the page continues strictly after it (keyset, no offset).
 create or replace function "app_private"."list_care_alerts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -1818,9 +1886,27 @@ as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_care_alerts.filters, '{}'::jsonb);
+  v_after uuid;
+  v_rank integer;
+  v_at timestamptz;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_care_alerts.tenant is not null and coalesce(better_supabase.can('tenant', list_care_alerts.tenant, 'clinical_decision_support.read'), false))) then
     raise exception 'not allowed to read care alerts' using errcode = '42501', hint = 'DECISION_SUPPORT_ALERT_FORBIDDEN';
+  end if;
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the id of the last alert of the previous page' using errcode = '22023', hint = 'DECISION_SUPPORT_ALERT_INVALID';
+  end if;
+  if v_filters ->> 'after' is not null then
+    if v_filters ->> 'after' !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+      raise exception 'after is the id of the last alert of the previous page' using errcode = '22023', hint = 'DECISION_SUPPORT_ALERT_INVALID';
+    end if;
+    v_after := (v_filters ->> 'after')::uuid;
+    select case x."severity" when 'critical' then 0 when 'warning' then 1 else 2 end, x."created_at" into v_rank, v_at
+    from "app_private"."care_alerts" x
+    where x."tenant_id" = list_care_alerts.tenant and x."id" = v_after;
+    if not found then
+      raise exception 'after is the id of an alert of the organization' using errcode = '22023', hint = 'DECISION_SUPPORT_ALERT_INVALID';
+    end if;
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'kind', q."kind", 'severity', q."severity", 'source', q."source", 'ruleId', q."rule_id", 'orderIds', to_jsonb(q."order_ids"), 'message', q."message", 'details', q."details", 'fingerprint', q."fingerprint", 'status', q."status", 'decidedBy', q."decided_by", 'decidedAt', q."decided_at", 'decisionReason', q."decision_reason", 'createdAt', q."created_at", 'updatedAt', q."updated_at") order by case q."severity" when 'critical' then 0 when 'warning' then 1 else 2 end, q."created_at" desc, q."id")
@@ -1831,8 +1917,11 @@ begin
         and (v_filters ->> 'subjectId' is null or y."subject_id" = v_filters ->> 'subjectId')
         and (v_filters ->> 'kind' is null or y."kind" = v_filters ->> 'kind')
         and ((v_filters ->> 'status' is null and y."status" <> 'resolved') or y."status" = v_filters ->> 'status')
-      order by y."created_at" desc, y."id"
-      limit least(greatest(coalesce((v_filters ->> 'limit')::int, 50), 1), 200) offset greatest(coalesce((v_filters ->> 'offset')::int, 0), 0)
+        and (v_after is null
+          or case y."severity" when 'critical' then 0 when 'warning' then 1 else 2 end > v_rank
+          or (case y."severity" when 'critical' then 0 when 'warning' then 1 else 2 end = v_rank and (y."created_at" < v_at or (y."created_at" = v_at and y."id" > v_after))))
+      order by case y."severity" when 'critical' then 0 when 'warning' then 1 else 2 end, y."created_at" desc, y."id"
+      limit least(greatest(coalesce((v_filters ->> 'limit')::int, 50), 1), 200)
     ) q
   ), '[]'::jsonb);
 end;
@@ -2085,6 +2174,9 @@ declare
   v_row "app_private"."care_alerts";
   v_reason text := nullif(trim(decide_care_alert.reason), '');
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2170,6 +2262,13 @@ create policy bsb_tenant_scope_delete on "app_private"."care_alerts" as restrict
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "app_private"."care_rules"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."care_alerts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block-data clinical-decision-support
@@ -2187,7 +2286,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
--- @bsb-hash sha256:174b5ffcf6727626c339099a5ba537ab5a8b2c8ae368cef8db707c1ab660c8a9
+-- @bsb-hash sha256:ab4ce7d7981b8776271c352baba49d6f264b4a07a5cb6981c26821575beec105
 -- Tenant rules for dose range, duplicate therapy and interactions over a record's medication orders, alerts that members acknowledge or override with a reason, and a decision context for external engines whose alerts are stored the same way.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2502,8 +2601,10 @@ $$;
 revoke execute on function "better_supabase"."care_decision_context"(uuid, text, text) from public, anon;
 grant execute on function "better_supabase"."care_decision_context"(uuid, text, text) to authenticated, service_role;
 
--- A record's alerts, serious ones first. filters is { subjectType, subjectId,
--- status, kind, limit, offset }; without a status the resolved ones are left out.
+-- A record's alerts, serious ones first, then newest first. filters is
+-- { subjectType, subjectId, status, kind, limit, after }; without a status the
+-- resolved ones are left out. after is the id of the last alert of the
+-- previous page, and the page continues strictly after it (keyset, no offset).
 create or replace function "better_supabase"."list_care_alerts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -2514,9 +2615,27 @@ as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_care_alerts.filters, '{}'::jsonb);
+  v_after uuid;
+  v_rank integer;
+  v_at timestamptz;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_care_alerts.tenant is not null and coalesce(better_supabase.can('tenant', list_care_alerts.tenant, 'clinical_decision_support.read'), false))) then
     raise exception 'not allowed to read care alerts' using errcode = '42501', hint = 'DECISION_SUPPORT_ALERT_FORBIDDEN';
+  end if;
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the id of the last alert of the previous page' using errcode = '22023', hint = 'DECISION_SUPPORT_ALERT_INVALID';
+  end if;
+  if v_filters ->> 'after' is not null then
+    if v_filters ->> 'after' !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+      raise exception 'after is the id of the last alert of the previous page' using errcode = '22023', hint = 'DECISION_SUPPORT_ALERT_INVALID';
+    end if;
+    v_after := (v_filters ->> 'after')::uuid;
+    select case x."severity" when 'critical' then 0 when 'warning' then 1 else 2 end, x."created_at" into v_rank, v_at
+    from "better_supabase"."care_alerts" x
+    where x."tenant_id" = list_care_alerts.tenant and x."id" = v_after;
+    if not found then
+      raise exception 'after is the id of an alert of the organization' using errcode = '22023', hint = 'DECISION_SUPPORT_ALERT_INVALID';
+    end if;
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'kind', q."kind", 'severity', q."severity", 'source', q."source", 'ruleId', q."rule_id", 'orderIds', to_jsonb(q."order_ids"), 'message', q."message", 'details', q."details", 'fingerprint', q."fingerprint", 'status', q."status", 'decidedBy', q."decided_by", 'decidedAt', q."decided_at", 'decisionReason', q."decision_reason", 'createdAt', q."created_at", 'updatedAt', q."updated_at") order by case q."severity" when 'critical' then 0 when 'warning' then 1 else 2 end, q."created_at" desc, q."id")
@@ -2527,8 +2646,11 @@ begin
         and (v_filters ->> 'subjectId' is null or y."subject_id" = v_filters ->> 'subjectId')
         and (v_filters ->> 'kind' is null or y."kind" = v_filters ->> 'kind')
         and ((v_filters ->> 'status' is null and y."status" <> 'resolved') or y."status" = v_filters ->> 'status')
-      order by y."created_at" desc, y."id"
-      limit least(greatest(coalesce((v_filters ->> 'limit')::int, 50), 1), 200) offset greatest(coalesce((v_filters ->> 'offset')::int, 0), 0)
+        and (v_after is null
+          or case y."severity" when 'critical' then 0 when 'warning' then 1 else 2 end > v_rank
+          or (case y."severity" when 'critical' then 0 when 'warning' then 1 else 2 end = v_rank and (y."created_at" < v_at or (y."created_at" = v_at and y."id" > v_after))))
+      order by case y."severity" when 'critical' then 0 when 'warning' then 1 else 2 end, y."created_at" desc, y."id"
+      limit least(greatest(coalesce((v_filters ->> 'limit')::int, 50), 1), 200)
     ) q
   ), '[]'::jsonb);
 end;
@@ -2781,6 +2903,9 @@ declare
   v_row "better_supabase"."care_alerts";
   v_reason text := nullif(trim(decide_care_alert.reason), '');
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -2865,6 +2990,13 @@ create policy bsb_tenant_scope_update on "better_supabase"."care_alerts" as rest
 create policy bsb_tenant_scope_delete on "better_supabase"."care_alerts" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."care_rules"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."care_alerts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- blocks.clinical-decision-support.api: entry points for the Data API.
 create schema if not exists "api";
@@ -2980,7 +3112,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
--- @bsb-hash sha256:2bb58642c3b303245a36577b72115d01e1a18607c218cb5065462a10d7e75fbf
+-- @bsb-hash sha256:14997ec23c208cfd6a7aa9209f70afeb532a7e571224440a68a93e4297100c74
 -- Tenant rules for dose range, duplicate therapy and interactions over a record's medication orders, alerts that members acknowledge or override with a reason, and a decision context for external engines whose alerts are stored the same way.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3288,8 +3420,10 @@ $$;
 revoke execute on function "better_supabase"."care_decision_context"(uuid, text, text) from public, anon;
 grant execute on function "better_supabase"."care_decision_context"(uuid, text, text) to authenticated, service_role;
 
--- A record's alerts, serious ones first. filters is { subjectType, subjectId,
--- status, kind, limit, offset }; without a status the resolved ones are left out.
+-- A record's alerts, serious ones first, then newest first. filters is
+-- { subjectType, subjectId, status, kind, limit, after }; without a status the
+-- resolved ones are left out. after is the id of the last alert of the
+-- previous page, and the page continues strictly after it (keyset, no offset).
 create or replace function "better_supabase"."list_care_alerts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -3300,9 +3434,27 @@ as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_care_alerts.filters, '{}'::jsonb);
+  v_after uuid;
+  v_rank integer;
+  v_at timestamptz;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_care_alerts.tenant is not null and coalesce(better_supabase.can('tenant', list_care_alerts.tenant, 'clinical_decision_support.read'), false))) then
     raise exception 'not allowed to read care alerts' using errcode = '42501', hint = 'DECISION_SUPPORT_ALERT_FORBIDDEN';
+  end if;
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the id of the last alert of the previous page' using errcode = '22023', hint = 'DECISION_SUPPORT_ALERT_INVALID';
+  end if;
+  if v_filters ->> 'after' is not null then
+    if v_filters ->> 'after' !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+      raise exception 'after is the id of the last alert of the previous page' using errcode = '22023', hint = 'DECISION_SUPPORT_ALERT_INVALID';
+    end if;
+    v_after := (v_filters ->> 'after')::uuid;
+    select case x."severity" when 'critical' then 0 when 'warning' then 1 else 2 end, x."created_at" into v_rank, v_at
+    from "better_supabase"."care_alerts" x
+    where x."tenant_id" = list_care_alerts.tenant and x."id" = v_after;
+    if not found then
+      raise exception 'after is the id of an alert of the organization' using errcode = '22023', hint = 'DECISION_SUPPORT_ALERT_INVALID';
+    end if;
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."tenant_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'kind', q."kind", 'severity', q."severity", 'source', q."source", 'ruleId', q."rule_id", 'orderIds', to_jsonb(q."order_ids"), 'message', q."message", 'details', q."details", 'fingerprint', q."fingerprint", 'status', q."status", 'decidedBy', q."decided_by", 'decidedAt', q."decided_at", 'decisionReason', q."decision_reason", 'createdAt', q."created_at", 'updatedAt', q."updated_at") order by case q."severity" when 'critical' then 0 when 'warning' then 1 else 2 end, q."created_at" desc, q."id")
@@ -3313,8 +3465,11 @@ begin
         and (v_filters ->> 'subjectId' is null or y."subject_id" = v_filters ->> 'subjectId')
         and (v_filters ->> 'kind' is null or y."kind" = v_filters ->> 'kind')
         and ((v_filters ->> 'status' is null and y."status" <> 'resolved') or y."status" = v_filters ->> 'status')
-      order by y."created_at" desc, y."id"
-      limit least(greatest(coalesce((v_filters ->> 'limit')::int, 50), 1), 200) offset greatest(coalesce((v_filters ->> 'offset')::int, 0), 0)
+        and (v_after is null
+          or case y."severity" when 'critical' then 0 when 'warning' then 1 else 2 end > v_rank
+          or (case y."severity" when 'critical' then 0 when 'warning' then 1 else 2 end = v_rank and (y."created_at" < v_at or (y."created_at" = v_at and y."id" > v_after))))
+      order by case y."severity" when 'critical' then 0 when 'warning' then 1 else 2 end, y."created_at" desc, y."id"
+      limit least(greatest(coalesce((v_filters ->> 'limit')::int, 50), 1), 200)
     ) q
   ), '[]'::jsonb);
 end;
@@ -3567,6 +3722,9 @@ declare
   v_row "better_supabase"."care_alerts";
   v_reason text := nullif(trim(decide_care_alert.reason), '');
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -3652,6 +3810,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."care_alerts" as rest
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."care_rules"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."care_alerts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block-data clinical-decision-support
@@ -3669,7 +3834,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support
 -- @bsb-block clinical-decision-support@1 managed
--- @bsb-hash sha256:ca40901cb5c711afa9e3d1e52b4c058fce863ab2d717c22b578c5f6ea8ace7ad
+-- @bsb-hash sha256:626f2155a47433811fba8e38d27fc350f9d0c2645ad89931a8dccc1a7a362f91
 -- Tenant rules for dose range, duplicate therapy and interactions over a record's medication orders, alerts that members acknowledge or override with a reason, and a decision context for external engines whose alerts are stored the same way.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3984,8 +4149,10 @@ $$;
 revoke execute on function "better_supabase"."care_decision_context"(uuid, text, text) from public, anon;
 grant execute on function "better_supabase"."care_decision_context"(uuid, text, text) to authenticated, service_role;
 
--- A record's alerts, serious ones first. filters is { subjectType, subjectId,
--- status, kind, limit, offset }; without a status the resolved ones are left out.
+-- A record's alerts, serious ones first, then newest first. filters is
+-- { subjectType, subjectId, status, kind, limit, after }; without a status the
+-- resolved ones are left out. after is the id of the last alert of the
+-- previous page, and the page continues strictly after it (keyset, no offset).
 create or replace function "better_supabase"."list_care_alerts"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -3996,9 +4163,27 @@ as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_care_alerts.filters, '{}'::jsonb);
+  v_after uuid;
+  v_rank integer;
+  v_at timestamptz;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_care_alerts.tenant is not null and coalesce(better_supabase.can('tenant', list_care_alerts.tenant, 'clinical_decision_support.read'), false))) then
     raise exception 'not allowed to read care alerts' using errcode = '42501', hint = 'DECISION_SUPPORT_ALERT_FORBIDDEN';
+  end if;
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the id of the last alert of the previous page' using errcode = '22023', hint = 'DECISION_SUPPORT_ALERT_INVALID';
+  end if;
+  if v_filters ->> 'after' is not null then
+    if v_filters ->> 'after' !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+      raise exception 'after is the id of the last alert of the previous page' using errcode = '22023', hint = 'DECISION_SUPPORT_ALERT_INVALID';
+    end if;
+    v_after := (v_filters ->> 'after')::uuid;
+    select case x."severity" when 'critical' then 0 when 'warning' then 1 else 2 end, x."created_at" into v_rank, v_at
+    from "better_supabase"."care_alerts" x
+    where x."org_id" = list_care_alerts.tenant and x."id" = v_after;
+    if not found then
+      raise exception 'after is the id of an alert of the organization' using errcode = '22023', hint = 'DECISION_SUPPORT_ALERT_INVALID';
+    end if;
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object('id', q."id", 'organizationId', q."org_id", 'subjectType', q."subject_type", 'subjectId', q."subject_id", 'kind', q."kind", 'severity', q."severity", 'source', q."source", 'ruleId', q."rule_id", 'orderIds', to_jsonb(q."order_ids"), 'message', q."message", 'details', q."details", 'fingerprint', q."fingerprint", 'status', q."status", 'decidedBy', q."decided_by", 'decidedAt', q."decided_at", 'decisionReason', q."decision_reason", 'createdAt', q."created_at", 'updatedAt', q."updated_at") order by case q."severity" when 'critical' then 0 when 'warning' then 1 else 2 end, q."created_at" desc, q."id")
@@ -4009,8 +4194,11 @@ begin
         and (v_filters ->> 'subjectId' is null or y."subject_id" = v_filters ->> 'subjectId')
         and (v_filters ->> 'kind' is null or y."kind" = v_filters ->> 'kind')
         and ((v_filters ->> 'status' is null and y."status" <> 'resolved') or y."status" = v_filters ->> 'status')
-      order by y."created_at" desc, y."id"
-      limit least(greatest(coalesce((v_filters ->> 'limit')::int, 50), 1), 200) offset greatest(coalesce((v_filters ->> 'offset')::int, 0), 0)
+        and (v_after is null
+          or case y."severity" when 'critical' then 0 when 'warning' then 1 else 2 end > v_rank
+          or (case y."severity" when 'critical' then 0 when 'warning' then 1 else 2 end = v_rank and (y."created_at" < v_at or (y."created_at" = v_at and y."id" > v_after))))
+      order by case y."severity" when 'critical' then 0 when 'warning' then 1 else 2 end, y."created_at" desc, y."id"
+      limit least(greatest(coalesce((v_filters ->> 'limit')::int, 50), 1), 200)
     ) q
   ), '[]'::jsonb);
 end;
@@ -4263,6 +4451,9 @@ declare
   v_row "better_supabase"."care_alerts";
   v_reason text := nullif(trim(decide_care_alert.reason), '');
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -4347,6 +4538,13 @@ create policy bsb_tenant_scope_update on "better_supabase"."care_alerts" as rest
 create policy bsb_tenant_scope_delete on "better_supabase"."care_alerts" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."care_rules"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."care_alerts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_170_clinical_decision_support.sql
 -- better-supabase module: clinical-decision-support

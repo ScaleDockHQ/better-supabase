@@ -168,7 +168,7 @@ export const downloadDriveFile = bsb.action(
     permission: "drive.read",
   },
   async ({ id }, { db }) => {
-    const download = await driveOf(db).download({ id, options: { as: true } });
+    const download = await driveOf(db).download({ id });
 
     if (!download.ok) {
       return download;

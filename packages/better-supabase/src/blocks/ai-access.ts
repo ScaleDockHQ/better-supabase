@@ -4,9 +4,8 @@ import { dbError } from "../core/errors.ts";
 
 /**
  * Who a call of a service-role AI block (`prompts`, `ai-evals`,
- * `ai-guardrails`) acts for. These blocks bypass row-level security, so an app
- * that serves a signed-in caller passes this and the block refuses what the
- * caller may not touch. Without it the block trusts its caller, as before.
+ * `ai-guardrails`) acts for. These blocks bypass row-level security, so the
+ * block refuses what the caller may not touch.
  */
 export interface AiAccess {
   /**
@@ -22,6 +21,28 @@ export interface AiAccess {
 }
 
 /**
+ * The `access` option of a service-role AI block: the caller's `AiAccess`, or
+ * `"trusted"` for server code that serves no end user (a job, a script), which
+ * trusts every `organizationId` it passes. Required: a block without it refuses
+ * every call.
+ */
+export type AiAccessOption = AiAccess | "trusted";
+
+/** The access of a block built without `access`: every call is refused. */
+const MISSING: AiAccess = Object.freeze({
+  organizationId: undefined,
+  allowed: false,
+});
+
+/**
+ * The access a block checks: the caller's, or one that refuses every call when
+ * the option is missing. `"trusted"` blocks skip the check altogether.
+ */
+export function accessOf(option: AiAccessOption | undefined): AiAccess {
+  return option === undefined || option === "trusted" ? MISSING : option;
+}
+
+/**
  * The error that refuses the call before it reaches the database, or
  * `undefined` when the caller may go on.
  */
@@ -29,8 +50,12 @@ export function accessDenied(
   access: AiAccess | undefined,
   tenants: readonly (string | undefined)[] = [],
 ): DbError | undefined {
-  if (access === undefined) {
-    return;
+  if (access === undefined || access === MISSING) {
+    return dbError(
+      "forbidden",
+      'This AI block has no access option. Pass access for the caller, or access: "trusted" for server code that serves no user',
+      { code: "AI_ACCESS_REQUIRED" },
+    );
   }
 
   if (!access.allowed || access.organizationId === undefined) {

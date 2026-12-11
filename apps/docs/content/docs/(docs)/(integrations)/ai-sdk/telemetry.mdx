@@ -20,12 +20,23 @@ export function register() {
 }
 ```
 
-| Call                     | Meter                 | Quantity         |
-| ------------------------ | --------------------- | ---------------- |
-| each language model call | `ai.input_tokens`     | input tokens     |
-| each language model call | `ai.output_tokens`    | output tokens    |
-| `embed`, `embedMany`     | `ai.embedding_tokens` | embedding tokens |
-| `rerank`                 | `ai.rerank_calls`     | 1                |
+| Call                     | Meter                   | Quantity                           |
+| ------------------------ | ----------------------- | ---------------------------------- |
+| each language model call | `ai.input_tokens`       | input tokens, cached ones included |
+| each language model call | `ai.output_tokens`      | output tokens, reasoning included  |
+| each language model call | `ai.cache_read_tokens`  | input read from the prompt cache   |
+| each language model call | `ai.cache_write_tokens` | input written to the prompt cache  |
+| each language model call | `ai.reasoning_tokens`   | reasoning tokens                   |
+| each language model call | `ai.cost`               | the gateway's cost in micro-USD    |
+| each language model call | `ai.market_cost`        | the market cost in micro-USD       |
+| `embed`, `embedMany`     | `ai.embedding_tokens`   | embedding tokens                   |
+| `rerank`                 | `ai.rerank_calls`       | 1                                  |
+
+A language model call writes the same meters as
+[`gatewayCostEntries`](/docs/ai-sdk/gateway#cost-rows), with the keys of
+`TokenUsage`. A meter with a zero quantity is left out, and the money meters
+appear only when the gateway put a cost in the response. A call a tenant's own
+key served counts no money unless you pass `countByok: true`.
 
 An agent with several steps records each step. The tenant comes from the
 `org:` tag that [`gatewayOptions`](/docs/ai-sdk#ai-gateway) puts in

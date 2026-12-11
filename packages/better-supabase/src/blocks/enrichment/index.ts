@@ -3,6 +3,7 @@ export {
   type EnrichOptions,
   type Enrichment,
   type EnrichmentOptions,
+  type EnrichmentPeopleOptions,
   type EnrichmentReport,
   type EnrichmentResult,
   type EnrichmentSubject,

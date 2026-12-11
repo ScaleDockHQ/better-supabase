@@ -1431,12 +1431,12 @@ export const pickLineInput: z.ZodType<{ quantity: number; binId?: string; lotId?
   serials: z.array(z.string()).exactOptional(),
 }).meta({ title: "PickRecord" });
 
-export const countPlanInput: z.ZodType<{ name: string; locationId: string; everyDays: number; variantIds?: string[]; varianceLimitPct?: number; startsOn?: string }> = z.object({
+export const countPlanInput: z.ZodType<{ name: string; locationId: string; everyDays: number; variantIds?: string[]; varianceLimitBps?: number; startsOn?: string }> = z.object({
   name: z.string().min(1).max(200),
   locationId: z.guid(),
   everyDays: z.int().min(1).max(3660),
   variantIds: z.array(z.guid()).exactOptional(),
-  varianceLimitPct: z.number().min(0).exactOptional(),
+  varianceLimitBps: z.int().min(0).max(999900).exactOptional(),
   startsOn: z.string().exactOptional(),
 }).meta({ title: "CountPlanInput" });
 
@@ -1532,12 +1532,13 @@ export const bankRuleInput: z.ZodType<{ name?: string; conditions?: Json; accoun
   active: z.boolean().exactOptional(),
 }).meta({ title: "BankRuleInput" });
 
-export const legalEntityInput: z.ZodType<{ code?: string; name?: string; address?: Json; vatNumber?: string | null; cocNumber?: string | null; iban?: string | null; bic?: string | null; logoAttachmentId?: string | null; defaultCurrency?: string | null; fiscal?: Json }> = z.object({
+export const legalEntityInput: z.ZodType<{ code?: string; name?: string; address?: Json; vatNumber?: string | null; cocNumber?: string | null; registrationScheme?: string | null; iban?: string | null; bic?: string | null; logoAttachmentId?: string | null; defaultCurrency?: string | null; fiscal?: Json }> = z.object({
   code: z.string().min(1).max(50).exactOptional(),
   name: z.string().min(1).max(200).exactOptional(),
   address: z.json().exactOptional(),
   vatNumber: z.string().nullable().exactOptional(),
   cocNumber: z.string().nullable().exactOptional(),
+  registrationScheme: z.string().nullable().meta({ description: "The ISO/IEC 6523 ICD of `cocNumber`'s register: four digits." }).exactOptional(),
   iban: z.string().nullable().exactOptional(),
   bic: z.string().nullable().exactOptional(),
   logoAttachmentId: z.guid().nullable().exactOptional(),
@@ -1779,7 +1780,7 @@ export const mailAccountInput: z.ZodType<{ provider: string; address: string; cr
   share: z.enum(["records", "private"]).exactOptional(),
 }).meta({ title: "MailAccountInput" });
 
-export const mailMessageInput: z.ZodType<{ to: Json[]; cc?: Json[]; bcc?: Json[]; subject: string; text?: string; html?: string; threadId?: string; templateVersionId?: string; track?: boolean }> = z.object({
+export const mailMessageInput: z.ZodType<{ to: Json[]; cc?: Json[]; bcc?: Json[]; subject: string; text?: string; html?: string; threadId?: string; templateVersionId?: string; track?: boolean; headers?: Json }> = z.object({
   to: z.array(z.json()).meta({ description: "The recipients: { address, name? }." }),
   cc: z.array(z.json()).exactOptional(),
   bcc: z.array(z.json()).exactOptional(),
@@ -1789,6 +1790,7 @@ export const mailMessageInput: z.ZodType<{ to: Json[]; cc?: Json[]; bcc?: Json[]
   threadId: z.guid().exactOptional(),
   templateVersionId: z.guid().exactOptional(),
   track: z.boolean().exactOptional(),
+  headers: z.json().meta({ description: "Extra header fields by name, such as List-Unsubscribe; the ones the message writes itself are refused." }).exactOptional(),
 }).meta({ title: "MailDraft" });
 
 export const segmentInput: z.ZodType<{ id?: string; subjectType?: string; name?: string; description?: string; conditions?: Json }> = z.object({
@@ -1871,7 +1873,7 @@ export const personListFilter: z.ZodType<{ search?: string; lifecycle?: string; 
   cursor: z.json().meta({ description: "The last row's `{ name, id }`." }).exactOptional(),
 }).meta({ title: "PartyListOptions" });
 
-export const workItemInput: z.ZodType<{ title: string; body?: string; parentId?: string; teamId?: string; workProjectId?: string; iterationId?: string; priority?: number; estimate?: number; progress?: number; startAt?: Temporal.Instant; endAt?: Temporal.Instant; dueAt?: Temporal.Instant; pipelineId?: string; stageId?: string; attachmentIds?: string[]; fields?: Json }> = z.object({
+export const workItemInput: z.ZodType<{ title: string; body?: string; parentId?: string; teamId?: string; workProjectId?: string; iterationId?: string; priority?: number; estimate?: number; progress?: number; startAt?: Temporal.Instant; endAt?: Temporal.Instant; dueAt?: Temporal.Instant; dueOn?: Temporal.PlainDate; pipelineId?: string; stageId?: string; attachmentIds?: string[]; fields?: Json }> = z.object({
   title: z.string().min(1).max(500),
   body: z.string().exactOptional(),
   parentId: z.guid().exactOptional(),
@@ -1884,6 +1886,7 @@ export const workItemInput: z.ZodType<{ title: string; body?: string; parentId?:
   startAt: z.custom<Temporal.Instant>(isInstant).exactOptional(),
   endAt: z.custom<Temporal.Instant>(isInstant).exactOptional(),
   dueAt: z.custom<Temporal.Instant>(isInstant).exactOptional(),
+  dueOn: z.custom<Temporal.PlainDate>(isPlainDate).meta({ description: "The day it is due, with no time or zone." }).exactOptional(),
   pipelineId: z.guid().exactOptional(),
   stageId: z.guid().exactOptional(),
   attachmentIds: z.array(z.guid()).exactOptional(),
@@ -1938,6 +1941,6 @@ export const rsPipelineOverviewResult: z.ZodType<Json> = z.json();
 
 export const rsWorkspaceSummaryResult: z.ZodType<Json> = z.json();
 
-export const searchNotesScoresResult: z.ZodType<({ id: Json | null; score: number | null })[]> = z.array(z.object({ id: z.json().nullable(), score: z.number().nullable() }));
+export const searchNotesScoresResult: z.ZodType<({ id: Json | null; rank: bigint | null; score: number | null })[]> = z.array(z.object({ id: z.json().nullable(), rank: z.bigint().nullable(), score: z.number().nullable() }));
 
 export const shellBootstrapResult: z.ZodType<Json> = z.json();

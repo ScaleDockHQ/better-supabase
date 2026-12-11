@@ -518,7 +518,9 @@ describe("createDataExporter", () => {
     expect(await (uploads[0]![3] as Blob).text()).toBe(
       'id,name,tags,value\r\n1,"a,b",,\r\n2,,"[""x""]",\r\n,,,3\r\n',
     );
-    expect((uploads[0]![3] as Blob).type).toBe("text/csv");
+    expect((uploads[0]![3] as Blob).type).toBe(
+      "text/csv; charset=utf-8; header=present",
+    );
     expect((uploads[1]![3] as Blob).size).toBe(0);
   });
 

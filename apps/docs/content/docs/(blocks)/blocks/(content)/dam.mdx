@@ -61,12 +61,16 @@ await dam
 
 `recordRendition` records a rendition your own job made, and `listRenditions`
 returns the renditions of a file by kind. Recording a kind again replaces it.
+A rendition's `format` is its full media type, such as `image/webp`; the
+upgrade to version 2 rewrites the subtypes older versions stored.
 
 ## Usage rights
 
 `grantRight` takes the file, the licensee and optionally a territory, a channel,
 a start date and an expiry date. A right without a territory or channel covers
-every territory or channel, and one without an expiry date never ends.
+every territory or channel, and one without an expiry date never ends. A
+territory is an ISO 3166-1 alpha-2 code or `EU` (`DAM_TERRITORIES`,
+`isDamTerritory`), in any case; the database stores it in upper case.
 `revokeRight` ends a right now and keeps it in the history.
 
 ```ts
@@ -145,25 +149,32 @@ import {
 ```
 
 `getC2paManifest` runs a `C2paReader` over a file's bytes and returns what
-the DAM should keep: `absent`, `valid` or `invalid`, the manifest, the actions
-of a valid manifest and whether an action marks the media as generated (an
-IPTC `trainedAlgorithmicMedia` or `algorithmicMedia` source type). The reader
-is a versioned port (`apiVersion: 1`) that you implement over c2pa-rs,
-c2pa-node or a hosted verifier; better-supabase bundles none. A manifest that
-failed validation reports no actions, and a reader that throws gives an
+the DAM should keep: a `C2paStatus` of `absent`, `invalid`, `valid` or
+`trusted`, the manifest and actions of a valid one, and whether an action
+marks the media as generated (an IPTC `trainedAlgorithmicMedia` or
+`algorithmicMedia` source type). `valid` means the signature and hashes
+check out; `trusted` also needs the reader to report `trusted: true` for a
+signer on a trust list it checked. The reader is a versioned port
+(`apiVersion: 1`) that you implement over c2pa-rs, c2pa-node or a hosted
+verifier; better-supabase bundles none. A manifest that failed validation
+returns only its `validationErrors` and the generated flag, never its
+signer, title or actions, and a reader that throws gives an
 `unexpected` error with the hint `C2PA_READER_FAILED`. Call it from an
 upload hook and store the result in your own columns or in the file's
 metadata. It follows C2PA 2.2.
 
 `damUsageRightsToOdrl` exports the usage rights of one file as an ODRL 2.2
 `Set`: one permission per active right, with the dates, the territory
-(`spatial`) and the channel (`purpose`) as constraints. Revoked and upcoming
-rights are left out. The table stays the source of truth, and an ODRL policy
-read back is not imported.
+(`spatial`) and the channel (`purpose`) as constraints, under the `uid` you
+give for the asset's policy. Revoked and upcoming rights are left out. A file
+with no active right returns `invalid_request` with the hint
+`DAM_NO_ACTIVE_RIGHT` instead of a policy that permits nothing. The table
+stays the source of truth, and an ODRL policy read back is not imported.
 
 ```ts
 const rights = await dam.usageRights({ nodeId }).orThrow();
 const policy = damUsageRightsToOdrl(rights, {
+  uid: `https://brand.example.com/assets/${nodeId}/policy`,
   assigner: "https://brand.example.com",
   target: `https://cdn.example.com/files/${nodeId}`,
 });

@@ -7,6 +7,7 @@ export {
   type AiTaskRunStatus,
   type AiSchedules,
   type AiSchedulesOptions,
+  aiTaskContext,
   createAiSchedules,
   type MirroredAiTask,
   type MirrorAiTask,

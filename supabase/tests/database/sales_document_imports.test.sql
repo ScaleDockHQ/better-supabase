@@ -142,8 +142,14 @@ select is(
 );
 
 -- A user who edited the invoice after the import makes the next import a conflict.
+-- The bsb_updated_at trigger stamps now(), which is fixed inside this
+-- transaction, so triggers are off while the test moves updated_at.
+reset role;
+set local session_replication_role = replica;
 update better_supabase.invoices set updated_at = now() + interval '1 hour', note = 'edited by a user'
 where identifier = 'INV-2019-0007';
+set local session_replication_role = origin;
+set local role service_role;
 select is(
   (select (better_supabase.import_upsert_batch(
     current_setting('better_supabase.run')::uuid, 'invoice',

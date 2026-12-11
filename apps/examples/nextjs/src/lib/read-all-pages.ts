@@ -7,7 +7,7 @@ const PAGE_SIZE = 200;
 
 interface PageRead {
   readonly limit: number;
-  readonly after?: readonly string[];
+  readonly after?: string;
 }
 
 /** The most rows one server read collects before the list kit takes over. */
@@ -23,7 +23,7 @@ export function getAllPagesResult<Item>(
 ): AsyncResult<readonly Item[]> {
   return AsyncResult.from(async () => {
     const items: Item[] = [];
-    let after: readonly string[] | undefined;
+    let after: string | undefined;
 
     while (items.length < MAX_ROWS) {
       const options: PageRead = after

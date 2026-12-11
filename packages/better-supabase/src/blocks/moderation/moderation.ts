@@ -24,6 +24,7 @@ import {
   requiredInstant,
   textOf,
 } from "../shared.ts";
+import { DSA_STATEMENT_CATEGORIES, DSA_STATEMENT_SOURCES } from "./dsa.ts";
 
 export interface ModerationOptions
   extends BlockTemporalOptions, BlockTenantOptions {
@@ -142,6 +143,11 @@ export interface ModerationQueueFilter {
   readonly pageSize?: number;
   /** Items changed before this instant, for the next page. */
   readonly before?: Temporal.Instant;
+  /**
+   * The previous page's last id, with `before`, so rows that share its time are
+   * neither skipped nor repeated.
+   */
+  readonly beforeId?: string;
 }
 
 const RESTRICTIONS = [
@@ -161,6 +167,19 @@ export type ModerationRestriction = (typeof RESTRICTIONS)[number];
 
 const NOTICE_STATUSES = ["received", "actioned", "rejected"] as const;
 
+/**
+ * A statement's category in the DSA Transparency Database, in lower case
+ * without the `STATEMENT_CATEGORY_` prefix.
+ */
+export type ModerationStatementCategory =
+  (typeof DSA_STATEMENT_CATEGORIES)[number];
+
+/**
+ * What a statement of reasons followed: a notice (Article 16), a notice from a
+ * trusted flagger (Article 22) or the provider's own initiative.
+ */
+export type ModerationStatementSource = (typeof DSA_STATEMENT_SOURCES)[number];
+
 /** What a moderator does with a notice. */
 export type ModerationNoticeDecision = "hide" | "remove" | "reject";
 
@@ -175,6 +194,11 @@ export interface ModerationNotice {
   readonly notifierName?: string;
   readonly notifierEmail?: string;
   readonly notifierId?: string;
+  /**
+   * The notifier's statement that they believe in good faith the notice is
+   * accurate and complete (Article 16(2)(d)). Every notice has it.
+   */
+  readonly goodFaith: boolean;
   /** `true` when a trusted flagger sent it (Article 22). */
   readonly trusted: boolean;
   readonly status: (typeof NOTICE_STATUSES)[number];
@@ -196,14 +220,48 @@ export interface ModerationStatement {
   readonly automatedDetection: boolean;
   readonly automatedDecision: boolean;
   readonly redress: readonly string[];
+  /** Unset on statements issued before categories existed. */
+  readonly category?: ModerationStatementCategory;
+  /** Unset on statements issued before sources existed. */
+  readonly source?: ModerationStatementSource;
+  /** The notice the statement followed, if any. */
+  readonly noticeId?: string;
+  /**
+   * Where the restriction applies: ISO 3166-1 alpha-2 codes, or `EU` for the
+   * whole Union. Empty on statements issued before the scope existed.
+   */
+  readonly territorialScope: readonly string[];
+  /** When a temporary restriction ends; unset for one without an end. */
+  readonly endsAt?: Temporal.Instant;
   readonly issuedBy?: string;
   readonly createdAt: Temporal.Instant;
 }
 
-/** The fields of a statement of reasons. It needs a legal or a terms ground. */
+/**
+ * The fields of a statement of reasons. It needs a legal or a terms ground and
+ * a Transparency Database category.
+ */
 export interface ModerationStatementInput {
   readonly restriction: ModerationRestriction;
   readonly facts: string;
+  readonly category: ModerationStatementCategory;
+  /**
+   * ISO 3166-1 alpha-2 codes, or `EU` for the whole Union (Article 17(3)(a)).
+   * Default `["EU"]`.
+   */
+  readonly territorialScope?: readonly string[];
+  /**
+   * When a temporary restriction ends. A removal or a termination takes none;
+   * the database refuses an end in the past.
+   */
+  readonly endsAt?: Temporal.Instant;
+  /**
+   * The notice the statement follows. Its source then defaults to `notice`, or
+   * `trusted_flagger` when a trusted flagger sent it.
+   */
+  readonly noticeId?: string;
+  /** Default `own_initiative` without a notice. */
+  readonly source?: ModerationStatementSource;
   readonly legalGround?: string;
   readonly termsGround?: string;
   readonly automatedDetection?: boolean;
@@ -254,6 +312,11 @@ export interface Moderation {
       readonly url?: string;
       readonly notifierName?: string;
       readonly notifierEmail?: string;
+      /**
+       * The notifier confirms their bona fide belief that the notice is
+       * accurate and complete (Article 16(2)(d)). Required.
+       */
+      readonly goodFaith: true;
     };
   }): AsyncResult<ModerationNotice>;
   /** The notices that wait for a decision, trusted flaggers first. */
@@ -453,6 +516,7 @@ function noticeOf(value: unknown, fn: string): ModerationNotice {
     organizationId: textOf(row["organizationId"]),
     subject: { type: textOf(row["subjectType"]), id: textOf(row["subjectId"]) },
     explanation: textOf(row["explanation"]),
+    goodFaith: row["goodFaith"] === true,
     trusted: row["trusted"] === true,
     status: enumOrThrow(row["status"], NOTICE_STATUSES, "notice status"),
     createdAt: requiredInstant(row["createdAt"], "createdAt"),
@@ -471,6 +535,10 @@ function statementOf(value: unknown, fn: string): ModerationStatement {
   const row = recordOf(value, fn);
   const redress = Array.isArray(row["redress"]) ? row["redress"] : [];
 
+  const scope = Array.isArray(row["territorialScope"])
+    ? row["territorialScope"]
+    : [];
+
   return {
     id: textOf(row["id"]),
     organizationId: textOf(row["organizationId"]),
@@ -480,9 +548,24 @@ function statementOf(value: unknown, fn: string): ModerationStatement {
     automatedDetection: row["automatedDetection"] === true,
     automatedDecision: row["automatedDecision"] === true,
     redress: redress.map((entry) => textOf(entry)),
+    territorialScope: scope.map((entry) => textOf(entry)),
     createdAt: requiredInstant(row["createdAt"], "createdAt"),
     ...optional("legalGround", optionalText(row["legalGround"])),
     ...optional("termsGround", optionalText(row["termsGround"])),
+    ...optional(
+      "category",
+      row["category"] === null || row["category"] === undefined
+        ? undefined
+        : enumOrThrow(row["category"], DSA_STATEMENT_CATEGORIES, "category"),
+    ),
+    ...optional(
+      "source",
+      row["source"] === null || row["source"] === undefined
+        ? undefined
+        : enumOrThrow(row["source"], DSA_STATEMENT_SOURCES, "source"),
+    ),
+    ...optional("noticeId", optionalText(row["noticeId"])),
+    ...optional("endsAt", optionalInstant(row["endsAt"])),
     ...optional("issuedBy", optionalText(row["issuedBy"])),
   };
 }
@@ -568,6 +651,7 @@ export function createModeration(options: ModerationOptions): Moderation {
             subject_type: filter.subjectType ?? null,
             page_size: filter.pageSize ?? null,
             before: instantArg(filter.before) ?? null,
+            before_id: filter.beforeId ?? null,
           },
           (value) =>
             recordsOf(value, "moderation_queue").map((row) =>
@@ -653,6 +737,7 @@ export function createModeration(options: ModerationOptions): Moderation {
             url: notice.url ?? null,
             notifier_name: notice.notifierName ?? null,
             notifier_email: notice.notifierEmail ?? null,
+            good_faith: notice.goodFaith,
           },
           (value) => noticeOf(value, "submit_notice"),
         ),
@@ -691,6 +776,14 @@ export function createModeration(options: ModerationOptions): Moderation {
           automated_decision: statement.automatedDecision ?? false,
           redress:
             statement.redress === undefined ? null : [...statement.redress],
+          category: statement.category,
+          territorial_scope:
+            statement.territorialScope === undefined
+              ? null
+              : [...statement.territorialScope],
+          ends_at: instantArg(statement.endsAt) ?? null,
+          notice_id: statement.noticeId ?? null,
+          source: statement.source ?? null,
         },
         (value) => statementOf(value, "issue_statement"),
       ),

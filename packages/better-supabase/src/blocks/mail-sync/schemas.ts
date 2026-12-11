@@ -44,5 +44,11 @@ export const mailDraftSchema: EntitySchema<MailSendDraft> =
       threadId: { kind: "uuid", optional: true },
       templateVersionId: { kind: "uuid", optional: true },
       track: { kind: "boolean", optional: true },
+      headers: {
+        kind: "json",
+        optional: true,
+        description:
+          "Extra header fields by name, such as List-Unsubscribe; the ones the message writes itself are refused.",
+      },
     },
   });

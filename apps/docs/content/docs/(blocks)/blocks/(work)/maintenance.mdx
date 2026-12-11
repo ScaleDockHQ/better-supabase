@@ -194,9 +194,11 @@ export const POST = createTelemetryHandler({
 The body is `{ "points": [{ "device", "metric", "value", "time" }] }`, or an
 OTLP/HTTP JSON metrics export with `format: "otlp"` (gauge and sum points,
 the device from the `device.id` or `service.instance.id` resource attribute).
-The handler answers 401 before it reads the body, 413 for a large body, 400
-for a point that is not valid and 202 with `accepted`, `unmapped`, `updated`
-and `failures`. A meter that refuses a reading is listed under `failures` and
+The handler answers 401 (with a Bearer challenge, realm `telemetry`) before
+it reads the body, 413 for a large body, 400 for a point that is not valid,
+405 for a method other than `POST`, each as
+[Problem Details](/docs/auth/problems) (`problem` rewrites the body), and 202
+with `accepted`, `unmapped`, `updated` and `failures`. A meter that refuses a reading is listed under `failures` and
 does not stop the others. `authorize` has no default, because the endpoint
 writes to your maintenance data. Use `ingestTelemetry` to run the same logic
 from a queue, and `parseTelemetryPoints` or `parseOtlpMetrics` on their own.

@@ -58,7 +58,21 @@ describe.skipIf(!live)("enrichment", () => {
       const transport = sqlTransport(s.sql);
 
       const parties = createContacts({ transport });
-      const enrichment = createEnrichment({ transport, provider });
+      const notices: string[] = [];
+
+      // Person lookups need the objection check and the Article 14 notice.
+      const enrichment = createEnrichment({
+        transport,
+        provider,
+        people: {
+          objected: () => AsyncResult.ok(false),
+          notice: (result) => {
+            notices.push(result.subjectId);
+
+            return AsyncResult.ok(undefined);
+          },
+        },
+      });
 
       await s.as(owner);
 
@@ -110,6 +124,7 @@ describe.skipIf(!live)("enrichment", () => {
         .orThrow();
 
       expect(person.filled).toEqual(["phone"]);
+      expect(notices).toEqual([ada.id]);
 
       await s.as(rep);
 

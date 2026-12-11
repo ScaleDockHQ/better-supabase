@@ -1022,7 +1022,7 @@ $$;
 -- Sessions as a keyset page, newest first, for platform staff with the view
 -- permission (ADR 1077). filters is { adminId, targetUserId, tenant (each a
 -- value or a list), active (true keeps the sessions still running), sort
--- (startedAt, expiresAt), direction, facet, count, limit, after, offset,
+-- (startedAt, expiresAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }.
 create or replace function ${ctx.fn("page_support_sessions")}(filters jsonb default '{}')
 returns jsonb

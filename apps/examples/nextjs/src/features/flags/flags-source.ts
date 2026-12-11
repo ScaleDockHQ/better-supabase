@@ -10,7 +10,7 @@ interface FlagRaw extends AdminListRaw {
   readonly key: string;
   readonly description: string | null;
   readonly default_variant: string;
-  readonly rollout_percentage: string | null;
+  readonly rollout_bps: number | null;
   readonly state: string;
   readonly created_at: string;
 }
@@ -30,7 +30,7 @@ export const flagSource: AdminListSource<FlagRaw, FlagRow> = {
     state:
       "case when f.archived then 'archived' when f.enabled then 'on' else 'off' end",
   },
-  select: `f.key, f.description, f.default_variant, f.rollout_percentage::text as rollout_percentage,
+  select: `f.key, f.description, f.default_variant, f.rollout_bps,
     case when f.archived then 'archived' when f.enabled then 'on' else 'off' end as state,
     f.created_at::text as created_at`,
   map: (raw) => ({
@@ -38,8 +38,7 @@ export const flagSource: AdminListSource<FlagRaw, FlagRow> = {
     key: raw.key,
     description: raw.description,
     defaultVariant: raw.default_variant,
-    rollout:
-      raw.rollout_percentage === null ? null : Number(raw.rollout_percentage),
+    rolloutBps: raw.rollout_bps,
     state:
       raw.state === "archived" ? "archived" : raw.state === "on" ? "on" : "off",
     createdAt: raw.created_at,

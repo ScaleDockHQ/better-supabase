@@ -12,10 +12,10 @@ one version, and your code reads the prompt by label.
 better-supabase add prompts
 ```
 
-| Table             | Holds                                                                        |
-| ----------------- | ---------------------------------------------------------------------------- |
-| `prompt_versions` | The tenant (or none for a system prompt), name, version, template, variables |
-| `prompt_labels`   | The label and the version it points at, per tenant and name                  |
+| Table             | Holds                                                                                   |
+| ----------------- | --------------------------------------------------------------------------------------- |
+| `prompt_versions` | The tenant (or none for a system prompt), name, version, template, variables and config |
+| `prompt_labels`   | The label and the version it points at, per tenant and name                             |
 
 Templates can hold instructions you do not want users to read, so only the
 service role reads or writes them. Create the block with a service transport.
@@ -50,6 +50,39 @@ await prompts
 concurrent saves never share a number. The `variables` default to the
 `{{name}}` placeholders in the template. `setLabel` points a label at an
 existing version, which is also how you roll back.
+
+A prompt's output depends on the model and the sampling as much as on the
+template, so save them with the version in `config`: `model`, `temperature`,
+`topP`, `maxOutputTokens`, `seed` and any other provider setting as plain JSON.
+The version returns it as `config` (`{}` when none was saved) and it never
+changes, like the template.
+
+```ts
+await prompts
+  .create({
+    name: "support.reply",
+    template: "Answer as {{persona}}. Question: {{question}}",
+    organizationId,
+    config: {
+      model: "openai/gpt-5-mini",
+      temperature: 0.2,
+      maxOutputTokens: 800,
+    },
+    label: "staging",
+    actorId: userId,
+  })
+  .orThrow();
+```
+
+## Label history
+
+When a label moves to another version, through `setLabel` or the `label` of
+`create`, the block records `prompt_label.changed` with the tenant, the name,
+the label, the new and the previous version and `actorId`, and writes an audit
+entry under `configuration` when the `audit` block is installed. The block
+runs as the service role, so pass `actorId`, the user the call acts for; it is
+`null` without it. Pointing a label at the version it already has records
+nothing.
 
 ## Read and render
 
@@ -92,13 +125,13 @@ page's `nextCursor` as `after`; it is `null` on the last page.
 
 ## Functions
 
-| Function                                                          | Who     |
-| ----------------------------------------------------------------- | ------- |
-| `create_prompt_version(name, template, tenant, variables, label)` | service |
-| `get_prompt(name, label, version, tenant)`                        | service |
-| `set_prompt_label(name, label, version, tenant)`                  | service |
-| `list_prompt_versions(name, tenant)`                              | service |
-| `list_prompts(tenant, after, max_rows)`                           | service |
+| Function                                                                         | Who     |
+| -------------------------------------------------------------------------------- | ------- |
+| `create_prompt_version(name, template, tenant, variables, label, config, actor)` | service |
+| `get_prompt(name, label, version, tenant)`                                       | service |
+| `set_prompt_label(name, label, version, tenant, actor)`                          | service |
+| `list_prompt_versions(name, tenant)`                                             | service |
+| `list_prompts(tenant, after, max_rows)`                                          | service |
 
 ## Check the caller
 
@@ -119,8 +152,10 @@ const prompts = createPrompts({
 
 Every method fails with a `forbidden` error when the caller has no organization
 or lacks the permission. A call must name the caller's organization in `organizationId`, so a call for another organization or for a system prompt is refused.
-Without `access` the block trusts its caller, as before, so a background job or
-the assistant's own runtime can keep using an unscoped client.
+`access` is required. A block without it refuses every call with `forbidden`
+(`AI_ACCESS_REQUIRED`). Server code that serves no user, such as a background
+job or the assistant's own runtime, passes `access: "trusted"` to use an
+unscoped client.
 
 ## Without the client
 

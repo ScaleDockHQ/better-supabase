@@ -155,7 +155,7 @@ export function warehouseSql(ctx: BlockSqlContext): WarehouseSql {
     waveJson: (row) =>
       `jsonb_build_object('id', ${row}.${w("id")}, 'organizationId', ${row}.${w("tenant")}, 'name', ${row}.${w("name")}, 'locationId', ${row}.${w("location")}, 'status', ${row}.${w("status")}, 'releasedAt', ${row}.${w("releasedAt")}, 'completedAt', ${row}.${w("completedAt")}, 'createdAt', ${row}.${w("createdAt")})`,
     planJson: (row) =>
-      `jsonb_build_object('id', ${row}.${n("id")}, 'organizationId', ${row}.${n("tenant")}, 'name', ${row}.${n("name")}, 'locationId', ${row}.${n("location")}, 'everyDays', ${row}.${n("everyDays")}, 'variantIds', to_jsonb(coalesce(${row}.${n("variants")}, '{}'::uuid[])), 'varianceLimitPct', ${row}.${n("varianceLimit")}::text, 'nextRunOn', ${row}.${n("nextRunOn")}, 'lastRunAt', ${row}.${n("lastRunAt")}, 'lastCountId', ${row}.${n("lastCount")}, 'active', ${row}.${n("active")}, 'createdAt', ${row}.${n("createdAt")})`,
+      `jsonb_build_object('id', ${row}.${n("id")}, 'organizationId', ${row}.${n("tenant")}, 'name', ${row}.${n("name")}, 'locationId', ${row}.${n("location")}, 'everyDays', ${row}.${n("everyDays")}, 'variantIds', to_jsonb(coalesce(${row}.${n("variants")}, '{}'::uuid[])), 'varianceLimitBps', ${row}.${n("varianceLimit")}, 'nextRunOn', ${row}.${n("nextRunOn")}, 'lastRunAt', ${row}.${n("lastRunAt")}, 'lastCountId', ${row}.${n("lastCount")}, 'active', ${row}.${n("active")}, 'createdAt', ${row}.${n("createdAt")})`,
     recordWave: (type, row, summary) =>
       ctx.record({
         type,

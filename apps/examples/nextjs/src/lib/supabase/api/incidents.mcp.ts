@@ -1,5 +1,5 @@
 // Written by `better-supabase gen api` for incidents.incident. This file is yours: edit it, and `gen api` keeps your version once the hash below no longer matches.
-// @bsb-hash sha256:69d4b82068b6e40b1db4d0ff125445d77397f0e328845e723a47b131e4418195
+// @bsb-hash sha256:364a0c59720da028f130a2f6312efe488b5d6bde8b114dd8c8cc1d9361c9dd52
 
 import type { StandardSchemaV1 } from "better-supabase";
 import type { ClientOf } from "better-supabase/blocks";
@@ -27,7 +27,7 @@ const listInput = entitySchema<{
   readonly q?: string;
   readonly sort?: string;
   readonly limit?: number;
-  readonly after?: readonly string[];
+  readonly after?: string;
   readonly status?: readonly string[];
   readonly severity?: readonly string[];
   readonly componentId?: readonly string[];
@@ -47,9 +47,8 @@ const listInput = entitySchema<{
     },
     after: {
       kind: "string",
-      array: true,
       optional: true,
-      description: "The previous page's `nextCursor`.",
+      description: "The previous page's `nextCursor`, passed back unchanged.",
     },
     status: {
       kind: "string",
@@ -106,6 +105,8 @@ export const incidentsTools = {
       "List incidents the caller can read, one keyset page at a time.",
     input: listInput,
     annotations: { readOnlyHint: true, openWorldHint: false },
+    // The block declares no permission key: its own checks and RLS decide.
+    permission: null,
     run(args: InputOf<typeof listInput>, { db, tenant }: Context) {
       if (tenant === undefined) {
         return noTenant();
@@ -135,6 +136,8 @@ export const incidentsTools = {
     description: "One incident by id.",
     input: idInput,
     annotations: { readOnlyHint: true, openWorldHint: false },
+    // The block declares no permission key: its own checks and RLS decide.
+    permission: null,
     run(args: InputOf<typeof idInput>, { db }: Context) {
       return db.incidents.getIncident(args.id);
     },
@@ -148,6 +151,8 @@ export const incidentsTools = {
       destructiveHint: false,
       openWorldHint: false,
     },
+    // The block declares no permission key: its own checks and RLS decide.
+    permission: null,
     run(args: InputOf<typeof input>, { db, tenant }: Context) {
       if (tenant === undefined) {
         return noTenant();
@@ -166,6 +171,8 @@ export const incidentsTools = {
       idempotentHint: true,
       openWorldHint: false,
     },
+    // The block declares no permission key: its own checks and RLS decide.
+    permission: null,
     run(args: InputOf<typeof updateInput>, { db }: Context) {
       return db.incidents.update({
         incidentId: args.id,

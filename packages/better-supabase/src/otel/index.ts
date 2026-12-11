@@ -15,6 +15,11 @@ import {
   trace,
 } from "@opentelemetry/api";
 
+import type {
+  DecisionEvent,
+  DecisionSink,
+  ToolTracer,
+} from "../core/decision.ts";
 import type { DbError } from "../core/errors.ts";
 import type { EventHub } from "../core/events.ts";
 import type { Executor } from "../core/executor.ts";
@@ -514,5 +519,93 @@ export function tracedFetch(base: typeof fetch = fetch): typeof fetch {
     });
 
     return base(input, { ...init, headers });
+  };
+}
+
+/**
+ * A `ToolTracer` for `createMcp({ traceTool })` and the agent runtime: each
+ * tool call runs inside an active `execute_tool <name>` span with the GenAI
+ * attributes `gen_ai.operation.name` (`execute_tool`), `gen_ai.tool.name` and
+ * `gen_ai.tool.call.id`. A throw sets an error status and `error.type`, and is
+ * rethrown. Decision events from `traceDecisions` nest under it.
+ */
+export function traceToolCalls(
+  options: Pick<OtelOptions, "tracer" | "attributes"> = {},
+): ToolTracer {
+  const tracer =
+    options.tracer ?? trace.getTracer(INSTRUMENTATION_NAME, VERSION);
+
+  return (tool, run) =>
+    tracer.startActiveSpan(
+      `execute_tool ${tool.name}`,
+      {
+        kind: SpanKind.INTERNAL,
+        attributes: {
+          ...options.attributes,
+          "gen_ai.operation.name": "execute_tool",
+          "gen_ai.tool.name": tool.name,
+          ...(tool.callId === undefined
+            ? {}
+            : { "gen_ai.tool.call.id": tool.callId }),
+        },
+      },
+      async (span) => {
+        try {
+          return await run();
+        } catch (error) {
+          span.setStatus({ code: SpanStatusCode.ERROR });
+          span.setAttribute(
+            "error.type",
+            error instanceof Error ? error.name : "_OTHER",
+          );
+
+          throw error;
+        } finally {
+          span.end();
+        }
+      },
+    );
+}
+
+/** The span event attributes of a decision. */
+export function decisionAttributes(event: DecisionEvent): Attributes {
+  return {
+    "gen_ai.tool.name": event.tool,
+    "better_supabase.decision.outcome": event.outcome,
+    ...(event.permission === undefined
+      ? {}
+      : { "better_supabase.decision.permission": event.permission }),
+    ...(event.reason === undefined
+      ? {}
+      : { "better_supabase.decision.reason": event.reason }),
+    ...(event.principal === undefined ? {} : { "enduser.id": event.principal }),
+    ...(event.actor === undefined
+      ? {}
+      : {
+          "better_supabase.actor.kind": event.actor.kind,
+          "better_supabase.actor.id": event.actor.id,
+          ...(event.actor.clientId === undefined
+            ? {}
+            : { "better_supabase.actor.client_id": event.actor.clientId }),
+        }),
+    ...(event.requestId === undefined
+      ? {}
+      : { "better_supabase.request.id": event.requestId }),
+  };
+}
+
+/**
+ * An `onDecision` sink that records each decision as a
+ * `better_supabase.decision` event on the active span, the `execute_tool` span
+ * of `traceToolCalls` when both are set. `next` receives the event too, such as
+ * an audit writer.
+ */
+export function traceDecisions(next?: DecisionSink): DecisionSink {
+  return (event) => {
+    trace
+      .getActiveSpan()
+      ?.addEvent("better_supabase.decision", decisionAttributes(event));
+
+    return next?.(event);
   };
 }

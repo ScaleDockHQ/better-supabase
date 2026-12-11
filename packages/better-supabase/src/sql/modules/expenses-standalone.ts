@@ -1010,7 +1010,7 @@ ${userGrant(`${fn("list_expenses")}(${listTypes}${employee ? ", uuid" : ""})`)}
 -- with expenses.read unless filters.mine is true (ADR 1077). filters is
 -- { userId, status, currency, categoryId (each a value or a list), mine
 -- (["true"]), search (description, merchant), sort (spentOn, amount,
--- createdAt), direction, facet, count, limit, after, offset, paged, total,
+-- createdAt), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function ${fn("page_expenses")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb

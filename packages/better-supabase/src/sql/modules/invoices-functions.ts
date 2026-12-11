@@ -10,6 +10,7 @@ import {
   booksAccounting,
   unbookSource,
 } from "../accounting-sources-sql.ts";
+import { archivedListFilter } from "../archive-sql.ts";
 import { asColumnType } from "../column-type.ts";
 import {
   lineColumn,
@@ -73,6 +74,21 @@ export const OPT_IN: readonly string[] = [
  * The call that gives an invoice's lines their tax codes and writes its
  * `invoice_tax_lines` for the issue date, when the tax block is installed.
  */
+/**
+ * The EN 16931 references (BT-10, BT-13) `create_invoice` writes and a credit
+ * copies.
+ */
+const REFERENCE_VALUES = [
+  [
+    "buyerReference",
+    "nullif(trim(create_invoice.attrs ->> 'buyerReference'), '')",
+  ],
+  [
+    "orderReference",
+    "nullif(trim(create_invoice.attrs ->> 'orderReference'), '')",
+  ],
+] as const;
+
 function taxIssue(ctx: BlockSqlContext, row: string, date: string): string {
   const tax = linked(ctx, "tax");
 
@@ -320,7 +336,7 @@ export function invoiceFunctions(
     `${ctx.rowJson("invoices", alias, { as: int8Text8 })} || ${int8Text(alias, int8)} || jsonb_build_object(
       'balance', ${balance(alias)}::text${missingKeys(alias)}${chargesJson(alias)},
       'overdue', ${st(`${alias}.${i("status")}`, ["issued", "partially_paid"])} and ${alias}.${i("dueOn")} < current_date,
-      'lines', coalesce((select jsonb_agg(jsonb_build_object('description', il.${l("description")}, 'quantity', il.${l("quantity")}, 'unitAmount', il.${l("unitAmount")}::text, 'discountBps', ${lineColumn(ctx, "lines", "il", "discountBps")}, 'taxRateBps', ${lineColumn(ctx, "lines", "il", "taxRateBps")}, 'taxCode', ${lineColumn(ctx, "lines", "il", "taxCode")}, 'taxCodeId', ${lineColumn(ctx, "lines", "il", "taxCodeId")}, 'unitCost', ${lineColumn(ctx, "lines", "il", "unitCost")}::text${ctx.has("lines", "dimensions") ? `, 'dimensions', il.${l("dimensions")}` : ""}${lineFieldsJson("il", n.lineExtras)}) order by il.${l("position")}) from ${t("lines")} il where il.${l("parent")} = ${alias}.${i("id")}), '[]'::jsonb),
+      'lines', coalesce((select jsonb_agg(jsonb_build_object('description', il.${l("description")}, 'quantity', il.${l("quantity")}, 'unitAmount', il.${l("unitAmount")}::text, 'discountBps', ${lineColumn(ctx, "lines", "il", "discountBps")}, 'taxRateBps', ${lineColumn(ctx, "lines", "il", "taxRateBps")}, 'taxCode', ${lineColumn(ctx, "lines", "il", "taxCode")}, 'taxCodeId', ${lineColumn(ctx, "lines", "il", "taxCodeId")}, 'unitCost', ${lineColumn(ctx, "lines", "il", "unitCost")}::text${ctx.has("lines", "dimensions") ? `, 'dimensions', il.${l("dimensions")}` : ""}${ctx.has("lines", "unit") ? `, 'unit', il.${l("unit")}` : ""}${lineFieldsJson("il", n.lineExtras)}) order by il.${l("position")}) from ${t("lines")} il where il.${l("parent")} = ${alias}.${i("id")}), '[]'::jsonb),
       'payments', ${ledger.payments(alias)})`;
 
   const record = (
@@ -372,6 +388,11 @@ export function invoiceFunctions(
     where: [
       `x.${i("tenant")} = page_invoices.tenant`,
       can("x", n.read),
+      // Without the archivedAt column no invoice is archived, so `archived`
+      // still filters: ["true"] lists none, ["true", "false"] lists all.
+      has("archivedAt")
+        ? archivedListFilter("x", i("archivedAt"))
+        : filterAny("archived", "'false'"),
       filterAny("status", `x.${i("status")}`),
       filterAny("currency", `x.${i("currency")}`),
       ...(has("kind") ? [filterAny("kind", `x.${i("kind")}`)] : []),
@@ -560,7 +581,7 @@ begin
   end if;${p.check("update_invoice.attrs", `v_row.${i("tenant")}`, has("direction") ? `v_row.${i("direction")}` : "'sales'")}${checkParty("COMPANY", "v_company_type", "v_company_id", `v_row.${i("tenant")}`)}${checkParty("CONTACT", "v_contact_type", "v_contact_id", `v_row.${i("tenant")}`)}${refuse(has("note"), "update_invoice.attrs ->> 'note'", "NOTE", "note column")}${refuse(has("depositBps"), "update_invoice.attrs ->> 'depositBps'", "DEPOSIT", "deposit column")}${refuse(has("pricesIncludeTax"), "nullif(update_invoice.attrs ->> 'pricesIncludeTax', 'false')", "PRICING", "prices_include_tax column")}${headerRefusals("update_invoice.attrs")}
   begin
     update ${t("invoices")} x set
-      ${i("title")} = case when update_invoice.attrs ? 'title' then trim(update_invoice.attrs ->> 'title') else x.${i("title")} end${keep("companyType", "case when v_company_id is null then null else v_company_type end", "company")}${company === undefined ? "" : keep("companyId", partyId("company", "v_company_id"), "company")}${keep("contactType", "case when v_contact_id is null then null else v_contact_type end", "contact")}${contact === undefined ? "" : keep("contactId", partyId("contact", "v_contact_id"), "contact")}${keep("termsDays", "(update_invoice.attrs ->> 'termsDays')::integer", "termsDays")}${keep("note", "update_invoice.attrs ->> 'note'", "note")}${keep("depositBps", "(update_invoice.attrs ->> 'depositBps')::integer", "depositBps")}${keep("pricesIncludeTax", "coalesce((update_invoice.attrs ->> 'pricesIncludeTax')::boolean, false)", "pricesIncludeTax")}${keep("depositAmount", "(update_invoice.attrs ->> 'depositAmount')::bigint", "depositAmount")}${keep("discountBps", "coalesce((update_invoice.attrs ->> 'discountBps')::integer, 0)", "discountBps")}${keep("discountAmount", "coalesce((update_invoice.attrs ->> 'discountAmount')::bigint, 0)", "discountAmount")}${keep("supplierReference", "nullif(trim(update_invoice.attrs ->> 'supplierReference'), '')", "supplierReference")}${keep("purchaseOrder", "(update_invoice.attrs ->> 'purchaseOrderId')::uuid", "purchaseOrderId")}${keep("dimensions", "coalesce(nullif(update_invoice.attrs -> 'dimensions', 'null'::jsonb), '{}'::jsonb)", "dimensions")},
+      ${i("title")} = case when update_invoice.attrs ? 'title' then trim(update_invoice.attrs ->> 'title') else x.${i("title")} end${keep("companyType", "case when v_company_id is null then null else v_company_type end", "company")}${company === undefined ? "" : keep("companyId", partyId("company", "v_company_id"), "company")}${keep("contactType", "case when v_contact_id is null then null else v_contact_type end", "contact")}${contact === undefined ? "" : keep("contactId", partyId("contact", "v_contact_id"), "contact")}${keep("termsDays", "(update_invoice.attrs ->> 'termsDays')::integer", "termsDays")}${keep("note", "update_invoice.attrs ->> 'note'", "note")}${keep("depositBps", "(update_invoice.attrs ->> 'depositBps')::integer", "depositBps")}${keep("pricesIncludeTax", "coalesce((update_invoice.attrs ->> 'pricesIncludeTax')::boolean, false)", "pricesIncludeTax")}${keep("depositAmount", "(update_invoice.attrs ->> 'depositAmount')::bigint", "depositAmount")}${keep("discountBps", "coalesce((update_invoice.attrs ->> 'discountBps')::integer, 0)", "discountBps")}${keep("discountAmount", "coalesce((update_invoice.attrs ->> 'discountAmount')::bigint, 0)", "discountAmount")}${keep("supplierReference", "nullif(trim(update_invoice.attrs ->> 'supplierReference'), '')", "supplierReference")}${keep("purchaseOrder", "(update_invoice.attrs ->> 'purchaseOrderId')::uuid", "purchaseOrderId")}${keep("dimensions", "coalesce(nullif(update_invoice.attrs -> 'dimensions', 'null'::jsonb), '{}'::jsonb)", "dimensions")}${keep("buyerReference", "nullif(trim(update_invoice.attrs ->> 'buyerReference'), '')", "buyerReference")}${keep("orderReference", "nullif(trim(update_invoice.attrs ->> 'orderReference'), '')", "orderReference")},
       ${i("updatedAt")} = now()${updateExtraColumns(t("invoices"), n.extras, "update_invoice.attrs")}
     where x.${i("id")} = v_row.${i("id")}
     returning * into v_row;
@@ -838,7 +859,7 @@ begin
   }${refuse(has("depositBps"), "create_invoice.attrs ->> 'depositBps'", "DEPOSIT", "deposit column")}${refuse(has("pricesIncludeTax"), "nullif(create_invoice.attrs ->> 'pricesIncludeTax', 'false')", "PRICING", "prices_include_tax column")}${headerRefusals("create_invoice.attrs")}${terms.lookup}
   begin
     insert into ${t("invoices")} (${i("tenant")}, ${i("title")}${also("companyType")}${also("companyId")}${also("contactType")}${also("contactId")}, ${i("currency")},
-      ${i("termsDays")}${also("note")}${also("originType")}${also("originId")}${also("depositBps")}${also("depositAmount")}${also("discountBps")}${also("discountAmount")}${also("pricesIncludeTax")}${also("direction")}${also("supplierReference")}${also("purchaseOrder")}${also("dimensions")}${terms.column}${also("createdBy")}${invoiceTemplatesOn(ctx) ? `, ${i("template")}${ctx.has("invoices", "sourceTemplate") ? `, ${i("sourceTemplate")}` : ""}` : ""}${insertExtraColumns(t("invoices"), n.extras, "create_invoice.attrs").columns})
+      ${i("termsDays")}${also("note")}${also("originType")}${also("originId")}${also("depositBps")}${also("depositAmount")}${also("discountBps")}${also("discountAmount")}${also("pricesIncludeTax")}${also("direction")}${also("supplierReference")}${also("purchaseOrder")}${also("dimensions")}${also("buyerReference")}${also("orderReference")}${terms.column}${also("createdBy")}${invoiceTemplatesOn(ctx) ? `, ${i("template")}${ctx.has("invoices", "sourceTemplate") ? `, ${i("sourceTemplate")}` : ""}` : ""}${insertExtraColumns(t("invoices"), n.extras, "create_invoice.attrs").columns})
     values (${valueLines(
       "      ",
       ["create_invoice.tenant", "trim(create_invoice.attrs ->> 'title')"],
@@ -890,6 +911,7 @@ begin
           "coalesce((create_invoice.attrs ->> 'pricesIncludeTax')::boolean, false)",
         ),
         ...PURCHASE_VALUES.map(([key, value]) => present(key, value)),
+        ...REFERENCE_VALUES.map(([key, value]) => present(key, value)),
         terms.value,
         present("createdBy", "auth.uid()"),
       ],
@@ -1094,8 +1116,9 @@ ${userGrant(`${fn("list_invoice_payments")}(uuid)`)}
 
 -- One keyset page of a tenant's invoices, newest first: { items, next, more,
 -- total?, facets?, count? }. Filters: status, currency, kind (lists), subjectType
--- with subjectId (the record's invoices), q (number). Rows the caller can't read
--- stay out.
+-- with subjectId (the record's invoices), q (number), archived (archived
+-- invoices stay out unless it is set: ["true"] lists only them, ["true",
+-- "false"] lists both). Rows the caller can't read stay out.
 create or replace function ${fn("page_invoices")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -1217,6 +1240,7 @@ begin
       present("note", copy("note")),
       present("pricesIncludeTax", copy("pricesIncludeTax")),
       ...PURCHASE_VALUES.map(([key]) => present(key, copy(key))),
+      ...REFERENCE_VALUES.map(([key]) => present(key, copy(key))),
       present("createdBy", copy("createdBy")),
     ],
   )})
@@ -1243,6 +1267,9 @@ begin
       present("note", "nullif(trim(credit_invoice.note), '')"),
       present("pricesIncludeTax", `v_original.${copy("pricesIncludeTax")}`),
       ...PURCHASE_VALUES.map(([key]) =>
+        present(key, `v_original.${copy(key)}`),
+      ),
+      ...REFERENCE_VALUES.map(([key]) =>
         present(key, `v_original.${copy(key)}`),
       ),
       present("createdBy", "auth.uid()"),

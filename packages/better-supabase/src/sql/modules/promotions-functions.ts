@@ -122,7 +122,7 @@ export function promotionFunctions(
     ["name", "data ->> 'name'"],
     ["description", "data ->> 'description'"],
     ["kind", ctx.cast("promotions", "kind", "v_kind")],
-    ["percent", "v_percent"],
+    ["discountBps", "v_discount_bps"],
     [
       "currency",
       "case when v_kind = 'fixed' or data ->> 'minSubtotal' is not null then v_currency end",
@@ -145,7 +145,8 @@ export function promotionFunctions(
 
   return `
 -- Creates or updates a promotion. data holds name, description, kind
--- (percentage, fixed or free_shipping), percent, currency, amount and
+-- (percentage, fixed or free_shipping), discountBps (basis points, 10000 is
+-- 100 percent), currency, amount and
 -- minSubtotal (minor units as text), scope (order, products, categories or
 -- collections) with targets, startsAt, endsAt, usageLimit,
 -- perCustomerLimit, stackable, priority, automatic and active.
@@ -163,7 +164,7 @@ declare
   v_kind text := data ->> 'kind';
   v_scope text := coalesce(data ->> 'scope', 'order');
   v_currency text := data ->> 'currency';
-  v_percent numeric;
+  v_discount_bps integer;
   v_targets uuid[];
 begin
   if v_id is not null then
@@ -180,10 +181,10 @@ begin
     ${fail("PROMOTIONS_INVALID", "kind is percentage, fixed or free_shipping", "22023")}
   end if;
   if v_kind = 'percentage' then
-    if coalesce(data ->> 'percent', '') !~ '^[0-9]{1,3}([.][0-9]{1,2})?$' or (data ->> 'percent')::numeric <= 0 or (data ->> 'percent')::numeric > 100 then
-      ${fail("PROMOTIONS_INVALID", "percent is a number above 0 and at most 100, with up to two decimals", "22023")}
+    if coalesce(data ->> 'discountBps', '') !~ '^[0-9]{1,5}$' or (data ->> 'discountBps')::integer <= 0 or (data ->> 'discountBps')::integer > 10000 then
+      ${fail("PROMOTIONS_INVALID", "discountBps is a whole number of basis points above 0 and at most 10000", "22023")}
     end if;
-    v_percent := (data ->> 'percent')::numeric;
+    v_discount_bps := (data ->> 'discountBps')::integer;
   end if;
   if v_kind = 'fixed' and (${amount("amount")} is null or ${amount("amount")} <= 0) then
     ${fail("PROMOTIONS_INVALID", "a fixed promotion has an amount above zero", "22023")}
@@ -597,7 +598,7 @@ begin
   select coalesce(jsonb_object_agg(e ->> 'id', (e ->> 'subtotal')::bigint), '{}') into v_rem
   from jsonb_array_elements(p_lines) e;
   for v_promo in
-    select x.${p("id")} as id, x.${p("name")} as name, x.${p("kind")} as kind, x.${p("percent")} as percent,
+    select x.${p("id")} as id, x.${p("name")} as name, x.${p("kind")} as kind, x.${p("discountBps")} as discount_bps,
       x.${p("currency")} as currency, x.${p("amount")} as amount, x.${p("minSubtotal")} as min_subtotal,
       x.${p("scope")} as scope, x.${p("targets")} as targets, x.${p("usageLimit")} as usage_limit,
       x.${p("perCustomerLimit")} as per_customer_limit, x.${p("redemptions")} as used, x.${p("stackable")} as stackable,
@@ -650,7 +651,7 @@ begin
     if v_promo.kind = 'percentage' then
       foreach v_id in array v_eligible loop
         v_line_rem := (v_rem ->> v_id)::bigint;
-        v_share := least(${fn("round_half_even")}(v_line_rem * v_promo.percent / 100), v_line_rem);
+        v_share := least(${fn("round_half_even")}(v_line_rem::numeric * v_promo.discount_bps / 10000), v_line_rem);
         v_rem := jsonb_set(v_rem, array[v_id], to_jsonb(v_line_rem - v_share));
         v_disc := jsonb_set(v_disc, array[v_id], to_jsonb(coalesce((v_disc ->> v_id)::bigint, 0) + v_share));
         v_amount := v_amount + v_share;
@@ -730,7 +731,7 @@ begin
     update ${promotions} x set ${p("redemptions")} = x.${p("redemptions")} + 1 where x.${p("id")} = v_promo.id;
     insert into ${redemptions} (${r("tenant")}, ${r("promotion")}, ${r("code")}, ${r("order")}, ${r("customer")},
       ${hasEmail ? `${r("email")}, ` : ""}${r("currency")}, ${r("amount")})
-    values (v_order.tenant, v_promo.id, (v_entry ->> 'codeId')::uuid, v_order.id, v_order.customer, ${hasEmail ? "v_order.email,\n      " : "\n      "}v_order.currency, (v_entry ->> 'amount')::bigint)
+    values (v_order.tenant, v_promo.id, (v_entry ->> 'codeId')::uuid, v_order.id, v_order.customer, ${hasEmail ? "lower(v_order.email),\n      " : "\n      "}v_order.currency, (v_entry ->> 'amount')::bigint)
     returning ${r("id")} into v_id;
     ${ctx.record({
       type: "promotion.redeemed",

@@ -9,7 +9,7 @@ import { cacheTag } from "next/cache";
 import type { BlockPage } from "@/lib/block-page";
 import type { BlockListQuery } from "@/lib/block-status-list";
 
-import { encodeCursor, pageOptionsOf } from "@/lib/block-page";
+import { pageOptionsOf } from "@/lib/block-page";
 import { tags } from "@/lib/supabase/generated.tags";
 import { bsb } from "@/lib/supabase/server";
 
@@ -65,7 +65,7 @@ export async function getCollectionPage(
         states.includes(row.archived ? "archived" : "active"),
     );
 
-  return ok({ items, nextCursor: encodeCursor(result.data.nextCursor) });
+  return ok({ items, nextCursor: result.data.nextCursor });
 }
 
 /** The first page of collections, for the instant shell. */

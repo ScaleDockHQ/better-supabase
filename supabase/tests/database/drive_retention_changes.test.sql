@@ -55,8 +55,12 @@ select is(
 );
 
 reset role;
+-- The bsb_updated_at trigger stamps now(), which is fixed inside this
+-- transaction, so triggers are off while the test moves updated_at.
+set local session_replication_role = replica;
 update better_supabase.drive_nodes set updated_at = now() - interval '60 days'
 where id in (current_setting('test.a')::uuid, current_setting('test.b')::uuid);
+set local session_replication_role = origin;
 set local role service_role;
 
 select is(
@@ -101,8 +105,10 @@ select is(
   'a node binned in the last seconds waits while the older held node is listed'
 );
 reset role;
+set local session_replication_role = replica;
 update better_supabase.drive_nodes set updated_at = now() - interval '1 minute'
 where id in (current_setting('test.a')::uuid, current_setting('test.b')::uuid);
+set local session_replication_role = origin;
 set local role authenticated;
 
 select set_config(

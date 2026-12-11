@@ -208,7 +208,6 @@ export function listDeclare(options: ListTemplateOptions): string {
     : "";
 
   return `v_limit integer := ${pageSize(`(${filters} ->> 'limit')::integer`, options.defaultLimit ?? 50, options.maxLimit ?? 200)};
-  v_offset integer := greatest(coalesce((${filters} ->> 'offset')::integer, 0), 0);
   v_after jsonb := ${filters} -> 'after';
   v_paged boolean := coalesce((${filters} ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((${filters} ->> 'totalCap')::integer, ${String(LIST_TOTAL_CAP)}), 1), ${String(LIST_TOTAL_CAP * 10)});
@@ -239,9 +238,9 @@ const quoted = (names: readonly string[]): string =>
  * is the plain jsonb array every list returned before. With `{ paged: true }`
  * it is `{ items, hasMore, nextCursor }`, and `{ total: true }` adds `total`
  * and `totalCapped`, counted up to `totalCap` rows. `after` (the previous
- * `nextCursor`) pages by keyset and `offset` pages by number; the two do not
- * combine. Keyset never scans skipped rows, so it is the default; `offset`
- * stays for callers that show page numbers.
+ * `nextCursor`) pages by keyset, which never scans skipped rows. There is no
+ * `offset`: the ScaleDock data conventions page lists by keyset only, and a
+ * call that still passes one is invalid (ADR 1357).
  */
 export function listBody(options: ListTemplateOptions): string {
   const { alias } = options;
@@ -266,7 +265,7 @@ export function listBody(options: ListTemplateOptions): string {
       where ${where}
         and ${keysetPredicate(keys, "v_after")}
       order by ${listOrder(keys)}
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) ${alias}
   ) p;`;
 
@@ -280,8 +279,8 @@ export function listBody(options: ListTemplateOptions): string {
     ? getExtended(options, read, counted, where)
     : read(options.keys);
 
-  return `if ${filters} ? 'after' and ${filters} ? 'offset' then
-    ${options.invalid("after and offset are two ways to page; pass one")}
+  return `if ${filters} ? 'offset' then
+    ${options.invalid("offset paging was removed; pass after, the nextCursor of the previous page")}
   end if;
   ${reading}
   if not v_paged then

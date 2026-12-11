@@ -29,6 +29,7 @@ import { bookingFunctions } from "./dispatch-bookings.ts";
 import { DISPATCH_NAMES, dispatchContract } from "./dispatch-names.ts";
 import { BUSY, dispatchTables, linked, list } from "./dispatch-tables.ts";
 import { locationsOf } from "./inventory-stock.ts";
+import { keysetBefore } from "./keyset.ts";
 import { asText } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -584,8 +585,10 @@ $$;
 ${userGrant(`${fn("get_work_order")}(uuid)`)}
 
 -- A tenant's work orders, newest first, filtered by status, technician,
--- record or a window their slot overlaps.
-create or replace function ${fn("list_work_orders")}(tenant ${idType}, status text default null, technician uuid default null, subject_type text default null, subject_id text default null, from_at timestamptz default null, until_at timestamptz default null, before timestamptz default null, page_size integer default 50)
+-- record or a window their slot overlaps. before and before_id (the last
+-- row's createdAt and id) page back.
+drop function if exists ${fn("list_work_orders")}(${idType}, text, uuid, text, text, timestamptz, timestamptz, timestamptz, integer);
+create or replace function ${fn("list_work_orders")}(tenant ${idType}, status text default null, technician uuid default null, subject_type text default null, subject_id text default null, from_at timestamptz default null, until_at timestamptz default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -608,19 +611,19 @@ begin
         and (list_work_orders.subject_type is null or (x.${w("subjectType")} = list_work_orders.subject_type and x.${w("subjectId")} = list_work_orders.subject_id))
         and (list_work_orders.from_at is null or x.${w("endsAt")} > list_work_orders.from_at)
         and (list_work_orders.until_at is null or x.${w("startsAt")} < list_work_orders.until_at)
-        and (list_work_orders.before is null or x.${w("createdAt")} < list_work_orders.before)
+        and ${keysetBefore(`x.${w("createdAt")}`, `x.${w("id")}`, "list_work_orders.before", "list_work_orders.before_id")}
       order by x.${w("createdAt")} desc, x.${w("id")} desc
       limit ${pageSize("list_work_orders.page_size", 50, 500)}
     ) z
   );
 end;
 $$;
-${userGrant(`${fn("list_work_orders")}(${idType}, text, uuid, text, text, timestamptz, timestamptz, timestamptz, integer)`)}
+${userGrant(`${fn("list_work_orders")}(${idType}, text, uuid, text, text, timestamptz, timestamptz, timestamptz, uuid, integer)`)}
 
 -- A tenant's work orders as a keyset page (ADR 0749, 0949). filters is { status,
 -- priority, technicianId, assetId, subjectType, subjectId (each a value or a
 -- list of them), from (slot ends after), until (slot starts before), search
--- (title), sort, direction, facet, count, limit, after, offset, paged, total,
+-- (title), sort, direction, facet, count, limit, after, paged, total,
 -- totalCap }. Needs dispatch.read.
 create or replace function ${fn("page_work_orders")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb

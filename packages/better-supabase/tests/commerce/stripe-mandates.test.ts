@@ -480,7 +480,7 @@ describe("stripePayments mandates, saved methods and failures (faked Stripe HTTP
 
     expect(form?.get("usage")).toBe("off_session");
     expect(form?.get("confirm")).toBe("true");
-    expect(form?.get("payment_method_types[0]")).toBe("sepa_debit");
+    expect(form?.get("allowed_payment_method_types[0]")).toBe("sepa_debit");
     expect(form?.get("payment_method_data[sepa_debit][iban]")).toBe(IBAN);
     expect(form?.get("mandate_data[customer_acceptance][type]")).toBe("online");
     expect(

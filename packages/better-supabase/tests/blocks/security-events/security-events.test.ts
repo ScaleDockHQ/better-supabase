@@ -14,7 +14,12 @@ import { AsyncResult } from "../../../src/core/result.ts";
 import { signingKey, store } from "./fixtures.ts";
 
 const ISSUER = "https://tx.example";
-const RECEIVER = { receiver: "rx", audience: "https://rx.example" };
+
+const RECEIVER = {
+  receiver: "rx",
+  appWide: true,
+  audience: "https://rx.example",
+};
 
 async function setup(
   overrides: { credentials?: Pick<VaultCredentials, "set" | "revoke"> } = {},
@@ -122,7 +127,7 @@ describe("security-events transmitter", () => {
 
     const other = await transmitter
       .createStream({
-        receiver: { receiver: "someone-else" },
+        receiver: { receiver: "someone-else", appWide: true },
         method: "poll",
         eventsRequested: [],
       })
@@ -207,7 +212,7 @@ describe("security-events transmitter", () => {
     const make = (tenant: string | null, method: "push" | "poll") =>
       transmitter
         .createStream({
-          receiver: { receiver: "rx", tenant },
+          receiver: { receiver: "rx", tenant, appWide: tenant === null },
           method,
           eventsRequested: [CAEP_EVENTS.sessionRevoked],
           ...(method === "push"
@@ -427,6 +432,7 @@ describe("security-events receiver", () => {
           }
         },
       },
+      allowUnauthenticated: true,
     });
 
     const push = receiver.pushHandler();
@@ -466,8 +472,25 @@ describe("security-events receiver", () => {
   it("creates a stream through the management API and checks its aud", async () => {
     const { http, blocks } = await setup();
 
-    const client = blocks
+    const unhandled = await blocks
       .receiver({ issuer: ISSUER, audience: "https://rx.example", fetch: http })
+      .streams("Bearer rx")
+      .create({
+        method: "poll",
+        eventsRequested: [CAEP_EVENTS.sessionRevoked],
+      });
+
+    expect(!unhandled.ok && unhandled.error.hint).toBe(
+      "SECURITY_EVENT_UNHANDLED",
+    );
+
+    const client = blocks
+      .receiver({
+        issuer: ISSUER,
+        audience: "https://rx.example",
+        fetch: http,
+        handlers: { [CAEP_EVENTS.sessionRevoked]: () => undefined },
+      })
       .streams("Bearer rx");
 
     const config = await client

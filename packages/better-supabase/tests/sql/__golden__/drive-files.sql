@@ -25,7 +25,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_083_drive_files.sql
 -- better-supabase module: drive-files
 -- @bsb-block drive-files@2 managed
--- @bsb-hash sha256:189e433303555421afeb24aee96e5fb9b29c6d15627149fdffa8fff9c7458908
+-- @bsb-hash sha256:2ebb7761e3bca2d56a4d20f57031a2482fafca97552d3b987c17f2136bccd6cc
 -- The part of the drive module that needs attachments, versions, trash and share-links: file uploads and revisions with an optional usage quota, extracted text, storage policies, the bin, starred and recent items, folder share links and the purge event. Installed with drive.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -910,23 +910,6 @@ end;
 $$;
 revoke execute on function "better_supabase"."drive_approvals"(uuid) from public, anon;
 grant execute on function "better_supabase"."drive_approvals"(uuid) to authenticated, service_role;
-
--- Moving a node into the bin or back changes it for the feed and for retention.
-create or replace function "better_supabase"."drive_node_bin_touch"()
-returns trigger
-language plpgsql
-set search_path = ''
-as $$
-begin
-  if new."archived_at" is distinct from old."archived_at" then
-    new."updated_at" := now();
-  end if;
-  return new;
-end;
-$$;
-create trigger "bsb_drive_node_bin_touch"
-  before update of "archived_at" on "better_supabase"."drive_nodes"
-  for each row execute function "better_supabase"."drive_node_bin_touch"();
 
 -- The nodes that changed after a cursor, oldest first, that the caller can
 -- read. Changes from the last five seconds wait, so a transaction that

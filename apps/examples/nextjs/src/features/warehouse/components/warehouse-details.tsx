@@ -38,6 +38,7 @@ import {
   getPutawayRules,
   getVariance,
   getWaves,
+  percentOfBps,
 } from "../warehouse-queries";
 import { pickStatusLabels, waveStatusLabels } from "./warehouse-overviews";
 
@@ -467,7 +468,10 @@ export async function CountPlanDetail({ id }: { id: string }) {
       <FactGrid
         facts={[
           { label: t("Every (days)"), value: String(plan.everyDays) },
-          { label: t("Variance limit"), value: `${plan.varianceLimitPct}%` },
+          {
+            label: t("Variance limit"),
+            value: `${percentOfBps(plan.varianceLimitBps)}%`,
+          },
           { label: t("Next run"), value: fmtDate(plan.nextRunOn) },
           { label: t("Last run"), value: fmtDate(plan.lastRunAt) },
         ]}
@@ -477,8 +481,8 @@ export async function CountPlanDetail({ id }: { id: string }) {
         description={
           checked
             ? t("The largest variance is {max}% against a limit of {limit}%.", {
-                max: checked.maxVariancePct,
-                limit: checked.limitPct,
+                max: percentOfBps(checked.maxVarianceBps),
+                limit: percentOfBps(checked.limitBps),
               })
             : t("Open a count to see its variance.")
         }
@@ -496,7 +500,7 @@ export async function CountPlanDetail({ id }: { id: string }) {
             trimmed(line.expected),
             trimmed(line.counted),
             trimmed(line.variance),
-            `${line.variancePct}%`,
+            `${percentOfBps(line.varianceBps)}%`,
           ],
         }))}
         emptyTitle={checked ? t("No lines counted yet") : t("No count yet")}

@@ -2,7 +2,6 @@ import type { PageOptions } from "better-supabase/blocks";
 import type { RecordListUrl } from "better-supabase/react";
 
 import { sortsOf } from "better-supabase/blocks";
-import * as v from "valibot";
 
 import type { RecordListUrlQuery } from "@/components/record-list/record-list-types";
 
@@ -21,22 +20,6 @@ type DraftOptions = { -readonly [K in keyof PageOptions]: PageOptions[K] };
 
 const FACETS = RISK_FACETS.map((key) => ({ key }));
 
-const cursorSchema = v.array(v.string());
-
-/**
- * The cursor travels in the list state as JSON, and in the URL as `after`
- * values.
- */
-function cursorOf(value: string): readonly string[] | undefined {
-  try {
-    const parsed = v.safeParse(cursorSchema, JSON.parse(value));
-
-    return parsed.success ? parsed.output : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 /** The block's page options for a list state. */
 export function riskPageOptions(
   query: Partial<RecordListUrlQuery>,
@@ -53,7 +36,8 @@ export function riskPageOptions(
   }
 
   const options: DraftOptions = {};
-  const after = query.after === undefined ? undefined : cursorOf(query.after);
+  // The cursor is the page's opaque `nextCursor`, passed back unchanged.
+  const after = query.after === "" ? undefined : query.after;
 
   if (limit !== undefined) {
     options.limit = limit;

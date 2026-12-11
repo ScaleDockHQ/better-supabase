@@ -7,6 +7,10 @@ import type {
   BlockListTarget,
 } from "../../../src/testing/kits/block-list.ts";
 
+import {
+  decodePageCursor,
+  encodePageCursor,
+} from "../../../src/core/cursor.ts";
 import { dbError } from "../../../src/core/errors.ts";
 import { err, ok } from "../../../src/core/result.ts";
 import { ConformanceError } from "../../../src/testing/conformance.ts";
@@ -60,7 +64,15 @@ function memoryList(): BlockListTarget<Row> {
   return {
     page: (options = {}) => {
       const rows = select(options);
-      const start = options.after === undefined ? 0 : Number(options.after[0]);
+
+      const keys =
+        options.after === undefined ? ok([]) : decodePageCursor(options.after);
+
+      if (!keys.ok) {
+        return Promise.resolve(err(keys.error));
+      }
+
+      const start = Number(keys.data[0] ?? 0);
       const limit = options.limit ?? 2;
       const items = rows.slice(start, start + limit);
       const hasMore = start + limit < rows.length;
@@ -68,7 +80,7 @@ function memoryList(): BlockListTarget<Row> {
       const page: ListPage<Row> = {
         items,
         hasMore,
-        nextCursor: hasMore ? [String(start + limit)] : null,
+        nextCursor: hasMore ? encodePageCursor([String(start + limit)]) : null,
         ...(options.sort === undefined
           ? {}
           : {
@@ -128,7 +140,11 @@ describe("testBlockList", () => {
   it("fails a page that ignores the cursor and a get that never misses", async () => {
     const target: BlockListTarget<Row> = {
       ...memoryList(),
-      page: (pageOptions) => memoryList().page({ ...pageOptions, after: [] }),
+      page: (pageOptions) => {
+        const { after: _after, ...rest } = pageOptions ?? {};
+
+        return memoryList().page(rest);
+      },
       get: (id) =>
         Promise.resolve(ok(ROWS.find((row) => row.id === id) ?? ROWS[0])),
     };
@@ -188,6 +204,7 @@ describe("testBlockList", () => {
       "the seeded rows are all there",
       "limit is respected",
       "following nextCursor walks every row once",
+      "a cursor no page returned fails with invalid_input",
     ]);
   });
 

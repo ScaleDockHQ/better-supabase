@@ -1063,7 +1063,7 @@ ${userGrant(`${fn("split_leave_request")}(uuid, date, date)`)}
 -- 1077): the caller's, or everyone's with the read permission. filters is
 -- { everyone, userId, employeeId, from, to (dates), status, typeId (each a value
 -- or a list), search (note, type name), sort (startsOn, endsOn, createdAt),
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_leave_requests")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

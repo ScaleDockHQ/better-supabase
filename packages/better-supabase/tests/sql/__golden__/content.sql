@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
--- @bsb-block content@1 managed
--- @bsb-hash sha256:e07fbb47d860310d015c061df2f693454c9bd2436fca9e334c2ce9942d5691d8
+-- @bsb-block content@2 managed
+-- @bsb-hash sha256:f64b200a4f936e2630f1df0a02f6837ac757c654cefe363723a27a8f21cdf018
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -35,7 +35,7 @@ create table "better_supabase"."content_entries" (
   constraint bsb_content_entries_check check ("status" <> 'scheduled' or "publish_at" is not null),
   constraint bsb_content_entries_check1 check ("status" <> 'published' or "published_at" is not null)
 );
-create index "content_entries_published_idx" on "better_supabase"."content_entries" ("tenant_id", "type", "locale", "published_at" desc) where "status" = 'published';
+create index "content_entries_published_idx" on "better_supabase"."content_entries" ("tenant_id", "type", "locale", "published_at" desc, "id" desc) where "status" = 'published';
 create index "content_entries_due_idx" on "better_supabase"."content_entries" ("publish_at") where "status" = 'scheduled';
 create index "content_entries_updated_idx" on "better_supabase"."content_entries" ("tenant_id", "updated_at" desc);
 create index "content_entries_author_idx" on "better_supabase"."content_entries" ("author_id");
@@ -48,7 +48,8 @@ grant all on "better_supabase"."content_entries" to service_role;
 create policy bsb_content_entries_read on "better_supabase"."content_entries"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('content.read'))));
-
+alter table "better_supabase"."content_entries" add constraint "bsb_content_entries_locale"
+  check ("locale" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$');
 -- An entry the caller writes: attrs is { type, locale, slug, title, summary,
 -- body, coverAttachmentId, translationOf }. It starts as a draft. translationOf
 -- names an entry of the same type whose translation group it joins.
@@ -83,7 +84,10 @@ begin
   if v_type is null or not (v_type = any (array['page', 'post']::text[])) then
     raise exception 'the type is not one of options.types' using errcode = '22023', hint = 'CONTENT_INVALID';
   end if;
-  if not (v_locale = any (array['en']::text[])) then
+  -- BCP 47 tags compare without case (RFC 5646 2.1.1); the entry keeps the
+  -- spelling of options.locales.
+  v_locale := (select l from unnest(array['en']::text[]) l where lower(l) = lower(v_locale) limit 1);
+  if v_locale is null then
     raise exception 'the locale is not one of options.locales' using errcode = '22023', hint = 'CONTENT_INVALID';
   end if;
   if coalesce(length(v_title), 0) not between 1 and 300 then
@@ -335,7 +339,7 @@ grant execute on function "better_supabase"."get_content_entry"(uuid) to authent
 
 -- The organization's entries, latest change first. filters is { type, locale,
 -- status, translationGroupId (each a value or a list of them), search, sort,
--- direction, facet, count, limit (default 50, cap 200), after, offset, paged,
+-- direction, facet, count, limit (default 50, cap 200), after, paged,
 -- total, totalCap } (ADR 0749).
 create or replace function "better_supabase"."list_content_entries"(tenant uuid, filters jsonb default '{}'::jsonb)
 returns jsonb
@@ -350,7 +354,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -367,8 +370,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_content_entries.tenant is not null and coalesce(better_supabase.can('tenant', list_content_entries.tenant, 'content.read'), false))) then
     raise exception 'not allowed to read content' using errcode = '42501', hint = 'CONTENT_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CONTENT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CONTENT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('type', 'locale', 'status') then
@@ -432,7 +435,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -455,7 +458,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -478,7 +481,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -501,7 +504,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -524,7 +527,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."title", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."title" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -547,7 +550,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."title" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -570,7 +573,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -593,7 +596,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'publishedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -616,7 +619,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (coalesce(x."published_at", '-infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", '-infinity'::timestamptz) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'publishedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -639,7 +642,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (coalesce(x."published_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", '-infinity'::timestamptz) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -915,15 +918,17 @@ grant execute on function "better_supabase"."public_content_entry"(uuid, text, t
 
 -- Published entries of a type (all types when null) in a locale (the default
 -- when null), newest first, without their bodies. page_size is 1 to 100
--- (default 20); before pages on publishedAt.
-create or replace function "better_supabase"."public_content_entries"(tenant uuid, type text default null, locale text default null, page_size integer default 20, before timestamptz default null)
+-- (default 20); before and before_id (the last entry's publishedAt and id)
+-- page back.
+
+create or replace function "better_supabase"."public_content_entries"(tenant uuid, type text default null, locale text default null, page_size integer default 20, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(q.item order by q.published desc, q.id), '[]'::jsonb)
+  select coalesce(jsonb_agg(q.item order by q.published desc, q.id desc), '[]'::jsonb)
   from (
     select jsonb_build_object('id', x."id", 'type', x."type", 'locale', x."locale", 'slug', x."slug", 'title', x."title", 'summary', x."summary", 'coverAttachmentId', x."cover_attachment_id", 'translationGroupId', x."translation_group_id", 'publishedAt', x."published_at", 'updatedAt', x."updated_at") as item, x."published_at" as published, x."id" as id
     from "better_supabase"."content_entries" x
@@ -931,13 +936,13 @@ as $$
       and (public_content_entries.type is null or x."type" = public_content_entries.type)
       and x."locale" = coalesce(nullif(public_content_entries.locale, ''), 'en')
       and x."status" = 'published' and x."published_at" <= now()
-      and (public_content_entries.before is null or x."published_at" < public_content_entries.before)
-    order by x."published_at" desc, x."id"
+      and (public_content_entries.before is null or (x."published_at", x."id") < (public_content_entries.before, coalesce(public_content_entries.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
+    order by x."published_at" desc, x."id" desc
     limit least(greatest(coalesce(public_content_entries.page_size, 20), 1), 100)
   ) q
 $$;
-revoke all on function "better_supabase"."public_content_entries"(uuid, text, text, integer, timestamptz) from public, anon, authenticated;
-grant execute on function "better_supabase"."public_content_entries"(uuid, text, text, integer, timestamptz) to anon, authenticated, service_role;
+revoke all on function "better_supabase"."public_content_entries"(uuid, text, text, integer, timestamptz, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."public_content_entries"(uuid, text, text, integer, timestamptz, uuid) to anon, authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -959,24 +964,28 @@ create policy bsb_tenant_scope_delete on "better_supabase"."content_entries" as 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."content_entries"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block-data content
--- @bsb-hash sha256:78b4b31928c1c0b3a9d4eb7cb70fbd3b44101cf04a994fc6fab9c1ca23d555c3
+-- @bsb-hash sha256:2c06b4e84243f692375d82b3a98453c2aca414407a6428925d6d4cc64e5cf4fb
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('content', 1, 'managed')
+values ('content', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
--- @bsb-block content@1 managed
--- @bsb-hash sha256:fd36b4175a777e4b64bcbade39562cfa585cca10b1c556031de637d1f6039150
+-- @bsb-block content@2 managed
+-- @bsb-hash sha256:cbfd79d23f204130982988c67ea071345871223857846446f8ff236b963dae12
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1010,7 +1019,7 @@ create table "better_supabase"."content_entries" (
   constraint bsb_content_entries_check check ("status" <> 'scheduled' or "publish_at" is not null),
   constraint bsb_content_entries_check1 check ("status" <> 'published' or "published_at" is not null)
 );
-create index "content_entries_published_idx" on "better_supabase"."content_entries" ("tenant_id", "type", "locale", "published_at" desc) where "status" = 'published';
+create index "content_entries_published_idx" on "better_supabase"."content_entries" ("tenant_id", "type", "locale", "published_at" desc, "id" desc) where "status" = 'published';
 create index "content_entries_due_idx" on "better_supabase"."content_entries" ("publish_at") where "status" = 'scheduled';
 create index "content_entries_updated_idx" on "better_supabase"."content_entries" ("tenant_id", "updated_at" desc);
 create index "content_entries_author_idx" on "better_supabase"."content_entries" ("author_id");
@@ -1023,7 +1032,8 @@ grant all on "better_supabase"."content_entries" to service_role;
 create policy bsb_content_entries_read on "better_supabase"."content_entries"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('content.read'))));
-
+alter table "better_supabase"."content_entries" add constraint "bsb_content_entries_locale"
+  check ("locale" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$');
 -- An entry the caller writes: attrs is { type, locale, slug, title, summary,
 -- body, coverAttachmentId, translationOf }. It starts as a draft. translationOf
 -- names an entry of the same type whose translation group it joins.
@@ -1058,7 +1068,10 @@ begin
   if v_type is null or not (v_type = any (array['page', 'post']::text[])) then
     raise exception 'the type is not one of options.types' using errcode = '22023', hint = 'CONTENT_INVALID';
   end if;
-  if not (v_locale = any (array['en']::text[])) then
+  -- BCP 47 tags compare without case (RFC 5646 2.1.1); the entry keeps the
+  -- spelling of options.locales.
+  v_locale := (select l from unnest(array['en']::text[]) l where lower(l) = lower(v_locale) limit 1);
+  if v_locale is null then
     raise exception 'the locale is not one of options.locales' using errcode = '22023', hint = 'CONTENT_INVALID';
   end if;
   if coalesce(length(v_title), 0) not between 1 and 300 then
@@ -1347,7 +1360,7 @@ grant execute on function "better_supabase"."get_content_entry"(uuid) to authent
 
 -- The organization's entries, latest change first. filters is { type, locale,
 -- status, translationGroupId (each a value or a list of them), search, sort,
--- direction, facet, count, limit (default 50, cap 200), after, offset, paged,
+-- direction, facet, count, limit (default 50, cap 200), after, paged,
 -- total, totalCap } (ADR 0749).
 create or replace function "better_supabase"."list_content_entries"(tenant uuid, filters jsonb default '{}'::jsonb)
 returns jsonb
@@ -1362,7 +1375,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1379,8 +1391,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_content_entries.tenant is not null and coalesce(better_supabase.can('tenant', list_content_entries.tenant, 'content.read'), false))) then
     raise exception 'not allowed to read content' using errcode = '42501', hint = 'CONTENT_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CONTENT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CONTENT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('type', 'locale', 'status') then
@@ -1444,7 +1456,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -1467,7 +1479,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1490,7 +1502,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1513,7 +1525,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1536,7 +1548,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."title", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."title" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1559,7 +1571,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."title" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1582,7 +1594,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1605,7 +1617,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'publishedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1628,7 +1640,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (coalesce(x."published_at", '-infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", '-infinity'::timestamptz) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'publishedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1651,7 +1663,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (coalesce(x."published_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", '-infinity'::timestamptz) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1964,15 +1976,17 @@ grant execute on function "better_supabase"."public_content_entry"(uuid, text, t
 
 -- Published entries of a type (all types when null) in a locale (the default
 -- when null), newest first, without their bodies. page_size is 1 to 100
--- (default 20); before pages on publishedAt.
-create or replace function "better_supabase"."public_content_entries"(tenant uuid, type text default null, locale text default null, page_size integer default 20, before timestamptz default null)
+-- (default 20); before and before_id (the last entry's publishedAt and id)
+-- page back.
+
+create or replace function "better_supabase"."public_content_entries"(tenant uuid, type text default null, locale text default null, page_size integer default 20, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(q.item order by q.published desc, q.id), '[]'::jsonb)
+  select coalesce(jsonb_agg(q.item order by q.published desc, q.id desc), '[]'::jsonb)
   from (
     select jsonb_build_object('id', x."id", 'type', x."type", 'locale', x."locale", 'slug', x."slug", 'title', x."title", 'summary', x."summary", 'coverAttachmentId', x."cover_attachment_id", 'translationGroupId', x."translation_group_id", 'publishedAt', x."published_at", 'updatedAt', x."updated_at") as item, x."published_at" as published, x."id" as id
     from "better_supabase"."content_entries" x
@@ -1980,13 +1994,13 @@ as $$
       and (public_content_entries.type is null or x."type" = public_content_entries.type)
       and x."locale" = coalesce(nullif(public_content_entries.locale, ''), 'en')
       and x."status" = 'published' and x."published_at" <= now()
-      and (public_content_entries.before is null or x."published_at" < public_content_entries.before)
-    order by x."published_at" desc, x."id"
+      and (public_content_entries.before is null or (x."published_at", x."id") < (public_content_entries.before, coalesce(public_content_entries.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
+    order by x."published_at" desc, x."id" desc
     limit least(greatest(coalesce(public_content_entries.page_size, 20), 1), 100)
   ) q
 $$;
-revoke all on function "better_supabase"."public_content_entries"(uuid, text, text, integer, timestamptz) from public, anon, authenticated;
-grant execute on function "better_supabase"."public_content_entries"(uuid, text, text, integer, timestamptz) to anon, authenticated, service_role;
+revoke all on function "better_supabase"."public_content_entries"(uuid, text, text, integer, timestamptz, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."public_content_entries"(uuid, text, text, integer, timestamptz, uuid) to anon, authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -2008,27 +2022,31 @@ create policy bsb_tenant_scope_delete on "better_supabase"."content_entries" as 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."content_entries"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.content_entries deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"content_entry","event_prefix":"content_entry"}');
 
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block-data content
--- @bsb-hash sha256:78b4b31928c1c0b3a9d4eb7cb70fbd3b44101cf04a994fc6fab9c1ca23d555c3
+-- @bsb-hash sha256:2c06b4e84243f692375d82b3a98453c2aca414407a6428925d6d4cc64e5cf4fb
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('content', 1, 'managed')
+values ('content', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
--- @bsb-block content@1 managed
--- @bsb-hash sha256:a57907bb45c48fc5dea034c66361c871f7c683e2f2b0a00f5f9d4ce2bb9620ae
+-- @bsb-block content@2 managed
+-- @bsb-hash sha256:f4d6ca21f7c53f93984e81e30b3f55a6c49e54f24451f14ab717939a474e21fb
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2067,7 +2085,7 @@ create table "app_private"."content_entries" (
   constraint bsb_content_entries_check check ("status" <> 'scheduled' or "publish_at" is not null),
   constraint bsb_content_entries_check1 check ("status" <> 'published' or "published_at" is not null)
 );
-create index "content_entries_published_idx" on "app_private"."content_entries" ("tenant_id", "type", "locale", "published_at" desc) where "status" = 'published';
+create index "content_entries_published_idx" on "app_private"."content_entries" ("tenant_id", "type", "locale", "published_at" desc, "id" desc) where "status" = 'published';
 create index "content_entries_due_idx" on "app_private"."content_entries" ("publish_at") where "status" = 'scheduled';
 create index "content_entries_updated_idx" on "app_private"."content_entries" ("tenant_id", "updated_at" desc);
 create index "content_entries_author_idx" on "app_private"."content_entries" ("author_id");
@@ -2080,7 +2098,8 @@ grant all on "app_private"."content_entries" to service_role;
 create policy bsb_content_entries_read on "app_private"."content_entries"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('content.read'))));
-
+alter table "app_private"."content_entries" add constraint "bsb_content_entries_locale"
+  check ("locale" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$');
 -- An entry the caller writes: attrs is { type, locale, slug, title, summary,
 -- body, coverAttachmentId, translationOf }. It starts as a draft. translationOf
 -- names an entry of the same type whose translation group it joins.
@@ -2115,7 +2134,10 @@ begin
   if v_type is null or not (v_type = any (array['page', 'post']::text[])) then
     raise exception 'the type is not one of options.types' using errcode = '22023', hint = 'CONTENT_INVALID';
   end if;
-  if not (v_locale = any (array['en']::text[])) then
+  -- BCP 47 tags compare without case (RFC 5646 2.1.1); the entry keeps the
+  -- spelling of options.locales.
+  v_locale := (select l from unnest(array['en']::text[]) l where lower(l) = lower(v_locale) limit 1);
+  if v_locale is null then
     raise exception 'the locale is not one of options.locales' using errcode = '22023', hint = 'CONTENT_INVALID';
   end if;
   if coalesce(length(v_title), 0) not between 1 and 300 then
@@ -2367,7 +2389,7 @@ grant execute on function "app_private"."get_content_entry"(uuid) to authenticat
 
 -- The organization's entries, latest change first. filters is { type, locale,
 -- status, translationGroupId (each a value or a list of them), search, sort,
--- direction, facet, count, limit (default 50, cap 200), after, offset, paged,
+-- direction, facet, count, limit (default 50, cap 200), after, paged,
 -- total, totalCap } (ADR 0749).
 create or replace function "app_private"."list_content_entries"(tenant uuid, filters jsonb default '{}'::jsonb)
 returns jsonb
@@ -2382,7 +2404,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2399,8 +2420,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_content_entries.tenant is not null and coalesce(better_supabase.can('tenant', list_content_entries.tenant, 'content.read'), false))) then
     raise exception 'not allowed to read content' using errcode = '42501', hint = 'CONTENT_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CONTENT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CONTENT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('type', 'locale', 'status') then
@@ -2464,7 +2485,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -2487,7 +2508,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2510,7 +2531,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2533,7 +2554,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2556,7 +2577,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."title", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."title" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2579,7 +2600,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."title" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2602,7 +2623,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2625,7 +2646,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'publishedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2648,7 +2669,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (coalesce(x."published_at", '-infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", '-infinity'::timestamptz) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'publishedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2671,7 +2692,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (coalesce(x."published_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", '-infinity'::timestamptz) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2947,15 +2968,17 @@ grant execute on function "app_private"."public_content_entry"(uuid, text, text,
 
 -- Published entries of a type (all types when null) in a locale (the default
 -- when null), newest first, without their bodies. page_size is 1 to 100
--- (default 20); before pages on publishedAt.
-create or replace function "app_private"."public_content_entries"(tenant uuid, type text default null, locale text default null, page_size integer default 20, before timestamptz default null)
+-- (default 20); before and before_id (the last entry's publishedAt and id)
+-- page back.
+
+create or replace function "app_private"."public_content_entries"(tenant uuid, type text default null, locale text default null, page_size integer default 20, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(q.item order by q.published desc, q.id), '[]'::jsonb)
+  select coalesce(jsonb_agg(q.item order by q.published desc, q.id desc), '[]'::jsonb)
   from (
     select jsonb_build_object('id', x."id", 'type', x."type", 'locale', x."locale", 'slug', x."slug", 'title', x."title", 'summary', x."summary", 'coverAttachmentId', x."cover_attachment_id", 'translationGroupId', x."translation_group_id", 'publishedAt', x."published_at", 'updatedAt', x."updated_at") as item, x."published_at" as published, x."id" as id
     from "app_private"."content_entries" x
@@ -2963,13 +2986,13 @@ as $$
       and (public_content_entries.type is null or x."type" = public_content_entries.type)
       and x."locale" = coalesce(nullif(public_content_entries.locale, ''), 'en')
       and x."status" = 'published' and x."published_at" <= now()
-      and (public_content_entries.before is null or x."published_at" < public_content_entries.before)
-    order by x."published_at" desc, x."id"
+      and (public_content_entries.before is null or (x."published_at", x."id") < (public_content_entries.before, coalesce(public_content_entries.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
+    order by x."published_at" desc, x."id" desc
     limit least(greatest(coalesce(public_content_entries.page_size, 20), 1), 100)
   ) q
 $$;
-revoke all on function "app_private"."public_content_entries"(uuid, text, text, integer, timestamptz) from public, anon, authenticated;
-grant execute on function "app_private"."public_content_entries"(uuid, text, text, integer, timestamptz) to anon, authenticated, service_role;
+revoke all on function "app_private"."public_content_entries"(uuid, text, text, integer, timestamptz, uuid) from public, anon, authenticated;
+grant execute on function "app_private"."public_content_entries"(uuid, text, text, integer, timestamptz, uuid) to anon, authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -2991,24 +3014,28 @@ create policy bsb_tenant_scope_delete on "app_private"."content_entries" as rest
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "app_private"."content_entries"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block-data content
--- @bsb-hash sha256:78b4b31928c1c0b3a9d4eb7cb70fbd3b44101cf04a994fc6fab9c1ca23d555c3
+-- @bsb-hash sha256:2c06b4e84243f692375d82b3a98453c2aca414407a6428925d6d4cc64e5cf4fb
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('content', 1, 'managed')
+values ('content', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
--- @bsb-block content@1 managed
--- @bsb-hash sha256:b4dffb25d5d34eb10c2f6959363feee41b6af55b9b431c2f8f3db3fb0a359731
+-- @bsb-block content@2 managed
+-- @bsb-hash sha256:10b115ab639bd03c342768113fd5ddb84f7c9389424295615cbbc6d3166d4382
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3042,7 +3069,7 @@ create table "better_supabase"."content_entries" (
   constraint bsb_content_entries_check check ("status" <> 'scheduled' or "publish_at" is not null),
   constraint bsb_content_entries_check1 check ("status" <> 'published' or "published_at" is not null)
 );
-create index "content_entries_published_idx" on "better_supabase"."content_entries" ("tenant_id", "type", "locale", "published_at" desc) where "status" = 'published';
+create index "content_entries_published_idx" on "better_supabase"."content_entries" ("tenant_id", "type", "locale", "published_at" desc, "id" desc) where "status" = 'published';
 create index "content_entries_due_idx" on "better_supabase"."content_entries" ("publish_at") where "status" = 'scheduled';
 create index "content_entries_updated_idx" on "better_supabase"."content_entries" ("tenant_id", "updated_at" desc);
 create index "content_entries_author_idx" on "better_supabase"."content_entries" ("author_id");
@@ -3055,7 +3082,8 @@ grant all on "better_supabase"."content_entries" to service_role;
 create policy bsb_content_entries_read on "better_supabase"."content_entries"
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('content.read'))));
-
+alter table "better_supabase"."content_entries" add constraint "bsb_content_entries_locale"
+  check ("locale" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$');
 -- An entry the caller writes: attrs is { type, locale, slug, title, summary,
 -- body, coverAttachmentId, translationOf }. It starts as a draft. translationOf
 -- names an entry of the same type whose translation group it joins.
@@ -3090,7 +3118,10 @@ begin
   if v_type is null or not (v_type = any (array['page', 'post']::text[])) then
     raise exception 'the type is not one of options.types' using errcode = '22023', hint = 'CONTENT_INVALID';
   end if;
-  if not (v_locale = any (array['en']::text[])) then
+  -- BCP 47 tags compare without case (RFC 5646 2.1.1); the entry keeps the
+  -- spelling of options.locales.
+  v_locale := (select l from unnest(array['en']::text[]) l where lower(l) = lower(v_locale) limit 1);
+  if v_locale is null then
     raise exception 'the locale is not one of options.locales' using errcode = '22023', hint = 'CONTENT_INVALID';
   end if;
   if coalesce(length(v_title), 0) not between 1 and 300 then
@@ -3342,7 +3373,7 @@ grant execute on function "better_supabase"."get_content_entry"(uuid) to authent
 
 -- The organization's entries, latest change first. filters is { type, locale,
 -- status, translationGroupId (each a value or a list of them), search, sort,
--- direction, facet, count, limit (default 50, cap 200), after, offset, paged,
+-- direction, facet, count, limit (default 50, cap 200), after, paged,
 -- total, totalCap } (ADR 0749).
 create or replace function "better_supabase"."list_content_entries"(tenant uuid, filters jsonb default '{}'::jsonb)
 returns jsonb
@@ -3357,7 +3388,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -3374,8 +3404,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_content_entries.tenant is not null and coalesce(better_supabase.can('tenant', list_content_entries.tenant, 'content.read'), false))) then
     raise exception 'not allowed to read content' using errcode = '42501', hint = 'CONTENT_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CONTENT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CONTENT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('type', 'locale', 'status') then
@@ -3439,7 +3469,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -3462,7 +3492,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3485,7 +3515,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3508,7 +3538,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -3531,7 +3561,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."title", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."title" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -3554,7 +3584,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."title" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3577,7 +3607,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3600,7 +3630,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'publishedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3623,7 +3653,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (coalesce(x."published_at", '-infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", '-infinity'::timestamptz) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'publishedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3646,7 +3676,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (coalesce(x."published_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", '-infinity'::timestamptz) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -3922,15 +3952,17 @@ grant execute on function "better_supabase"."public_content_entry"(uuid, text, t
 
 -- Published entries of a type (all types when null) in a locale (the default
 -- when null), newest first, without their bodies. page_size is 1 to 100
--- (default 20); before pages on publishedAt.
-create or replace function "better_supabase"."public_content_entries"(tenant uuid, type text default null, locale text default null, page_size integer default 20, before timestamptz default null)
+-- (default 20); before and before_id (the last entry's publishedAt and id)
+-- page back.
+
+create or replace function "better_supabase"."public_content_entries"(tenant uuid, type text default null, locale text default null, page_size integer default 20, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(q.item order by q.published desc, q.id), '[]'::jsonb)
+  select coalesce(jsonb_agg(q.item order by q.published desc, q.id desc), '[]'::jsonb)
   from (
     select jsonb_build_object('id', x."id", 'type', x."type", 'locale', x."locale", 'slug', x."slug", 'title', x."title", 'summary', x."summary", 'coverAttachmentId', x."cover_attachment_id", 'translationGroupId', x."translation_group_id", 'publishedAt', x."published_at", 'updatedAt', x."updated_at") as item, x."published_at" as published, x."id" as id
     from "better_supabase"."content_entries" x
@@ -3938,13 +3970,13 @@ as $$
       and (public_content_entries.type is null or x."type" = public_content_entries.type)
       and x."locale" = coalesce(nullif(public_content_entries.locale, ''), 'en')
       and x."status" = 'published' and x."published_at" <= now()
-      and (public_content_entries.before is null or x."published_at" < public_content_entries.before)
-    order by x."published_at" desc, x."id"
+      and (public_content_entries.before is null or (x."published_at", x."id") < (public_content_entries.before, coalesce(public_content_entries.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
+    order by x."published_at" desc, x."id" desc
     limit least(greatest(coalesce(public_content_entries.page_size, 20), 1), 100)
   ) q
 $$;
-revoke all on function "better_supabase"."public_content_entries"(uuid, text, text, integer, timestamptz) from public, anon, authenticated;
-grant execute on function "better_supabase"."public_content_entries"(uuid, text, text, integer, timestamptz) to anon, authenticated, service_role;
+revoke all on function "better_supabase"."public_content_entries"(uuid, text, text, integer, timestamptz, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."public_content_entries"(uuid, text, text, integer, timestamptz, uuid) to anon, authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -3965,6 +3997,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."content_entries" as 
 create policy bsb_tenant_scope_delete on "better_supabase"."content_entries" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."content_entries"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- blocks.content.api: entry points for the Data API.
 create schema if not exists "api";
@@ -4063,34 +4099,34 @@ as $$ select "better_supabase"."public_content_entry"($1, $2, $3, $4) $$;
 revoke execute on function "api"."public_content_entry"(uuid, text, text, text) from public;
 grant execute on function "api"."public_content_entry"(uuid, text, text, text) to anon, authenticated, service_role;
 
-create or replace function "api"."public_content_entries"(tenant uuid, type text default null, locale text default null, page_size integer default 20, before timestamptz default null)
+create or replace function "api"."public_content_entries"(tenant uuid, type text default null, locale text default null, page_size integer default 20, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."public_content_entries"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."public_content_entries"(uuid, text, text, integer, timestamptz) from public;
-grant execute on function "api"."public_content_entries"(uuid, text, text, integer, timestamptz) to anon, authenticated, service_role;
+as $$ select "better_supabase"."public_content_entries"($1, $2, $3, $4, $5, $6) $$;
+revoke execute on function "api"."public_content_entries"(uuid, text, text, integer, timestamptz, uuid) from public;
+grant execute on function "api"."public_content_entries"(uuid, text, text, integer, timestamptz, uuid) to anon, authenticated, service_role;
 
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block-data content
--- @bsb-hash sha256:78b4b31928c1c0b3a9d4eb7cb70fbd3b44101cf04a994fc6fab9c1ca23d555c3
+-- @bsb-hash sha256:2c06b4e84243f692375d82b3a98453c2aca414407a6428925d6d4cc64e5cf4fb
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('content', 1, 'managed')
+values ('content', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
--- @bsb-block content@1 managed
--- @bsb-hash sha256:c030bccf4f1e84c9d0e82cd50809d692ae1785781e17f735a75a81b8ede1d4cf
+-- @bsb-block content@2 managed
+-- @bsb-hash sha256:836fc8af3e424c1bff932a983ebb7e5239db5880ae8429c27b6236dd35172aa2
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4116,7 +4152,7 @@ alter table "better_supabase"."content_entries" add column if not exists "approv
 alter table "better_supabase"."content_entries" add column if not exists "created_by" uuid;
 alter table "better_supabase"."content_entries" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."content_entries" add column if not exists "updated_at" timestamptz not null default now();
-create index if not exists "content_entries_published_idx" on "better_supabase"."content_entries" ("tenant_id", "type", "locale", "published_at" desc) where "status" = 'published';
+create index if not exists "content_entries_published_idx" on "better_supabase"."content_entries" ("tenant_id", "type", "locale", "published_at" desc, "id" desc) where "status" = 'published';
 create index if not exists "content_entries_due_idx" on "better_supabase"."content_entries" ("publish_at") where "status" = 'scheduled';
 create index if not exists "content_entries_updated_idx" on "better_supabase"."content_entries" ("tenant_id", "updated_at" desc);
 create index if not exists "content_entries_author_idx" on "better_supabase"."content_entries" ("author_id");
@@ -4163,7 +4199,10 @@ begin
   if v_type is null or not (v_type = any (array['page', 'post']::text[])) then
     raise exception 'the type is not one of options.types' using errcode = '22023', hint = 'CONTENT_INVALID';
   end if;
-  if not (v_locale = any (array['en']::text[])) then
+  -- BCP 47 tags compare without case (RFC 5646 2.1.1); the entry keeps the
+  -- spelling of options.locales.
+  v_locale := (select l from unnest(array['en']::text[]) l where lower(l) = lower(v_locale) limit 1);
+  if v_locale is null then
     raise exception 'the locale is not one of options.locales' using errcode = '22023', hint = 'CONTENT_INVALID';
   end if;
   if coalesce(length(v_title), 0) not between 1 and 300 then
@@ -4415,7 +4454,7 @@ grant execute on function "better_supabase"."get_content_entry"(uuid) to authent
 
 -- The organization's entries, latest change first. filters is { type, locale,
 -- status, translationGroupId (each a value or a list of them), search, sort,
--- direction, facet, count, limit (default 50, cap 200), after, offset, paged,
+-- direction, facet, count, limit (default 50, cap 200), after, paged,
 -- total, totalCap } (ADR 0749).
 create or replace function "better_supabase"."list_content_entries"(tenant uuid, filters jsonb default '{}'::jsonb)
 returns jsonb
@@ -4430,7 +4469,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -4447,8 +4485,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_content_entries.tenant is not null and coalesce(better_supabase.can('tenant', list_content_entries.tenant, 'content.read'), false))) then
     raise exception 'not allowed to read content' using errcode = '42501', hint = 'CONTENT_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CONTENT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CONTENT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('type', 'locale', 'status') then
@@ -4512,7 +4550,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -4535,7 +4573,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4558,7 +4596,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4581,7 +4619,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -4604,7 +4642,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."title", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."title" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -4627,7 +4665,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."title" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4650,7 +4688,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4673,7 +4711,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'publishedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4696,7 +4734,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (coalesce(x."published_at", '-infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", '-infinity'::timestamptz) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'publishedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4719,7 +4757,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (coalesce(x."published_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", '-infinity'::timestamptz) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -4995,15 +5033,17 @@ grant execute on function "better_supabase"."public_content_entry"(uuid, text, t
 
 -- Published entries of a type (all types when null) in a locale (the default
 -- when null), newest first, without their bodies. page_size is 1 to 100
--- (default 20); before pages on publishedAt.
-create or replace function "better_supabase"."public_content_entries"(tenant uuid, type text default null, locale text default null, page_size integer default 20, before timestamptz default null)
+-- (default 20); before and before_id (the last entry's publishedAt and id)
+-- page back.
+
+create or replace function "better_supabase"."public_content_entries"(tenant uuid, type text default null, locale text default null, page_size integer default 20, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(q.item order by q.published desc, q.id), '[]'::jsonb)
+  select coalesce(jsonb_agg(q.item order by q.published desc, q.id desc), '[]'::jsonb)
   from (
     select jsonb_build_object('id', x."id", 'type', x."type", 'locale', x."locale", 'slug', x."slug", 'title', x."title", 'summary', x."summary", 'coverAttachmentId', x."cover_attachment_id", 'translationGroupId', x."translation_group_id", 'publishedAt', x."published_at", 'updatedAt', x."updated_at") as item, x."published_at" as published, x."id" as id
     from "better_supabase"."content_entries" x
@@ -5011,13 +5051,13 @@ as $$
       and (public_content_entries.type is null or x."type" = better_supabase.try_column_type(public_content_entries.type, (null::"better_supabase"."content_entries")."type"))
       and x."locale" = better_supabase.try_column_type(coalesce(nullif(public_content_entries.locale, ''), 'en'), (null::"better_supabase"."content_entries")."locale")
       and x."status" = 'published' and x."published_at" <= now()
-      and (public_content_entries.before is null or x."published_at" < public_content_entries.before)
-    order by x."published_at" desc, x."id"
+      and (public_content_entries.before is null or (x."published_at", x."id") < (public_content_entries.before, coalesce(public_content_entries.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
+    order by x."published_at" desc, x."id" desc
     limit least(greatest(coalesce(public_content_entries.page_size, 20), 1), 100)
   ) q
 $$;
-revoke all on function "better_supabase"."public_content_entries"(uuid, text, text, integer, timestamptz) from public, anon, authenticated;
-grant execute on function "better_supabase"."public_content_entries"(uuid, text, text, integer, timestamptz) to anon, authenticated, service_role;
+revoke all on function "better_supabase"."public_content_entries"(uuid, text, text, integer, timestamptz, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."public_content_entries"(uuid, text, text, integer, timestamptz, uuid) to anon, authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -5039,24 +5079,28 @@ create policy bsb_tenant_scope_delete on "better_supabase"."content_entries" as 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."content_entries"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block-data content
--- @bsb-hash sha256:78b4b31928c1c0b3a9d4eb7cb70fbd3b44101cf04a994fc6fab9c1ca23d555c3
+-- @bsb-hash sha256:2c06b4e84243f692375d82b3a98453c2aca414407a6428925d6d4cc64e5cf4fb
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('content', 1, 'managed')
+values ('content', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_142_content.sql
 -- better-supabase module: content
--- @bsb-block content@1 managed
--- @bsb-hash sha256:9631e08533c98c0374799dccc9612a16d22623257ab9ec29fedc897fda1da7ac
+-- @bsb-block content@2 managed
+-- @bsb-hash sha256:cb82616d2db753cad625ae9e1c79f8f831896feebf2f59718d336e885d5b242e
 -- Typed, localized content entries per organization, such as pages and posts, with a slug unique per type and locale. Entries are drafted, scheduled and published, optionally through approvals, and anyone can read published entries.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5090,7 +5134,7 @@ create table "better_supabase"."content_entries" (
   constraint bsb_content_entries_check check ("status" <> 'scheduled' or "publish_at" is not null),
   constraint bsb_content_entries_check1 check ("status" <> 'published' or "published_at" is not null)
 );
-create index "content_entries_published_idx" on "better_supabase"."content_entries" ("org_id", "type", "locale", "published_at" desc) where "status" = 'published';
+create index "content_entries_published_idx" on "better_supabase"."content_entries" ("org_id", "type", "locale", "published_at" desc, "id" desc) where "status" = 'published';
 create index "content_entries_due_idx" on "better_supabase"."content_entries" ("publish_at") where "status" = 'scheduled';
 create index "content_entries_updated_idx" on "better_supabase"."content_entries" ("org_id", "updated_at" desc);
 create index "content_entries_author_idx" on "better_supabase"."content_entries" ("author_id");
@@ -5103,7 +5147,8 @@ grant all on "better_supabase"."content_entries" to service_role;
 create policy bsb_content_entries_read on "better_supabase"."content_entries"
   for select to authenticated
   using ("org_id" = any(array(select better_supabase.tenant_ids_with('content.read'))));
-
+alter table "better_supabase"."content_entries" add constraint "bsb_content_entries_locale"
+  check ("locale" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$');
 -- An entry the caller writes: attrs is { type, locale, slug, title, summary,
 -- body, coverAttachmentId, translationOf }. It starts as a draft. translationOf
 -- names an entry of the same type whose translation group it joins.
@@ -5138,7 +5183,10 @@ begin
   if v_type is null or not (v_type = any (array['page', 'post']::text[])) then
     raise exception 'the type is not one of options.types' using errcode = '22023', hint = 'CONTENT_INVALID';
   end if;
-  if not (v_locale = any (array['en']::text[])) then
+  -- BCP 47 tags compare without case (RFC 5646 2.1.1); the entry keeps the
+  -- spelling of options.locales.
+  v_locale := (select l from unnest(array['en']::text[]) l where lower(l) = lower(v_locale) limit 1);
+  if v_locale is null then
     raise exception 'the locale is not one of options.locales' using errcode = '22023', hint = 'CONTENT_INVALID';
   end if;
   if coalesce(length(v_title), 0) not between 1 and 300 then
@@ -5390,7 +5438,7 @@ grant execute on function "better_supabase"."get_content_entry"(uuid) to authent
 
 -- The organization's entries, latest change first. filters is { type, locale,
 -- status, translationGroupId (each a value or a list of them), search, sort,
--- direction, facet, count, limit (default 50, cap 200), after, offset, paged,
+-- direction, facet, count, limit (default 50, cap 200), after, paged,
 -- total, totalCap } (ADR 0749).
 create or replace function "better_supabase"."list_content_entries"(tenant uuid, filters jsonb default '{}'::jsonb)
 returns jsonb
@@ -5405,7 +5453,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -5422,8 +5469,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_content_entries.tenant is not null and coalesce(better_supabase.can('tenant', list_content_entries.tenant, 'content.read'), false))) then
     raise exception 'not allowed to read content' using errcode = '42501', hint = 'CONTENT_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CONTENT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CONTENT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('type', 'locale', 'status') then
@@ -5487,7 +5534,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -5510,7 +5557,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -5533,7 +5580,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -5556,7 +5603,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'asc' then
@@ -5579,7 +5626,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."title", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."title" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'title' and coalesce(v_dir, 'asc') = 'desc' then
@@ -5602,7 +5649,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."title" <= (v_after ->> 0)::text and ((x."title" < (v_after ->> 0)::text) or (x."title" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."title" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -5625,7 +5672,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -5648,7 +5695,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'publishedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -5671,7 +5718,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (coalesce(x."published_at", '-infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."published_at", '-infinity'::timestamptz) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'publishedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -5694,7 +5741,7 @@ begin
         and (v_search is null or x."title" ilike v_search or x."slug" ilike v_search)
         and (v_after is null or (coalesce(x."published_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."published_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."published_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."published_at", '-infinity'::timestamptz) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -5970,15 +6017,17 @@ grant execute on function "better_supabase"."public_content_entry"(uuid, text, t
 
 -- Published entries of a type (all types when null) in a locale (the default
 -- when null), newest first, without their bodies. page_size is 1 to 100
--- (default 20); before pages on publishedAt.
-create or replace function "better_supabase"."public_content_entries"(tenant uuid, type text default null, locale text default null, page_size integer default 20, before timestamptz default null)
+-- (default 20); before and before_id (the last entry's publishedAt and id)
+-- page back.
+
+create or replace function "better_supabase"."public_content_entries"(tenant uuid, type text default null, locale text default null, page_size integer default 20, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(q.item order by q.published desc, q.id), '[]'::jsonb)
+  select coalesce(jsonb_agg(q.item order by q.published desc, q.id desc), '[]'::jsonb)
   from (
     select jsonb_build_object('id', x."id", 'type', x."type", 'locale', x."locale", 'slug', x."slug", 'title', x."title", 'summary', x."summary", 'coverAttachmentId', x."cover_attachment_id", 'translationGroupId', x."translation_group_id", 'publishedAt', x."published_at", 'updatedAt', x."updated_at") as item, x."published_at" as published, x."id" as id
     from "better_supabase"."content_entries" x
@@ -5986,13 +6035,13 @@ as $$
       and (public_content_entries.type is null or x."type" = public_content_entries.type)
       and x."locale" = coalesce(nullif(public_content_entries.locale, ''), 'en')
       and x."status" = 'published' and x."published_at" <= now()
-      and (public_content_entries.before is null or x."published_at" < public_content_entries.before)
-    order by x."published_at" desc, x."id"
+      and (public_content_entries.before is null or (x."published_at", x."id") < (public_content_entries.before, coalesce(public_content_entries.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
+    order by x."published_at" desc, x."id" desc
     limit least(greatest(coalesce(public_content_entries.page_size, 20), 1), 100)
   ) q
 $$;
-revoke all on function "better_supabase"."public_content_entries"(uuid, text, text, integer, timestamptz) from public, anon, authenticated;
-grant execute on function "better_supabase"."public_content_entries"(uuid, text, text, integer, timestamptz) to anon, authenticated, service_role;
+revoke all on function "better_supabase"."public_content_entries"(uuid, text, text, integer, timestamptz, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."public_content_entries"(uuid, text, text, integer, timestamptz, uuid) to anon, authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -6014,16 +6063,20 @@ create policy bsb_tenant_scope_delete on "better_supabase"."content_entries" as 
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."content_entries"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_142_content.sql
 -- better-supabase module: content
 -- @bsb-block-data content
--- @bsb-hash sha256:78b4b31928c1c0b3a9d4eb7cb70fbd3b44101cf04a994fc6fab9c1ca23d555c3
+-- @bsb-hash sha256:2c06b4e84243f692375d82b3a98453c2aca414407a6428925d6d4cc64e5cf4fb
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('content', 1, 'managed')
+values ('content', 2, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

@@ -144,8 +144,17 @@ export function header(
   return found?.[1] ?? null;
 }
 
-export const unauthorized = (code: string, message: string): DbError =>
-  dbError("unauthorized", message, { code });
+/**
+ * A 401 for a failed signature check. `challenge` is the `WWW-Authenticate`
+ * value the scheme defines; the default, an empty string, sends none, because a
+ * signed delivery is not a Bearer request and Standard Webhooks defines no HTTP
+ * authentication scheme.
+ */
+export const unauthorized = (
+  code: string,
+  message: string,
+  challenge = "",
+): DbError => dbError("unauthorized", message, { code, challenge });
 
 /**
  * The error for a webhook id `options.seen` already recorded, or for a `seen`

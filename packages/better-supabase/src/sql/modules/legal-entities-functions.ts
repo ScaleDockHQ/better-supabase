@@ -55,11 +55,19 @@ export function legalEntityFunctions(ctx: BlockSqlContext): string {
       service: SERVICE_CALLER,
     });
 
+  // Spaces out and upper case, as IBANs and BICs are compared.
+  const compact = (value: string): string =>
+    `nullif(upper(regexp_replace(coalesce(${value}, ''), '\\s', '', 'g')), '')`;
+
+  // A VAT number without spaces, dots and dashes, in upper case.
+  const vat = (value: string): string =>
+    `nullif(upper(regexp_replace(coalesce(${value}, ''), '[\\s.-]', '', 'g')), '')`;
+
   const lock = (tenant: string): string =>
     `perform pg_advisory_xact_lock(hashtextextended('legal_entities:' || ${tenant}::text, 0));`;
 
   const json = (row: string): string =>
-    `jsonb_build_object('id', ${row}.${e("id")}, 'organizationId', ${row}.${e("tenant")}, 'code', ${row}.${e("code")}, 'name', ${row}.${e("name")}, 'address', ${row}.${e("address")}, 'vatNumber', ${row}.${e("vatNumber")}, 'cocNumber', ${row}.${e("cocNumber")}, 'iban', ${row}.${e("iban")}, 'bic', ${row}.${e("bic")}, 'logoAttachmentId', ${row}.${e("logoAttachment")}, 'defaultCurrency', ${row}.${e("defaultCurrency")}, 'fiscal', ${row}.${e("fiscal")}, 'isDefault', ${row}.${e("isDefault")}, 'archivedAt', ${row}.${e("archivedAt")}, 'createdAt', ${row}.${e("createdAt")}, 'updatedAt', ${row}.${e("updatedAt")})`;
+    `jsonb_build_object('id', ${row}.${e("id")}, 'organizationId', ${row}.${e("tenant")}, 'code', ${row}.${e("code")}, 'name', ${row}.${e("name")}, 'address', ${row}.${e("address")}, 'vatNumber', ${row}.${e("vatNumber")}, 'cocNumber', ${row}.${e("cocNumber")}, 'iban', ${row}.${e("iban")}, 'bic', ${row}.${e("bic")}${ctx.has("entities", "registrationScheme") ? `, 'registrationScheme', ${row}.${e("registrationScheme")}` : ""}, 'logoAttachmentId', ${row}.${e("logoAttachment")}, 'defaultCurrency', ${row}.${e("defaultCurrency")}, 'fiscal', ${row}.${e("fiscal")}, 'isDefault', ${row}.${e("isDefault")}, 'archivedAt', ${row}.${e("archivedAt")}, 'createdAt', ${row}.${e("createdAt")}, 'updatedAt', ${row}.${e("updatedAt")})`;
 
   const list = {
     name: "list_legal_entities",
@@ -113,7 +121,66 @@ export function legalEntityFunctions(ctx: BlockSqlContext): string {
   const updated = (row: string, summary: string): string =>
     record("updated", row, summary);
 
+  const scheme = ctx.has("entities", "registrationScheme");
+
   return `
+-- The address with its country as an ISO 3166-1 alpha-2 code in upper case.
+create or replace function ${fn("legal_entity_address")}(address jsonb)
+returns jsonb
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  v_country text;
+begin
+  if address is null then
+    return '{}'::jsonb;
+  end if;
+  if jsonb_typeof(address) <> 'object' then
+    ${invalid("address must be an object")}
+  end if;
+  if not address ? 'country' or address -> 'country' = 'null'::jsonb then
+    return address;
+  end if;
+  v_country := upper(btrim(address ->> 'country'));
+  if jsonb_typeof(address -> 'country') <> 'string' or v_country !~ '^[A-Z]{2}$' then
+    ${invalid("address.country is an ISO 3166-1 alpha-2 code, such as NL")}
+  end if;
+  return jsonb_set(address, '{country}', to_jsonb(v_country));
+end;
+$$;
+revoke execute on function ${fn("legal_entity_address")}(jsonb) from public, anon, authenticated;
+
+-- Checks the identifiers a write set, after the write normalized them: the
+-- IBAN's ISO 13616 check digits, the BIC's ISO 9362 form, the VAT number's
+-- country prefix and the ISO/IEC 6523 ICD of the registration number.
+create or replace function ${fn("legal_entity_identifiers")}(vat_number text, iban text, bic text, coc_number text, registration_scheme text)
+returns void
+language plpgsql
+immutable
+set search_path = ''
+as $$
+begin
+  if iban is not null and not better_supabase.validate_iban(iban) then
+    ${invalid("the IBAN's check digits don't match (ISO 13616)")}
+  end if;
+  if bic is not null and bic !~ '^[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$' then
+    ${invalid("a BIC has 8 or 11 letters and digits (ISO 9362)")}
+  end if;
+  if vat_number is not null and vat_number !~ '^[A-Z]{2}[0-9A-Z+*]{2,14}$' then
+    ${invalid("a VAT number starts with its two-letter country prefix, such as NL or EL")}
+  end if;
+  if registration_scheme is not null and registration_scheme !~ '^[0-9]{4}$' then
+    ${invalid("registration_scheme is a four-digit ISO/IEC 6523 ICD, such as 0106")}
+  end if;
+  if registration_scheme is not null and coc_number is null then
+    ${invalid("registration_scheme names the register of coc_number, which is empty")}
+  end if;
+end;
+$$;
+revoke execute on function ${fn("legal_entity_identifiers")}(text, text, text, text, text) from public, anon, authenticated;
+
 -- Checks the fiscal settings and fills the defaults: the first month of the
 -- fiscal year (1 to 12) and the tax period (monthly or quarterly).
 create or replace function ${fn("legal_entity_fiscal")}(fiscal jsonb)
@@ -144,7 +211,8 @@ revoke execute on function ${fn("legal_entity_fiscal")}(jsonb) from public, anon
 
 -- Creates a legal entity. The first entity of an organization becomes its
 -- default, and is_default makes a later one the default instead.
-create or replace function ${fn("create_legal_entity")}(tenant ${idType}, code text, name text, address jsonb default null, vat_number text default null, coc_number text default null, iban text default null, bic text default null, logo_attachment_id uuid default null, default_currency text default null, fiscal jsonb default null, is_default boolean default false)
+drop function if exists ${fn("create_legal_entity")}(${idType}, text, text, jsonb, text, text, text, text, uuid, text, jsonb, boolean);
+create or replace function ${fn("create_legal_entity")}(tenant ${idType}, code text, name text, address jsonb default null, vat_number text default null, coc_number text default null, iban text default null, bic text default null, logo_attachment_id uuid default null, default_currency text default null, fiscal jsonb default null, is_default boolean default false, registration_scheme text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -172,21 +240,24 @@ begin
     update ${entities} x set ${e("isDefault")} = false, ${e("updatedAt")} = now()
       where x.${e("tenant")} = create_legal_entity.tenant and x.${e("isDefault")};
   end if;
-  insert into ${entities} (${e("tenant")}, ${e("code")}, ${e("name")}, ${e("address")}, ${e("vatNumber")}, ${e("cocNumber")}, ${e("iban")}, ${e("bic")}, ${e("logoAttachment")}, ${e("defaultCurrency")}, ${e("fiscal")}, ${e("isDefault")})
-  values (create_legal_entity.tenant, trim(create_legal_entity.code), trim(create_legal_entity.name), coalesce(create_legal_entity.address, '{}'::jsonb),
-    nullif(trim(create_legal_entity.vat_number), ''), nullif(trim(create_legal_entity.coc_number), ''), nullif(replace(trim(create_legal_entity.iban), ' ', ''), ''), nullif(trim(create_legal_entity.bic), ''),
+  insert into ${entities} (${e("tenant")}, ${e("code")}, ${e("name")}, ${e("address")}, ${e("vatNumber")}, ${e("cocNumber")}, ${e("iban")}, ${e("bic")}, ${e("logoAttachment")}, ${e("defaultCurrency")}, ${e("fiscal")}, ${e("isDefault")}${scheme ? `, ${e("registrationScheme")}` : ""})
+  values (create_legal_entity.tenant, trim(create_legal_entity.code), trim(create_legal_entity.name), ${fn("legal_entity_address")}(create_legal_entity.address),
+    ${vat("create_legal_entity.vat_number")}, nullif(trim(create_legal_entity.coc_number), ''), ${compact("create_legal_entity.iban")}, ${compact("create_legal_entity.bic")},
     create_legal_entity.logo_attachment_id, nullif(upper(trim(create_legal_entity.default_currency)), ''),
-    ${fn("legal_entity_fiscal")}(coalesce(create_legal_entity.fiscal, '{}'::jsonb)), v_default)
+    ${fn("legal_entity_fiscal")}(coalesce(create_legal_entity.fiscal, '{}'::jsonb)), v_default${scheme ? ", nullif(trim(create_legal_entity.registration_scheme), '')" : ""})
   returning * into v_row;
+  perform ${fn("legal_entity_identifiers")}(v_row.${e("vatNumber")}, v_row.${e("iban")}, v_row.${e("bic")}, v_row.${e("cocNumber")}, ${scheme ? `v_row.${e("registrationScheme")}` : "null"});
   ${record("created", "v_row", `'created legal entity ' || v_row.${e("code")}`)}
   ${ctx.hook("after_legal_entity_create", [["uuid", `v_row.${e("id")}`]])}
   return ${json("v_row")};
 end;
 $$;
-${userGrant(`${fn("create_legal_entity")}(${idType}, text, text, jsonb, text, text, text, text, uuid, text, jsonb, boolean)`)}
+${userGrant(`${fn("create_legal_entity")}(${idType}, text, text, jsonb, text, text, text, text, uuid, text, jsonb, boolean, text)`)}
 
 -- Changes the keys present in patch (code, name, address, vat_number,
--- coc_number, iban, bic, logo_attachment_id, default_currency, fiscal).
+-- coc_number, iban, bic, registration_scheme, logo_attachment_id,
+-- default_currency, fiscal). Only the identifiers in patch are checked, so an
+-- older value doesn't block another change.
 create or replace function ${fn("update_legal_entity")}(legal_entity_id uuid, patch jsonb)
 returns jsonb
 language plpgsql
@@ -222,17 +293,28 @@ begin
   update ${entities} x set
     ${e("code")} = case when update_legal_entity.patch ? 'code' then trim(update_legal_entity.patch ->> 'code') else x.${e("code")} end,
     ${e("name")} = case when update_legal_entity.patch ? 'name' then trim(update_legal_entity.patch ->> 'name') else x.${e("name")} end,
-    ${e("address")} = case when update_legal_entity.patch ? 'address' then coalesce(update_legal_entity.patch -> 'address', '{}'::jsonb) else x.${e("address")} end,
-    ${e("vatNumber")} = case when update_legal_entity.patch ? 'vat_number' then nullif(trim(update_legal_entity.patch ->> 'vat_number'), '') else x.${e("vatNumber")} end,
+    ${e("address")} = case when update_legal_entity.patch ? 'address' then ${fn("legal_entity_address")}(update_legal_entity.patch -> 'address') else x.${e("address")} end,
+    ${e("vatNumber")} = case when update_legal_entity.patch ? 'vat_number' then ${vat("update_legal_entity.patch ->> 'vat_number'")} else x.${e("vatNumber")} end,
     ${e("cocNumber")} = case when update_legal_entity.patch ? 'coc_number' then nullif(trim(update_legal_entity.patch ->> 'coc_number'), '') else x.${e("cocNumber")} end,
-    ${e("iban")} = case when update_legal_entity.patch ? 'iban' then nullif(replace(trim(update_legal_entity.patch ->> 'iban'), ' ', ''), '') else x.${e("iban")} end,
-    ${e("bic")} = case when update_legal_entity.patch ? 'bic' then nullif(trim(update_legal_entity.patch ->> 'bic'), '') else x.${e("bic")} end,
+    ${e("iban")} = case when update_legal_entity.patch ? 'iban' then ${compact("update_legal_entity.patch ->> 'iban'")} else x.${e("iban")} end,
+    ${e("bic")} = case when update_legal_entity.patch ? 'bic' then ${compact("update_legal_entity.patch ->> 'bic'")} else x.${e("bic")} end,${
+      scheme
+        ? `
+    ${e("registrationScheme")} = case when update_legal_entity.patch ? 'registration_scheme' then nullif(trim(update_legal_entity.patch ->> 'registration_scheme'), '') else x.${e("registrationScheme")} end,`
+        : ""
+    }
     ${e("logoAttachment")} = case when update_legal_entity.patch ? 'logo_attachment_id' then nullif(update_legal_entity.patch ->> 'logo_attachment_id', '')::uuid else x.${e("logoAttachment")} end,
     ${e("defaultCurrency")} = case when update_legal_entity.patch ? 'default_currency' then nullif(upper(trim(update_legal_entity.patch ->> 'default_currency')), '') else x.${e("defaultCurrency")} end,
     ${e("fiscal")} = case when update_legal_entity.patch ? 'fiscal' then ${fn("legal_entity_fiscal")}(x.${e("fiscal")} || coalesce(update_legal_entity.patch -> 'fiscal', '{}'::jsonb)) else x.${e("fiscal")} end,
     ${e("updatedAt")} = now()
   where x.${e("id")} = v_old.${e("id")}
   returning * into v_row;
+  perform ${fn("legal_entity_identifiers")}(
+    case when update_legal_entity.patch ? 'vat_number' then v_row.${e("vatNumber")} end,
+    case when update_legal_entity.patch ? 'iban' then v_row.${e("iban")} end,
+    case when update_legal_entity.patch ? 'bic' then v_row.${e("bic")} end,
+    v_row.${e("cocNumber")},
+    ${scheme ? `case when update_legal_entity.patch ?| array['registration_scheme', 'coc_number'] then v_row.${e("registrationScheme")} end` : "null"});
   ${updated("v_row", `'updated legal entity ' || v_row.${e("code")}`)}
   ${ctx.hook("after_legal_entity_update", [["uuid", `v_row.${e("id")}`]])}
   return ${json("v_row")};
@@ -323,7 +405,7 @@ $$;
 ${userGrant(`${fn("get_legal_entity")}(uuid)`)}
 
 -- The default entity first, then by code. filters is { includeArchived, isDefault,
--- sort, direction, facet, count, limit, after, offset, paged, total, totalCap }
+-- sort, direction, facet, count, limit, after, paged, total, totalCap }
 -- (ADR 0749); includeArchived takes true, and archived entities stay out
 -- without it.
 create or replace function ${fn("list_legal_entities")}(tenant ${idType}, filters jsonb default '{}')

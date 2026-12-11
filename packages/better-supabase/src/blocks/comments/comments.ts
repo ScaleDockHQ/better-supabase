@@ -139,10 +139,11 @@ export interface ListCommentsOptions extends CursorPageOptions<Temporal.Instant>
    * the same instant as it aren't skipped.
    */
   readonly cursorId?: string;
-  /** Default 100, at most 500. */
+  /**
+   * Default 100, at most 500. Page on with `cursor` and `cursorId` from the
+   * last comment of the previous page; there is no offset.
+   */
   readonly limit?: number;
-  /** Comments to skip, for page-number paging. */
-  readonly offset?: number;
   /**
    * Default `true`: deleted comments stay in the list as placeholders, so
    * replies keep their parent. `false` leaves them out, as `counts` does.
@@ -496,7 +497,6 @@ export function createComments<
             subject_id: subject.id,
             after: instantArg(pageOf(list).cursor),
             max_rows: list.limit,
-            skip: list.offset,
             after_id: list.cursorId,
             ...(list.includeDeleted === undefined
               ? {}

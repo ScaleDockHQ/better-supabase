@@ -60,8 +60,22 @@ export type { XmlParserModule } from "../core/xml.ts";
 export {
   PEPPOL_BIS_CUSTOMIZATION,
   PEPPOL_BIS_PROFILE,
-  type TaxCategoryCode,
   toUbl,
+  type UblAttachment,
+  type UblAttachmentMimeCode,
   type UblOptions,
+  type UblPayee,
   type UblSource,
+  type UblTaxCode,
 } from "./ubl.ts";
+
+export {
+  isTaxCategoryCode,
+  type TaxCategoryCode,
+  UNCL5305_VAT_CATEGORIES,
+  type VatCategory,
+  vatCategoryOf,
+  type VatExemption,
+  VATEX_CODES,
+  type VatexCode,
+} from "./vat-categories.ts";

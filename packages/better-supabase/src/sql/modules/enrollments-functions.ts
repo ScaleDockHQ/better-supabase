@@ -24,6 +24,7 @@ import {
   stepRuleChecks,
   stepRuleJson,
 } from "./enrollments-schedule.ts";
+import { keysetBefore } from "./keyset.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
 const STEP_ID = "^[a-z][a-z0-9_.-]{0,63}$";
@@ -728,8 +729,10 @@ $$;
 ${userGrant(`${fn("enrollment")}(${idType}, text, text, text)`)}
 
 -- The organization's enrollments, most recently changed first. Without
--- enrollments.read a member sees only their own.
-create or replace function ${fn("list_enrollments")}(tenant ${idType}, program text default null, subject_type text default null, subject_id text default null, status text default null, page_size integer default null, before timestamptz default null)
+-- enrollments.read a member sees only their own. before and before_id (the
+-- last row's updatedAt and id) page back.
+drop function if exists ${fn("list_enrollments")}(${idType}, text, text, text, text, integer, timestamptz);
+create or replace function ${fn("list_enrollments")}(tenant ${idType}, program text default null, subject_type text default null, subject_id text default null, status text default null, page_size integer default null, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -746,7 +749,7 @@ begin
     ${invalid("status must be active, completed or cancelled")}
   end if;
   return coalesce((
-    select jsonb_agg(${fn("enrollment_json")}(y.${e("id")}) order by y.${e("updatedAt")} desc, y.${e("id")})
+    select jsonb_agg(${fn("enrollment_json")}(y.${e("id")}) order by y.${e("updatedAt")} desc, y.${e("id")} desc)
     from (
       select x.${e("id")}, x.${e("updatedAt")} from ${enrollments} x
       where x.${e("tenant")} = list_enrollments.tenant
@@ -755,14 +758,14 @@ begin
         and (list_enrollments.subject_type is null or x.${e("subjectType")} = list_enrollments.subject_type)
         and (list_enrollments.subject_id is null or x.${e("subjectId")} = list_enrollments.subject_id)
         and (list_enrollments.status is null or x.${e("status")} = ${ctx.cast("enrollments", "status", "list_enrollments.status")})
-        and (list_enrollments.before is null or x.${e("updatedAt")} < list_enrollments.before)
-      order by x.${e("updatedAt")} desc, x.${e("id")}
+        and ${keysetBefore(`x.${e("updatedAt")}`, `x.${e("id")}`, "list_enrollments.before", "list_enrollments.before_id")}
+      order by x.${e("updatedAt")} desc, x.${e("id")} desc
       limit ${pageSize("list_enrollments.page_size", 50, 200)}
     ) y
   ), '[]'::jsonb);
 end;
 $$;
-${userGrant(`${fn("list_enrollments")}(${idType}, text, text, text, text, integer, timestamptz)`)}
+${userGrant(`${fn("list_enrollments")}(${idType}, text, text, text, text, integer, timestamptz, uuid)`)}
 
 -- One enrollment as listed: enrollments.read, or the enrolled user for their own.
 create or replace function ${fn("get_enrollment")}(enrollment_id uuid)
@@ -788,7 +791,7 @@ ${userGrant(`${fn("get_enrollment")}(uuid)`)}
 -- The organization's enrollments as a keyset page, most recently changed first
 -- (ADR 0749, 0779). Without enrollments.read a member sees only their own.
 -- filters is { program, status, subjectType, subjectId (each a value or a list of
--- them), search (program key, subject id), sort, direction, facet, count, limit, after, offset, paged, total,
+-- them), search (program key, subject id), sort, direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function ${fn("page_enrollments")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb

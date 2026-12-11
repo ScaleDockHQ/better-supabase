@@ -84,40 +84,124 @@ export function toCsv(
   );
 }
 
+/** Why `parseCsv` refused its input. */
+export type CsvParseErrorCode =
+  | "unterminated_quote"
+  | "stray_quote"
+  | "ragged_row";
+
 /**
- * Parses RFC 4180 CSV into rows of fields. A quoted field may contain commas,
- * CRLF and `""` for one quote. A trailing newline does not add a row.
+ * A CSV that does not parse, with the place it went wrong: `row` and `column`
+ * count from 1, as a spreadsheet does, and `row` counts records, not lines.
  */
-export function parseCsv(text: string): string[][] {
+export class CsvParseError extends TypeError {
+  readonly code: CsvParseErrorCode;
+  readonly row: number;
+  readonly column: number;
+
+  constructor(
+    code: CsvParseErrorCode,
+    row: number,
+    column: number,
+    message: string,
+  ) {
+    super(`CSV row ${String(row)}, column ${String(column)}: ${message}`);
+    this.name = "CsvParseError";
+    this.code = code;
+    this.row = row;
+    this.column = column;
+  }
+}
+
+/** What `parseCsv` takes. */
+export interface ParseCsvOptions {
+  /**
+   * Refuses what RFC 4180 does not allow instead of reading it as text: a quote
+   * inside an unquoted field or after a closing quote, and a row with another
+   * number of fields than the first. Default false.
+   */
+  readonly strict?: boolean;
+  /** One character between fields, such as `;` or a tab. Default `,`. */
+  readonly delimiter?: string;
+}
+
+/**
+ * Parses RFC 4180 CSV into rows of fields. A quoted field may contain the
+ * delimiter, CRLF and `""` for one quote. A leading byte order mark is dropped,
+ * and a trailing newline does not add a row. A quoted field that never closes
+ * throws a `CsvParseError` with its row and column; with `strict`, so do stray
+ * quotes and ragged rows.
+ */
+export function parseCsv(
+  text: string,
+  options: ParseCsvOptions = {},
+): string[][] {
+  const strict = options.strict ?? false;
+  const delimiter = options.delimiter ?? ",";
+
+  if (
+    delimiter.length !== 1 ||
+    delimiter === '"' ||
+    delimiter === "\r" ||
+    delimiter === "\n"
+  ) {
+    throw new TypeError(
+      "parseCsv: delimiter is one character other than a quote or a line break",
+    );
+  }
+
+  const input = text.startsWith("\uFEFF") ? text.slice(1) : text;
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
   let quoted = false;
+  // The field was quoted and its closing quote has been read.
+  let closed = false;
+  let quoteRow = 0;
+  let quoteColumn = 0;
   let i = 0;
+
+  const fail = (code: CsvParseErrorCode, message: string): never => {
+    throw new CsvParseError(code, rows.length + 1, row.length + 1, message);
+  };
 
   const pushField = (): void => {
     row.push(field);
     field = "";
+    closed = false;
   };
 
   const pushRow = (): void => {
     pushField();
+
+    const expected = rows[0]?.length;
+
+    if (strict && expected !== undefined && row.length !== expected) {
+      throw new CsvParseError(
+        "ragged_row",
+        rows.length + 1,
+        Math.min(row.length, expected) + 1,
+        `has ${String(row.length)} fields, the first row ${String(expected)}`,
+      );
+    }
+
     rows.push(row);
     row = [];
   };
 
-  while (i < text.length) {
-    const char = text[i] ?? "";
+  while (i < input.length) {
+    const char = input[i] ?? "";
 
     if (quoted) {
       if (char === '"') {
-        if (text[i + 1] === '"') {
+        if (input[i + 1] === '"') {
           field += '"';
           i += 2;
           continue;
         }
 
         quoted = false;
+        closed = true;
         i += 1;
         continue;
       }
@@ -127,20 +211,14 @@ export function parseCsv(text: string): string[][] {
       continue;
     }
 
-    if (char === '"') {
-      quoted = true;
-      i += 1;
-      continue;
-    }
-
-    if (char === ",") {
+    if (char === delimiter) {
       pushField();
       i += 1;
       continue;
     }
 
-    if (char === "\r") {
-      if (text[i + 1] === "\n") {
+    if (char === "\r" || char === "\n") {
+      if (char === "\r" && input[i + 1] === "\n") {
         i += 1;
       }
 
@@ -149,10 +227,21 @@ export function parseCsv(text: string): string[][] {
       continue;
     }
 
-    if (char === "\n") {
-      pushRow();
+    if (char === '"' && field === "" && !closed) {
+      quoted = true;
+      quoteRow = rows.length + 1;
+      quoteColumn = row.length + 1;
       i += 1;
       continue;
+    }
+
+    if (strict && (char === '"' || closed)) {
+      fail(
+        "stray_quote",
+        closed
+          ? "has text after the closing quote of a quoted field"
+          : "has a quote inside an unquoted field",
+      );
     }
 
     field += char;
@@ -160,10 +249,15 @@ export function parseCsv(text: string): string[][] {
   }
 
   if (quoted) {
-    throw new TypeError("a quoted CSV field was not closed");
+    throw new CsvParseError(
+      "unterminated_quote",
+      quoteRow,
+      quoteColumn,
+      "a quoted field was not closed",
+    );
   }
 
-  if (field !== "" || row.length > 0) {
+  if (field !== "" || row.length > 0 || closed) {
     pushRow();
   }
 

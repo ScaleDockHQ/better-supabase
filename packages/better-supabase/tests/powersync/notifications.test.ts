@@ -144,12 +144,22 @@ describe("powersyncNotificationsTransport", () => {
   it("pages with a total and counts unread and actionable rows", async () => {
     const { transport } = setup();
 
+    const first = (await transport.call(
+      "better_supabase",
+      "notification_page",
+      { max_items: 1 },
+    )) as { readonly items: readonly Record<string, unknown>[] };
+
+    const [newest] = first.items;
+
+    expect(newest).toMatchObject({ id: "r3" });
     await expect(
       transport.call("better_supabase", "notification_page", {
         max_items: 1,
-        skip: 1,
+        before: newest?.["created_at"],
+        before_id: newest?.["id"],
       }),
-    ).resolves.toMatchObject({ total: 3, items: [{ id: "r2" }] });
+    ).resolves.toMatchObject({ items: [{ id: "r2" }] });
     await expect(
       transport.call("better_supabase", "notification_counts", {
         tenant: ORG,

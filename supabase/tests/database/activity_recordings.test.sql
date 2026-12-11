@@ -21,8 +21,11 @@ select set_config(
 );
 set local role authenticated;
 
+-- The participants consented and were told before the call, so the
+-- recording may be transcribed.
 select set_config('test.recording', better_supabase.attach_activity_recording(
-  '00000000-0000-4000-8000-00000000d001', '00000000-0000-4000-8000-00000000d101', 'en'
+  '00000000-0000-4000-8000-00000000d001', '00000000-0000-4000-8000-00000000d101', 'en',
+  'consent', now() - interval '1 hour'
 )::text, true);
 
 select is(

@@ -81,7 +81,7 @@ describe("createOutbox", () => {
     });
     expect(calls[0]).toEqual({
       fn: "emit_event",
-      args: ["invoice.paid", '{"id":1}', null, "t1", "inv-1", null],
+      args: ["invoice.paid", '{"id":1}', null, "t1", "inv-1", null, null, null],
     });
   });
 
@@ -119,6 +119,8 @@ describe("createOutbox", () => {
         tenant: null,
         key: null,
         source: null,
+        traceparent: null,
+        tracestate: null,
       },
     });
     const seen: string[] = [];
@@ -472,6 +474,34 @@ describe("createOutbox", () => {
     const event = outboxCloudEvent({ ...base, payload: { n: 1 } }, OPTIONS);
     expect(event.data).toEqual({ n: 1 });
     expect(event).not.toHaveProperty("actorid");
+  });
+
+  it("carries the emitting request's trace context as the distributed tracing extension", () => {
+    const traceparent =
+      "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+
+    const event = outboxCloudEvent(
+      {
+        position: 1,
+        id: "1",
+        type: "x",
+        payload: null,
+        source: null,
+        subject: null,
+        tenant: null,
+        key: null,
+        actorId: null,
+        createdAt: Temporal.Instant.from("2026-01-01T00:00:00Z"),
+        traceparent,
+        tracestate: "congo=t61rcWkgMzE",
+      },
+      OPTIONS,
+    );
+
+    expect(event).toMatchObject({
+      traceparent,
+      tracestate: "congo=t61rcWkgMzE",
+    });
   });
 });
 

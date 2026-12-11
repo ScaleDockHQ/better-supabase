@@ -9,7 +9,7 @@ import { cacheTag } from "next/cache";
 import type { BlockPage } from "@/lib/block-page";
 import type { BlockListQuery } from "@/lib/block-status-list";
 
-import { encodeCursor, pageOptionsOf } from "@/lib/block-page";
+import { pageOptionsOf } from "@/lib/block-page";
 import { tags } from "@/lib/supabase/generated.tags";
 import { bsb } from "@/lib/supabase/server";
 
@@ -62,7 +62,7 @@ export async function getClaimPage(
       amount: moneyToJson(money(claim.amount, claim.currency)),
       claimant: claim.manufacturer ?? null,
     })),
-    nextCursor: encodeCursor(result.data.nextCursor),
+    nextCursor: result.data.nextCursor,
   });
 }
 

@@ -10,7 +10,10 @@ import { asText, lifecycleJson } from "./data-lifecycle-app.ts";
 
 /**
  * The record kinds the modules' purges look up, so a policy or a hold names
- * one; apps may add their own kinds for their own purges.
+ * one; apps may add their own kinds for their own purges. `applications`,
+ * `mail_tracking`, `recordings` and `enrichments` are purged by
+ * `purge_expired_records` when their module is installed and a policy names
+ * them (storage limitation, GDPR Art. 5(1)(e)).
  */
 export const RETENTION_KINDS = [
   "audit",
@@ -25,6 +28,10 @@ export const RETENTION_KINDS = [
   "ai_chats",
   "trash",
   "scim_sync_log",
+  "applications",
+  "mail_tracking",
+  "recordings",
+  "enrichments",
 ] as const;
 
 export const RETENTION_TABLES: Readonly<Record<string, BlockSqlTableSpec>> = {

@@ -24,6 +24,8 @@ const validator = coreRulesValidator();
 const CASCADES: Readonly<Record<string, readonly string[]>> = {
   "BR-CO-10": ["BR-CO-10", "BR-CO-13"],
   "BR-27": ["BR-27", "PEPPOL-EN16931-R120"],
+  // A subtotal rate no line carries also breaks the standard-rate rules.
+  "BR-CO-17": ["BR-CO-17", "BR-S-08", "BR-S-09"],
 };
 
 const findings = async (xml: string): Promise<string[]> =>

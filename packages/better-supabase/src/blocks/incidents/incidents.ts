@@ -210,13 +210,26 @@ export interface RegulatoryProfileInput {
   readonly regimes?: readonly RegulatoryRegime[];
   /** When the organization became aware of the incident. */
   readonly awareAt?: Temporal.Instant;
-  /** The DORA classification. */
+  /**
+   * The DORA classification. Only a `major` incident gets DORA filings, so the
+   * regime plans nothing until the incident is classified as major.
+   */
   readonly classification?: "major" | "non_major" | null;
   readonly classifiedAt?: Temporal.Instant | null;
+  /**
+   * The incident is significant under NIS2 Art. 23(3). Only a significant
+   * incident gets NIS2 filings. Default false.
+   */
   readonly significant?: boolean;
-  /** The CRA actively exploited vulnerability flag. */
+  /**
+   * The CRA report is about an actively exploited vulnerability; otherwise it
+   * is a severe incident. It decides when the CRA final report is due.
+   */
   readonly activelyExploited?: boolean;
-  /** When a corrective or mitigating measure became available (CRA). */
+  /**
+   * When a corrective or mitigating measure became available: the CRA final
+   * report of an actively exploited vulnerability is due 14 days later.
+   */
   readonly measureAvailableAt?: Temporal.Instant | null;
 }
 
@@ -295,6 +308,11 @@ export interface IncidentListOptions {
   readonly componentId?: string;
   /** The `startedAt` of the last row of the previous page. */
   readonly before?: Temporal.Instant;
+  /**
+   * The previous page's last id, with `before`, so rows that share its time are
+   * neither skipped nor repeated.
+   */
+  readonly beforeId?: string;
   /** Default 50, at most 200. */
   readonly pageSize?: number;
 }
@@ -467,12 +485,14 @@ export interface Incidents<F extends object = Record<never, never>> {
    */
   removePostmortemAction(actionId: string): AsyncResult<Postmortem>;
   /**
-   * Saves the regulatory reporting profile and plans its filings: the NIS2
-   * early warning (24 hours), notification (72 hours) and final report (one
-   * month after the notification), the DORA initial, intermediate and final
-   * reports, and the CRA early warning, notification and final report. With the
-   * reminders block, each open deadline is a reminder for the commander. Needs
-   * `incidents.write`.
+   * Saves the regulatory reporting profile and plans its filings: for a
+   * `significant` incident the NIS2 early warning (24 hours), notification (72
+   * hours) and final report (one month after the notification); for a `major`
+   * one the DORA initial, intermediate and final reports; and the CRA early
+   * warning, notification and final report (14 days after a measure is
+   * available for an actively exploited vulnerability, one month after the
+   * notification for a severe incident). With the reminders block, each open
+   * deadline is a reminder for the commander. Needs `incidents.write`.
    */
   saveRegulatoryProfile(input: {
     incidentId: string;
@@ -997,6 +1017,7 @@ export function createIncidents<
           severity: list.severity ?? null,
           component_id: list.componentId ?? null,
           before: list.before === undefined ? null : instantArg(list.before),
+          before_id: list.beforeId ?? null,
           page_size: list.pageSize ?? null,
         },
         (value) =>

@@ -901,7 +901,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     {
       name: "notification_page",
       args: argTypes(
-        "{id} text text[] text[] text integer integer boolean boolean boolean timestamptz uuid integer text[] text[] jsonb text",
+        "{id} text text[] text[] text integer boolean boolean boolean timestamptz uuid integer text[] text[] jsonb text",
       ),
       returns: "jsonb",
     },
@@ -966,7 +966,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     fns.push(
       {
         name: "set_notification_preference",
-        args: ["text", "text", "boolean", "{id}"],
+        args: ["text", "text", "boolean", "{id}", "uuid"],
         returns: "void",
       },
       {

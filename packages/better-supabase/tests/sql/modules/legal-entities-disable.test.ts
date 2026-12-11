@@ -191,8 +191,9 @@ describe("legal entity number guards (render)", () => {
   });
 
   it("has no guard when no kind is on", () => {
+    // The shared updated_at stamp (ADR 1357) is not a number guard.
     expect(guards(["invoices", "legal-entities"], [])).not.toMatch(
-      /create (or replace )?trigger/,
+      /create (or replace )?trigger (?!"?bsb_updated_at)/,
     );
   });
 

@@ -6,7 +6,7 @@ export {
   type ExplainPermissionToolOptions,
 } from "./explain-permission.ts";
 
-export { answerLine, answerMessage } from "./protocol.ts";
+export { answerLine, answerMessage, problemResult } from "./protocol.ts";
 
 export {
   resourceMetadata,
@@ -49,5 +49,13 @@ export type {
 } from "./mcp.ts";
 
 export type { GuardOptions } from "../server/respond.ts";
+
+export type {
+  AuthorizationActor,
+  DecisionEvent,
+  DecisionSink,
+  ToolTracer,
+  TracedTool,
+} from "../core/decision.ts";
 
 export type { ResourceRouteOptions } from "../server/resource-types.ts";

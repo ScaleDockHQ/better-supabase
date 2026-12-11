@@ -87,8 +87,9 @@ select is(
   '{}'::jsonb,
   'a user outside the tenant counts no comments'
 );
+-- Offset paging is gone, so the skip argument left the signature.
 select is(
-  has_function_privilege('better_supabase.list_comments_unchecked(uuid, text, text, timestamptz, integer, integer, uuid, boolean)', 'execute'),
+  has_function_privilege('better_supabase.list_comments_unchecked(uuid, text, text, timestamptz, integer, uuid, boolean)', 'execute'),
   false,
   'a signed-in user cannot call list_comments_unchecked'
 );

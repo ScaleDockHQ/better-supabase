@@ -5,6 +5,7 @@ export {
   agentTools,
   agentToolApproval,
   agentRuntimeParts,
+  catalogModelAuthorizer,
   type AgentCompactOptions,
   type AgentPassthroughOptions,
   type AgentRuntimeParts,
@@ -41,6 +42,14 @@ export {
 } from "./authorization.ts";
 
 export { type AgentActOptions, agentClaims } from "../../auth/actor.ts";
+
+export type {
+  AuthorizationActor,
+  DecisionEvent,
+  DecisionSink,
+  ToolTracer,
+  TracedTool,
+} from "../../core/decision.ts";
 
 export {
   anthropicSkillOptions,

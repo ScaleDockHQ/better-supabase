@@ -76,6 +76,44 @@ describe("memory module", () => {
     );
   });
 
+  it("pins embeddings to their model and returns ranks to signed-in callers", () => {
+    const sql = body();
+    expect(sql).toContain(
+      'memories_embedding_model_check check ("embedding" is null or "embedding_model" is not null)',
+    );
+    expect(sql).toContain('"embedding_model" text not null,');
+    expect(sql).toContain("MEMORY_MODEL_REQUIRED");
+    expect(sql).toContain('t."embedding_model" = memory_search.model');
+    expect(sql).toContain('x."embedding_model" = recall_ai_messages.model');
+    expect(sql).toContain(
+      'recall_ai_messages"(\n  tenant uuid,\n  query_embedding extensions.vector,\n  model text,',
+    );
+    expect(sql).toContain(
+      "then jsonb_build_object('similarity', 1 - r.distance) else '{}'::jsonb end",
+    );
+    expect(sql).toContain(
+      "then jsonb_build_object('similarity', 1 - f.distance) else '{}'::jsonb end",
+    );
+  });
+
+  it("records each memory's origin and filters searches by it", () => {
+    const sql = body();
+    expect(sql).toContain(
+      `memories_origin_check check ("origin" in ('user', 'agent', 'import', 'system'))`,
+    );
+    expect(sql).toContain(
+      '"created_by" uuid references auth.users (id) on delete set null',
+    );
+    expect(sql).toContain("MEMORY_ORIGIN");
+    expect(sql).toContain("only the service role writes system memory");
+    expect(sql).toContain(
+      `"origin" = case when memory_str_replace.origin = 'agent' then 'agent' else x."origin" end`,
+    );
+    expect(sql).toContain(
+      'memory_search.origins is null or x."origin" = any(memory_search.origins)',
+    );
+  });
+
   it("puts hnsw.iterative_scan back after a vector search", () => {
     const sql = body();
 
@@ -144,7 +182,7 @@ describe("memory module", () => {
     expect(sql).toContain("MEMORY_CONFIDENCE");
     expect(sql).toContain("MEMORY_CATEGORY");
     expect(sql).toContain(
-      ", memory_save.category, memory_save.confidence, memory_save.expires_at)",
+      ", memory_save.category, memory_save.confidence, memory_save.expires_at, coalesce(memory_save.origin, 'user'), auth.uid())",
     );
   });
 

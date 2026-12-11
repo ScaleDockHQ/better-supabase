@@ -262,6 +262,7 @@ create table if not exists ${enrollments} (
   unique nulls not distinct (${e("tenant")}, ${e("program")}, ${e("subjectType")}, ${e("subjectId")})
 );${key("enrollments", "subject_key", `(${e("tenant")}, ${e("program")}, ${e("subjectType")}, ${e("subjectId")}) nulls not distinct`)}
 create index if not exists ${name("enrollments", "program_idx")} on ${enrollments} (${e("tenant")}, ${e("program")}, ${e("status")});
+create index if not exists ${name("enrollments", "updated_idx")} on ${enrollments} (${e("tenant")}, ${e("updatedAt")} desc, ${e("id")} desc);
 create index if not exists ${name("enrollments", "subject_idx")} on ${enrollments} (${e("tenant")}, ${e("subjectType")}, ${e("subjectId")});
 create index if not exists ${name("enrollments", "user_idx")} on ${enrollments} (${e("user")});
 

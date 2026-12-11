@@ -103,9 +103,9 @@ export interface VaultKeyProviderOptions extends Pick<
   "transport" | "schema" | "mappers" | "temporal"
 > {
   /**
-   * The JWS `alg` an Ed25519 key signs with: `EdDSA` (RFC 8037), which most
-   * verifiers read, or the fully specified `Ed25519` (RFC 9864). Default:
-   * `EdDSA`.
+   * The JWS `alg` an Ed25519 key signs with: the fully specified `Ed25519` (RFC
+   * 9864), or the polymorphic `EdDSA` (RFC 8037) for a verifier that does not
+   * know `Ed25519` yet. Default: `Ed25519`.
    */
   readonly ed25519Alg?: "EdDSA" | "Ed25519";
   /** How long the provider keeps an imported private key, in seconds. Default: 300. */
@@ -219,7 +219,7 @@ export function vaultKeyProvider(
 ): KeyProvider {
   applyTemporal(options);
   const call = blockCall(options.transport, options.schema, options.mappers);
-  const ed25519Alg = options.ed25519Alg ?? "EdDSA";
+  const ed25519Alg = options.ed25519Alg ?? "Ed25519";
   const cacheMs = (options.cacheSeconds ?? 300) * 1000;
   const keys = new Map<string, ActiveKey>();
 

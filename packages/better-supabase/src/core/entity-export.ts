@@ -88,7 +88,7 @@ export function exportCsv(
     format = csvFormat,
   } = options;
 
-  let after: readonly string[] | undefined;
+  let after: string | undefined;
   let columns = options.columns;
   let written = 0;
   let finished = false;

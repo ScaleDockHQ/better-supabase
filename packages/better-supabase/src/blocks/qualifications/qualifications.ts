@@ -597,7 +597,7 @@ export function createQualifications<
     organizationId: string,
   ): Promise<Result<readonly QualificationType[]>> => {
     const found: QualificationType[] = [];
-    let after: readonly string[] | null = null;
+    let after: string | null = null;
 
     do {
       const page = await hooked.typePage({

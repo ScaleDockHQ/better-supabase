@@ -245,6 +245,49 @@ revoke execute on function better_supabase.is_service_role() from public;
 grant execute on function better_supabase.is_service_role() to anon, authenticated, service_role;`;
 
 /**
+ * `better_supabase.caller_is_principal()`: true only when the token carries no
+ * `act` claim and no `client_id`, so the caller is the user and not an agent,
+ * an OAuth client or a support session acting for them. The prelude defines it
+ * once (`actorWriteFunctions`). An approval is a human decision, so every
+ * decide and approve function requires it of a caller that is not the service
+ * role (`CALLER_IS_PRINCIPAL`, `actorApprovalForbidden`).
+ */
+export const CALLER_IS_PRINCIPAL_FUNCTION: string = `create or replace function better_supabase.caller_is_principal()
+returns boolean
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(auth.jwt() -> 'act', 'null'::jsonb) = 'null'::jsonb
+    and nullif(auth.jwt() ->> 'client_id', '') is null
+$$;
+revoke execute on function better_supabase.caller_is_principal() from public;
+grant execute on function better_supabase.caller_is_principal() to anon, authenticated, service_role;`;
+
+/** The call to `better_supabase.caller_is_principal()`, as a condition. */
+export const CALLER_IS_PRINCIPAL =
+  "(select better_supabase.caller_is_principal())";
+
+/**
+ * The hint an approval refuses a delegated caller with. It takes the shared
+ * `ACTOR_` prefix, so every block that decides approvals raises the same code.
+ */
+export const ACTOR_APPROVAL_FORBIDDEN = "ACTOR_APPROVAL_FORBIDDEN";
+
+/**
+ * Refuses a caller that is neither the service role nor the user themselves: an
+ * agent or OAuth client holding the user's delegated token may not approve its
+ * own request.
+ */
+export const actorApprovalForbidden = (
+  service: string = SERVICE_CALLER,
+): string =>
+  `if not (${service}) and not ${CALLER_IS_PRINCIPAL} then
+    ${raise("Only the user may decide an approval, not an agent or client acting for them", "42501", ACTOR_APPROVAL_FORBIDDEN)}
+  end if;`;
+
+/**
  * The `organization.member_added` record for a module that adds a member, so
  * every module writes the same payload. Each value is a SQL expression.
  */

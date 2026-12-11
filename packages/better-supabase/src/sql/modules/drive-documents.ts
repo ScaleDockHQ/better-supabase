@@ -859,7 +859,7 @@ function registerSql(kit: DriveKit): string {
 -- ownerId, review (due, ok) (each a value or a list), reviewDue (true for
 -- effective documents whose review date has come), search (number or name),
 -- sort (number, name, nextReviewOn), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function ${fn("page_drive_documents")}(tenant ${ctx.idType}, filters jsonb default '{}'::jsonb)
 returns jsonb
 language plpgsql

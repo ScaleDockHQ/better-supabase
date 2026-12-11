@@ -13,6 +13,22 @@ import {
 /** The queue a recording's transcription job goes on, with the jobs block. */
 export const ACTIVITY_TRANSCRIBE_QUEUE = "activities.transcribe";
 
+/**
+ * The lawful bases of GDPR Article 6(1), as the consents block names them. A
+ * recording needs one before it is transcribed.
+ */
+export const RECORDING_CONSENT_BASES = [
+  "consent",
+  "contract",
+  "legal_obligation",
+  "vital_interest",
+  "public_task",
+  "legitimate_interest",
+] as const;
+
+/** The GDPR lawful basis for processing a recording. */
+export type RecordingConsentBasis = (typeof RECORDING_CONSENT_BASES)[number];
+
 /** `pending` until a transcript is saved; `failed` when the transcriber gave up. */
 export type ActivityRecordingStatus = "pending" | "transcribed" | "failed";
 
@@ -25,6 +41,14 @@ export interface ActivityRecording {
   readonly filename: string;
   readonly mediaType: string;
   readonly status: ActivityRecordingStatus;
+  /**
+   * The lawful basis for processing the recording. With `notifiedAt` it must be
+   * set before the recording is transcribed; recordings attached before it
+   * existed have neither.
+   */
+  readonly consentBasis?: RecordingConsentBasis;
+  /** When the people on the recording were told about it (GDPR Art. 13, 14). */
+  readonly notifiedAt?: Temporal.Instant;
   /** A BCP 47 tag such as `en` or `nl-NL`, given or detected. */
   readonly language?: string;
   readonly durationSeconds?: number;
@@ -168,6 +192,15 @@ export function recordingOf(value: unknown): ActivityRecording {
     filename: textOf(row["filename"]),
     mediaType: textOf(row["mediaType"]),
     status: enumOrThrow(row["status"], STATUSES, "recording status"),
+    consentBasis:
+      row["consentBasis"] === null || row["consentBasis"] === undefined
+        ? undefined
+        : enumOrThrow(
+            row["consentBasis"],
+            RECORDING_CONSENT_BASES,
+            "consent basis",
+          ),
+    notifiedAt: optionalInstant(row["notifiedAt"]),
     language: optionalText(row["language"]),
     durationSeconds: numberOf(row["durationSeconds"]),
     error: optionalText(row["error"]),

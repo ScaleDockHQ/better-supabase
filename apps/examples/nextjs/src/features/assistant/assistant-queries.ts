@@ -222,7 +222,8 @@ export async function getStoredChat(
 
 export interface ActivityRun {
   readonly id: string;
-  readonly chatId: string;
+  /** Unset once the chat is deleted. */
+  readonly chatId: string | undefined;
   readonly status: string;
   readonly engine: string;
   readonly model: string | undefined;

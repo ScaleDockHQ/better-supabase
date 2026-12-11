@@ -253,7 +253,10 @@ describe("the F13 and F14 list reads, over an empty database", () => {
   it("reads prompts, reminders and saved views", async () => {
     const t = transport();
 
-    await run(createPrompts({ transport: t }), [...LIST, "getPrompt"]);
+    await run(createPrompts({ access: "trusted", transport: t }), [
+      ...LIST,
+      "getPrompt",
+    ]);
     await run(createReminders({ transport: t }), [...LIST, "get"]);
     await run(createSavedViews({ transport: t }), [...LIST, "get"]);
     expect(t.calls.length).toBeGreaterThan(0);

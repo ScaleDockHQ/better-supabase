@@ -322,6 +322,7 @@ export function dispatchContract(
         "timestamptz",
         "timestamptz",
         "timestamptz",
+        "uuid",
         "integer",
       ],
       returns: "jsonb",

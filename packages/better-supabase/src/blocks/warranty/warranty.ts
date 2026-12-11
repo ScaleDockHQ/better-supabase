@@ -88,7 +88,6 @@ export interface WarrantyClaimListOptions {
   /** Claims that came from this record, such as one work order. */
   readonly sourceId?: string;
   readonly limit?: number;
-  readonly offset?: number;
 }
 
 /** A warranty claim. */
@@ -331,7 +330,6 @@ export function createWarranty(options: WarrantyOptions): Warranty {
                 ? {}
                 : { sourceId: list.sourceId }),
               ...(list.limit === undefined ? {} : { limit: list.limit }),
-              ...(list.offset === undefined ? {} : { offset: list.offset }),
             },
           },
           (value) =>

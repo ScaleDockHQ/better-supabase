@@ -56,13 +56,17 @@ export async function RunDetail({ id }: { id: string }) {
       status={<RunStateBadge status={run.status} />}
       actions={
         <>
-          <Link
-            href={`/assistant/${run.chatId}`}
-            className={buttonVariants({ variant: "outline", size: "sm" })}
-          >
-            {chatTitle === "" ? t("Open the chat") : chatTitle}
-          </Link>
-          {active ? <CancelRunButton chatId={run.chatId} /> : null}
+          {run.chatId === undefined ? null : (
+            <Link
+              href={`/assistant/${run.chatId}`}
+              className={buttonVariants({ variant: "outline", size: "sm" })}
+            >
+              {chatTitle === "" ? t("Open the chat") : chatTitle}
+            </Link>
+          )}
+          {active && run.chatId !== undefined ? (
+            <CancelRunButton chatId={run.chatId} />
+          ) : null}
         </>
       }
       aside={

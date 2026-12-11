@@ -331,14 +331,19 @@ leave: {
 
 ### A feed of approved leave
 
-With [share-links](/docs/blocks/share-links), the organization's approved leave can be shared as a feed, for example to subscribe in a calendar app. A member with `leave.read` creates a link of subject type `leave_feed` whose subject id is the organization's id, and `feed(token)` (or `leave_feed(token)`, open to `anon`) returns the approved requests a year back and everything ahead. The link stops working when it is revoked or expires, and when its creator no longer holds `leave.read`. Turn the requests into iCalendar all-day events in your feed route.
+With [share-links](/docs/blocks/share-links), the organization's approved leave can be shared as a feed, for example to subscribe in a calendar app. A member with `leave.read` creates a link of subject type `leave_feed` whose subject id is the organization's id, and `feed(token)` (or `leave_feed(token)`, open to `anon`) returns the approved requests a year back and everything ahead. The link stops working when it is revoked or expires, and when its creator no longer holds `leave.read`. `leaveFeedIcs(feed, options)` turns the feed into an iCalendar file through the calendar block's `toIcs`.
 
 ```ts
 const link = await shareLinks
   .create({ type: "leave_feed", id: organizationId })
   .orThrow();
 const feed = await leave.feed(link.token).orThrow();
+const ics =
+  feed &&
+  leaveFeedIcs(feed, { tz: "Europe/Amsterdam", domain: "app.example.com" });
 ```
+
+Each request is one all-day event from its first day to the day after its last, since an all-day `DTEND` is exclusive in RFC 5545, with a `UID` of `leave-<request id>@<domain>` that stays the same across fetches, so a calendar updates the event when the request changes. The title is the employee's name and the leave type, and confidential leave in `feed.busy` shows as `label` (`Out of office` by default). A part day goes in the description. The events are transparent, so someone else's leave doesn't block the subscriber's own time.
 
 Each entry has `startPart` and `endPart`. `options.feed` takes more:
 

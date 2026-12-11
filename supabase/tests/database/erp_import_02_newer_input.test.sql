@@ -47,8 +47,13 @@ select better_supabase.import_upsert_batch(current_setting('better_supabase.run'
 select better_supabase.finish_import_run(current_setting('better_supabase.run')::uuid);
 
 -- A user edits N60 after the import.
+-- The bsb_updated_at trigger stamps now(), which is fixed inside this
+-- transaction, so triggers are off while the test moves updated_at.
+reset role;
+set local session_replication_role = replica;
 update better_supabase.payment_terms set name = 'Sixty days (edited)', updated_at = now() + interval '1 hour'
 where code = 'N60' and tenant_id = '00000000-0000-4000-8000-000000000001';
+set local session_replication_role = origin;
 
 -- Run two: N14 changed, N30 the same, N60 changed in the source too, N45 is new.
 reset role;

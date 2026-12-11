@@ -7,8 +7,8 @@ import { defineEvents, event } from "../../core/event-map.ts";
 export interface BookingChargeEventData extends SchedulingEventData {
   readonly chargeId: string;
   readonly kind: "deposit" | "late_cancel" | "no_show";
-  /** In minor units of `currency`. */
-  readonly amount: number;
+  /** In minor units of `currency`, as text (JSON has no bigint). */
+  readonly amount: string;
   readonly currency: string;
 }
 

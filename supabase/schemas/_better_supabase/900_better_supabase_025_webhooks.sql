@@ -1,6 +1,6 @@
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@8 managed
--- @bsb-hash sha256:cdc7462508ed13c92cece3adb590e5ba1f798268890bc5fa20bf1a5a78c68069
+-- @bsb-hash sha256:7ae9fa047472e1a7ca1e2e54cf35e55cab8646e0a51ab20391e79ffb7cf1cf6b
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -372,8 +372,9 @@ grant execute on function "better_supabase"."claim_webhook_deliveries"(integer, 
 
 -- Records an attempt for the worker that holds the lease: outcome.attempt
 -- must be the attempt the claim returned, and a delivery claimed again in
--- the meantime returns 'stale' unchanged. 'retrying' retries at retry_at, and
--- an endpoint that keeps failing for disableAfter is disabled.
+-- the meantime returns 'stale' unchanged. 'retrying' retries at retry_at, an
+-- endpoint that keeps failing for disableAfter is disabled, and one whose
+-- receiver answered 410 Gone (outcome.gone) is disabled at once.
 create or replace function "better_supabase"."complete_webhook_delivery"(delivery uuid, outcome jsonb)
 returns text
 language plpgsql
@@ -439,6 +440,24 @@ begin
     idempotency_key => 'webhook_endpoint.disabled:' || v_endpoint::text || ':' || v_since::text
   );
       end if;
+    end if;
+  end if;
+  if coalesce((complete_webhook_delivery.outcome ->> 'gone')::boolean, false) then
+    update "better_supabase"."webhook_endpoints" d set "enabled" = false, "disabled_at" = now(), "disabled_reason" = 'gone', "updated_at" = now()
+    where d."id" = v_endpoint and d."enabled"
+    returning coalesce(d."first_failed_at", now()), d."tenant_id" into v_since, v_tenant;
+    if found then
+      v_result := 'disabled';
+      perform "better_supabase".emit_event('webhook_endpoint.disabled', jsonb_build_object('endpointId', v_endpoint, 'organizationId', v_tenant::text, 'failingSince', v_since), 'webhooks/' || v_endpoint::text, (v_tenant::text)::text, 'webhook_endpoint.disabled:' || v_endpoint::text || ':' || v_since::text, 'better-supabase/webhooks');
+  perform better_supabase.audit_event(
+    event_type => 'webhook_endpoint.disabled',
+    category => 'integration',
+    target_type => 'webhook_endpoint',
+    record_id => v_endpoint::text,
+    tenant => (v_tenant::text)::uuid,
+    metadata => jsonb_build_object('endpointId', v_endpoint, 'organizationId', v_tenant::text, 'failingSince', v_since),
+    idempotency_key => 'webhook_endpoint.disabled:' || v_endpoint::text || ':' || v_since::text
+  );
     end if;
   end if;
   declare
@@ -848,6 +867,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."webhook_deliveries" 
 create policy bsb_tenant_scope_delete on "better_supabase"."webhook_deliveries" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."webhook_deliveries"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.webhook_endpoints deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"webhook_endpoint","event_prefix":"webhook_endpoint"}');

@@ -9,6 +9,7 @@ import { createBillableTime } from "../../src/blocks/billable-time/index.ts";
 import { createExpenses } from "../../src/blocks/expenses/index.ts";
 import { createInvoices } from "../../src/blocks/invoices/index.ts";
 import { createScores } from "../../src/blocks/scores/index.ts";
+import { encodePageCursor } from "../../src/core/cursor.ts";
 import { fieldsTransport } from "./fields-transport.ts";
 
 interface Case {
@@ -215,7 +216,7 @@ describe.each(CASES)("list surface client of $label", (spec) => {
       .list(transport)
       .page({
         limit: 5,
-        after: ["x", "y"],
+        after: encodePageCursor(["x", "y"]),
         sort: { by: spec.sort, direction: "asc" },
         filters: { [spec.filter]: ["one", "two"] },
       })
@@ -224,7 +225,7 @@ describe.each(CASES)("list surface client of $label", (spec) => {
     expect(page).toEqual({
       items: [],
       hasMore: true,
-      nextCursor: ["a", "b"],
+      nextCursor: encodePageCursor(["a", "b"]),
       sorted: { applied: [{ by: spec.sort, direction: "asc" }], ignored: [] },
     });
 

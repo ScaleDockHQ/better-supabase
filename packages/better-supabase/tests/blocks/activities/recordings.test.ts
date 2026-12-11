@@ -43,6 +43,8 @@ const RECORDING = {
   filename: "call.webm",
   mediaType: "audio/webm",
   status: "pending",
+  consentBasis: "consent",
+  notifiedAt: "2026-10-14T08:55:00Z",
   language: "en",
   durationSeconds: null,
   error: null,
@@ -174,7 +176,13 @@ describe("activity recordings", () => {
     const activities = createActivities({ transport: t });
 
     const recording = await activities
-      .attachRecording({ activityId: "e1", fileId: "f1", language: "en" })
+      .attachRecording({
+        activityId: "e1",
+        fileId: "f1",
+        language: "en",
+        consentBasis: "consent",
+        notifiedAt: Temporal.Instant.from("2026-10-14T08:55:00Z"),
+      })
       .orThrow();
 
     await activities
@@ -184,9 +192,21 @@ describe("activity recordings", () => {
 
     expect(t.calls[0]).toEqual([
       "attach_activity_recording",
-      { activity: "e1", file: "f1", language: "en" },
+      {
+        activity: "e1",
+        file: "f1",
+        language: "en",
+        consent_basis: "consent",
+        notified_at: "2026-10-14T08:55:00Z",
+      },
     ]);
-    expect(t.calls[1]?.[1]).toMatchObject({ language: null });
+    expect(t.calls[1]?.[1]).toMatchObject({
+      language: null,
+      consent_basis: null,
+      notified_at: null,
+    });
+    expect(recording.consentBasis).toBe("consent");
+    expect(recording.notifiedAt?.toString()).toBe("2026-10-14T08:55:00Z");
     expect(recording).toMatchObject({
       id: "r1",
       status: "pending",
@@ -195,6 +215,52 @@ describe("activity recordings", () => {
     expect(recording.durationSeconds).toBeUndefined();
     expect(all[1]?.transcribedAt?.toString()).toBe("2026-10-14T09:05:00Z");
     expect(all[1]?.durationSeconds).toBe(61);
+  });
+
+  it("records the consent basis, and refuses to transcribe without it", async () => {
+    const bare = { ...RECORDING, consentBasis: null, notifiedAt: null };
+
+    const t = transport({
+      set_activity_recording_consent: () => RECORDING,
+      get_activity_recording: () => bare,
+    });
+
+    const activities = createActivities({
+      transport: t,
+      transcriber: transcriber(),
+      files: files().files,
+    });
+
+    await activities
+      .setRecordingConsent({
+        recordingId: "r1",
+        consentBasis: "legitimate_interest",
+        notifiedAt: Temporal.Instant.from("2026-10-14T08:55:00Z"),
+      })
+      .orThrow();
+
+    expect(t.calls[0]).toEqual([
+      "set_activity_recording_consent",
+      {
+        recording: "r1",
+        consent_basis: "legitimate_interest",
+        notified_at: "2026-10-14T08:55:00Z",
+      },
+    ]);
+
+    const refused = await activities.transcribe({ recordingId: "r1" });
+
+    expect(refused.ok).toBe(false);
+    expect(refused.ok ? undefined : refused.error).toMatchObject({
+      kind: "conflict",
+      hint: "ACTIVITY_RECORDING_CONSENT_MISSING",
+    });
+    expect(t.calls.map(([fn]) => fn)).not.toContain(
+      "upsert_activity_transcript",
+    );
+    expect(() =>
+      recordingOf({ ...RECORDING, consentBasis: "because" }),
+    ).toThrow(TypeError);
   });
 
   it("pages a transcript and saves one", async () => {

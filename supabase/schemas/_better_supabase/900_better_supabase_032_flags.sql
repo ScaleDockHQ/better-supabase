@@ -1,7 +1,7 @@
 -- better-supabase module: flags
--- @bsb-block flags@4 managed
--- @bsb-hash sha256:fd2c445584b7a7035fd02834a5664ffe06e8ad28beaae0a151b5a4c969fb38f8
--- Feature flags with variants, targeting rules over tenant, user, plan, role, custom contexts such as brand and shared segments, overrides, and a scheduled percentage rollout split across weighted variants, bucketed by SHA-256. Every save records a revision you can restore. flag_enabled() goes in policies; createFlagsProvider() evaluates the same way for OpenFeature and the Flags SDK.
+-- @bsb-block flags@5 managed
+-- @bsb-hash sha256:8c6ae991db3a7169068f4c1bc9a0a10c77f1047a47ddf303a1be1d80275a851b
+-- Feature flags with variants, targeting rules over tenant, user, plan, role, custom contexts such as brand and shared segments, overrides, and a scheduled rollout in basis points split across weighted variants, bucketed by SHA-256. Every save records a revision you can restore. flag_enabled() goes in policies; createFlagsProvider() evaluates the same way for OpenFeature and the Flags SDK.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -22,7 +22,7 @@ create table "better_supabase"."flags" (
   "enabled" boolean not null default true,
   "archived" boolean not null default false,
   "rules" jsonb not null default '[]'::jsonb constraint bsb_flags_rules_check check (jsonb_typeof("rules") = 'array'),
-  "rollout_percentage" numeric(5, 2) not null default 0 constraint bsb_flags_rollout_percentage_check check ("rollout_percentage" >= 0 and "rollout_percentage" <= 100),
+  "rollout_bps" integer not null default 0 constraint bsb_flags_rollout_bps_check check ("rollout_bps" >= 0 and "rollout_bps" <= 10000),
   "rollout_variants" jsonb not null default '[]'::jsonb constraint bsb_flags_rollout_variants_check check (jsonb_typeof("rollout_variants") = 'array'),
   "rollout_schedule" jsonb constraint bsb_flags_rollout_schedule_check check ("rollout_schedule" is null or jsonb_typeof("rollout_schedule") = 'object'),
   "created_at" timestamptz not null default now(),
@@ -84,7 +84,7 @@ revoke all on "better_supabase"."flag_segments" from public, anon, authenticated
 grant all on "better_supabase"."flag_segments" to service_role;
 
 -- The rollout bucket of target for flag: the first 32 bits of
--- SHA-256(flag || '.' || target), modulo 10000, so 0.00 to 99.99 percent.
+-- SHA-256(flag || '.' || target), modulo 10000, so 0 to 9999 basis points.
 create or replace function "better_supabase"."flag_bucket"(flag text, target text)
 returns integer
 language sql
@@ -112,12 +112,13 @@ as $$
     ))
 $$;
 
--- The rollout percentage at a time: percentage without a schedule; with one,
--- 0 before startAt, then each step's percentage for its durationSeconds, then
--- finalPercentage (default the last step's). rolloutPercentageAt() in
+-- The rollout share at a time, in basis points (10000 is 100 percent): bps
+-- without a schedule; with one, 0 before startAt, then each step's bps for its
+-- durationSeconds, then finalBps (default the last step's). rolloutBpsAt() in
 -- TypeScript computes the same number.
-create or replace function "better_supabase"."flag_rollout_percentage"(percentage numeric, schedule jsonb, at timestamptz default now())
-returns numeric
+
+create or replace function "better_supabase"."flag_rollout_bps"(bps integer, schedule jsonb, at timestamptz default now())
+returns integer
 language plpgsql
 immutable
 set search_path = ''
@@ -128,7 +129,7 @@ declare
   step jsonb;
 begin
   if schedule is null or jsonb_typeof(schedule) <> 'object' then
-    return percentage;
+    return bps;
   end if;
   begin
     start := (schedule ->> 'startAt')::timestamptz;
@@ -141,11 +142,11 @@ begin
   elapsed := extract(epoch from at - start);
   for step in select * from jsonb_array_elements(case when jsonb_typeof(schedule -> 'steps') = 'array' then schedule -> 'steps' else '[]'::jsonb end) loop
     if elapsed < coalesce((step ->> 'durationSeconds')::numeric, 0) then
-      return coalesce((step ->> 'percentage')::numeric, 0);
+      return coalesce((step ->> 'bps')::integer, 0);
     end if;
     elapsed := elapsed - coalesce((step ->> 'durationSeconds')::numeric, 0);
   end loop;
-  return coalesce((schedule ->> 'finalPercentage')::numeric, (schedule -> 'steps' -> -1 ->> 'percentage')::numeric, 0);
+  return coalesce((schedule ->> 'finalBps')::integer, (schedule -> 'steps' -> -1 ->> 'bps')::integer, 0);
 end;
 $$;
 
@@ -153,7 +154,10 @@ $$;
 -- an unknown flag. contexts holds custom context values, such as
 -- {"brand": "acme"}; a declared context it leaves out is read from the
 -- tenant. Reasons follow OpenFeature: DISABLED, TARGETING_MATCH, SPLIT,
--- DEFAULT.
+-- DEFAULT, and ERROR with an errorCode and errorMessage and the default
+-- variant's value: TARGETING_KEY_MISSING when a rollout has neither a member
+-- nor a tenant to bucket, GENERAL when an override, rule or split names a
+-- variant the flag doesn't have.
 
 create or replace function "better_supabase"."flag_evaluation"(key text, tenant uuid default null, member uuid default auth.uid(), contexts jsonb default null)
 returns jsonb
@@ -220,13 +224,18 @@ begin
       end if;
     end loop;
   end if;
+  if chosen is null and jsonb_array_length(flag."rollout_variants") > 0 and target is null
+    and "better_supabase"."flag_rollout_bps"(flag."rollout_bps", flag."rollout_schedule", now()) > 0 then
+    return jsonb_build_object('value', flag."variants" -> flag."default_variant", 'variant', flag."default_variant", 'reason', 'ERROR',
+      'errorCode', 'TARGETING_KEY_MISSING', 'errorMessage', 'the rollout needs a member or a tenant to bucket');
+  end if;
   if chosen is null and jsonb_array_length(flag."rollout_variants") > 0 and target is not null
-    and "better_supabase"."flag_bucket"(flag."key", target) < "better_supabase"."flag_rollout_percentage"(flag."rollout_percentage", flag."rollout_schedule", now()) * 100 then
+    and "better_supabase"."flag_bucket"(flag."key", target) < "better_supabase"."flag_rollout_bps"(flag."rollout_bps", flag."rollout_schedule", now()) then
     -- A second bucket, so growing the rollout never moves a target between
     -- variants.
     select w.split ->> 'variant' into chosen
     from (
-      select e.split, e.i, sum(coalesce((e.split ->> 'weight')::numeric, 0) * 100) over (order by e.i) as edge
+      select e.split, e.i, sum(coalesce((e.split ->> 'weightBps')::integer, 0)) over (order by e.i) as edge
       from jsonb_array_elements(flag."rollout_variants") with ordinality as e(split, i)
     ) w
     where "better_supabase"."flag_bucket"(flag."key" || '/split', target) < w.edge
@@ -234,7 +243,11 @@ begin
     limit 1;
     reason := 'SPLIT';
   end if;
-  if chosen is null or not flag."variants" ? chosen then
+  if chosen is not null and not flag."variants" ? chosen then
+    return jsonb_build_object('value', flag."variants" -> flag."default_variant", 'variant', flag."default_variant", 'reason', 'ERROR',
+      'errorCode', 'GENERAL', 'errorMessage', format('the flag names the unknown variant %s', chosen));
+  end if;
+  if chosen is null then
     chosen := flag."default_variant";
     reason := 'DEFAULT';
   end if;
@@ -286,7 +299,7 @@ as $$
     'enabled', x."enabled",
     'archived', x."archived",
     'rules', x."rules",
-    'rollout_percentage', x."rollout_percentage",
+    'rollout_bps', x."rollout_bps",
     'rollout_variants', x."rollout_variants",
     'rollout_schedule', x."rollout_schedule",
     'segments', case when x."rules" @? '$[*].segments' then (
@@ -324,9 +337,10 @@ end;
 $$;
 
 -- Creates or updates a flag from definition: type, description, variants,
--- default_variant, enabled, archived, rules, rollout_percentage,
--- rollout_variants ([{ variant, weight }]), rollout_schedule ({ startAt,
--- steps: [{ percentage, durationSeconds }], finalPercentage }) and fields
+-- default_variant, enabled, archived, rules, rollout_bps (basis points,
+-- 10000 is 100 percent), rollout_variants ([{ variant, weightBps }]),
+-- rollout_schedule ({ startAt, steps: [{ bps, durationSeconds }], finalBps })
+-- and fields
 -- (the extra columns by name); missing keys keep their value (or the default
 -- for a new flag). Each save records a revision with message.
 
@@ -351,12 +365,12 @@ begin
   if d ? 'rollout_variants' and jsonb_typeof(d -> 'rollout_variants') = 'array' and exists (
     select 1 from jsonb_array_elements(d -> 'rollout_variants') e
     where jsonb_typeof(e.value) <> 'object' or not (coalesce(d -> 'variants', (select x."variants" from "better_supabase"."flags" x where x."key" = upsert_flag.key), '{"on": true, "off": false}'::jsonb) ? (e.value ->> 'variant'))
-      or coalesce((e.value ->> 'weight')::numeric, -1) not between 0 and 100
+      or case when coalesce(e.value ->> 'weightBps', '') ~ '^[0-9]{1,5}$' then (e.value ->> 'weightBps')::integer > 10000 else true end
   ) then
-    raise exception 'Each rollout variant needs a known variant and a weight from 0 to 100' using errcode = '22023', hint = 'FLAGS_ROLLOUT_VARIANTS';
+    raise exception 'Each rollout variant needs a known variant and a weightBps from 0 to 10000' using errcode = '22023', hint = 'FLAGS_ROLLOUT_VARIANTS';
   end if;
   v_inserted := not exists (select 1 from "better_supabase"."flags" x where x."key" = upsert_flag.key);
-  insert into "better_supabase"."flags" as x ("key", "type", "description", "variants", "default_variant", "enabled", "archived", "rules", "rollout_percentage", "rollout_variants", "rollout_schedule")
+  insert into "better_supabase"."flags" as x ("key", "type", "description", "variants", "default_variant", "enabled", "archived", "rules", "rollout_bps", "rollout_variants", "rollout_schedule")
   values (
     upsert_flag.key,
     coalesce(d ->> 'type', 'boolean'),
@@ -366,7 +380,7 @@ begin
     coalesce((d ->> 'enabled')::boolean, true),
     coalesce((d ->> 'archived')::boolean, false),
     coalesce(d -> 'rules', '[]'::jsonb),
-    coalesce((d ->> 'rollout_percentage')::numeric, 0),
+    coalesce((d ->> 'rollout_bps')::integer, 0),
     coalesce(d -> 'rollout_variants', '[]'::jsonb),
     nullif(d -> 'rollout_schedule', 'null'::jsonb)
   )
@@ -378,7 +392,7 @@ begin
     "enabled" = case when d ? 'enabled' then excluded."enabled" else x."enabled" end,
     "archived" = case when d ? 'archived' then excluded."archived" else x."archived" end,
     "rules" = case when d ? 'rules' then excluded."rules" else x."rules" end,
-    "rollout_percentage" = case when d ? 'rollout_percentage' then excluded."rollout_percentage" else x."rollout_percentage" end,
+    "rollout_bps" = case when d ? 'rollout_bps' then excluded."rollout_bps" else x."rollout_bps" end,
     "rollout_variants" = case when d ? 'rollout_variants' then excluded."rollout_variants" else x."rollout_variants" end,
     "rollout_schedule" = case when d ? 'rollout_schedule' then excluded."rollout_schedule" else x."rollout_schedule" end,
     "updated_at" = now();
@@ -622,7 +636,7 @@ grant execute on function "better_supabase"."upsert_flag_segment"(text, text, js
 grant execute on function "better_supabase"."delete_flag_segment"(text) to authenticated, service_role;
 grant execute on function "better_supabase"."set_flag_override"(text, text, uuid, uuid, text, text) to authenticated, service_role;
 grant execute on function "better_supabase"."flag_condition_matches"(jsonb, text, text, text, text[], jsonb) to anon, authenticated, service_role;
-grant execute on function "better_supabase"."flag_rollout_percentage"(numeric, jsonb, timestamptz) to anon, authenticated, service_role;
+grant execute on function "better_supabase"."flag_rollout_bps"(integer, jsonb, timestamptz) to anon, authenticated, service_role;
 revoke execute on function "better_supabase"."flag_evaluation"(text, uuid, uuid, jsonb) from public, anon, authenticated;
 revoke execute on function "better_supabase"."flag_enabled"(text, uuid) from public, anon;
 revoke execute on function "better_supabase"."flag_definitions"() from public, anon, authenticated;
@@ -632,6 +646,13 @@ grant execute on function "better_supabase"."flag_bucket"(text, text) to anon, a
 grant execute on function "better_supabase"."flag_evaluation"(text, uuid, uuid, jsonb) to service_role;
 grant execute on function "better_supabase"."flag_enabled"(text, uuid) to authenticated, service_role;
 grant execute on function "better_supabase"."flag_definitions"() to service_role;
+
+create trigger bsb_updated_at before update on "better_supabase"."flags"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."flag_segments"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.flags deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"flag","event_prefix":"flag"}');
@@ -734,15 +755,15 @@ as $$ select "better_supabase"."flag_condition_matches"($1, $2, $3, $4, $5, $6) 
 revoke execute on function "api"."flag_condition_matches"(jsonb, text, text, text, text[], jsonb) from public;
 grant execute on function "api"."flag_condition_matches"(jsonb, text, text, text, text[], jsonb) to anon, authenticated, service_role;
 
-create or replace function "api"."flag_rollout_percentage"(percentage numeric, schedule jsonb, at timestamptz default now())
-returns numeric
+create or replace function "api"."flag_rollout_bps"(bps integer, schedule jsonb, at timestamptz default now())
+returns integer
 language sql
 immutable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."flag_rollout_percentage"($1, $2, $3) $$;
-revoke execute on function "api"."flag_rollout_percentage"(numeric, jsonb, timestamptz) from public;
-grant execute on function "api"."flag_rollout_percentage"(numeric, jsonb, timestamptz) to anon, authenticated, service_role;
+as $$ select "better_supabase"."flag_rollout_bps"($1, $2, $3) $$;
+revoke execute on function "api"."flag_rollout_bps"(integer, jsonb, timestamptz) from public;
+grant execute on function "api"."flag_rollout_bps"(integer, jsonb, timestamptz) to anon, authenticated, service_role;
 
 create or replace function "api"."tenant_ids_with_flag"(key text)
 returns setof uuid

@@ -29,7 +29,9 @@ describe.skipIf(!live)("read-only actors", () => {
       };
 
       expect(await may(undefined)).toBe(true);
-      expect(await may({ kind: "agent" })).toBe(true);
+      // Agents are read-only unless the act level says read_only: false.
+      expect(await may({ kind: "agent" })).toBe(false);
+      expect(await may({ kind: "agent", read_only: false })).toBe(true);
       expect(await may({ kind: "agent", read_only: true })).toBe(false);
       expect(await may({ kind: "support" })).toBe(false);
       expect(await may({ kind: "impersonation" })).toBe(false);

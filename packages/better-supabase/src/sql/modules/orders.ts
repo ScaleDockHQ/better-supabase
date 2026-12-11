@@ -10,6 +10,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 import type { OrdersNames } from "./orders-shared.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { columnCheck, lowerCheck, lowercaseStep } from "../codes.ts";
 import { BILLING_PARTIES, COST_SOURCES } from "../line-items-sql.ts";
 import { link } from "../links.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
@@ -771,7 +772,8 @@ function build(ctx: BlockSqlContext): string {
   return `${schemaPreamble(ctx)}
 -- Carts on any signed-in user (anonymous sign-ins included), checkout into
 -- orders with numbers, payments, fulfillments, returns and refunds.
-${tables(ctx, names)}${shippingRateFunctions(ctx, names)}${cartFunctions(ctx, names)}${checkoutFunctions(ctx, names)}${documentFunctions(ctx, names)}${staffOrderFunctions(ctx, names)}${orderVariantFunctions(ctx, names)}${dropShipFunctions(ctx, names)}${afterSaleFunctions(ctx, names)}${orderImportFunctions(ctx, names)}${orderReads(ctx, names)}${orderPage(ctx, names)}${kitchenOn(ctx) ? kitchenSql(ctx, names) : ""}`;
+${tables(ctx, names)}${columnCheck(ctx, "carts", "email", "bsb_orders_carts_email_lower", lowerCheck)}${columnCheck(ctx, "orders", "email", "bsb_orders_email_lower", lowerCheck)}
+${shippingRateFunctions(ctx, names)}${cartFunctions(ctx, names)}${checkoutFunctions(ctx, names)}${documentFunctions(ctx, names)}${staffOrderFunctions(ctx, names)}${orderVariantFunctions(ctx, names)}${dropShipFunctions(ctx, names)}${afterSaleFunctions(ctx, names)}${orderImportFunctions(ctx, names)}${orderReads(ctx, names)}${orderPage(ctx, names)}${kitchenOn(ctx) ? kitchenSql(ctx, names) : ""}`;
 }
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
@@ -926,7 +928,20 @@ export const ORDERS: BlockSqlDefinition = {
   ],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 5,
+  version: 6,
+  upgrades: [
+    {
+      from: 5,
+      description: "Lowercases stored cart and order emails, then checks them",
+      sql: (ctx) =>
+        [
+          lowercaseStep(ctx, "carts", "email"),
+          lowercaseStep(ctx, "orders", "email"),
+        ]
+          .filter((sql) => sql !== "")
+          .join("\n"),
+    },
+  ],
   names: NAMES,
   contract,
   build,

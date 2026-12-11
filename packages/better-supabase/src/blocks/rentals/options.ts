@@ -11,9 +11,15 @@ export type RentalsSqlOptions = {
    * `btree_gist`, which the module creates. Default `false`.
    */
   readonly noOverlap?: boolean;
+  /**
+   * The IANA zone a rental's days, weeks, months and seasons are counted in, so
+   * a day across a daylight saving change is still one day. Default `UTC`.
+   */
+  readonly timeZone?: string;
 };
 
 export const rentalsSqlOptions: BlockOptionsSchema<RentalsSqlOptions> =
   blockOptions<RentalsSqlOptions>({
     noOverlap: option.boolean({ default: false }),
+    timeZone: option.string({ default: "UTC" }),
   });

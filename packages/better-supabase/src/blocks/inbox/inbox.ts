@@ -206,6 +206,12 @@ export interface StartConversationInput {
 
 export interface MessagePageOptions extends CursorPageOptions<Temporal.Instant> {
   readonly direction?: "backward" | "forward";
+  /**
+   * The id of the message at `cursor` (the first one of the page for
+   * `backward`, the last one for `forward`), so messages sent at the same
+   * instant are neither skipped nor repeated.
+   */
+  readonly cursorId?: string;
 }
 
 export interface InboundInput {
@@ -956,6 +962,7 @@ export function createInbox(options: InboxOptions): Inbox {
         send({ conversationId, input: { ...input, body, kind: "note" } }),
       list: ({ conversationId, ...page }) => {
         const cursor = instantArg(pageOf<Temporal.Instant>(page).cursor);
+        const id = page.cursorId;
 
         return call(
           "list_inbox_messages",
@@ -964,8 +971,14 @@ export function createInbox(options: InboxOptions): Inbox {
                 conversation: conversationId,
                 max: page.limit,
                 after: cursor ?? "-infinity",
+                ...(id === undefined ? {} : { after_id: id }),
               }
-            : { conversation: conversationId, before: cursor, max: page.limit },
+            : {
+                conversation: conversationId,
+                before: cursor,
+                ...(id === undefined ? {} : { before_id: id }),
+                max: page.limit,
+              },
           messagesOf,
         );
       },

@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { ApiKeyCheck } from "../../../src/blocks/api-keys/api-keys.ts";
-import type { BlockTransport } from "../../../src/blocks/sso/index.ts";
+import type {
+  BlockTransport,
+  ScimDeprovisionEvent,
+} from "../../../src/blocks/sso/index.ts";
 
 import { scimHandler } from "../../../src/blocks/sso/index.ts";
 import { AsyncResult, ok } from "../../../src/core/result.ts";
@@ -97,6 +100,7 @@ function memoryStore() {
           version: 1,
           created_at: now(),
           updated_at: now(),
+          user_id: "account-1",
           ...fields,
         };
 
@@ -112,6 +116,11 @@ function memoryStore() {
       }
 
       checkVersion(row, version);
+
+      if (row["sole_owner"] === true && input["active"] === false) {
+        throw pgError("PT409", "only owner", "SCIM_SOLE_OWNER");
+      }
+
       Object.assign(row, fields, {
         version: Number(row["version"]) + 1,
         updated_at: now(),
@@ -234,13 +243,14 @@ function setup(
   options: {
     readonly keys?: Record<string, ApiKeyCheck>;
     readonly maxResults?: number;
+    readonly onDeprovision?: (event: ScimDeprovisionEvent) => void;
   } = {},
 ) {
   const store = memoryStore();
 
   const checks: Record<string, ApiKeyCheck> = options.keys ?? {
     "org-a": { status: "ok", key: key("org-a", ["scim"]) as never },
-    "org-b": { status: "ok", key: key("org-b", ["*"]) as never },
+    "org-b": { status: "ok", key: key("org-b", ["scim"]) as never },
   };
 
   const handler = scimHandler({
@@ -253,6 +263,7 @@ function setup(
     },
     basePath: "/scim/v2",
     ...(options.maxResults ? { maxResults: options.maxResults } : {}),
+    ...(options.onDeprovision ? { onDeprovision: options.onDeprovision } : {}),
   });
 
   const send = async (
@@ -698,6 +709,7 @@ describe("scimHandler", () => {
       keys: {
         personal: { status: "ok", key: key(undefined, ["scim"]) as never },
         narrow: { status: "ok", key: key("org-a", ["read"]) as never },
+        star: { status: "ok", key: key("org-a", ["*"]) as never },
         busy: { status: "rate_limited", retryAfter: 30 },
       },
     });
@@ -705,9 +717,14 @@ describe("scimHandler", () => {
     const missing = await send("GET", "/Users", undefined, { token: null });
     expect(missing.status).toBe(401);
     expect(missing.headers.get("www-authenticate")).toBe('Bearer realm="SCIM"');
+    const invalid = await send("GET", "/Users", undefined, { token: "nope" });
+    expect(invalid.status).toBe(401);
+    expect(invalid.headers.get("www-authenticate")).toContain(
+      'error="invalid_token"',
+    );
     expect(
-      (await send("GET", "/Users", undefined, { token: "nope" })).status,
-    ).toBe(401);
+      (await send("GET", "/Users", undefined, { token: "star" })).status,
+    ).toBe(403);
     expect(
       (await send("GET", "/Users", undefined, { token: "personal" })).status,
     ).toBe(403);
@@ -742,5 +759,53 @@ describe("scimHandler", () => {
     );
 
     expect(both.body["scimType"]).toBe("invalidSyntax");
+  });
+
+  it("calls onDeprovision when a user is deactivated or deleted", async () => {
+    const events: ScimDeprovisionEvent[] = [];
+    const { send } = setup({ onDeprovision: (event) => events.push(event) });
+    const id = String((await send("POST", "/Users", bjensen)).body["id"]);
+
+    const deactivated = await send("PATCH", `/Users/${id}`, {
+      schemas: [PATCH],
+      Operations: [{ op: "replace", path: "active", value: false }],
+    });
+
+    expect(deactivated.status).toBe(200);
+    expect(events).toEqual([
+      {
+        tenant: "org-a",
+        scimUserId: id,
+        account: "account-1",
+        reason: "deactivated",
+      },
+    ]);
+
+    await send("PATCH", `/Users/${id}`, {
+      schemas: [PATCH],
+      Operations: [{ op: "replace", path: "displayName", value: "B" }],
+    });
+    expect(events).toHaveLength(1);
+
+    expect((await send("DELETE", `/Users/${id}`)).status).toBe(204);
+    expect(events.at(-1)).toMatchObject({ scimUserId: id, reason: "deleted" });
+  });
+
+  it("answers 409 mutability when the only owner is deactivated", async () => {
+    const { send, store } = setup();
+    const id = String((await send("POST", "/Users", bjensen)).body["id"]);
+    const row = store.users.get(id);
+
+    if (row) {
+      row["sole_owner"] = true;
+    }
+
+    const refused = await send("PATCH", `/Users/${id}`, {
+      schemas: [PATCH],
+      Operations: [{ op: "replace", path: "active", value: false }],
+    });
+
+    expect(refused.status).toBe(409);
+    expect(refused.body["scimType"]).toBe("mutability");
   });
 });

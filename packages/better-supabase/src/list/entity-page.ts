@@ -269,8 +269,9 @@ export interface EntityListQuery {
   readonly surface: EntityListSurface;
   /**
    * Reads `q`, `sort` (`key` or `key:asc|desc`, or a comma list of them for a
-   * multi-column sort), `limit`, repeated `after` values and one parameter per
-   * declared filter (`status=open,closed`).
+   * multi-column sort), `limit`, `after` (the previous page's opaque
+   * `nextCursor`) and one parameter per declared filter
+   * (`status=open,closed`).
    */
   parse(input: EntityListSearchParams | undefined): EntityListParse;
   /**
@@ -473,7 +474,7 @@ export function defineEntityListQuery(
     const issues: ValidationIssue[] = [];
     const [q] = valuesOf(source, "q");
     const [limitText] = valuesOf(source, "limit");
-    const after = valuesOf(source, "after");
+    const [after] = valuesOf(source, "after");
 
     const terms: PageSort[] = [];
 
@@ -533,7 +534,7 @@ export function defineEntityListQuery(
       ...(q === undefined ? {} : { q }),
       ...(sort === undefined ? {} : { sort }),
       ...(Object.keys(filters).length === 0 ? {} : { filters }),
-      ...(after.length === 0 ? {} : { after }),
+      ...(after === undefined || after === "" ? {} : { after }),
       ...(limitText === undefined ? {} : { limit: Number(limitText) }),
     };
 
@@ -587,8 +588,11 @@ export function defineEntityListQuery(
           });
         }
 
-        if (after !== undefined && !isStrings(after)) {
-          issues.push({ message: "after must be a list.", path: ["after"] });
+        if (after !== undefined && typeof after !== "string") {
+          issues.push({
+            message: "after must be the nextCursor of a previous page.",
+            path: ["after"],
+          });
         }
 
         if (limit !== undefined && typeof limit !== "number") {
@@ -645,8 +649,8 @@ export function defineEntityListQuery(
         }
       }
 
-      for (const value of page.after ?? []) {
-        params.append("after", value);
+      if (page.after !== undefined) {
+        params.set("after", page.after);
       }
 
       if (page.limit !== undefined) {

@@ -59,6 +59,25 @@ describe("erase_data_subject", () => {
     );
   });
 
+  it("blanks the content of versions and the titles of trash items and keeps their rows", () => {
+    const body = erase(sql(["data-lifecycle", "versions", "trash"]));
+
+    expect(body).toContain(
+      "update better_supabase.versions x set content = null, storage_path = null",
+    );
+    expect(body).not.toContain("content_hash = null");
+    expect(body).toContain(
+      "update better_supabase.trash_items x set title = null",
+    );
+    expect(body).toContain("better_supabase.is_held('trash'");
+  });
+
+  it("refuses a record whose processing is restricted", () => {
+    expect(body).toContain(
+      "better_supabase.is_subject_restricted(v_row.tenant_id::text, v_row.subject_type, v_row.subject_id)",
+    );
+  });
+
   it("leaves out a module that is not installed", () => {
     const only = erase(sql(["data-lifecycle"]));
 

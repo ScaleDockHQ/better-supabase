@@ -9,7 +9,9 @@ export {
   type ModerationNoticeDecision,
   type ModerationRestriction,
   type ModerationStatement,
+  type ModerationStatementCategory,
   type ModerationStatementInput,
+  type ModerationStatementSource,
   type ModerationTrustedFlagger,
   type ModerationBan,
   type ModerationDecision,
@@ -39,6 +41,14 @@ export {
 } from "../../core/block-transport.ts";
 
 export type { BlockTransport, RpcClient } from "../../core/block-transport.ts";
+
+export {
+  dsaTransparencyDbStatement,
+  type DsaTransparencyDbContext,
+  type DsaTransparencyDbStatement,
+} from "./transparency-db.ts";
+
+export { DSA_STATEMENT_CATEGORIES, DSA_STATEMENT_SOURCES } from "./dsa.ts";
 
 export { moderationBlock } from "./manifest.ts";
 

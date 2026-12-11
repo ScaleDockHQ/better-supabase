@@ -549,7 +549,7 @@ describe("connectTools", () => {
     expect(tuned.protocolVersionDiscovery).toBe(false);
   });
 
-  it("passes maxRetries and asks for tools that aren't read-only", async () => {
+  it("passes maxRetries and asks for tools that aren't read-only by default", async () => {
     fakeClient();
     const fake = fakeConnectors();
 
@@ -557,6 +557,7 @@ describe("connectTools", () => {
       connectors: fake.connectors,
       server: server(),
       userId: "u1",
+      askUnlessReadOnly: false,
     }).orThrow();
 
     const asking = await connectTools({
@@ -564,7 +565,6 @@ describe("connectTools", () => {
       server: server(),
       userId: "u1",
       maxRetries: 2,
-      askUnlessReadOnly: true,
     }).orThrow();
 
     const [first, second] = mcp.createMCPClient.mock.calls.map(

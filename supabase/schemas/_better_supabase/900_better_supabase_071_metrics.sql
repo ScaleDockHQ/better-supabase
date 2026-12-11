@@ -1,6 +1,6 @@
 -- better-supabase module: metrics
 -- @bsb-block metrics@1 managed
--- @bsb-hash sha256:caec6501f05eb90bce2e9edf3aafd25fa194871eb5234d893799c35e5bf5ee64
+-- @bsb-hash sha256:3621d0c1deb2ab183493a02c2d9cd0a48a1ba7eaa515cfa0cedfc5060cb7f0c6
 -- Metrics declared with defineMetric over a table (count, sum or avg per time bucket and dimension), rolled up into metric_points or read from the table, with metric_series and metric_value checked against a permission in the tenant.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -213,6 +213,10 @@ set search_path = ''
 as $$ select '[{"key":"customers","label":"Customers","unit":null,"measure":"count","dimensions":["status"],"grains":[],"tz":"UTC"}]'::jsonb $$;
 revoke execute on function "better_supabase"."metric_definitions"() from public, anon;
 grant execute on function "better_supabase"."metric_definitions"() to authenticated, service_role;
+
+create trigger bsb_updated_at before update on "better_supabase"."metric_points"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- blocks.metrics.api: entry points for the Data API.
 create schema if not exists "api";

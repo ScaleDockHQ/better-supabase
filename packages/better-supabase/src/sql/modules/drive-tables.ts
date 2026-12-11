@@ -1,6 +1,7 @@
 import type { DriveKit } from "./drive-kit.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { normalizeFileNameSql } from "../file-name-sql.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { RANK_KEY_PATTERN } from "../rank-sql.ts";
 import { ensureCheck, fail, lockTable } from "../shared.ts";
@@ -279,6 +280,26 @@ ${lockTable(G, { read: false })}
 export function driveTriggersSql(kit: DriveKit): string {
   const { ctx, T, n, fn, drives, D, d, pathMode } = kit;
 
+  const nameTrigger = `
+-- Stores every name in NFC and refuses control and format characters (bidi
+-- overrides, zero width spaces), whichever writer sets it, so the sibling
+-- index compares names as people read them.
+create or replace function ${fn("drive_node_name")}()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+${normalizeFileNameSql(`new.${n("name")}`, "DRIVE_NAME_INVALID")}
+  return new;
+end;
+$$;
+drop trigger if exists ${ctx.trigger("drive_node_name")} on ${T};
+create trigger ${ctx.trigger("drive_node_name")}
+  before insert or update of ${n("name")} on ${T}
+  for each row execute function ${fn("drive_node_name")}();
+`;
+
   const pathTriggers = pathMode
     ? `
 -- Keeps path, the ids from the root to the node, in step with parent, so
@@ -402,5 +423,5 @@ create trigger ${ctx.trigger("drive_node_drive_cascade")}
 `
     : "";
 
-  return `${pathTriggers}${driveTriggers}`;
+  return `${nameTrigger}${pathTriggers}${driveTriggers}`;
 }

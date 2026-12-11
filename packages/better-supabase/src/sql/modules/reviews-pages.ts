@@ -80,7 +80,7 @@ export function reviewPageFunctions(parts: ReviewPageParts): string {
 -- anyone who can read the subject. filters must hold subjectType and
 -- subjectId, and may hold rating and verified (each a value or a list),
 -- search, sort (publishedAt, rating), direction, facet, count, limit, after,
--- offset, paged, total, totalCap. Author ids stay hidden.
+-- paged, total, totalCap. Author ids stay hidden.
 create or replace function ${fn("page_reviews")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

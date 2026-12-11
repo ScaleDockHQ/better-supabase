@@ -11,10 +11,10 @@ const FUNCTIONS: Record<string, string> = {
   create_eval_dataset: "text, uuid, text",
   create_eval_items: "uuid, jsonb",
   list_eval_items: "uuid, uuid, uuid, integer",
-  create_eval_run: "uuid, text, integer, text, jsonb",
+  create_eval_run: "uuid, text, integer, text, jsonb, jsonb",
   record_eval_result: "uuid, uuid, text, jsonb, text, integer",
   finish_eval_run: "uuid, text",
-  compare_eval_runs: "uuid, uuid, numeric",
+  compare_eval_runs: "uuid, uuid, numeric, boolean",
 };
 
 describe("ai-evals module", () => {
@@ -68,5 +68,30 @@ describe("ai-evals module", () => {
 
   it("compares runs of one dataset only", () => {
     expect(body()).toContain("AI_EVAL_RUN_MISMATCH");
+  });
+
+  it("stores the run config and a scorer hash", () => {
+    const sql = body();
+    expect(sql).toMatch(/"config" jsonb not null default '\{\}'::jsonb/);
+    expect(sql).toContain('"scorer_hash" text');
+    expect(sql).toContain("extensions.digest(v_scorers::text, 'sha256')");
+  });
+
+  it("refuses a judge without a model or one that grades itself", () => {
+    const sql = body();
+    expect(sql).toContain("An llm_judge scorer needs a judgeModel");
+    expect(sql).toContain("e.value ->> 'judgeModel' = create_eval_run.model");
+    expect(sql).toContain("AI_EVAL_JUDGE_INVALID");
+  });
+
+  it("refuses runs with other sampling or scorers unless allowed", () => {
+    const sql = body();
+    expect(sql).toContain(
+      "array['temperature', 'topP', 'maxOutputTokens', 'seed']",
+    );
+    expect(sql).toContain(
+      "not coalesce(compare_eval_runs.allow_mismatch, false)",
+    );
+    expect(sql).toContain("'mismatches', v_mismatches");
   });
 });

@@ -85,9 +85,10 @@ attachments block. `contentEntryInputSchema` validates the input.
 back as a draft and records `content_entry.restored`; publish it again as a
 separate step. `get(id)` returns one entry with its
 translations, or null when the caller can't read it. `list({ type, locale,
-status, translationGroupId, query, limit, offset })` returns the
+status, translationGroupId, query, limit })` returns the first page of the
 organization's entries, latest change first; `query` matches the title or
-slug, and `limit` runs from 1 to 200 (default 50). `page`, `facets` and `count`
+slug, and `limit` runs from 1 to 200 (default 50). Later pages come from
+`page` and its `after` cursor. `page`, `facets` and `count`
 take the same filters as lists of values ([paging a list](#paging-a-list)).
 
 ## Paging a list
@@ -186,12 +187,17 @@ blocks: [
 ],
 ```
 
-| Option            | Default            | What it does                                                     |
-| ----------------- | ------------------ | ---------------------------------------------------------------- |
-| `types`           | `["page", "post"]` | the entry types                                                  |
-| `locales`         | `["en"]`           | the locales entries are written in; the first is the default     |
-| `requireApproval` | `false`            | publishing opens an approvals request; needs the approvals block |
-| `publishPolicy`   | one approver       | the approvals policy a publish request follows                   |
+| Option            | Default            | What it does                                                      |
+| ----------------- | ------------------ | ----------------------------------------------------------------- |
+| `types`           | `["page", "post"]` | the entry types                                                   |
+| `locales`         | `["en"]`           | BCP 47 tags in canonical form (`en-US`); the first is the default |
+| `requireApproval` | `false`            | publishing opens an approvals request; needs the approvals block  |
+| `publishPolicy`   | one approver       | the approvals policy a publish request follows                    |
+
+`create` matches a locale without case (RFC 5646) and stores the spelling of
+`options.locales`, so `EN-us` writes `en-US`. The client sends `published`
+and `listPublished` locales through `canonicalLocale`
+(`Intl.getCanonicalLocales`), so write `options.locales` in that form.
 
 The `before_content_entry_publish` and `after_content_entry_publish` hooks
 run around every publish, from the button, the approval or the schedule.
@@ -236,11 +242,39 @@ export const sitemap = sitemapXml(entries, {
 ```
 
 `sitemapXml` follows the sitemaps.org 0.9 protocol: `lastmod` comes from the
-entry's update time and `hreflang` alternates from its translations. URLs are
-escaped, must be absolute `http` or `https`, and more than 50,000 entries
-throw: split them with `sitemapChunks` and list the files with
-`sitemapIndexXml`. `robotsTxt` writes an RFC 9309 file and refuses a line with
-a line break. `articleJsonLd` and `breadcrumbJsonLd` write schema.org JSON-LD.
+entry's update time and `hreflang` alternates from its translations, with
+`xDefaultUrlFor` adding the `x-default` page. URLs are escaped, must be
+absolute `http` or `https` and shorter than 2,048 characters, and every `loc`
+is on one origin (the first entry's, or `origin`). More than 50,000 entries or
+50 MiB throw: split them with `sitemapChunks` and list the files with
+`sitemapIndexXml`.
+
+`robotsTxt` writes an RFC 9309 file: one group per entry of `groups` (or one
+for `*` from `allow` and `disallow`), paths percent-encoded as RFC 9309
+matches them (`robotsPath`), and the sitemaps last. `contentUsage` adds IETF
+aipref `Content-Usage` rules to a group, for the whole site or per path, and
+`contentUsageHeader` writes the same preferences as a `Content-Usage` HTTP
+header value:
+
+```ts
+robotsTxt({
+  groups: [
+    {
+      userAgents: ["*"],
+      disallow: ["/admin"],
+      contentUsage: { "train-ai": "n", search: "y" },
+    },
+  ],
+  sitemaps: ["https://example.com/sitemap.xml"],
+});
+headers.set("Content-Usage", contentUsageHeader({ "train-ai": "n" }));
+```
+
+`articleJsonLd`, `breadcrumbJsonLd` and `discussionForumPostingJsonLd` (a
+thread with its comments and like count) write schema.org JSON-LD.
+`openGraphMeta` lists the Open Graph properties of an entry, with its
+translations as `og:locale:alternate` and the image's alt text. `llmsTxt`
+writes an `/llms.txt` file (llmstxt.org) from sections of links.
 Put the text of `jsonLdScript` in a `script` element of type
 `application/ld+json`: it escapes `<`, `>` and `&`, so a title containing
 `</script>` cannot close the element.

@@ -22,6 +22,8 @@ export default defineTool(
     server,
     agent: "assistant",
     description: "Adds a note to one of the organization's customers",
+    // The tool writes, so the agent claim must not be read-only.
+    readOnly: false,
     // eve sends the model the input's JSON Schema.
     inputSchema: toStandardJsonSchema(
       v.object({ customerId: v.string(), body: v.string() }),
@@ -45,9 +47,10 @@ session (a schedule, a contact in the inbox) acts for.
 An agent claim is delegated: the token holds no permission keys unless
 `scopes` grants them. `scopes: ["tasks.*"]` lends the agent the user's
 `tasks.*` keys, and `["*"]` every key the user holds. `permissions` narrows
-the call further, the way `forContext({ permissions })` does. `readOnly: true`
-makes `actor_may_write()` refuse the block writes, and `tools` lists the
-tools the claim allows.
+the call further, the way `forContext({ permissions })` does. The claim is
+read-only by default, so `actor_may_write()` refuses the block writes; pass
+`readOnly: false` for a tool that writes. `tools` lists the tools the claim
+allows, and leaving it out allows none.
 
 Pass `policies` (such as `chats.approvals` from the AI chat block) to apply
 the tenants' tool settings: `deny` refuses the call, `ask` waits for a

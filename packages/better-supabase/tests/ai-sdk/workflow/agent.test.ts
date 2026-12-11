@@ -17,12 +17,15 @@ const agent: Agent = {
   description: "",
   instructions: "Be brief",
   model: "openai/gpt-5",
-  tools: [],
+  tools: ["a", "b", "c"],
   connectorIds: [],
   knowledgeScopes: [],
   starters: [],
   visibility: "private",
   publishedAt: undefined,
+  publishedVersion: undefined,
+  version: undefined,
+  hasUnpublishedChanges: false,
   installCount: 0,
   ratingCount: 0,
   rating: undefined,
@@ -49,6 +52,7 @@ describe("createWorkflowAgentRuntime", () => {
   it("asks for the tenant's ask tools through toolApproval and drops denied ones", () => {
     const runtime = createWorkflowAgentRuntime({
       agent,
+      authorizeModel: false,
       model: () => new MockLanguageModelV4(),
       tools: { a: echo("a"), b: echo("b"), c: echo("c") },
       policies: { a: "auto", b: "ask", c: "deny" },
@@ -64,6 +68,7 @@ describe("createWorkflowAgentRuntime", () => {
   it("passes the app's check, composed with the permission check, as toolApproval", async () => {
     const runtime = createWorkflowAgentRuntime({
       agent,
+      authorizeModel: false,
       model: () => new MockLanguageModelV4(),
       tools: { a: echo("a"), b: echo("b") },
       toolApproval: ({ toolCall }) =>

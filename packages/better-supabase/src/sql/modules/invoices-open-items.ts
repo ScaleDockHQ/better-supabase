@@ -838,7 +838,7 @@ export function openItemContract(
     { name: "rebuild_open_items", args: ["{id}"], returns: "integer" },
     {
       name: "open_items_page",
-      args: ["{id}", "text", "text", "integer", "integer", "integer"],
+      args: ["{id}", "text", "text", "integer", "jsonb", "integer"],
       returns: "jsonb",
     },
     {

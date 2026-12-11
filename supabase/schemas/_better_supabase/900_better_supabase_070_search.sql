@@ -1,6 +1,6 @@
 -- better-supabase module: search
--- @bsb-block search@6 managed
--- @bsb-hash sha256:d484ced5a44f56998d338c7bc603db32a6854105757f885deebbafdb188e369a
+-- @bsb-block search@7 managed
+-- @bsb-hash sha256:2f9af9eb395fe9ddd94e0210965c8a48fc876a9c3a5ce2ef6bf96eb74cca4b80
 -- A search_documents index kept up by triggers from each config.recordTypes search entry, with search(q) as the caller (websearch, trigram prefixes, can_subject, hybrid with embeddings), search_page for browsing and cursor paging with facet filters, and recents and favorites from the share-links user state.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -50,8 +50,10 @@ alter table better_supabase.import_search_dirty enable row level security;
 revoke all on better_supabase.import_search_dirty from public, anon, authenticated;
 grant all on better_supabase.import_search_dirty to service_role;
 
--- Lowercase and without accents. unaccent is stable because its dictionary
--- can change; pinning the dictionary makes this safe to index.
+-- NFC first, so a decomposed accent (e plus a combining acute) folds like the
+-- precomposed one, then lowercase and without accents. unaccent is stable
+-- because its dictionary can change; pinning the dictionary makes this safe to
+-- index.
 create or replace function "better_supabase"."search_normalize"(value text)
 returns text
 language sql
@@ -59,7 +61,7 @@ immutable
 parallel safe
 set search_path = ''
 as $$
-  select lower(extensions.unaccent('extensions.unaccent'::regdictionary, coalesce(value, '')))
+  select lower(extensions.unaccent('extensions.unaccent'::regdictionary, normalize(coalesce(value, ''), nfc)))
 $$;
 revoke execute on function "better_supabase"."search_normalize"(text) from public, anon;
 grant execute on function "better_supabase"."search_normalize"(text) to authenticated, service_role;
@@ -1682,6 +1684,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."search_documents" as
 create policy bsb_tenant_scope_delete on "better_supabase"."search_documents" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."search_documents"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- blocks.search.api: entry points for the Data API.
 create schema if not exists "api";

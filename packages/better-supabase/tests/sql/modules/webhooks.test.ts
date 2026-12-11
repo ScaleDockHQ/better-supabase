@@ -174,7 +174,22 @@ describe("webhooks module", () => {
       webhooks: { columns: { endpoints: { failingSince: null } } },
     });
 
-    expect(never).not.toContain("v_result := 'disabled'");
+    expect(never).not.toContain("v_since <= now()");
+  });
+
+  it("disables an endpoint at once when its receiver answers 410 Gone", () => {
+    const sql = body();
+
+    expect(sql).toContain(
+      "if coalesce((complete_webhook_delivery.outcome ->> 'gone')::boolean, false) then",
+    );
+    expect(sql).toContain(`"disabled_reason" = 'gone'`);
+
+    const never = body({
+      webhooks: { columns: { endpoints: { failingSince: null } } },
+    });
+
+    expect(never).toContain("returning now(), d.");
   });
 
   it("counts the attempt at claim and completes only under the lease", () => {

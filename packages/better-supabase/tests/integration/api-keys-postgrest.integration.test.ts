@@ -82,7 +82,7 @@ describe.skipIf(!live)("an API key over PostgREST", async () => {
 
     const ctx = await server.context(
       new Request(`${url}/api`, {
-        headers: { "x-api-key": `bs_0123456789abcdef_${"d".repeat(43)}` },
+        headers: { "api-key": `bs_0123456789abcdef_${"d".repeat(43)}` },
       }),
     );
 

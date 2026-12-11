@@ -2,6 +2,7 @@ import type { BlockSqlContext, BlockSqlContractFunction } from "../context.ts";
 import type { BlockSqlDefinition, BlockSqlLayout } from "../module-types.ts";
 
 import { CONVERSATION_TO_TASK } from "../../blocks/inbox/automations.ts";
+import { columnCheck, localeCheck, localeStep } from "../codes.ts";
 import { schemaPreamble } from "../shared.ts";
 import { shippedAutomation } from "./automation-defaults.ts";
 import { inboxDraftFunctions, inboxDraftsDdl } from "./inbox-drafts.ts";
@@ -16,6 +17,8 @@ import {
   inboxStorage,
   inboxTables,
 } from "./inbox-tables.ts";
+
+const TEMPLATE_LANGUAGE_CHECK = "bsb_inbox_message_templates_language";
 
 function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
   if (ctx.mode === "custom") {
@@ -35,7 +38,7 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
 -- bot hand-off and delivery status. Staff read through the inbox.read key; a
 -- signed-in contact reads their own conversations without the notes. Writes
 -- go through the functions.
-${inboxTables(q, sharedTeams)}
+${inboxTables(q, sharedTeams)}${columnCheck(ctx, "templates", "language", TEMPLATE_LANGUAGE_CHECK, localeCheck)}
 
 ${inboxDraftsDdl(q)}
 
@@ -119,7 +122,7 @@ function contract(): readonly BlockSqlContractFunction[] {
     { name: "get_conversation", args: ["uuid"], returns: "jsonb" },
     {
       name: "list_inbox_messages",
-      args: ["uuid", "timestamptz", "integer", "timestamptz"],
+      args: ["uuid", "timestamptz", "uuid", "integer", "timestamptz", "uuid"],
       returns: "jsonb",
     },
     { name: "list_conversation_events", args: ["uuid"], returns: "jsonb" },
@@ -241,7 +244,22 @@ export const INBOX: BlockSqlDefinition = {
   providerFunctions: ["idsWithFor"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 11,
+  version: 12,
+  upgrades: [
+    {
+      from: 11,
+      description:
+        "Checks that a message template's language is a BCP 47 tag, not valid for stored rows",
+      sql: (ctx) =>
+        localeStep(
+          ctx,
+          "templates",
+          "language",
+          TEMPLATE_LANGUAGE_CHECK,
+          false,
+        ),
+    },
+  ],
   names: INBOX_NAMES,
   contract,
   build,

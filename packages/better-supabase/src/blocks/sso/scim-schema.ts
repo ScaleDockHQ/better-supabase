@@ -142,8 +142,8 @@ export const USER_ATTRIBUTES: readonly ScimAttribute[] = [
 export const GROUP_ATTRIBUTES: readonly ScimAttribute[] = [
   text(
     "displayName",
-    "A name for the Group. Groups named like a role, or mapped in groupRoles, grant that role.",
-    { required: true },
+    "A name for the Group, unique in the organization regardless of case. Groups named like a role, or mapped in groupRoles, grant that role.",
+    { required: true, uniqueness: "server" },
   ),
   {
     name: "members",

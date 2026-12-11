@@ -167,7 +167,7 @@ Multi-step outreach sequences whose steps send email through mail-sync, create w
 - Client: `sequencesBlock` from `better-supabase/blocks/sequences`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `enrollments`
-- Works with: `mail-sync`, `contacts`, `tasks`, `outbox`, `audit`, `consents`
+- Works with: `mail-sync`, `contacts`, `tasks`, `outbox`, `audit`, `consents`, `notifications`
 - Entities: `sequence`
 - Tables: `sequences`
 - Permission keys: `sequences.read`, `sequences.enroll`, `sequences.manage`

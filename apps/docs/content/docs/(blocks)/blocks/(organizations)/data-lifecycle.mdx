@@ -127,7 +127,9 @@ and that no `omit` or `omitPattern` leaves out
 `createDataExporter({ format: "csv" })` writes one CSV file per table instead
 of NDJSON (`{id}/{schema.table}.csv`), with a header row, nested values as
 JSON and text that starts like a formula prefixed with `'`, for customers who
-open exports in a spreadsheet.
+open exports in a spreadsheet. Each file is stored as
+`text/csv; charset=utf-8; header=present` (RFC 4180 and RFC 7111), so a reader
+knows the encoding and that the first row names the columns.
 
 `exportRequires` names a read permission per table for organization exports,
 so a member who holds `data_lifecycle.export` but not, for example, the
@@ -570,6 +572,10 @@ await retention.releaseHold(hold.id).orThrow();
 | `workflow_runs`      | `purge_workflow_runs`      | yes      | yes   |
 | `ai_chats`           | `purge_ai_chats`           | no       | yes   |
 | `trash`              | `purge_expired_trash`      | no       | yes   |
+| `applications`       | `purge_expired_records`    | yes      | yes   |
+| `mail_tracking`      | `purge_expired_records`    | yes      | yes   |
+| `recordings`         | `purge_expired_records`    | yes      | yes   |
+| `enrichments`        | `purge_expired_records`    | yes      | yes   |
 
 A purge keeps a row for the tenant's own policy, then its plan's, then the
 policy for every tenant, and falls back to its `older_than` argument; an
@@ -577,6 +583,45 @@ policy for every tenant, and falls back to its `older_than` argument; an
 expire on their own date, so only holds apply to them. An app's own purges
 can use any other kind through `better_supabase.retention_for(kind, tenant)`
 and `is_held(kind, tenant)`.
+
+### Storage limitation
+
+GDPR Article 5(1)(e) keeps personal data no longer than its purpose needs.
+`purge_expired_records` (`retention.purgeExpired()`) deletes four kinds that no
+other purge covers, each only when its module is installed:
+
+| Kind            | Module                               | Rows                                     | Counted from    | Suggested policy |
+| --------------- | ------------------------------------ | ---------------------------------------- | --------------- | ---------------- |
+| `applications`  | `hiring`                             | rejected and withdrawn job applications  | the last change | `6 months`       |
+| `mail_tracking` | `mail-sync`                          | mail opens and clicks                    | the event       | `90 days`        |
+| `recordings`    | `activities` with `recordings: true` | call and meeting recordings, transcripts | the upload      | `90 days`        |
+| `enrichments`   | `enrichment`                         | data a provider returned about a contact | the fetch       | `12 months`      |
+
+Unlike the module purges it has no fallback: a kind without a policy keeps its
+rows, so set the policies you want. The suggestions are common starting points,
+not legal advice. A legal hold on the kind keeps its rows, and so does a
+[restriction of processing](#data-subject-requests) on the record a row names:
+the candidate of an application, the subjects of a recording's activity, the
+company or person of an enrichment. A hired application is never purged.
+
+```ts title="app/api/cron/retention/route.ts"
+const retention = createRetention({ transport: sqlTransport(postgres.admin) });
+
+await retention.setPolicy({ kind: "applications", keep: "6 months" }).orThrow();
+
+const { deleted, objects } = await retention
+  .purgeExpired({ batch: 1000 })
+  .orThrow();
+
+// SQL can't delete Storage objects: remove the deleted recordings' files.
+for (const object of objects) {
+  await supabase.storage.from(object.bucket).remove([object.path]);
+}
+```
+
+`deleted` counts the rows per kind. The function is service-role only and
+deletes at most `batch` rows per kind per call, so run it from a cron until it
+returns zeros.
 
 A hold without `organizationId` covers every tenant, and one without `kind`
 covers every kind. While a hold covers a tenant, `purge_organization` stops
@@ -690,9 +735,10 @@ period is not legal advice: confirm it with your accountant.
 ## Data subject requests
 
 A request under [GDPR](https://eur-lex.europa.eu/eli/reg/2016/679/oj) Articles
-15 to 20 gets one row in `data_subject_requests`, with a due date 30 days
-after it was received. The kinds are `access`, `erasure`, `rectification` and
-`portability`.
+15 to 18, 20 and 21 gets one row in `data_subject_requests`, due one calendar
+month after it was received (Article 12(3)). The kinds are `access`, `erasure`,
+`rectification`, `portability`, `restriction` (Article 18) and `objection`
+(Article 21).
 
 ```ts
 const request = await db.dataLifecycle
@@ -720,15 +766,46 @@ Fulfilment needs a verified identity (`DSAR_UNVERIFIED` otherwise). For
 its `exportId`. For `erasure` it checks the legal holds: a hold on the
 organization refuses the request with `DSAR_HELD`, and otherwise the row
 records that the app has deleted or anonymized the data with the purge and
-anonymize functions above. `rectification` is recorded the same way.
+anonymize functions above. `rectification` and `objection` are recorded the
+same way: for an objection, the resolution says that processing stopped or
+which compelling legitimate grounds override it.
 
-`extendDataSubjectRequest(id, reason)` moves the due date to three months after
-receipt, once (Article 12(3)). A second extension fails with `DSAR_EXTENDED`.
+### Restricting processing
+
+A fulfilled `restriction` request names a record and marks it restricted
+(`restrictedAt`). While it holds, `executeErasure` and an erasure's fulfilment
+fail with `DSAR_RESTRICTED`, and `purge_expired_records` keeps the record's
+rows. `is_subject_restricted(tenant, subject_type, subject_id)` answers the same
+question for your own purges.
+
+Article 18(3) says the subject hears before a restriction is lifted, so
+`liftDataSubjectRestriction` takes the time you told them. A time in the future
+fails with `DSAR_NOT_NOTIFIED`.
+
+```ts
+await db.dataLifecycle
+  .liftDataSubjectRestriction({
+    requestId: restriction.id,
+    notifiedAt: Temporal.Instant.from("2026-12-01T09:00:00Z"),
+    reason: "The accuracy of the address was verified.",
+  })
+  .orThrow();
+```
+
+Lifting records `liftedAt`, `subjectNotifiedAt` and `liftReason` and emits
+`data_subject_request.restriction_lifted`. Lifting a request that is not a
+fulfilled restriction fails with `DSAR_NOT_RESTRICTED`, and lifting it twice
+with `DSAR_LIFTED`.
+
+`extendDataSubjectRequest(id, reason)` adds two further months, so the request
+is due three calendar months after receipt, once (Article 12(3)). A second
+extension fails with `DSAR_EXTENDED`.
 `refuseDataSubjectRequest(id, reason)` closes a request with its reason.
 `subjectRequestPage({ organizationId, filters })` lists them with an `overdue`
 flag. All of these need `data-lifecycle.export`. The error codes are
 `DSAR_FORBIDDEN`, `DSAR_NOT_FOUND`, `DSAR_INVALID`, `DSAR_CLOSED`,
-`DSAR_UNVERIFIED`, `DSAR_EXTENDED` and `DSAR_HELD`.
+`DSAR_UNVERIFIED`, `DSAR_EXTENDED`, `DSAR_HELD`, `DSAR_RESTRICTED`,
+`DSAR_NOT_RESTRICTED`, `DSAR_LIFTED` and `DSAR_NOT_NOTIFIED`.
 
 ## Plan subject access and erasure
 
@@ -793,11 +870,13 @@ instead of failing the request. The request stays open until you fulfil it. The
 call needs the `data_lifecycle.export` permission or the service role, and it
 only reaches the request's own organization and the one person it names. It
 fails with `DSAR_UNVERIFIED` before the identity check, `DSAR_INVALID` for a
-request that is not an erasure and `DSAR_CLOSED` for a closed one.
+request that is not an erasure, `DSAR_CLOSED` for a closed one and
+`DSAR_RESTRICTED` while the record's processing is restricted.
 
 The shipped tables that take part are `consents` and `field_changes` (personal
-columns set to null), `data_subject_requests` (kept) and `consent_signals`
-(deleted). Run `better-supabase upgrade` and apply the migration it generates to
+columns set to null), `versions` (content and storage path set to null, the
+hash kept), `trash_items` (title set to null), `data_subject_requests` (kept)
+and `consent_signals` (deleted). Run `better-supabase upgrade` and apply the migration it generates to
 add `erase_data_subject`.
 
 ## Events

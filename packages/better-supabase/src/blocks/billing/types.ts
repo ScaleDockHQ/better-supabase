@@ -1,3 +1,4 @@
+import type { Money } from "../../commerce/money.ts";
 import type { BlockEventType } from "../../core/block-events.ts";
 import type { BlockHooks } from "../../core/block-hooks.ts";
 import type { BlockTransport } from "../../core/block-transport.ts";
@@ -251,6 +252,11 @@ export interface PlatformListOptions extends CursorPageOptions<number> {
   readonly limit?: number;
   /** Only rows Stripe created before this (epoch seconds), for the next page. */
   readonly cursor?: number;
+  /**
+   * The Stripe id of the previous page's last row, with `cursor`, so rows
+   * created in the same second are neither skipped nor repeated.
+   */
+  readonly cursorId?: string;
 }
 
 export interface BillingCustomerUpdate {
@@ -448,8 +454,8 @@ export interface AcceptContractInput {
   readonly contractId: string;
   readonly customer: string;
   readonly product: string;
-  readonly currency: string;
-  readonly unitAmount: number;
+  /** The yearly price, in minor units of its currency. */
+  readonly unitAmount: Money;
   readonly termYears: number;
   /** Unix seconds. Defaults to now. */
   readonly startDate?: number;

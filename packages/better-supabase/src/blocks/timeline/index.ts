@@ -1,5 +1,6 @@
 export {
   type Timeline,
+  type ActivityCursor,
   type ActivityDescription,
   type ActivityEntry,
   type ActivityFacet,

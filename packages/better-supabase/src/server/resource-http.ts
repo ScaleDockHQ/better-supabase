@@ -5,6 +5,7 @@ import type { TableMeta } from "../schema/types.ts";
 import type { PlannedAction, ResourcePagination } from "../spec/resource.ts";
 import type { ResourceInput } from "./resource-types.ts";
 
+import { getBodyCapped } from "../core/block-helpers.ts";
 import { dbError } from "../core/errors.ts";
 import { isRecord } from "../core/guards.ts";
 import { err, ok } from "../core/result.ts";
@@ -61,9 +62,39 @@ export function crossSiteSimpleRequest(request: Request): boolean {
   return !/^application\/(?:[\w.+-]+\+)?json\b/iu.test(type);
 }
 
-export async function getBody(request: Request): Promise<Result<unknown>> {
+/** The default `maxBodyBytes` of a resource: 1 MiB. */
+export const DEFAULT_MAX_BODY_BYTES = 1_048_576;
+
+/** The body as text, or a `413` once it is longer than `maxBytes`. */
+async function bodyText(
+  request: Request,
+  maxBytes: number,
+): Promise<Result<string>> {
+  const text = await getBodyCapped(request, maxBytes);
+
+  return text === undefined
+    ? err(
+        dbError(
+          "invalid_request",
+          `The request body is larger than ${String(maxBytes)} bytes`,
+          { status: 413, code: "REQUEST_BODY_TOO_LARGE" },
+        ),
+      )
+    : ok(text);
+}
+
+export async function getBody(
+  request: Request,
+  maxBytes: number = DEFAULT_MAX_BODY_BYTES,
+): Promise<Result<unknown>> {
+  const text = await bodyText(request, maxBytes);
+
+  if (!text.ok) {
+    return text;
+  }
+
   try {
-    const body: unknown = await request.json();
+    const body: unknown = JSON.parse(text.data);
 
     if (typeof body === "object" && body !== null && !Array.isArray(body)) {
       return ok(body);
@@ -78,15 +109,22 @@ export async function getBody(request: Request): Promise<Result<unknown>> {
 }
 
 /** Any JSON body; an empty body is `undefined`. */
-export async function getJson(request: Request): Promise<Result<unknown>> {
-  const text = await request.text();
+export async function getJson(
+  request: Request,
+  maxBytes: number = DEFAULT_MAX_BODY_BYTES,
+): Promise<Result<unknown>> {
+  const text = await bodyText(request, maxBytes);
 
-  if (text.trim() === "") {
+  if (!text.ok) {
+    return text;
+  }
+
+  if (text.data.trim() === "") {
     return ok(undefined);
   }
 
   try {
-    return ok(JSON.parse(text));
+    return ok(JSON.parse(text.data));
   } catch {
     return err(dbError("invalid_input", "The request body must be JSON"));
   }

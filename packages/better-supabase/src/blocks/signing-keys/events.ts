@@ -18,10 +18,12 @@ export interface SigningKeyCreatedEventData extends SigningKeyEventData {
 export type SigningKeysEvents = {
   readonly "signing_key.created": SigningKeyCreatedEventData;
   readonly "signing_key.retired": SigningKeyEventData;
+  readonly "signing_key.revoked": SigningKeyEventData;
 };
 
 /** The `signing-keys` block's event types, for its manifest and `onBlockEvent`. */
 export const signingKeysEvents: Events<SigningKeysEvents> = defineEvents({
   "signing_key.created": event<SigningKeyCreatedEventData>(),
   "signing_key.retired": event<SigningKeyEventData>(),
+  "signing_key.revoked": event<SigningKeyEventData>(),
 });

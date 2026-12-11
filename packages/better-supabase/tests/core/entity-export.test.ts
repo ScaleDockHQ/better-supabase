@@ -18,14 +18,14 @@ const rows = Array.from({ length: 5 }, (_, i) => ({
 function pager(seen: PageOptions[] = []) {
   return (options: PageOptions) => {
     seen.push(options);
-    const start = Number(options.after?.[0] ?? 0);
+    const start = Number(options.after ?? 0);
     const limit = options.limit ?? 200;
     const items = rows.slice(start, start + limit);
 
     return AsyncResult.ok({
       items,
       hasMore: start + limit < rows.length,
-      nextCursor: start + limit < rows.length ? [String(start + limit)] : null,
+      nextCursor: start + limit < rows.length ? String(start + limit) : null,
     });
   };
 }
@@ -63,7 +63,7 @@ describe("exportCsv", () => {
     ]);
     expect(seen).toHaveLength(3);
     expect(seen[0]).toMatchObject({ filters: { status: ["open"] }, q: "x" });
-    expect(seen[1]?.after).toEqual(["2"]);
+    expect(seen[1]?.after).toBe("2");
   });
 
   it("uses the given columns for the header", async () => {

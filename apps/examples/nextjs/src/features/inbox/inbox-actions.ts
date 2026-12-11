@@ -4,6 +4,7 @@ import type { Result } from "better-supabase";
 import type { PageOptions } from "better-supabase/blocks";
 
 import { dbError, err, ok } from "better-supabase";
+import { encodePageCursor } from "better-supabase/blocks";
 import { after } from "next/server";
 import { Temporal } from "temporal-polyfill";
 import * as v from "valibot";
@@ -144,7 +145,9 @@ export const loadConversations = bsb.action(
     }
 
     if (cursor !== undefined && cursor.lastMessageAt !== null) {
-      options.after = [cursor.lastMessageAt, cursor.id];
+      // The queue pages from its last row, so it builds the cursor that row's
+      // page would have returned.
+      options.after = encodePageCursor([cursor.lastMessageAt, cursor.id]);
     }
 
     const listed = await inboxReads(db).page(options);

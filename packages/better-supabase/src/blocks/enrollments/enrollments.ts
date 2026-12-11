@@ -201,6 +201,11 @@ export interface EnrollmentsFilter {
   readonly pageSize?: number;
   /** Enrollments changed before this instant, for the next page. */
   readonly before?: Temporal.Instant;
+  /**
+   * The previous page's last id, with `before`, so rows that share its time are
+   * neither skipped nor repeated.
+   */
+  readonly beforeId?: string;
 }
 
 export interface Enrollments {
@@ -611,6 +616,7 @@ export function createEnrollments(options: EnrollmentsOptions): Enrollments {
             status: filter.status ?? null,
             page_size: filter.pageSize ?? null,
             before: instantArg(filter.before) ?? null,
+            before_id: filter.beforeId ?? null,
           },
           (value) =>
             recordsOf(value, "list_enrollments").map((row) =>

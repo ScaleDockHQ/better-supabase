@@ -140,12 +140,18 @@ export interface DataLifecycleOptions extends BlockTemporalOptions {
   readonly logger?: Logger;
 }
 
-/** The kind of a data subject request (GDPR Arts. 15 to 20). */
+/**
+ * The kind of a data subject request (GDPR Arts. 15 to 18, 20 and 21):
+ * `restriction` asks to restrict processing (Art. 18), `objection` objects to
+ * processing (Art. 21).
+ */
 export type DataSubjectRequestKind =
   | "access"
   | "erasure"
   | "rectification"
-  | "portability";
+  | "portability"
+  | "restriction"
+  | "objection";
 
 /**
  * What an erasure did, by `schema.table`, as the number of rows (ADR 0903):
@@ -172,6 +178,8 @@ const REQUEST_KINDS: readonly DataSubjectRequestKind[] = [
   "erasure",
   "rectification",
   "portability",
+  "restriction",
+  "objection",
 ];
 
 const REQUEST_STATUSES: readonly DataSubjectRequestStatus[] = [
@@ -194,7 +202,7 @@ export interface DataSubjectRequest {
   readonly details: string | undefined;
   readonly status: DataSubjectRequestStatus;
   readonly receivedAt: Temporal.Instant;
-  /** 30 days after receipt, or three months after it once extended. */
+  /** One calendar month after receipt, or three months after it once extended. */
   readonly dueAt: Temporal.Instant;
   readonly extendedAt: Temporal.Instant | undefined;
   readonly extensionReason: string | undefined;
@@ -206,6 +214,17 @@ export interface DataSubjectRequest {
   /** What was done, or why the request was refused. */
   readonly resolution: string | undefined;
   readonly closedAt: Temporal.Instant | undefined;
+  /**
+   * When a fulfilled restriction request restricted its record (Art. 18).
+   * Erasure and the module's purges leave the record alone until `liftedAt`.
+   */
+  readonly restrictedAt: Temporal.Instant | undefined;
+  /** When the restriction was lifted. */
+  readonly liftedAt: Temporal.Instant | undefined;
+  /** When the subject was told the restriction ends (Art. 18(3)). */
+  readonly subjectNotifiedAt: Temporal.Instant | undefined;
+  /** Why the restriction was lifted. */
+  readonly liftReason: string | undefined;
   /** Only on `subjectRequestPage` rows: open and past its due date. */
   readonly overdue: boolean | undefined;
 }
@@ -287,9 +306,10 @@ export interface DataLifecycle {
     organizationIds: readonly string[],
   ): AsyncResult<OrganizationDeletion[]>;
   /**
-   * Opens a data subject request with a due date 30 days out. Needs
+   * Opens a data subject request due one calendar month after receipt. Needs
    * `data_lifecycle.export`. Name the record in `subject` for an access or
-   * portability request, which is fulfilled through its record export.
+   * portability request, which is fulfilled through its record export, and for
+   * a restriction request, which restricts that record.
    */
   openDataSubjectRequest(request: {
     readonly organizationId: string;
@@ -310,8 +330,11 @@ export interface DataLifecycle {
   }): AsyncResult<DataSubjectRequest>;
   /**
    * Fulfils a verified request. Access and portability start the NDJSON export
-   * of the named record. Erasure and rectification need a `resolution`, and an
-   * erasure fails while a legal hold covers every kind of record.
+   * of the named record. Erasure, rectification, restriction and objection need
+   * a `resolution`. An erasure fails while a legal hold covers every kind of
+   * record or the record's processing is restricted (`DSAR_RESTRICTED`). A
+   * restriction marks the named record restricted until
+   * `liftDataSubjectRestriction`.
    */
   fulfilDataSubjectRequest(input: {
     requestId: string;
@@ -320,10 +343,22 @@ export interface DataLifecycle {
   /**
    * Runs a verified, open erasure request over every installed module's tables
    * that declare an erase mode, and returns what was removed, blanked, kept and
-   * held. A table under a legal hold is left untouched and listed in `held`.
-   * The request stays open: close it with `fulfilDataSubjectRequest`.
+   * held. A table under a legal hold is left untouched and listed in `held`. A
+   * record under an active restriction fails with a `conflict` and the hint
+   * `DSAR_RESTRICTED`. The request stays open: close it with
+   * `fulfilDataSubjectRequest`.
    */
   executeErasure(input: { requestId: string }): AsyncResult<ErasureResult>;
+  /**
+   * Lifts the restriction a fulfilled restriction request placed (Art. 18(3)).
+   * `notifiedAt` is when the subject was told the restriction ends and may not
+   * be in the future (`DSAR_NOT_NOTIFIED`); `reason` says which ground ended.
+   */
+  liftDataSubjectRestriction(input: {
+    requestId: string;
+    notifiedAt: Temporal.Instant;
+    reason: string;
+  }): AsyncResult<DataSubjectRequest>;
   /** Refuses a request with the reason the requester receives. */
   refuseDataSubjectRequest(input: {
     requestId: string;
@@ -468,6 +503,10 @@ function requestOf(value: unknown): DataSubjectRequest {
     exportId: optionalText(row["export_id"]),
     resolution: optionalText(row["resolution"]),
     closedAt: optionalInstant(row["closed_at"]),
+    restrictedAt: optionalInstant(row["restricted_at"]),
+    liftedAt: optionalInstant(row["lifted_at"]),
+    subjectNotifiedAt: optionalInstant(row["subject_notified_at"]),
+    liftReason: optionalText(row["lift_reason"]),
     overdue: typeof row["overdue"] === "boolean" ? row["overdue"] : undefined,
   };
 }
@@ -740,6 +779,12 @@ export function createDataLifecycle(
       ),
     refuseDataSubjectRequest: ({ requestId, reason }) =>
       call("refuse_data_subject_request", { id: requestId, reason }, requestOf),
+    liftDataSubjectRestriction: ({ requestId, notifiedAt, reason }) =>
+      call(
+        "lift_data_subject_restriction",
+        { id: requestId, notified_at: notifiedAt.toString(), reason },
+        requestOf,
+      ),
   };
 
   // Helpers call the hooked client, so app hooks see each step.

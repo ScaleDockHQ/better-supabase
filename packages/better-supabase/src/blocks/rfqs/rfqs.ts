@@ -7,10 +7,12 @@ import type {
 } from "../../core/block-helpers.ts";
 import type { BlockHooks } from "../../core/block-hooks.ts";
 import type { CountOptions, FacetOptions } from "../../core/entity-list.ts";
+import type { DbError } from "../../core/errors.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { AsyncResult as AsyncResultType } from "../../core/result.ts";
 import type { BlockOptions } from "../shared.ts";
 
+import { unitCodeOf } from "../../commerce/units.ts";
 import { optionalPlainDateOf } from "../../core/block-helpers.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
 import { requireTenant } from "../../core/block-tenant.ts";
@@ -88,6 +90,11 @@ export interface RfqLineInput {
   /** Above zero. */
   readonly quantity: number;
   readonly variantId?: string;
+  /**
+   * A UN/ECE Recommendation 20 unit code such as `KGM` or `HUR`; everyday names
+   * such as `kg` are stored as their code, and any other unit is refused with
+   * `RFQ_UNIT_INVALID`.
+   */
   readonly unit?: string;
 }
 
@@ -152,7 +159,6 @@ export interface RfqListOptions {
   readonly status?: RfqStatus;
   /** 1 to 200. Default 50. */
   readonly limit?: number;
-  readonly offset?: number;
 }
 
 export interface RfqQuoteInput {
@@ -489,7 +495,28 @@ function comparisonOf(value: unknown, fn: string): RfqComparison {
 }
 
 function lineArg(line: RfqLineInput): Record<string, unknown> {
-  return definedOf(line);
+  return definedOf(
+    line.unit === undefined
+      ? line
+      : { ...line, unit: unitCodeOf(line.unit) ?? line.unit },
+  );
+}
+
+/** The error for a line unit that is no Recommendation 20 code, or none. */
+function unitError(
+  lines: readonly RfqLineInput[] | undefined,
+): DbError | undefined {
+  const bad = lines?.find(
+    (line) => line.unit !== undefined && unitCodeOf(line.unit) === undefined,
+  );
+
+  return bad === undefined
+    ? undefined
+    : dbError(
+        "invalid_request",
+        `"${String(bad.unit)}" is not a UN/ECE Recommendation 20 unit code, such as C62, HUR or KGM`,
+        { hint: "RFQ_UNIT_INVALID" },
+      );
 }
 
 /**
@@ -497,6 +524,16 @@ function lineArg(line: RfqLineInput): Record<string, unknown> {
  * the same lines, compare their quotes side by side and award one, which can
  * create the draft purchase order in inventory.
  */
+/** `next`, or the unit error of `lines`. */
+function withUnits<T>(
+  lines: readonly RfqLineInput[] | undefined,
+  next: AsyncResultType<T>,
+): AsyncResultType<T> {
+  const invalid = unitError(lines);
+
+  return invalid === undefined ? next : AsyncResult.err(invalid);
+}
+
 export function createRfqs(options: RfqsOptions): Rfqs {
   applyTemporal(options);
   const call = blockCall(options.transport, options.schema, options.mappers);
@@ -529,7 +566,7 @@ export function createRfqs(options: RfqsOptions): Rfqs {
             );
       }),
     createRfq: ({ input, lines = [] }) =>
-      tenant().andThen((organizationId) =>
+      withUnits(lines, tenant()).andThen((organizationId) =>
         call(
           "create_rfq",
           {
@@ -541,17 +578,19 @@ export function createRfqs(options: RfqsOptions): Rfqs {
         ),
       ),
     updateRfq: ({ rfqId, input, lines }) =>
-      call(
-        "update_rfq",
-        {
-          rfq_id: rfqId,
-          input: definedOf({
-            ...input,
-            dueAt: input.dueAt === null ? null : input.dueAt?.toString(),
-          }),
-          ...(lines === undefined ? {} : { lines: lines.map(lineArg) }),
-        },
-        (value) => detailOf(value, "update_rfq"),
+      withUnits(lines, AsyncResult.ok(rfqId)).andThen(() =>
+        call(
+          "update_rfq",
+          {
+            rfq_id: rfqId,
+            input: definedOf({
+              ...input,
+              dueAt: input.dueAt === null ? null : input.dueAt?.toString(),
+            }),
+            ...(lines === undefined ? {} : { lines: lines.map(lineArg) }),
+          },
+          (value) => detailOf(value, "update_rfq"),
+        ),
       ),
     getRfq: (rfqId) =>
       call("get_rfq", { rfq_id: rfqId }, (value) => detailOf(value, "get_rfq")),

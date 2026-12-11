@@ -86,16 +86,31 @@ const run = await evals.runs
     promptName: "support.reply",
     promptVersion: 3,
     model: "openai/gpt-4.1-mini",
+    config: {
+      provider: "gateway",
+      temperature: 0,
+      maxOutputTokens: 512,
+      seed: 7,
+    },
     scorers: [
       exactMatch(),
-      llmJudge(judge, { criteria: "Polite and correct" }),
+      llmJudge(judge, {
+        criteria: "Polite and correct",
+        judgeModel: "anthropic/claude-sonnet-4.5",
+      }),
     ],
   })
   .orThrow();
 
 export const evalJob = createEvalJob({
   evals,
-  scorers: [exactMatch(), llmJudge(judge, { criteria: "Polite and correct" })],
+  scorers: [
+    exactMatch(),
+    llmJudge(judge, {
+      criteria: "Polite and correct",
+      judgeModel: "anthropic/claude-sonnet-4.5",
+    }),
+  ],
   task: async (item, run) =>
     callModel(run.model, run.promptVersion, item.input),
   budgetMs: 45_000,
@@ -103,6 +118,11 @@ export const evalJob = createEvalJob({
 
 await evalJob({ runId: run.id });
 ```
+
+`config` records what else decides the output: the `provider` and the sampling
+(`temperature`, `topP`, `maxOutputTokens`, `seed`). Pin it here rather than in
+a shell, because a compare refuses runs whose sampling differs. The run also
+keeps the scorer descriptions and a hash of them (`scorerHash`).
 
 The job handler takes `{ runId }`, so any queue can call it. It scores the
 items that have no result yet and closes the run when none are left. A `task`
@@ -122,10 +142,20 @@ The judge is a port: `{ apiVersion: 1, judge(input) }` returns
 `{ score, reason? }` between 0 and 1. The block never calls a model for you. A
 judge that throws gives a failed score with the message as its reason.
 
+`llmJudge` needs `judgeModel`, the model your judge calls, and the run stores
+it. A model never grades itself: `runs.create`, `exportPromptfoo` and
+`create_eval_run` refuse an `llm_judge` scorer without a `judgeModel` or one
+whose judge is the model under test, with the hint `AI_EVAL_JUDGE_INVALID`.
+Pick a judge from another model family, and check it against human labels
+before a ship decision rests on it. `judgeProblem(model, scorers)` runs the same
+check without the block.
+
 ## Compare runs
 
 ```ts
-const diff = await evals.runs.compare(baseRun.id, candidateRun.id).orThrow();
+const diff = await evals.runs
+  .compare({ baseRunId: baseRun.id, candidateRunId: candidateRun.id })
+  .orThrow();
 
 if (diff.regressions.length > 0) {
   throw new Error(`${diff.regressions.length} cases got worse`);
@@ -136,27 +166,41 @@ if (diff.regressions.length > 0) {
 in pass rate, the items that regressed or improved with both scores and
 outputs, and counts of unchanged and missing items.
 
+Two runs compare like for like only with the same sampling and the same
+scorers. `compare` refuses runs whose `temperature`, `topP`, `maxOutputTokens`
+or `seed` differ, or whose scorers differ, with the hint
+`AI_EVAL_RUN_MISMATCH`. The model and the provider may differ, since that is
+what a compare usually tests. Pass `allowMismatch: true` to compare anyway, and
+the result's `mismatches` names each difference.
+
 ## Export to promptfoo
 
-`evals.exportPromptfoo({ datasetId, prompt, model, scorers })` returns a
-promptfoo config as plain JSON: one test per item with the input as `vars` and
-one assertion per scorer (`equals`, `is-json` and `llm-rubric`). Write it to
-`promptfooconfig.json` to run the same cases in promptfoo.
+`evals.exportPromptfoo({ datasetId, prompt, model, config, scorers })` returns
+a promptfoo config as plain JSON: one test per item with the input as `vars` and
+one assertion per scorer (`equals`, `is-json` and `llm-rubric`). The provider is
+an object with the sampling in its `config` (`temperature`, `top_p`,
+`max_tokens`, `seed`), so a rerun samples the same way. The first `llm_judge`
+scorer's `judgeModel` grades at temperature 0 as
+`defaultTest.options.provider`; a scorer with another judge carries its own
+`provider`. Write it to `promptfooconfig.json` and run it with a pinned
+promptfoo version and `--no-cache`. `toPromptfooConfig(items, options)` builds
+the same config without the block and throws a `TypeError` for a judge it
+refuses.
 
 ## Functions
 
-| Function                                                                | Who     |
-| ----------------------------------------------------------------------- | ------- |
-| `create_eval_dataset(name, tenant, description)`                        | service |
-| `get_eval_dataset(dataset)`                                             | service |
-| `list_eval_datasets(tenant, after, max_rows)`                           | service |
-| `create_eval_items(dataset, items)`                                     | service |
-| `create_eval_items_from_feedback(dataset, rating, since)`               | service |
-| `list_eval_items(dataset, after, pending_for, limit)`                   | service |
-| `create_eval_run(dataset, prompt_name, prompt_version, model, scorers)` | service |
-| `record_eval_result(run, item, output, scores, error, latency_ms)`      | service |
-| `finish_eval_run(run, status)`                                          | service |
-| `compare_eval_runs(base, candidate, tolerance)`                         | service |
+| Function                                                                        | Who     |
+| ------------------------------------------------------------------------------- | ------- |
+| `create_eval_dataset(name, tenant, description)`                                | service |
+| `get_eval_dataset(dataset)`                                                     | service |
+| `list_eval_datasets(tenant, after, max_rows)`                                   | service |
+| `create_eval_items(dataset, items)`                                             | service |
+| `create_eval_items_from_feedback(dataset, rating, since)`                       | service |
+| `list_eval_items(dataset, after, pending_for, limit)`                           | service |
+| `create_eval_run(dataset, prompt_name, prompt_version, model, scorers, config)` | service |
+| `record_eval_result(run, item, output, scores, error, latency_ms)`              | service |
+| `finish_eval_run(run, status)`                                                  | service |
+| `compare_eval_runs(base, candidate, score_drop, allow_mismatch)`                | service |
 
 ## Check the caller
 
@@ -177,8 +221,10 @@ const evals = createAiEvals({
 
 Every method fails with a `forbidden` error when the caller has no organization
 or lacks the permission. A dataset or run of another organization, or of none, reads as `not_found`, and `datasets.getDataset` returns a dataset so you can check its organization yourself.
-Without `access` the block trusts its caller, as before, so a background job or
-the assistant's own runtime can keep using an unscoped client.
+`access` is required. A block without it refuses every call with `forbidden`
+(`AI_ACCESS_REQUIRED`). Server code that serves no user, such as a background
+job or the assistant's own runtime, passes `access: "trusted"` to use an
+unscoped client.
 
 ## Without the client
 

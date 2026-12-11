@@ -7,7 +7,8 @@ The `enrichment` block looks a [parties](/docs/blocks/contacts) company or
 person up with a data provider and stores the profile it returns, one result
 per record and provider. A match fills the record's empty columns (a
 company's `domain` and `website`, a person's `phone` and `title`) and never
-overwrites a value a member typed. Every result writes a `company.enriched` or `person.enriched`
+overwrites a value a member typed. A phone number is stored in E.164 and
+left out when it can't be read as one. Every result writes a `company.enriched` or `person.enriched`
 event.
 
 ```bash
@@ -94,6 +95,31 @@ organization already holds is not filled, so enrichment never creates a
 duplicate. `of({ type, id })` lists a record's results, one per provider,
 the newest first.
 
+## People
+
+A person lookup collects personal data about someone from another source than
+them, so GDPR Article 14 applies: they get a notice within a month, and they
+may object (Article 21). Person lookups are therefore off until you pass
+`people`. Without it `enrich` refuses a person with `ENRICHMENT_PEOPLE_OFF`
+and `enrichDue` skips people.
+
+```ts
+const enrichment = createEnrichment({
+  transport,
+  provider,
+  people: {
+    objected: (subject) => consents.withdrawn(subject, "enrichment"),
+    notice: (result) => sendEnrichmentNotice(result),
+  },
+});
+```
+
+`objected(subject)` runs before every lookup; a yes refuses it with
+`ENRICHMENT_OBJECTED` and nothing is stored. `notice(result)` runs after each
+stored match: send or queue the notice there, naming who looked them up, the
+provider, what was stored, the purpose and how to object, and record that it
+went out so a person gets it once.
+
 ## Backfill on a schedule
 
 ```ts
@@ -127,6 +153,8 @@ the filled columns. Handle it to re-run [segments](/docs/blocks/segments) or
 | `ENRICHMENT_SUBJECT_UNKNOWN` | the subject type is not the company or person type |
 | `ENRICHMENT_INVALID`         | a bad provider name, status or profile             |
 | `ENRICHMENT_KEY_REFUSED`     | the provider refused the API key (401 or 403)      |
+| `ENRICHMENT_PEOPLE_OFF`      | a person lookup without the `people` option        |
+| `ENRICHMENT_OBJECTED`        | the person objected to enrichment                  |
 
 ## Without the client
 

@@ -1,6 +1,6 @@
 -- better-supabase module: workflows
--- @bsb-block workflows@4 managed
--- @bsb-hash sha256:5d0025637cab00389833d178e940812e07b5834b6f709744736055e80e812f83
+-- @bsb-block workflows@5 managed
+-- @bsb-hash sha256:e1c1d48b3bc21e7634b84abc54ec57fe750ec0dce01eb7158abf66ad41a6eaf3
 -- Engine-neutral workflow runs that members read through RLS, with a Realtime ping per status change and workflow_run.completed, .failed and .cancelled outbox events, an idempotency key per run and a dispatch claim for starting one once; cron schedules with idempotent fires, counting semaphores, admission control for starts (concurrency, debounce, singleton) and a retention purge.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -47,7 +47,7 @@ create unique index workflow_runs_idempotency_key on "better_supabase"."workflow
 alter table "better_supabase"."workflow_runs" add column "dispatch_expires_at" timestamptz;
 alter table "better_supabase"."workflow_runs" add constraint bsb_workflow_runs_subject_check
   check (("subject_type" is null) = ("subject_id" is null));
-create index workflow_runs_subject_idx on "better_supabase"."workflow_runs" ("tenant_id", "subject_type", "subject_id", "created_at" desc) where "subject_type" is not null;
+create index workflow_runs_subject_idx on "better_supabase"."workflow_runs" ("tenant_id", "subject_type", "subject_id", "created_at" desc, "id" desc) where "subject_type" is not null;
 alter table "better_supabase"."workflow_runs" enable row level security;
 revoke all on "better_supabase"."workflow_runs" from public, anon, authenticated;
 grant select on "better_supabase"."workflow_runs" to authenticated;
@@ -77,6 +77,19 @@ create table "better_supabase"."workflow_schedules" (
   constraint workflow_schedules_tenant_name_key unique nulls not distinct ("tenant_id", "name")
 );
 create index workflow_schedules_due_idx on "better_supabase"."workflow_schedules" ("next_run_at") where not "paused";
+create or replace function "better_supabase"."is_workflow_time_zone"(zone text)
+returns boolean
+language sql
+stable
+parallel safe
+set search_path = ''
+as $$
+  select exists (select 1 from pg_catalog.pg_timezone_names z where z.name = zone)
+$$;
+revoke execute on function "better_supabase"."is_workflow_time_zone"(text) from public, anon;
+grant execute on function "better_supabase"."is_workflow_time_zone"(text) to authenticated, service_role;
+alter table "better_supabase"."workflow_schedules" add constraint "bsb_workflow_schedules_time_zone"
+  check ("better_supabase"."is_workflow_time_zone"("timezone"));
 create index workflow_schedules_created_by_idx on "better_supabase"."workflow_schedules" ("created_by");
 alter table "better_supabase"."workflow_schedules" enable row level security;
 revoke all on "better_supabase"."workflow_schedules" from public, anon, authenticated;
@@ -392,7 +405,8 @@ $$;
 revoke execute on function "better_supabase"."set_workflow_run_engine"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."set_workflow_run_engine"(uuid, text, text) to service_role;
 
--- The runs the caller may read, newest first: max rows created before before.
+-- The runs the caller may read, newest first: max rows after the cursor
+-- before and before_id (the last run's createdAt and id).
 -- subject_type and subject_id narrow to one record's runs; mode is live
 -- (the default), test, or null for both. definition_ids keeps the runs of the
 -- workflow editor's definitions with these ids (the bsb.definition attribute
@@ -404,6 +418,7 @@ create or replace function "better_supabase"."workflow_runs_list"(
   status text default null,
   max integer default 50,
   before timestamptz default null,
+  before_id uuid default null,
   subject_type text default null,
   subject_id text default null,
   mode text default 'live',
@@ -436,23 +451,23 @@ as $$
     'mode', x."mode",
     'triggerNode', x."trigger_node",
     'idempotencyKey', x."idempotency_key"
-  ) order by x."created_at" desc), '[]'::jsonb)
+  ) order by x."created_at" desc, x."id" desc), '[]'::jsonb)
   from (
     select * from "better_supabase"."workflow_runs" y
     where (workflow_runs_list.tenant is null or y."tenant_id" = workflow_runs_list.tenant)
       and (workflow_runs_list.definition is null or y."definition" = workflow_runs_list.definition)
       and (workflow_runs_list.status is null or y."status" = workflow_runs_list.status)
-      and (workflow_runs_list.before is null or y."created_at" < workflow_runs_list.before)
+      and (workflow_runs_list.before is null or (y."created_at", y."id") < (workflow_runs_list.before, coalesce(workflow_runs_list.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
       and (workflow_runs_list.definition_ids is null or cardinality(workflow_runs_list.definition_ids) = 0 or y."attributes" ->> 'bsb.definition' = any (workflow_runs_list.definition_ids))
       and (workflow_runs_list.subject_type is null or y."subject_type" = workflow_runs_list.subject_type)
       and (workflow_runs_list.subject_id is null or y."subject_id" = workflow_runs_list.subject_id)
       and (workflow_runs_list.mode is null or y."mode" = workflow_runs_list.mode)
-    order by y."created_at" desc
+    order by y."created_at" desc, y."id" desc
     limit least(greatest(coalesce(workflow_runs_list.max, 50), 1), 500)
   ) x;
 $$;
-revoke execute on function "better_supabase"."workflow_runs_list"(uuid, text, text, integer, timestamptz, text, text, text, text[]) from public, anon;
-grant execute on function "better_supabase"."workflow_runs_list"(uuid, text, text, integer, timestamptz, text, text, text, text[]) to authenticated, service_role;
+revoke execute on function "better_supabase"."workflow_runs_list"(uuid, text, text, integer, timestamptz, uuid, text, text, text, text[]) from public, anon;
+grant execute on function "better_supabase"."workflow_runs_list"(uuid, text, text, integer, timestamptz, uuid, text, text, text, text[]) to authenticated, service_role;
 
 -- One run by its id or its engine's id, when the caller may read it.
 create or replace function "better_supabase"."workflow_run_get"(run text)
@@ -1056,9 +1071,16 @@ create policy bsb_tenant_scope_delete on "better_supabase"."workflow_schedules" 
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."workflow_runs"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- blocks.workflows.api: entry points for the Data API.
 create schema if not exists "api";
 grant usage on schema "api" to anon, authenticated, service_role;
+
+-- Helpers for the module's policies and triggers have no entry point.
+
 
 create or replace function "api"."record_workflow_run"(engine text, external_id text, definition text, status text, tenant uuid default null, actor uuid default null, attributes jsonb default '{}'::jsonb, error text default null, started_at timestamptz default null, completed_at timestamptz default null, subject_type text default null, subject_id text default null, principal_kind text default null, principal_id text default null, mode text default null, trigger_node text default null, idempotency_key text default null)
 returns uuid
@@ -1096,15 +1118,15 @@ as $$ select "better_supabase"."set_workflow_run_engine"($1, $2, $3) $$;
 revoke execute on function "api"."set_workflow_run_engine"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "api"."set_workflow_run_engine"(uuid, text, text) to service_role;
 
-create or replace function "api"."workflow_runs_list"(tenant uuid default null, definition text default null, status text default null, max integer default 50, before timestamptz default null, subject_type text default null, subject_id text default null, mode text default 'live', definition_ids text[] default null)
+create or replace function "api"."workflow_runs_list"(tenant uuid default null, definition text default null, status text default null, max integer default 50, before timestamptz default null, before_id uuid default null, subject_type text default null, subject_id text default null, mode text default 'live', definition_ids text[] default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."workflow_runs_list"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
-revoke execute on function "api"."workflow_runs_list"(uuid, text, text, integer, timestamptz, text, text, text, text[]) from public, anon;
-grant execute on function "api"."workflow_runs_list"(uuid, text, text, integer, timestamptz, text, text, text, text[]) to authenticated, service_role;
+as $$ select "better_supabase"."workflow_runs_list"($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) $$;
+revoke execute on function "api"."workflow_runs_list"(uuid, text, text, integer, timestamptz, uuid, text, text, text, text[]) from public, anon;
+grant execute on function "api"."workflow_runs_list"(uuid, text, text, integer, timestamptz, uuid, text, text, text, text[]) to authenticated, service_role;
 
 create or replace function "api"."workflow_run_get"(run text)
 returns jsonb

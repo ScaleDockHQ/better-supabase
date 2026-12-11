@@ -142,6 +142,16 @@ Every module that reads a subject through a link (calendar feeds, booking pages,
 - Call the module's own function (`calendar_feed(token)`, `get_public_form(token)`, `get_shared_version(token)`). It is `security definer`, returns only what the link grants and needs no session.
 - Exchange the token for a short-lived anonymous session whose claims name the link, then query under row-level security. An authorization provider can do this from the row `resolve` returns; see [Authorization providers](/docs/extending/authorization-providers#share-links-as-guests). Keep the token's lifetime capped by the row's `expiresAt`, and revoke the row to end every session minted from it.
 
+Serve every guest page and file with `shareLinkHeaders()`: `Referrer-Policy: no-referrer` keeps the token in the URL out of the `Referer` of the page's requests, `Cache-Control: private, no-store` keeps caches from serving the page after the link is revoked or expires, and `X-Robots-Tag: noindex, nofollow` keeps it out of search results. `withShareLinkHeaders(response)` returns a copy of a `Response` with them set.
+
+```ts title="app/s/[token]/route.ts"
+import { withShareLinkHeaders } from "better-supabase/blocks/share-links";
+
+return withShareLinkHeaders(
+  new Response(file, { headers: { "Content-Type": type } }),
+);
+```
+
 ## AI chat
 
 AI chat sharing uses this block. `share_ai_chat`, `revoke_ai_chat_share`, `list_ai_chat_shares` and `get_shared_ai_chat` stay callable and read or write `share_links`. Existing `ai_chat_shares` rows are copied, including `leaf_id`.

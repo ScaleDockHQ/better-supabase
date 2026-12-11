@@ -32,7 +32,7 @@ describe("content module", () => {
 
     expect(anonGrants).toEqual([
       `grant execute on function "better_supabase"."public_content_entry"(uuid, text, text, text) to anon, authenticated, service_role;`,
-      `grant execute on function "better_supabase"."public_content_entries"(uuid, text, text, integer, timestamptz) to anon, authenticated, service_role;`,
+      `grant execute on function "better_supabase"."public_content_entries"(uuid, text, text, integer, timestamptz, uuid) to anon, authenticated, service_role;`,
     ]);
     expect(sql).not.toMatch(/create policy [^\n]* to anon/);
   });

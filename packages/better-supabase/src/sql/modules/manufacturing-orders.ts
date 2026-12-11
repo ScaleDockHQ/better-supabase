@@ -630,7 +630,7 @@ ${userGrant(`${fn("get_production_order")}(uuid)`)}
 
 -- The organization's production orders, due first: filters is { status (a value
 -- or a list), variantId (a value or a list), search, sort, direction, facet, count,
--- limit, after, offset, paged, total, totalCap } (ADR 0749; limit 1 to 500,
+-- limit, after, paged, total, totalCap } (ADR 0749; limit 1 to 500,
 -- default 100).
 create or replace function ${fn("list_production_orders")}(tenant ${idType}, filters jsonb default null)
 returns jsonb

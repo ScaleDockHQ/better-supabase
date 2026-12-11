@@ -30,7 +30,7 @@ describe("outbox module", () => {
     );
     expect(sql).toContain('new."xid" := pg_current_xact_id();');
     expect(sql).toContain(
-      'grant execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text) to service_role;',
+      'grant execute on function "better_supabase"."emit_event"(text, jsonb, text, text, text, text, text, text) to service_role;',
     );
     expect(sql).toContain("older_than interval default '30 days'");
     expect(sql).toContain("track_events");
@@ -196,5 +196,22 @@ describe("outbox partitioned", () => {
     expect(body({})).toContain(
       'revoke execute on function "better_supabase"."outbox_row_event"() from public, anon, authenticated;',
     );
+  });
+
+  it("stores the request's trace context and bounds the payload at 64 KB", () => {
+    const sql = body({});
+
+    expect(sql).toContain('"traceparent" text,\n  "tracestate" text,');
+    expect(sql).toContain(
+      "nullif(current_setting('request.headers', true), '')::jsonb",
+    );
+    expect(sql).toContain(
+      "v_traceparent !~ '^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$'",
+    );
+    expect(sql).toContain(
+      "if octet_length(coalesce(payload, '{}')::text) > 65536 then",
+    );
+    expect(sql).toContain("hint = 'OUTBOX_PAYLOAD_TOO_LARGE'");
+    expect(sql).toContain("'traceparent', e.\"traceparent\"");
   });
 });

@@ -77,6 +77,7 @@ describe("the MCP block-to-tool mapping (docs: frameworks/mcp)", () => {
             defineTool({
               name: "approve_quote",
               description: "Approve a quote.",
+              permission: null,
               input: toStandardJsonSchema(v.object({ id: v.string() })),
               run: ({ id }: { id: string }) => ({ approved: id }),
             }),

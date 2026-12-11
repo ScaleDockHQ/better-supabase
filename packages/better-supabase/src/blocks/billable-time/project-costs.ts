@@ -1,5 +1,6 @@
 import type { Money } from "../../commerce/money.ts";
 
+import { roundHalfEven } from "../../commerce/money.ts";
 import { moneyOf, optionalMoneyOf } from "../money-codec.ts";
 import { optionalText, recordOf, recordsOf, textOf } from "../shared.ts";
 
@@ -31,10 +32,14 @@ export interface ProjectCosts {
   /** Per currency, in currency order. */
   readonly totals: readonly ProjectCostTotals[];
   /**
-   * The share of the budget used: `hours` of `budgetHours`, and the time cost
-   * and expenses in the budget's currency of `budget`. 1 is all of it.
+   * The share of the budget used, in basis points (10000 is all of it):
+   * `hoursBps` of `budgetHours`, and `amountBps` of the time cost and expenses
+   * in the budget's currency against `budget`.
    */
-  readonly budgetUsed: { readonly hours?: number; readonly amount?: number };
+  readonly budgetUsed: {
+    readonly hoursBps?: number;
+    readonly amountBps?: number;
+  };
 }
 
 const FN = "project_costs";
@@ -54,8 +59,21 @@ function totalsOf(value: unknown): ProjectCostTotals {
   };
 }
 
-const share = (used: number, of: number | undefined): number | undefined =>
-  of === undefined || of === 0 ? undefined : used / of;
+/** `used` of `of` in basis points, or `undefined` without a budget. */
+const hoursShare = (used: number, of: number | undefined): number | undefined =>
+  of === undefined || of === 0 ? undefined : Math.round((used / of) * 10_000);
+
+/**
+ * `used` of `budget` in basis points, rounded half to even in bigint, or
+ * `undefined` without a budget.
+ */
+const amountShare = (
+  used: Money | undefined,
+  budget: Money | undefined,
+): number | undefined =>
+  budget === undefined || budget.amount === 0n
+    ? undefined
+    : Number(roundHalfEven((used?.amount ?? 0n) * 10_000n, budget.amount));
 
 /** The `project_costs` result, with the budget use worked out. */
 export function projectCostsOf(value: unknown): ProjectCosts {
@@ -79,15 +97,14 @@ export function projectCostsOf(value: unknown): ProjectCosts {
 
   const used =
     spent === undefined
-      ? 0
-      : Number(spent.timeCost.amount + spent.expenses.amount);
+      ? undefined
+      : moneyOf(
+          (spent.timeCost.amount + spent.expenses.amount).toString(),
+          spent.currency,
+        );
 
-  const hoursUsed = share(hours, budgetHours);
-
-  const amountUsed = share(
-    used,
-    budget === undefined ? undefined : Number(budget.amount),
-  );
+  const hoursUsed = hoursShare(hours, budgetHours);
+  const amountUsed = amountShare(used, budget);
 
   return {
     projectId: textOf(row["projectId"]),
@@ -96,8 +113,8 @@ export function projectCostsOf(value: unknown): ProjectCosts {
     uncostedHours: Number(row["uncostedHours"] ?? 0),
     totals,
     budgetUsed: {
-      ...(hoursUsed === undefined ? {} : { hours: hoursUsed }),
-      ...(amountUsed === undefined ? {} : { amount: amountUsed }),
+      ...(hoursUsed === undefined ? {} : { hoursBps: hoursUsed }),
+      ...(amountUsed === undefined ? {} : { amountBps: amountUsed }),
     },
     ...(budget === undefined ? {} : { budget }),
     ...(budgetHours === undefined ? {} : { budgetHours }),

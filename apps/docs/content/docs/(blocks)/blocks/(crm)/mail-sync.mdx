@@ -185,12 +185,35 @@ With a `threadId`, the message replies to the thread's latest message, so
 the provider keeps it in the same conversation. `mailDraftSchema` validates
 the draft and `mailAccountInputSchema` what `connect` takes.
 
+The message follows RFC 5322 and RFC 2047. It carries a `Date` in UTC. A
+reply sets `In-Reply-To` to the latest message's `Message-ID` and
+`References` to the thread's earlier message ids followed by that one. A
+display-name with specials such as a comma or angle brackets is quoted,
+non-ASCII text in a name or the subject becomes encoded-words of at most 75
+characters that never split a character, and fields longer than 78
+characters are folded at their spaces.
+
+`headers` adds fields of your own, such as the `List-Unsubscribe` pair from
+`mailHeaders` in [notifications](/docs/blocks/notifications). A name that
+isn't a field name, or a field the message writes itself (`From`, `To`,
+`Cc`, `Bcc`, `Subject`, `Date`, `Message-ID`, `In-Reply-To`, `References`
+and the MIME fields), fails with `MAIL_HEADER_INVALID`. Outlook sets only
+`x-` fields on a JSON message, so a draft with `headers` is created in
+Microsoft Graph from its MIME text instead.
+
 ## Templates and tracking
 
 A send can come from a [templates](/docs/blocks/templates) version and be
-tracked. `templateVersionId` stores the version on the sent message, and
-with `tracking` set on `createMailSync`, the HTML body's `http(s)` links go
-through your tracking route and a 1x1 pixel records opens. The provider
+tracked. `templateVersionId` stores the version on the sent message.
+Tracking is off by default. With `tracking` set on `createMailSync` and
+`track: true` on the draft, the HTML body's `http(s)` links go through your
+tracking route and a 1x1 pixel records opens, but only when every recipient
+has consent in force for `tracking.consentPurpose`. A pixel reads the
+recipient's device, which the ePrivacy Directive (Article 5(3)) allows only
+with consent, so a message with one recipient who has not consented goes out
+untracked. `tracking.consented` answers per address; wire it to the
+[consents](/docs/blocks/consents) block's `isActive` for the record the
+address belongs to. The provider
 sends the rewritten HTML; the database keeps the original, a SHA-256 of the
 message's random token and its links, so the tracking URLs can't be
 guessed from the data.
@@ -202,7 +225,19 @@ const mail = createMailSync({
   transport: rpcTransport(supabase),
   credentials: vercelConnectCredentials(),
   providers: [gmailMail(), outlookMail()],
-  tracking: { url: "https://app.acme.com/api/mail/t" },
+  tracking: {
+    url: "https://app.acme.com/api/mail/t",
+    consentPurpose: "email_tracking",
+    consented: ({ organizationId, address, purpose }) =>
+      personByEmail(organizationId, address).andThen((person) =>
+        person === undefined
+          ? AsyncResult.ok(false)
+          : consents.isActive({
+              subject: { type: "person", id: person.id },
+              purposeKey: purpose,
+            }),
+      ),
+  },
 });
 
 const { subject, text, html } = composeTemplateEmail(body, { person });
@@ -214,12 +249,13 @@ await mail
     ...(text === undefined ? {} : { text }),
     ...(html === undefined ? {} : { html }),
     templateVersionId: version.id,
+    track: true,
   })
   .orThrow();
 ```
 
-`track: false` sends one message untracked, and `track: true` without
-`tracking` fails with `MAIL_TRACKING_MISSING`. The route answers each hit
+`track: true` without `tracking` fails with `MAIL_TRACKING_MISSING`, and an
+error from `consented` is returned before anything is sent. The route answers each hit
 with `track(request)` as the service role: an open (`/o/<token>`) returns
 the pixel, a click (`/c/<token>/<n>`) redirects to the stored link, and
 an unknown token gets a 404.

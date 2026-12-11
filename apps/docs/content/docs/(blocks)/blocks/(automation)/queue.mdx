@@ -1392,7 +1392,10 @@ The older `withLease(source, key, fn)` helper uses the `idempotency` block's
 ## Idempotency keys
 
 `handle` wraps a handler so that a retried request with the same
-`Idempotency-Key` gets the first response back instead of running twice:
+`Idempotency-Key` gets the first response back instead of running twice. The
+header follows the IETF draft
+[draft-ietf-httpapi-idempotency-key-header](https://datatracker.ietf.org/doc/draft-ietf-httpapi-idempotency-key-header/),
+which is not an RFC yet, so its details may still change.
 
 ```ts
 import { createIdempotency } from "better-supabase/blocks/queue";
@@ -1413,6 +1416,11 @@ export const POST = (request: Request) =>
 | Same key and a different body                      | `422` with code `IDEMPOTENCY_KEY_REUSED`                 |
 | Handler throws or returns a 5xx                    | The key is released, so the client can retry             |
 | Another request took the key over before the store | `409` with code `IDEMPOTENCY_KEY_LOST` and `Retry-After` |
+
+A replay repeats the stored body, its status and `Content-Type`, and the
+`Location`, `ETag`, `Cache-Control` and `Content-Location` headers of the first
+response. Other headers, such as `Set-Cookie`, belong to the first exchange
+and are not repeated.
 
 Pass a service SQL connection as `sql`, or a service-role `transport` such
 as the `rpcTransport` above. `hooks` runs your code around `begin`,

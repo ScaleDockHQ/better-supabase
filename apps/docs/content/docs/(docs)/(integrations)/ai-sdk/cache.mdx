@@ -27,15 +27,18 @@ export const cachedModel = (organizationId: string) =>
 The key is a SHA-256 of the call type (`generate` or `stream`), the tenant,
 the provider, the model id and the call options without the abort signal
 and the headers. Pass `organizationId` so two tenants never share an entry
-and the tenant's deletion removes its entries.
+and the tenant's deletion removes its entries. The middleware needs it: only
+`shared: true` gives one cache across every tenant, for calls whose input
+holds no tenant data, and options with neither throw a `TypeError`.
 
 | Option           | Default                          | Sets                                                    |
 | ---------------- | -------------------------------- | ------------------------------------------------------- |
 | `cache`          | required                         | The AI cache block, created with a service transport    |
 | `ttl`            | required                         | Seconds an entry lives, capped by the module's `maxTtl` |
-| `organizationId` | none                             | The tenant the entries belong to                        |
+| `organizationId` | required unless `shared`         | The tenant the entries belong to                        |
+| `shared`         | none                             | `true` for one cache across tenants, without a tenant   |
 | `key`            | provider, model and call options | What the key covers, as any JSON value                  |
-| `when`           | every call                       | Return `false` to skip the cache for a call             |
+| `when`           | `deterministicCall`              | Return `false` to skip the cache for a call             |
 | `replay`         | no delay                         | `initialDelayInMs` and `chunkDelayInMs` for replays     |
 | `onError`        | none                             | Called when the cache can't be read or written          |
 
@@ -46,15 +49,24 @@ cached. When the cache can't answer, the call goes to the provider and
 ## What to cache
 
 Cache calls whose answer depends only on the input: a summary of a fixed
-document, a classification at `temperature: 0`. Skip calls
-with tools that read live data, or a high temperature, through `when`:
+document, a classification at `temperature: 0`. By default `when` is
+`deterministicCall`, exported from the same subpath, which skips a call with
+a temperature above 0 and no `seed`, since its answer is meant to vary. A
+call without a temperature uses the provider's default and is cached. Skip
+calls with tools that read live data through your own `when`, and keep
+`deterministicCall` in it:
 
 ```ts
+import {
+  cacheMiddleware,
+  deterministicCall,
+} from "better-supabase/ai-sdk/cache";
+
 cacheMiddleware({
   cache: aiCache,
   ttl: 86_400,
-  when: ({ params }) =>
-    (params.temperature ?? 0) === 0 && params.tools === undefined,
+  organizationId,
+  when: (call) => deterministicCall(call) && call.params.tools === undefined,
 });
 ```
 

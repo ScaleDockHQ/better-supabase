@@ -84,8 +84,10 @@ open session with that grant.
 
 `partner.assigned`, `partner.detached`, `partner.disabled`, member add, role
 change, member removal and `partner.tenant_created` are audited. Audit rows
-store `grant_ref` next to `support_kind`. `partner_audit(partner, before, page_limit)`
-lists the rows for `partners/<id>` and requires `partner.auditLog.read`.
+store `grant_ref` next to `support_kind`.
+`partner_audit(partner, before, page_limit, before_id)` lists the rows for
+`partners/<id>`, newest first, and requires `partner.auditLog.read`; pass the
+last row's `occurred_at` and `id` as `before` and `before_id` for the next page.
 
 ## Contracts
 

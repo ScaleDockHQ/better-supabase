@@ -65,7 +65,7 @@ async function savedPrompts(
   organizationId: string,
 ): Promise<ReadonlyMap<string, PromptSummary>> {
   const saved = new Map<string, PromptSummary>();
-  let after: readonly string[] | undefined;
+  let after: string | undefined;
 
   for (let pages = 0; pages < 10; pages += 1) {
     const page = await prompts

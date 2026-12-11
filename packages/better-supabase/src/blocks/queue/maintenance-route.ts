@@ -6,6 +6,7 @@ import type { SqlClient } from "../../postgres/executor.ts";
 import type { LeaseOptions } from "./lease.ts";
 
 import { cronRoute } from "../../core/cron-route.ts";
+import { problemResponse } from "../../core/problem.ts";
 import { withLease } from "./lease.ts";
 import { maintenanceTick } from "./maintenance-tick.ts";
 
@@ -68,8 +69,8 @@ export interface MaintenanceRouteOptions {
 /**
  * A cron route that runs `better_supabase.maintenance()` when pg_cron does not,
  * for Vercel Cron or a Vercel schedule. It skips a run that arrives late and a
- * run that overlaps another one, and answers 500 with the `DbError` when the
- * call fails so the platform retries.
+ * run that overlaps another one, and answers a 5xx problem when the call fails
+ * so the platform retries.
  */
 export function maintenanceRoute(
   options: MaintenanceRouteOptions,
@@ -100,7 +101,7 @@ export function maintenanceRoute(
                 : { onError: options.onError }),
             }),
     },
-    async () => {
+    async (_request, instance) => {
       const ran = await tick();
 
       if (!ran.ok) {
@@ -108,7 +109,12 @@ export function maintenanceRoute(
 
         options.onError?.(error);
 
-        return Response.json({ error }, { status: 500 });
+        // A 5xx, so the platform retries; the body never carries the raw
+        // database message.
+        return problemResponse(
+          error.status >= 500 ? error : { ...error, status: 500 },
+          { instance, format: options.problem },
+        );
       }
 
       return Response.json(ran.data);

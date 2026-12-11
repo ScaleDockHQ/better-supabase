@@ -405,14 +405,17 @@ begin
   if set_task_recurrence.rrule is null then
     delete from ${rules.table} rr where rr.${r("tenant")} = v_row.${w("tenant")} and rr.${r("subjectType")} = ${item} and rr.${r("subjectId")} = v_row.${w("id")}::text;
   else
-    if set_task_recurrence.rrule !~ '^(RRULE:)?FREQ=(DAILY|WEEKLY|MONTHLY|YEARLY)(;[A-Z]+=[-+,0-9A-Z]+)*$' then
-      ${fail("TASK_RECURRENCE_INVALID", "rrule must be an RRULE such as FREQ=WEEKLY;BYDAY=MO", "22023")}
+    -- The reminders block installs the recurrence module, whose rrule_problem
+    -- applies the same rules as validateRrule in TypeScript.
+    if better_supabase.rrule_problem(set_task_recurrence.rrule) is not null then
+      raise exception 'rrule must be an RRULE such as FREQ=WEEKLY;BYDAY=MO: %', better_supabase.rrule_problem(set_task_recurrence.rrule)
+        using errcode = '22023', hint = 'TASK_RECURRENCE_INVALID';
     end if;
     if not exists (select 1 from pg_catalog.pg_timezone_names z where z.name = coalesce(set_task_recurrence.tzid, 'UTC')) then
       ${fail("TASK_RECURRENCE_INVALID", "tzid must be an IANA time zone", "22023")}
     end if;
     insert into ${rules.table} (${r("tenant")}, ${r("subjectType")}, ${r("subjectId")}, ${r("dtstart")}, ${r("tzid")}, ${r("rrule")})
-    values (v_row.${w("tenant")}, ${item}, v_row.${w("id")}::text, coalesce(v_row.${w("dueAt")}, now()), coalesce(set_task_recurrence.tzid, 'UTC'), regexp_replace(set_task_recurrence.rrule, '^RRULE:', ''))
+    values (v_row.${w("tenant")}, ${item}, v_row.${w("id")}::text, coalesce(v_row.${w("dueAt")}, now()), coalesce(set_task_recurrence.tzid, 'UTC'), better_supabase.rrule_normalize(set_task_recurrence.rrule))
     on conflict (${r("tenant")}, ${r("subjectType")}, ${r("subjectId")})
     do update set ${r("dtstart")} = excluded.${r("dtstart")}, ${r("tzid")} = excluded.${r("tzid")}, ${r("rrule")} = excluded.${r("rrule")};
   end if;

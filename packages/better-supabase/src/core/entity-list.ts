@@ -11,6 +11,7 @@ import type { BlockTenant } from "./tenant-source.ts";
 
 import { pageRowsOf, recordOf, recordsOf, textOf } from "./block-helpers.ts";
 import { requireTenant } from "./block-tenant.ts";
+import { decodePageCursor } from "./cursor.ts";
 import { exportCsv } from "./entity-export.ts";
 import { dbError } from "./errors.ts";
 import { MAX_PAGE_SORTS, sortsOf } from "./page-sort.ts";
@@ -77,15 +78,11 @@ export type ListCallParams<
   : [options: Options & Extra];
 
 /**
- * What an entity list's `page` takes: the shared options, an offset and a
- * total.
+ * What an entity list's `page` takes: the shared options and a total. Pages
+ * continue from `after`, the previous page's opaque `nextCursor`; there is no
+ * offset (ADR 1357).
  */
 export interface EntityPageOptions extends PageOptions {
-  /**
-   * Skip this many rows. Prefer `after`, which never reads skipped rows; the
-   * two do not combine.
-   */
-  readonly offset?: number;
   /** Add `total` and `totalCapped` to the page. */
   readonly total?: boolean;
 }
@@ -308,7 +305,15 @@ export function listFilters(
   }
 
   if (options.after !== undefined) {
-    filters["after"] = [...options.after];
+    // The SQL list function takes the keys as text[]; the cursor callers see
+    // is opaque.
+    const keys = decodePageCursor(options.after);
+
+    if (!keys.ok) {
+      return err(keys.error);
+    }
+
+    filters["after"] = [...keys.data];
   }
 
   if (options.limit !== undefined) {
@@ -377,11 +382,7 @@ export function entityList<Item>(
     read(
       options.organizationId,
       listFilters(spec, options),
-      {
-        paged: true,
-        ...(options.offset === undefined ? {} : { offset: options.offset }),
-        ...(options.total === true ? { total: true } : {}),
-      },
+      { paged: true, ...(options.total === true ? { total: true } : {}) },
       (value) => {
         const page = pageRowsOf(value, fn);
         const [applied, ...ignored] = sortsOf(options.sort);

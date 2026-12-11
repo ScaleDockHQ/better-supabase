@@ -251,7 +251,7 @@ export async function definitionNames(
   const pager = organizationPager(tenant, builderFor(supabase).definitions);
   const names = new Map<string, string>();
 
-  let after: readonly string[] | undefined;
+  let after: string | undefined;
 
   for (let round = 0; round < NAME_PAGES; round += 1) {
     const options: Mutable<PageOptions> = {

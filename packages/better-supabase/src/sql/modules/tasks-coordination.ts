@@ -523,6 +523,7 @@ function planSql(
     "startAt",
     "endAt",
     "dueAt",
+    "dueOn",
     "pipelineId",
     "stageId",
     "fields",

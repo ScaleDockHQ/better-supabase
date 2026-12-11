@@ -324,7 +324,12 @@ describe("createMcp authorizer", () => {
       permission: "invite",
       run: () => ({ invited: true }),
     })
-    .tool({ name: "open", description: "Open.", run: () => "ok" });
+    .tool({
+      name: "open",
+      description: "Open.",
+      permission: null,
+      run: () => "ok",
+    });
 
   const send = async (method: string, params?: unknown) =>
     (await (
@@ -395,7 +400,12 @@ describe("createMcp authorizer", () => {
         permission: "invite",
         run: () => ({ invited: true }),
       })
-      .tool({ name: "open", description: "Open.", run: () => "ok" });
+      .tool({
+        name: "open",
+        description: "Open.",
+        permission: null,
+        run: () => "ok",
+      });
 
     const response = await swapped.fetch(
       new Request("https://tools.test/mcp", {
@@ -432,7 +442,12 @@ describe("createMcp authorizer", () => {
         permission: "export",
         run: () => ({ exported: true }),
       })
-      .tool({ name: "open", description: "Open.", run: () => "ok" });
+      .tool({
+        name: "open",
+        description: "Open.",
+        permission: null,
+        run: () => "ok",
+      });
 
     const list = async () =>
       (await (

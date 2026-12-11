@@ -934,6 +934,7 @@ export type Database = {
         Args: { k?: number; query: string }
         Returns: {
           id: Json
+          rank: number
           score: number
         }[]
       }

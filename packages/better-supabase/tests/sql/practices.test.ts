@@ -45,6 +45,109 @@ const DO_BLOCK = /^do\s+(?:\$|language\b)/i;
  */
 const EXECUTES = /\bexecute\s+(?:(?:pg_catalog\.)?format\s*\(|')/i;
 
+interface Column {
+  readonly name: string;
+  readonly type: string;
+}
+
+const CONSTRAINT_START =
+  /^(?:constraint|primary|unique|foreign|check|exclude|like)\b/i;
+
+/**
+ * The parts of a `create table` body split on top-level commas, so a check or a
+ * default with commas stays one part.
+ */
+function tableParts(statement: string): readonly string[] {
+  const open = statement.indexOf("(");
+  const parts: string[] = [];
+  let depth = 0;
+  let quoted = false;
+  let current = "";
+
+  for (const char of statement.slice(open + 1)) {
+    if (char === "'") {
+      quoted = !quoted;
+    }
+
+    if (!quoted && char === "(") {
+      depth += 1;
+    }
+
+    if (!quoted && char === ")") {
+      if (depth === 0) {
+        break;
+      }
+
+      depth -= 1;
+    }
+
+    if (!quoted && depth === 0 && char === ",") {
+      parts.push(current.trim());
+      current = "";
+    } else {
+      current += char;
+    }
+  }
+
+  parts.push(current.trim());
+
+  return parts.filter((part) => part.length > 0);
+}
+
+const ADD_COLUMN =
+  /^alter table (?:only )?\S+ add column (?:if not exists )?("?)(\w+)\1 (.+)$/is;
+
+/** Every column a module's `create table` and `add column` statements declare. */
+function columnsOf(statements: readonly string[]): readonly Column[] {
+  const columns: Column[] = [];
+
+  for (const raw of statements) {
+    const statement = raw.replaceAll(/--[^\n]*/g, "").replaceAll(/\s+/g, " ");
+
+    if (TABLE.test(statement)) {
+      for (const part of tableParts(statement)) {
+        const match = /^("?)(\w+)\1 (.+)$/s.exec(part);
+
+        if (match !== null && !CONSTRAINT_START.test(part)) {
+          columns.push({ name: match[2] ?? "", type: match[3] ?? "" });
+        }
+      }
+    }
+
+    const added = ADD_COLUMN.exec(statement);
+
+    if (added !== null) {
+      columns.push({ name: added[2] ?? "", type: added[3] ?? "" });
+    }
+  }
+
+  return columns;
+}
+
+/** The text of every foreign key a module declares, inline or as a constraint. */
+function foreignKeysOf(statements: readonly string[]): readonly string[] {
+  const keys: string[] = [];
+
+  for (const raw of statements) {
+    const statement = raw.replaceAll(/--[^\n]*/g, "").replaceAll(/\s+/g, " ");
+
+    if (TABLE.test(statement)) {
+      keys.push(
+        ...tableParts(statement).filter((part) => /\breferences\b/i.test(part)),
+      );
+    }
+
+    if (
+      /^alter table /i.test(statement) &&
+      /\b(?:foreign key|references)\b/i.test(statement)
+    ) {
+      keys.push(statement);
+    }
+  }
+
+  return keys;
+}
+
 const tableOfPolicy = (statement: string): string =>
   /\bon ((?:"[^"]+"|\w+)(?:\.(?:"[^"]+"|\w+))?)/i.exec(statement)?.[1] ?? "";
 
@@ -172,6 +275,67 @@ const RULES: readonly Rule[] = [
       ).length,
   },
   {
+    name: "fractional-number-column",
+    schemaOnly: true,
+    why: "Business values are integers: money in minor units with a currency, ratios in basis points, counts in their smallest unit (ScaleDock data conventions, ADR 1357).",
+    count: (statements) =>
+      columnsOf(statements).filter((column) =>
+        /^(?:numeric|decimal|real|double precision|float\d*|money)\b/i.test(
+          column.type,
+        ),
+      ).length,
+  },
+  {
+    name: "percent-column",
+    schemaOnly: true,
+    why: "A percentage or rate is an integer `_bps` column, where 10000 is 100% (ScaleDock data conventions, ADR 1357).",
+    count: (statements) =>
+      columnsOf(statements).filter(
+        (column) =>
+          /(?:percent|percentage|_pct)(?:_|$)/i.test(column.name) &&
+          !/_bps$/i.test(column.name),
+      ).length,
+  },
+  {
+    name: "foreign-key-without-on-delete",
+    schemaOnly: true,
+    why: "Every foreign key states its `on delete`; the default is never relied on (ScaleDock data conventions, ADR 1357).",
+    count: (statements) =>
+      foreignKeysOf(statements).filter((key) => !/\bon delete\b/i.test(key))
+        .length,
+  },
+  {
+    name: "email-column-not-lowercased",
+    schemaOnly: true,
+    why: "Emails are stored lowercased, with a `lower(...)` check or `citext` (ScaleDock data conventions, ADR 1357).",
+    count: (statements) => {
+      // A block may lowercase a column through a named check it adds with
+      // `alter table`, so a check anywhere in the module counts.
+      const all = statements.join("\n");
+
+      return columnsOf(statements).filter(
+        (column) =>
+          /(?:^|_)email(?:_|$)/i.test(column.name) &&
+          /^text\b/i.test(column.type) &&
+          !/\blower\s*\(/i.test(column.type) &&
+          !new RegExp(
+            String.raw`\blower\s*\(\s*(?:\w+\.)?"?${column.name}"?\s*\)`,
+            "i",
+          ).test(all),
+      ).length;
+    },
+  },
+  {
+    name: "offset-paging",
+    why: "Lists page with keyset cursors and return an opaque `nextCursor`; `offset` rescans every skipped row (ScaleDock data conventions, ADR 1357).",
+    count: (statements) =>
+      statements.filter(
+        (statement) =>
+          startsWith(statement, FUNCTION) &&
+          /\boffset\s+(?:v_|greatest\s*\()/i.test(statement),
+      ).length,
+  },
+  {
     name: "do-blocks",
     schemaOnly: true,
     why: "A top-level `do` block builds or changes objects at run time, which a schema diff cannot see (ADR 0251, ADR 0400).",
@@ -279,6 +443,10 @@ describe("generated SQL practices", async () => {
       "do $$ begin execute 'select 1'; end $$",
       "create policy b on o for select using (owner = auth.uid())",
       "create function l(p_limit int) returns setof t language sql as $$ select * from t limit p_limit $$",
+      "create table m (total numeric(10, 2), discount_percent integer, ok_bps integer, t_id uuid references t (id), u_id uuid references u (id) on delete cascade)",
+      "alter table m add column fee real",
+      "create table e (email text not null, billing_email text check (billing_email = lower(billing_email)), email_verified boolean)",
+      "create function o(v_offset int) returns setof t language sql as $$ select * from t limit 10 offset v_offset $$",
     ];
 
     expect(
@@ -296,6 +464,11 @@ describe("generated SQL practices", async () => {
       "row-triggers": 0,
       "do-blocks": 1,
       "do-blocks-with-execute": 1,
+      "fractional-number-column": 2,
+      "percent-column": 1,
+      "foreign-key-without-on-delete": 1,
+      "offset-paging": 1,
+      "email-column-not-lowercased": 1,
     });
   });
 });

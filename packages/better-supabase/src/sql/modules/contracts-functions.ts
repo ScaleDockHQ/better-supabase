@@ -23,6 +23,7 @@ import {
 } from "../shared.ts";
 import { subjectInTenant } from "../subject-check-sql.ts";
 import { CONTRACT_RESERVED, keepsContract } from "./contracts-shared.ts";
+import { keysetBefore } from "./keyset.ts";
 import { asText } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 
@@ -742,8 +743,10 @@ ${userGrant(`${fn("get_contract")}(uuid)`)}
 -- The contracts the caller can read, the newest first. A null tenant reads
 -- every organization the caller can (a counterparty's record page).
 -- renewing_before: active contracts whose notice deadline falls on or
--- before the date.
-create or replace function ${fn("list_contracts")}(tenant ${idType}, status text default null, counterparty_type text default null, counterparty_id text default null, owner_id uuid default null, renewing_before date default null, before timestamptz default null, page_size integer default 50)
+-- before the date. before and before_id (the last row's createdAt and id)
+-- page back.
+drop function if exists ${fn("list_contracts")}(${idType}, text, text, text, uuid, date, timestamptz, integer);
+create or replace function ${fn("list_contracts")}(tenant ${idType}, status text default null, counterparty_type text default null, counterparty_id text default null, owner_id uuid default null, renewing_before date default null, before timestamptz default null, before_id uuid default null, page_size integer default 50)
 returns jsonb
 language sql
 stable
@@ -758,19 +761,19 @@ as $$
       and (list_contracts.counterparty_type is null${counterparty ? ` or (y.${c("counterpartyType")} = list_contracts.counterparty_type and y.${c("counterpartyId")} = list_contracts.counterparty_id)` : ""})
       and (list_contracts.owner_id is null or y.${c("owner")} = list_contracts.owner_id)
       and (list_contracts.renewing_before is null or (y.${c("status")} = 'active' and ${deadline("y")} <= list_contracts.renewing_before))
-      and (list_contracts.before is null or y.${c("createdAt")} < list_contracts.before)
+      and ${keysetBefore(`y.${c("createdAt")}`, `y.${c("id")}`, "list_contracts.before", "list_contracts.before_id")}
     order by y.${c("createdAt")} desc, y.${c("id")} desc
     limit ${pageSize("list_contracts.page_size", 50, 200)}
   ) x
 $$;
-${userGrant(`${fn("list_contracts")}(${idType}, text, text, text, uuid, date, timestamptz, integer)`)}
+${userGrant(`${fn("list_contracts")}(${idType}, text, text, text, uuid, date, timestamptz, uuid, integer)`)}
 
 -- The organization's contracts as a keyset page, newest first (ADR 1077). It
 -- runs as the caller. filters is { status, ownerId, counterpartyType,
 -- counterpartyId (each a value or a list), renewingBefore (a date: active
 -- contracts whose notice deadline falls on or before it), search (title,
 -- description), sort (createdAt, endsOn, startsOn, title), direction, facet,
--- count, limit, after, offset, paged, total, totalCap }.
+-- count, limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_contracts")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -1005,7 +1008,7 @@ ${userGrant(`${fn("list_contract_obligations")}(${idType}, uuid, uuid, boolean, 
 -- first (ADR 1077). It runs as the caller. filters is { contractId, ownerId,
 -- status (each a value or a list), dueBefore (a date), search (title,
 -- description), sort (dueOn, createdAt), direction, facet, count, limit,
--- after, offset, paged, total, totalCap }.
+-- after, paged, total, totalCap }.
 create or replace function ${fn("page_contract_obligations")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

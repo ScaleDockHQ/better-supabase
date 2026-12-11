@@ -91,6 +91,10 @@ const uuid = (v: string): string => `nullif(${v}, '')::uuid`;
 const bigint = (v: string): string => `nullif(trim(${v}), '')::bigint`;
 const upper = (v: string): string => `upper(nullif(trim(${v}), ''))`;
 
+/** A phone number in E.164 form; a check refuses what still isn't. */
+const phone = (v: string): string =>
+  `nullif(better_supabase.normalize_phone(nullif(trim(${v}), '')), '')`;
+
 /** The commercial terms companies and people share. */
 const TERMS: readonly Field[] = [
   { key: "customerTermsId", column: "customerTermsId", value: uuid },
@@ -109,7 +113,7 @@ const FIELDS: Readonly<Record<Kind, readonly Field[]>> = {
     { key: "vatId", column: "vatId", value: text },
     { key: "legalName", column: "legalName", value: text },
     { key: "registrationId", column: "registrationId", value: text },
-    { key: "phone", column: "phone", value: text },
+    { key: "phone", column: "phone", value: phone },
     { key: "lifecycle", column: "lifecycle", value: text },
     { key: "ownerId", column: "owner", value: uuid },
     ...TERMS,
@@ -117,7 +121,7 @@ const FIELDS: Readonly<Record<Kind, readonly Field[]>> = {
   person: [
     { key: "name", column: "name", value: text },
     { key: "email", column: "email", value: lower },
-    { key: "phone", column: "phone", value: text },
+    { key: "phone", column: "phone", value: phone },
     { key: "title", column: "title", value: text },
     { key: "mode", column: "mode", value: lower },
     { key: "lifecycle", column: "lifecycle", value: text },
@@ -593,7 +597,7 @@ function pageFunction(
 -- The organization's active ${spec.table} as a keyset page, by name (ADR
 -- 1077). It runs as the caller. filters is { lifecycle, ownerId, role,
 -- supplierStatus (each a value or a list), search (name, ${second}), sort
--- (name, createdAt, updatedAt), direction, facet, count, limit, after, offset,
+-- (name, createdAt, updatedAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }.
 create or replace function ${fn(name)}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb

@@ -9,7 +9,14 @@ import { warehouseSql } from "./warehouse-sql.ts";
  * Without a plan, a count with more variance than this percent waits for a
  * review.
  */
-const DEFAULT_VARIANCE_LIMIT = 5;
+/** A plan's variance limit when it sets none: 500 basis points, 5 percent. */
+export const DEFAULT_VARIANCE_LIMIT_BPS = 500;
+
+/** The highest variance limit a plan takes, in basis points (9999 percent). */
+export const MAX_VARIANCE_LIMIT_BPS = 999_900;
+
+/** The largest variance a read reports, so a count far off fits an integer. */
+const MAX_VARIANCE_BPS = 2_147_483_647;
 
 export function warehouseCounting(ctx: BlockSqlContext): string {
   const q = warehouseSql(ctx);
@@ -73,7 +80,8 @@ export function warehouseCounting(ctx: BlockSqlContext): string {
 
   return `
 -- Creates a cycle count plan. input is { name, locationId, everyDays,
--- variantIds, varianceLimitPct, startsOn }. variantIds limits the count to
+-- variantIds, varianceLimitBps, startsOn }. varianceLimitBps is in basis
+-- points (10000 is 100 percent). variantIds limits the count to
 -- those variants; without it the whole location is counted. Needs
 -- warehouse.manage.
 create or replace function ${fn("create_count_plan")}(tenant ${idType}, input jsonb)
@@ -89,7 +97,7 @@ declare
   v_location uuid;
   v_every integer;
   v_variants uuid[];
-  v_limit numeric := ${String(DEFAULT_VARIANCE_LIMIT)};
+  v_limit integer := ${String(DEFAULT_VARIANCE_LIMIT_BPS)};
   v_starts date;
 begin
   if not ${q.allowed("create_count_plan.tenant", q.manage)} then
@@ -103,14 +111,14 @@ begin
     v_location := (create_count_plan.input ->> 'locationId')::uuid;
     v_every := (create_count_plan.input ->> 'everyDays')::integer;
     v_starts := coalesce((create_count_plan.input ->> 'startsOn')::date, current_date);
-    if create_count_plan.input ? 'varianceLimitPct' then
-      v_limit := (create_count_plan.input ->> 'varianceLimitPct')::numeric;
+    if create_count_plan.input ? 'varianceLimitBps' then
+      v_limit := (create_count_plan.input ->> 'varianceLimitBps')::integer;
     end if;
     if jsonb_typeof(create_count_plan.input -> 'variantIds') = 'array' then
       v_variants := array(select jsonb_array_elements_text(create_count_plan.input -> 'variantIds'))::uuid[];
     end if;
   exception when invalid_text_representation or datetime_field_overflow or numeric_value_out_of_range then
-    ${q.invalid("locationId and variantIds are uuids, everyDays is a whole number, startsOn is a date and varianceLimitPct is a number")}
+    ${q.invalid("locationId and variantIds are uuids, everyDays is a whole number, startsOn is a date and varianceLimitBps is a whole number")}
   end;
   if coalesce(length(v_name), 0) not between 1 and 200 then
     ${q.invalid("a plan needs a name of 1 to 200 characters")}
@@ -118,8 +126,8 @@ begin
   if v_every is null or v_every not between 1 and 3660 then
     ${q.invalid("everyDays is between 1 and 3660")}
   end if;
-  if v_limit is null or v_limit < 0 or v_limit > 9999 then
-    ${q.invalid("varianceLimitPct is between 0 and 9999")}
+  if v_limit is null or v_limit < 0 or v_limit > ${String(MAX_VARIANCE_LIMIT_BPS)} then
+    ${q.invalid(`varianceLimitBps is between 0 and ${String(MAX_VARIANCE_LIMIT_BPS)}`)}
   end if;
   if not exists (select 1 from ${locations.table} x where x.${locations.col("id")} = v_location and x.${locations.col("tenant")} = create_count_plan.tenant) then
     ${q.invalid("no such location in this organization")}
@@ -279,8 +287,8 @@ end;
 $$;
 ${userGrant(`${fn("run_due_count_plans")}(${idType})`)}
 
--- The variance of a count as a percent of what the books held, per counted
--- line, against the limit of the plan that opened it (${String(DEFAULT_VARIANCE_LIMIT)} percent
+-- The variance of a count in basis points of what the books held, per counted
+-- line, against the limit of the plan that opened it (${String(DEFAULT_VARIANCE_LIMIT_BPS)} basis points
 -- without one). Needs warehouse.read.
 create or replace function ${fn("get_cycle_count_variance")}(count_id uuid)
 returns jsonb
@@ -293,7 +301,7 @@ as $$
 declare
   v_tenant ${idType};
   v_plan uuid;
-  v_limit numeric := ${String(DEFAULT_VARIANCE_LIMIT)};
+  v_limit integer := ${String(DEFAULT_VARIANCE_LIMIT_BPS)};
   v_lines jsonb;
   v_max numeric;
 begin
@@ -304,19 +312,19 @@ begin
   ${q.hide("v_tenant", countMissing)}
   select p.${n("id")}, p.${n("varianceLimit")} into v_plan, v_limit
   from ${plans} p where p.${n("lastCount")} = get_cycle_count_variance.count_id;
-  v_limit := coalesce(v_limit, ${String(DEFAULT_VARIANCE_LIMIT)});
+  v_limit := coalesce(v_limit, ${String(DEFAULT_VARIANCE_LIMIT_BPS)});
   select coalesce(jsonb_agg(jsonb_build_object('lineId', y.id, 'variantId', y.variant, 'expected', y.expected::text, 'counted', y.counted::text,
-      'variance', (y.counted - y.expected)::text, 'variancePct', round(y.pct, 2)::text) order by y.pct desc, y.id), '[]'::jsonb),
-    max(y.pct)
+      'variance', (y.counted - y.expected)::text, 'varianceBps', round(least(y.bps, ${String(MAX_VARIANCE_BPS)}))::integer) order by y.bps desc, y.id), '[]'::jsonb),
+    max(y.bps)
   into v_lines, v_max
   from (
     select z.${m("id")} as id, z.${m("variant")} as variant, z.${m("expected")} as expected, z.${m("counted")} as counted,
-      abs(z.${m("counted")} - z.${m("expected")}) / greatest(z.${m("expected")}, 1) * 100 as pct
+      abs(z.${m("counted")} - z.${m("expected")}) / greatest(z.${m("expected")}, 1) * 10000 as bps
     from ${countLines} z
     where z.${m("count")} = get_cycle_count_variance.count_id and z.${m("counted")} is not null
   ) y;
-  return jsonb_build_object('countId', get_cycle_count_variance.count_id, 'planId', v_plan, 'limitPct', v_limit::text,
-    'maxVariancePct', round(coalesce(v_max, 0), 2)::text, 'overLimit', coalesce(v_max, 0) > v_limit, 'lines', v_lines);
+  return jsonb_build_object('countId', get_cycle_count_variance.count_id, 'planId', v_plan, 'limitBps', v_limit,
+    'maxVarianceBps', round(least(coalesce(v_max, 0), ${String(MAX_VARIANCE_BPS)}))::integer, 'overLimit', coalesce(v_max, 0) > v_limit, 'lines', v_lines);
 end;
 $$;
 ${userGrant(`${fn("get_cycle_count_variance")}(uuid)`)}
@@ -349,7 +357,7 @@ begin
   if v_over and not coalesce(post_cycle_count.approve, false) then
     ${fail("WAREHOUSE_VARIANCE_OVER_LIMIT", "a line is off by more than the plan allows, review the count and post it with approve", "55000")}
   end if;
-  return ${post}(post_cycle_count.count_id) || jsonb_build_object('approved', v_over, 'maxVariancePct', v_variance -> 'maxVariancePct');
+  return ${post}(post_cycle_count.count_id) || jsonb_build_object('approved', v_over, 'maxVarianceBps', v_variance -> 'maxVarianceBps');
 end;
 $$;
 ${userGrant(`${fn("post_cycle_count")}(uuid, boolean)`)}

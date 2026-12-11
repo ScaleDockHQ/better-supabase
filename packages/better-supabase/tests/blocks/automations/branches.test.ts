@@ -244,7 +244,12 @@ describe("createAutomations", () => {
       results: {},
       subjectId: undefined,
     });
-    expect(calls[1]?.[1]).toEqual({ rule: "r1", before: null, page_size: 50 });
+    expect(calls[1]?.[1]).toEqual({
+      rule: "r1",
+      before: null,
+      before_id: null,
+      page_size: 50,
+    });
 
     await automations
       .evaluations({

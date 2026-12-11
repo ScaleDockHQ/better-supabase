@@ -211,7 +211,7 @@ export function taskPageSql(
 -- A tenant's projects as a keyset page, by name (ADR 1077). It runs as
 -- invoker. filters is { status, ownerId (each a value or a list), archived
 -- (true adds archived ones), search (name, key), sort (name, key, createdAt),
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_projects")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -252,7 +252,7 @@ ${userGrant(`${fn("get_project")}(uuid)`)}
 -- (each a value or a list), open (true keeps unclosed items), dueFrom, dueTo,
 -- templates
 -- (include, only), search (title, identifier), sort (number, title, dueAt,
--- createdAt), direction, facet, count, limit, after, offset, paged, total,
+-- createdAt), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function ${fn("page_tasks")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb

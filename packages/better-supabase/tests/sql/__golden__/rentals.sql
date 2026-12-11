@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@1 managed
--- @bsb-hash sha256:fcbd9a1388198514019efd3af270c7097ed547769bcf390fa5a4c93bbefa7374
+-- @bsb-hash sha256:57d949ff5986d651fba7ca4a9e39788ecce6076bb66a7b6a5f726812e50f0db3
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -279,7 +279,7 @@ grant execute on function "better_supabase"."list_rental_rates"(uuid, uuid, bool
 
 -- Prices renting an asset from starts_at to ends_at without checking the
 -- caller: the given rate, or else the active rate whose season holds the
--- start day: the asset's own before its kind's, a seasonal rate before one
+-- start day in the block's time zone: the asset's own before its kind's, a seasonal rate before one
 -- for the whole year, then the cheapest. Modules call it; it isn't granted
 -- to anyone.
 create or replace function "better_supabase"."rental_price"(tenant uuid, asset_id uuid, starts_at timestamptz, ends_at timestamptz, rate_id uuid default null)
@@ -302,18 +302,26 @@ begin
     and (q."asset_id" = rental_price.asset_id or (q."asset_id" is null and q."asset_kind" = v_kind))
     and (rental_price.rate_id is null or q."id" = rental_price.rate_id)
     and (rental_price.rate_id is not null or (
-      (q."season_from" is null or q."season_from" <= rental_price.starts_at::date)
-      and (q."season_to" is null or q."season_to" >= rental_price.starts_at::date)))
+      (q."season_from" is null or q."season_from" <= (rental_price.starts_at at time zone 'UTC')::date)
+      and (q."season_to" is null or q."season_to" >= (rental_price.starts_at at time zone 'UTC')::date)))
   order by (q."asset_id" is null), (q."season_from" is null and q."season_to" is null),
-    greatest((case when q."unit" = 'night' then greatest(1, round(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 86400.0))
-    else greatest(1, ceil(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 3600.0 / (case q."unit" when 'hour' then 1 when 'week' then 168 when 'month' then 720 else 24 end))) end)::integer, q."min_units") * q."price",
+    greatest((case q."unit"
+    when 'hour' then greatest(1, ceil(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 3600.0))
+    when 'night' then greatest(1, round(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 86400.0))
+    when 'week' then greatest(1, ceil(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 604800.0))
+    when 'month' then greatest(1, (extract(year from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))) * 12 + extract(month from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))))::integer + (case when (rental_price.starts_at at time zone 'UTC') + make_interval(months => (extract(year from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))) * 12 + extract(month from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))))::integer) < (rental_price.ends_at at time zone 'UTC') then 1 else 0 end))
+    else greatest(1, ceil(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 86400.0)) end)::integer, q."min_units") * q."price",
     q."id"
   limit 1;
   if not found then
     return null;
   end if;
-  v_units := greatest((case when v_rate."unit" = 'night' then greatest(1, round(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 86400.0))
-    else greatest(1, ceil(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 3600.0 / (case v_rate."unit" when 'hour' then 1 when 'week' then 168 when 'month' then 720 else 24 end))) end)::integer, v_rate."min_units");
+  v_units := greatest((case v_rate."unit"
+    when 'hour' then greatest(1, ceil(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 3600.0))
+    when 'night' then greatest(1, round(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 86400.0))
+    when 'week' then greatest(1, ceil(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 604800.0))
+    when 'month' then greatest(1, (extract(year from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))) * 12 + extract(month from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))))::integer + (case when (rental_price.starts_at at time zone 'UTC') + make_interval(months => (extract(year from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))) * 12 + extract(month from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))))::integer) < (rental_price.ends_at at time zone 'UTC') then 1 else 0 end))
+    else greatest(1, ceil(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 86400.0)) end)::integer, v_rate."min_units");
   return jsonb_build_object('rateId', v_rate."id", 'rateName', v_rate."name", 'unit', v_rate."unit", 'units', v_units,
     'unitPrice', v_rate."price"::text, 'amount', (v_units * v_rate."price")::text, 'currency', v_rate."currency",
     'includedUsage', (v_rate."included_usage" * v_units)::text, 'usageUnit', v_rate."usage_unit",
@@ -640,8 +648,12 @@ begin
   end if;
   if v_row."kind" = 'rental' then
     v_per := v_row."included_usage" / v_row."units";
-    v_units := greatest((case when v_row."unit" = 'night' then greatest(1, round(extract(epoch from (extend_rental.ends_at - v_row."starts_at")) / 86400.0))
-    else greatest(1, ceil(extract(epoch from (extend_rental.ends_at - v_row."starts_at")) / 3600.0 / (case v_row."unit" when 'hour' then 1 when 'week' then 168 when 'month' then 720 else 24 end))) end)::integer,
+    v_units := greatest((case v_row."unit"
+    when 'hour' then greatest(1, ceil(extract(epoch from (extend_rental.ends_at - v_row."starts_at")) / 3600.0))
+    when 'night' then greatest(1, round(extract(epoch from ((extend_rental.ends_at at time zone 'UTC') - (v_row."starts_at" at time zone 'UTC'))) / 86400.0))
+    when 'week' then greatest(1, ceil(extract(epoch from ((extend_rental.ends_at at time zone 'UTC') - (v_row."starts_at" at time zone 'UTC'))) / 604800.0))
+    when 'month' then greatest(1, (extract(year from age((extend_rental.ends_at at time zone 'UTC'), (v_row."starts_at" at time zone 'UTC'))) * 12 + extract(month from age((extend_rental.ends_at at time zone 'UTC'), (v_row."starts_at" at time zone 'UTC'))))::integer + (case when (v_row."starts_at" at time zone 'UTC') + make_interval(months => (extract(year from age((extend_rental.ends_at at time zone 'UTC'), (v_row."starts_at" at time zone 'UTC'))) * 12 + extract(month from age((extend_rental.ends_at at time zone 'UTC'), (v_row."starts_at" at time zone 'UTC'))))::integer) < (extend_rental.ends_at at time zone 'UTC') then 1 else 0 end))
+    else greatest(1, ceil(extract(epoch from ((extend_rental.ends_at at time zone 'UTC') - (v_row."starts_at" at time zone 'UTC'))) / 86400.0)) end)::integer,
       coalesce((select q."min_units" from "better_supabase"."rental_rates" q where q."id" = v_row."rate_id"), 1));
     update "better_supabase"."rental_lines" y set "quantity" = v_units, "amount" = v_units * y."unit_price"
       where y."rental_id" = v_row."id" and y."kind" = 'base' and y."transaction_id" is null;
@@ -1162,7 +1174,7 @@ grant execute on function "better_supabase"."get_rental"(uuid) to authenticated,
 -- Rentals and blocks, latest start first. filters is { status, kind, assetId,
 -- partyType, partyId (each a value or a list), from and to (the ones that
 -- hold the asset in that window, for a calendar), search, sort, direction,
--- facet, count, limit, after, offset, paged, total, totalCap } (ADR 0749).
+-- facet, count, limit, after, paged, total, totalCap } (ADR 0749).
 create or replace function "better_supabase"."list_rentals"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -1178,7 +1190,6 @@ declare
   v_from timestamptz;
   v_to timestamptz;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 1000);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1202,8 +1213,8 @@ begin
     when invalid_datetime_format or datetime_field_overflow then
       raise exception 'from and to are timestamps' using errcode = '22023', hint = 'RENTAL_INVALID';
   end;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'RENTAL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'RENTAL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'kind', 'assetId') then
@@ -1289,7 +1300,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -1328,7 +1339,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1367,7 +1378,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1406,7 +1417,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1445,7 +1456,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1484,7 +1495,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1593,6 +1604,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."rental_lines" as res
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."rental_rates"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."rentals"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block-data rentals
@@ -1610,7 +1628,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@1 managed
--- @bsb-hash sha256:79b41e1c19af71fcd6c442c234084416216ace93410dbca15029336307ea98eb
+-- @bsb-hash sha256:11a57e059701ba56a0915e66fe60bed4ed3946dc4fe636607a37ff94063a1535
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1908,7 +1926,7 @@ grant execute on function "better_supabase"."list_rental_rates"(uuid, uuid, bool
 
 -- Prices renting an asset from starts_at to ends_at without checking the
 -- caller: the given rate, or else the active rate whose season holds the
--- start day: the asset's own before its kind's, a seasonal rate before one
+-- start day in the block's time zone: the asset's own before its kind's, a seasonal rate before one
 -- for the whole year, then the cheapest. Modules call it; it isn't granted
 -- to anyone.
 create or replace function "better_supabase"."rental_price"(tenant uuid, asset_id uuid, starts_at timestamptz, ends_at timestamptz, rate_id uuid default null)
@@ -1931,18 +1949,26 @@ begin
     and (q."asset_id" = rental_price.asset_id or (q."asset_id" is null and q."asset_kind" = v_kind))
     and (rental_price.rate_id is null or q."id" = rental_price.rate_id)
     and (rental_price.rate_id is not null or (
-      (q."season_from" is null or q."season_from" <= rental_price.starts_at::date)
-      and (q."season_to" is null or q."season_to" >= rental_price.starts_at::date)))
+      (q."season_from" is null or q."season_from" <= (rental_price.starts_at at time zone 'UTC')::date)
+      and (q."season_to" is null or q."season_to" >= (rental_price.starts_at at time zone 'UTC')::date)))
   order by (q."asset_id" is null), (q."season_from" is null and q."season_to" is null),
-    greatest((case when q."unit" = 'night' then greatest(1, round(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 86400.0))
-    else greatest(1, ceil(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 3600.0 / (case q."unit" when 'hour' then 1 when 'week' then 168 when 'month' then 720 else 24 end))) end)::integer, q."min_units") * q."price",
+    greatest((case q."unit"
+    when 'hour' then greatest(1, ceil(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 3600.0))
+    when 'night' then greatest(1, round(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 86400.0))
+    when 'week' then greatest(1, ceil(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 604800.0))
+    when 'month' then greatest(1, (extract(year from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))) * 12 + extract(month from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))))::integer + (case when (rental_price.starts_at at time zone 'UTC') + make_interval(months => (extract(year from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))) * 12 + extract(month from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))))::integer) < (rental_price.ends_at at time zone 'UTC') then 1 else 0 end))
+    else greatest(1, ceil(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 86400.0)) end)::integer, q."min_units") * q."price",
     q."id"
   limit 1;
   if not found then
     return null;
   end if;
-  v_units := greatest((case when v_rate."unit" = 'night' then greatest(1, round(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 86400.0))
-    else greatest(1, ceil(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 3600.0 / (case v_rate."unit" when 'hour' then 1 when 'week' then 168 when 'month' then 720 else 24 end))) end)::integer, v_rate."min_units");
+  v_units := greatest((case v_rate."unit"
+    when 'hour' then greatest(1, ceil(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 3600.0))
+    when 'night' then greatest(1, round(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 86400.0))
+    when 'week' then greatest(1, ceil(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 604800.0))
+    when 'month' then greatest(1, (extract(year from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))) * 12 + extract(month from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))))::integer + (case when (rental_price.starts_at at time zone 'UTC') + make_interval(months => (extract(year from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))) * 12 + extract(month from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))))::integer) < (rental_price.ends_at at time zone 'UTC') then 1 else 0 end))
+    else greatest(1, ceil(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 86400.0)) end)::integer, v_rate."min_units");
   return jsonb_build_object('rateId', v_rate."id", 'rateName', v_rate."name", 'unit', v_rate."unit", 'units', v_units,
     'unitPrice', v_rate."price"::text, 'amount', (v_units * v_rate."price")::text, 'currency', v_rate."currency",
     'includedUsage', (v_rate."included_usage" * v_units)::text, 'usageUnit', v_rate."usage_unit",
@@ -2299,8 +2325,12 @@ begin
   end if;
   if v_row."kind" = 'rental' then
     v_per := v_row."included_usage" / v_row."units";
-    v_units := greatest((case when v_row."unit" = 'night' then greatest(1, round(extract(epoch from (extend_rental.ends_at - v_row."starts_at")) / 86400.0))
-    else greatest(1, ceil(extract(epoch from (extend_rental.ends_at - v_row."starts_at")) / 3600.0 / (case v_row."unit" when 'hour' then 1 when 'week' then 168 when 'month' then 720 else 24 end))) end)::integer,
+    v_units := greatest((case v_row."unit"
+    when 'hour' then greatest(1, ceil(extract(epoch from (extend_rental.ends_at - v_row."starts_at")) / 3600.0))
+    when 'night' then greatest(1, round(extract(epoch from ((extend_rental.ends_at at time zone 'UTC') - (v_row."starts_at" at time zone 'UTC'))) / 86400.0))
+    when 'week' then greatest(1, ceil(extract(epoch from ((extend_rental.ends_at at time zone 'UTC') - (v_row."starts_at" at time zone 'UTC'))) / 604800.0))
+    when 'month' then greatest(1, (extract(year from age((extend_rental.ends_at at time zone 'UTC'), (v_row."starts_at" at time zone 'UTC'))) * 12 + extract(month from age((extend_rental.ends_at at time zone 'UTC'), (v_row."starts_at" at time zone 'UTC'))))::integer + (case when (v_row."starts_at" at time zone 'UTC') + make_interval(months => (extract(year from age((extend_rental.ends_at at time zone 'UTC'), (v_row."starts_at" at time zone 'UTC'))) * 12 + extract(month from age((extend_rental.ends_at at time zone 'UTC'), (v_row."starts_at" at time zone 'UTC'))))::integer) < (extend_rental.ends_at at time zone 'UTC') then 1 else 0 end))
+    else greatest(1, ceil(extract(epoch from ((extend_rental.ends_at at time zone 'UTC') - (v_row."starts_at" at time zone 'UTC'))) / 86400.0)) end)::integer,
       coalesce((select q."min_units" from "better_supabase"."rental_rates" q where q."id" = v_row."rate_id"), 1));
     update "better_supabase"."rental_lines" y set "quantity" = v_units, "amount" = v_units * y."unit_price"
       where y."rental_id" = v_row."id" and y."kind" = 'base' and y."transaction_id" is null;
@@ -2881,7 +2911,7 @@ grant execute on function "better_supabase"."get_rental"(uuid) to authenticated,
 -- Rentals and blocks, latest start first. filters is { status, kind, assetId,
 -- partyType, partyId (each a value or a list), from and to (the ones that
 -- hold the asset in that window, for a calendar), search, sort, direction,
--- facet, count, limit, after, offset, paged, total, totalCap } (ADR 0749).
+-- facet, count, limit, after, paged, total, totalCap } (ADR 0749).
 create or replace function "better_supabase"."list_rentals"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -2897,7 +2927,6 @@ declare
   v_from timestamptz;
   v_to timestamptz;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 1000);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2921,8 +2950,8 @@ begin
     when invalid_datetime_format or datetime_field_overflow then
       raise exception 'from and to are timestamps' using errcode = '22023', hint = 'RENTAL_INVALID';
   end;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'RENTAL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'RENTAL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'kind', 'assetId') then
@@ -3008,7 +3037,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -3047,7 +3076,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3086,7 +3115,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3125,7 +3154,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -3164,7 +3193,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -3203,7 +3232,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -3312,6 +3341,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."rental_lines" as res
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."rental_rates"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."rentals"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.rentals deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"rental","event_prefix":"rental"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.rental_rates deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"rental_rate","event_prefix":"rental_rate"}');
@@ -3333,7 +3369,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@1 managed
--- @bsb-hash sha256:ee98429f857b518647d199044d025f0c05c20b797af3f8a818babfc031d4e3fc
+-- @bsb-hash sha256:d76e69ffe3f3f8e2b35736e4bc52ee5e65f1621ac10155ac538ee9a839ad5e39
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3616,7 +3652,7 @@ grant execute on function "app_private"."list_rental_rates"(uuid, uuid, boolean)
 
 -- Prices renting an asset from starts_at to ends_at without checking the
 -- caller: the given rate, or else the active rate whose season holds the
--- start day: the asset's own before its kind's, a seasonal rate before one
+-- start day in the block's time zone: the asset's own before its kind's, a seasonal rate before one
 -- for the whole year, then the cheapest. Modules call it; it isn't granted
 -- to anyone.
 create or replace function "app_private"."rental_price"(tenant uuid, asset_id uuid, starts_at timestamptz, ends_at timestamptz, rate_id uuid default null)
@@ -3639,18 +3675,26 @@ begin
     and (q."asset_id" = rental_price.asset_id or (q."asset_id" is null and q."asset_kind" = v_kind))
     and (rental_price.rate_id is null or q."id" = rental_price.rate_id)
     and (rental_price.rate_id is not null or (
-      (q."season_from" is null or q."season_from" <= rental_price.starts_at::date)
-      and (q."season_to" is null or q."season_to" >= rental_price.starts_at::date)))
+      (q."season_from" is null or q."season_from" <= (rental_price.starts_at at time zone 'UTC')::date)
+      and (q."season_to" is null or q."season_to" >= (rental_price.starts_at at time zone 'UTC')::date)))
   order by (q."asset_id" is null), (q."season_from" is null and q."season_to" is null),
-    greatest((case when q."unit" = 'night' then greatest(1, round(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 86400.0))
-    else greatest(1, ceil(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 3600.0 / (case q."unit" when 'hour' then 1 when 'week' then 168 when 'month' then 720 else 24 end))) end)::integer, q."min_units") * q."price",
+    greatest((case q."unit"
+    when 'hour' then greatest(1, ceil(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 3600.0))
+    when 'night' then greatest(1, round(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 86400.0))
+    when 'week' then greatest(1, ceil(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 604800.0))
+    when 'month' then greatest(1, (extract(year from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))) * 12 + extract(month from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))))::integer + (case when (rental_price.starts_at at time zone 'UTC') + make_interval(months => (extract(year from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))) * 12 + extract(month from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))))::integer) < (rental_price.ends_at at time zone 'UTC') then 1 else 0 end))
+    else greatest(1, ceil(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 86400.0)) end)::integer, q."min_units") * q."price",
     q."id"
   limit 1;
   if not found then
     return null;
   end if;
-  v_units := greatest((case when v_rate."unit" = 'night' then greatest(1, round(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 86400.0))
-    else greatest(1, ceil(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 3600.0 / (case v_rate."unit" when 'hour' then 1 when 'week' then 168 when 'month' then 720 else 24 end))) end)::integer, v_rate."min_units");
+  v_units := greatest((case v_rate."unit"
+    when 'hour' then greatest(1, ceil(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 3600.0))
+    when 'night' then greatest(1, round(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 86400.0))
+    when 'week' then greatest(1, ceil(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 604800.0))
+    when 'month' then greatest(1, (extract(year from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))) * 12 + extract(month from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))))::integer + (case when (rental_price.starts_at at time zone 'UTC') + make_interval(months => (extract(year from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))) * 12 + extract(month from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))))::integer) < (rental_price.ends_at at time zone 'UTC') then 1 else 0 end))
+    else greatest(1, ceil(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 86400.0)) end)::integer, v_rate."min_units");
   return jsonb_build_object('rateId', v_rate."id", 'rateName', v_rate."name", 'unit', v_rate."unit", 'units', v_units,
     'unitPrice', v_rate."price"::text, 'amount', (v_units * v_rate."price")::text, 'currency', v_rate."currency",
     'includedUsage', (v_rate."included_usage" * v_units)::text, 'usageUnit', v_rate."usage_unit",
@@ -3977,8 +4021,12 @@ begin
   end if;
   if v_row."kind" = 'rental' then
     v_per := v_row."included_usage" / v_row."units";
-    v_units := greatest((case when v_row."unit" = 'night' then greatest(1, round(extract(epoch from (extend_rental.ends_at - v_row."starts_at")) / 86400.0))
-    else greatest(1, ceil(extract(epoch from (extend_rental.ends_at - v_row."starts_at")) / 3600.0 / (case v_row."unit" when 'hour' then 1 when 'week' then 168 when 'month' then 720 else 24 end))) end)::integer,
+    v_units := greatest((case v_row."unit"
+    when 'hour' then greatest(1, ceil(extract(epoch from (extend_rental.ends_at - v_row."starts_at")) / 3600.0))
+    when 'night' then greatest(1, round(extract(epoch from ((extend_rental.ends_at at time zone 'UTC') - (v_row."starts_at" at time zone 'UTC'))) / 86400.0))
+    when 'week' then greatest(1, ceil(extract(epoch from ((extend_rental.ends_at at time zone 'UTC') - (v_row."starts_at" at time zone 'UTC'))) / 604800.0))
+    when 'month' then greatest(1, (extract(year from age((extend_rental.ends_at at time zone 'UTC'), (v_row."starts_at" at time zone 'UTC'))) * 12 + extract(month from age((extend_rental.ends_at at time zone 'UTC'), (v_row."starts_at" at time zone 'UTC'))))::integer + (case when (v_row."starts_at" at time zone 'UTC') + make_interval(months => (extract(year from age((extend_rental.ends_at at time zone 'UTC'), (v_row."starts_at" at time zone 'UTC'))) * 12 + extract(month from age((extend_rental.ends_at at time zone 'UTC'), (v_row."starts_at" at time zone 'UTC'))))::integer) < (extend_rental.ends_at at time zone 'UTC') then 1 else 0 end))
+    else greatest(1, ceil(extract(epoch from ((extend_rental.ends_at at time zone 'UTC') - (v_row."starts_at" at time zone 'UTC'))) / 86400.0)) end)::integer,
       coalesce((select q."min_units" from "app_private"."rental_rates" q where q."id" = v_row."rate_id"), 1));
     update "app_private"."rental_lines" y set "quantity" = v_units, "amount" = v_units * y."unit_price"
       where y."rental_id" = v_row."id" and y."kind" = 'base' and y."transaction_id" is null;
@@ -4499,7 +4547,7 @@ grant execute on function "app_private"."get_rental"(uuid) to authenticated, ser
 -- Rentals and blocks, latest start first. filters is { status, kind, assetId,
 -- partyType, partyId (each a value or a list), from and to (the ones that
 -- hold the asset in that window, for a calendar), search, sort, direction,
--- facet, count, limit, after, offset, paged, total, totalCap } (ADR 0749).
+-- facet, count, limit, after, paged, total, totalCap } (ADR 0749).
 create or replace function "app_private"."list_rentals"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -4515,7 +4563,6 @@ declare
   v_from timestamptz;
   v_to timestamptz;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 1000);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -4539,8 +4586,8 @@ begin
     when invalid_datetime_format or datetime_field_overflow then
       raise exception 'from and to are timestamps' using errcode = '22023', hint = 'RENTAL_INVALID';
   end;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'RENTAL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'RENTAL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'kind', 'assetId') then
@@ -4626,7 +4673,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -4665,7 +4712,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4704,7 +4751,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4743,7 +4790,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -4782,7 +4829,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -4821,7 +4868,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -4930,6 +4977,13 @@ create policy bsb_tenant_scope_delete on "app_private"."rental_lines" as restric
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "app_private"."rental_rates"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."rentals"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block-data rentals
@@ -4947,7 +5001,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@1 managed
--- @bsb-hash sha256:38b4f72728c16f475026b8686a92ac4a6f2b12685761670e588e1f34daf353c1
+-- @bsb-hash sha256:8a9da04e36eb0fabc3110f97553fe3092ca417f8f5ad8dcb0fe0f1fda3394ae6
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5225,7 +5279,7 @@ grant execute on function "better_supabase"."list_rental_rates"(uuid, uuid, bool
 
 -- Prices renting an asset from starts_at to ends_at without checking the
 -- caller: the given rate, or else the active rate whose season holds the
--- start day: the asset's own before its kind's, a seasonal rate before one
+-- start day in the block's time zone: the asset's own before its kind's, a seasonal rate before one
 -- for the whole year, then the cheapest. Modules call it; it isn't granted
 -- to anyone.
 create or replace function "better_supabase"."rental_price"(tenant uuid, asset_id uuid, starts_at timestamptz, ends_at timestamptz, rate_id uuid default null)
@@ -5248,18 +5302,26 @@ begin
     and (q."asset_id" = rental_price.asset_id or (q."asset_id" is null and q."asset_kind" = v_kind))
     and (rental_price.rate_id is null or q."id" = rental_price.rate_id)
     and (rental_price.rate_id is not null or (
-      (q."season_from" is null or q."season_from" <= rental_price.starts_at::date)
-      and (q."season_to" is null or q."season_to" >= rental_price.starts_at::date)))
+      (q."season_from" is null or q."season_from" <= (rental_price.starts_at at time zone 'UTC')::date)
+      and (q."season_to" is null or q."season_to" >= (rental_price.starts_at at time zone 'UTC')::date)))
   order by (q."asset_id" is null), (q."season_from" is null and q."season_to" is null),
-    greatest((case when q."unit" = 'night' then greatest(1, round(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 86400.0))
-    else greatest(1, ceil(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 3600.0 / (case q."unit" when 'hour' then 1 when 'week' then 168 when 'month' then 720 else 24 end))) end)::integer, q."min_units") * q."price",
+    greatest((case q."unit"
+    when 'hour' then greatest(1, ceil(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 3600.0))
+    when 'night' then greatest(1, round(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 86400.0))
+    when 'week' then greatest(1, ceil(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 604800.0))
+    when 'month' then greatest(1, (extract(year from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))) * 12 + extract(month from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))))::integer + (case when (rental_price.starts_at at time zone 'UTC') + make_interval(months => (extract(year from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))) * 12 + extract(month from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))))::integer) < (rental_price.ends_at at time zone 'UTC') then 1 else 0 end))
+    else greatest(1, ceil(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 86400.0)) end)::integer, q."min_units") * q."price",
     q."id"
   limit 1;
   if not found then
     return null;
   end if;
-  v_units := greatest((case when v_rate."unit" = 'night' then greatest(1, round(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 86400.0))
-    else greatest(1, ceil(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 3600.0 / (case v_rate."unit" when 'hour' then 1 when 'week' then 168 when 'month' then 720 else 24 end))) end)::integer, v_rate."min_units");
+  v_units := greatest((case v_rate."unit"
+    when 'hour' then greatest(1, ceil(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 3600.0))
+    when 'night' then greatest(1, round(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 86400.0))
+    when 'week' then greatest(1, ceil(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 604800.0))
+    when 'month' then greatest(1, (extract(year from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))) * 12 + extract(month from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))))::integer + (case when (rental_price.starts_at at time zone 'UTC') + make_interval(months => (extract(year from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))) * 12 + extract(month from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))))::integer) < (rental_price.ends_at at time zone 'UTC') then 1 else 0 end))
+    else greatest(1, ceil(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 86400.0)) end)::integer, v_rate."min_units");
   return jsonb_build_object('rateId', v_rate."id", 'rateName', v_rate."name", 'unit', v_rate."unit", 'units', v_units,
     'unitPrice', v_rate."price"::text, 'amount', (v_units * v_rate."price")::text, 'currency', v_rate."currency",
     'includedUsage', (v_rate."included_usage" * v_units)::text, 'usageUnit', v_rate."usage_unit",
@@ -5586,8 +5648,12 @@ begin
   end if;
   if v_row."kind" = 'rental' then
     v_per := v_row."included_usage" / v_row."units";
-    v_units := greatest((case when v_row."unit" = 'night' then greatest(1, round(extract(epoch from (extend_rental.ends_at - v_row."starts_at")) / 86400.0))
-    else greatest(1, ceil(extract(epoch from (extend_rental.ends_at - v_row."starts_at")) / 3600.0 / (case v_row."unit" when 'hour' then 1 when 'week' then 168 when 'month' then 720 else 24 end))) end)::integer,
+    v_units := greatest((case v_row."unit"
+    when 'hour' then greatest(1, ceil(extract(epoch from (extend_rental.ends_at - v_row."starts_at")) / 3600.0))
+    when 'night' then greatest(1, round(extract(epoch from ((extend_rental.ends_at at time zone 'UTC') - (v_row."starts_at" at time zone 'UTC'))) / 86400.0))
+    when 'week' then greatest(1, ceil(extract(epoch from ((extend_rental.ends_at at time zone 'UTC') - (v_row."starts_at" at time zone 'UTC'))) / 604800.0))
+    when 'month' then greatest(1, (extract(year from age((extend_rental.ends_at at time zone 'UTC'), (v_row."starts_at" at time zone 'UTC'))) * 12 + extract(month from age((extend_rental.ends_at at time zone 'UTC'), (v_row."starts_at" at time zone 'UTC'))))::integer + (case when (v_row."starts_at" at time zone 'UTC') + make_interval(months => (extract(year from age((extend_rental.ends_at at time zone 'UTC'), (v_row."starts_at" at time zone 'UTC'))) * 12 + extract(month from age((extend_rental.ends_at at time zone 'UTC'), (v_row."starts_at" at time zone 'UTC'))))::integer) < (extend_rental.ends_at at time zone 'UTC') then 1 else 0 end))
+    else greatest(1, ceil(extract(epoch from ((extend_rental.ends_at at time zone 'UTC') - (v_row."starts_at" at time zone 'UTC'))) / 86400.0)) end)::integer,
       coalesce((select q."min_units" from "better_supabase"."rental_rates" q where q."id" = v_row."rate_id"), 1));
     update "better_supabase"."rental_lines" y set "quantity" = v_units, "amount" = v_units * y."unit_price"
       where y."rental_id" = v_row."id" and y."kind" = 'base' and y."transaction_id" is null;
@@ -6108,7 +6174,7 @@ grant execute on function "better_supabase"."get_rental"(uuid) to authenticated,
 -- Rentals and blocks, latest start first. filters is { status, kind, assetId,
 -- partyType, partyId (each a value or a list), from and to (the ones that
 -- hold the asset in that window, for a calendar), search, sort, direction,
--- facet, count, limit, after, offset, paged, total, totalCap } (ADR 0749).
+-- facet, count, limit, after, paged, total, totalCap } (ADR 0749).
 create or replace function "better_supabase"."list_rentals"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -6124,7 +6190,6 @@ declare
   v_from timestamptz;
   v_to timestamptz;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 1000);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -6148,8 +6213,8 @@ begin
     when invalid_datetime_format or datetime_field_overflow then
       raise exception 'from and to are timestamps' using errcode = '22023', hint = 'RENTAL_INVALID';
   end;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'RENTAL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'RENTAL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'kind', 'assetId') then
@@ -6235,7 +6300,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -6274,7 +6339,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -6313,7 +6378,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -6352,7 +6417,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -6391,7 +6456,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -6430,7 +6495,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -6538,6 +6603,13 @@ create policy bsb_tenant_scope_update on "better_supabase"."rental_lines" as res
 create policy bsb_tenant_scope_delete on "better_supabase"."rental_lines" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."rental_rates"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."rentals"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- blocks.rentals.api: entry points for the Data API.
 create schema if not exists "api";
@@ -6719,7 +6791,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@1 managed
--- @bsb-hash sha256:a5ce9ac9eec9b223617d6ae0ebfa05b189cb226510bbe2ea9f15015af7084dcd
+-- @bsb-hash sha256:682c00c5296d00df1d0fe1acbb8e6045f57ce86e5a44bad82a14b3b9a02b557d
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6971,7 +7043,7 @@ grant execute on function "better_supabase"."list_rental_rates"(uuid, uuid, bool
 
 -- Prices renting an asset from starts_at to ends_at without checking the
 -- caller: the given rate, or else the active rate whose season holds the
--- start day: the asset's own before its kind's, a seasonal rate before one
+-- start day in the block's time zone: the asset's own before its kind's, a seasonal rate before one
 -- for the whole year, then the cheapest. Modules call it; it isn't granted
 -- to anyone.
 create or replace function "better_supabase"."rental_price"(tenant uuid, asset_id uuid, starts_at timestamptz, ends_at timestamptz, rate_id uuid default null)
@@ -6994,18 +7066,26 @@ begin
     and (q."asset_id" = rental_price.asset_id or (q."asset_id" is null and q."asset_kind" = v_kind))
     and (rental_price.rate_id is null or q."id" = rental_price.rate_id)
     and (rental_price.rate_id is not null or (
-      (q."season_from" is null or q."season_from" <= rental_price.starts_at::date)
-      and (q."season_to" is null or q."season_to" >= rental_price.starts_at::date)))
+      (q."season_from" is null or q."season_from" <= (rental_price.starts_at at time zone 'UTC')::date)
+      and (q."season_to" is null or q."season_to" >= (rental_price.starts_at at time zone 'UTC')::date)))
   order by (q."asset_id" is null), (q."season_from" is null and q."season_to" is null),
-    greatest((case when q."unit" = 'night' then greatest(1, round(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 86400.0))
-    else greatest(1, ceil(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 3600.0 / (case q."unit" when 'hour' then 1 when 'week' then 168 when 'month' then 720 else 24 end))) end)::integer, q."min_units") * q."price",
+    greatest((case q."unit"
+    when 'hour' then greatest(1, ceil(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 3600.0))
+    when 'night' then greatest(1, round(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 86400.0))
+    when 'week' then greatest(1, ceil(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 604800.0))
+    when 'month' then greatest(1, (extract(year from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))) * 12 + extract(month from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))))::integer + (case when (rental_price.starts_at at time zone 'UTC') + make_interval(months => (extract(year from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))) * 12 + extract(month from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))))::integer) < (rental_price.ends_at at time zone 'UTC') then 1 else 0 end))
+    else greatest(1, ceil(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 86400.0)) end)::integer, q."min_units") * q."price",
     q."id"
   limit 1;
   if not found then
     return null;
   end if;
-  v_units := greatest((case when v_rate."unit" = 'night' then greatest(1, round(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 86400.0))
-    else greatest(1, ceil(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 3600.0 / (case v_rate."unit" when 'hour' then 1 when 'week' then 168 when 'month' then 720 else 24 end))) end)::integer, v_rate."min_units");
+  v_units := greatest((case v_rate."unit"
+    when 'hour' then greatest(1, ceil(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 3600.0))
+    when 'night' then greatest(1, round(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 86400.0))
+    when 'week' then greatest(1, ceil(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 604800.0))
+    when 'month' then greatest(1, (extract(year from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))) * 12 + extract(month from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))))::integer + (case when (rental_price.starts_at at time zone 'UTC') + make_interval(months => (extract(year from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))) * 12 + extract(month from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))))::integer) < (rental_price.ends_at at time zone 'UTC') then 1 else 0 end))
+    else greatest(1, ceil(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 86400.0)) end)::integer, v_rate."min_units");
   return jsonb_build_object('rateId', v_rate."id", 'rateName', v_rate."name", 'unit', v_rate."unit", 'units', v_units,
     'unitPrice', v_rate."price"::text, 'amount', (v_units * v_rate."price")::text, 'currency', v_rate."currency",
     'includedUsage', (v_rate."included_usage" * v_units)::text, 'usageUnit', v_rate."usage_unit",
@@ -7332,8 +7412,12 @@ begin
   end if;
   if v_row."kind" = 'rental' then
     v_per := v_row."included_usage" / v_row."units";
-    v_units := greatest((case when v_row."unit" = 'night' then greatest(1, round(extract(epoch from (extend_rental.ends_at - v_row."starts_at")) / 86400.0))
-    else greatest(1, ceil(extract(epoch from (extend_rental.ends_at - v_row."starts_at")) / 3600.0 / (case v_row."unit" when 'hour' then 1 when 'week' then 168 when 'month' then 720 else 24 end))) end)::integer,
+    v_units := greatest((case v_row."unit"
+    when 'hour' then greatest(1, ceil(extract(epoch from (extend_rental.ends_at - v_row."starts_at")) / 3600.0))
+    when 'night' then greatest(1, round(extract(epoch from ((extend_rental.ends_at at time zone 'UTC') - (v_row."starts_at" at time zone 'UTC'))) / 86400.0))
+    when 'week' then greatest(1, ceil(extract(epoch from ((extend_rental.ends_at at time zone 'UTC') - (v_row."starts_at" at time zone 'UTC'))) / 604800.0))
+    when 'month' then greatest(1, (extract(year from age((extend_rental.ends_at at time zone 'UTC'), (v_row."starts_at" at time zone 'UTC'))) * 12 + extract(month from age((extend_rental.ends_at at time zone 'UTC'), (v_row."starts_at" at time zone 'UTC'))))::integer + (case when (v_row."starts_at" at time zone 'UTC') + make_interval(months => (extract(year from age((extend_rental.ends_at at time zone 'UTC'), (v_row."starts_at" at time zone 'UTC'))) * 12 + extract(month from age((extend_rental.ends_at at time zone 'UTC'), (v_row."starts_at" at time zone 'UTC'))))::integer) < (extend_rental.ends_at at time zone 'UTC') then 1 else 0 end))
+    else greatest(1, ceil(extract(epoch from ((extend_rental.ends_at at time zone 'UTC') - (v_row."starts_at" at time zone 'UTC'))) / 86400.0)) end)::integer,
       coalesce((select q."min_units" from "better_supabase"."rental_rates" q where q."id" = v_row."rate_id"), 1));
     update "better_supabase"."rental_lines" y set "quantity" = v_units, "amount" = v_units * y."unit_price"
       where y."rental_id" = v_row."id" and y."kind" = 'base' and y."transaction_id" is null;
@@ -7854,7 +7938,7 @@ grant execute on function "better_supabase"."get_rental"(uuid) to authenticated,
 -- Rentals and blocks, latest start first. filters is { status, kind, assetId,
 -- partyType, partyId (each a value or a list), from and to (the ones that
 -- hold the asset in that window, for a calendar), search, sort, direction,
--- facet, count, limit, after, offset, paged, total, totalCap } (ADR 0749).
+-- facet, count, limit, after, paged, total, totalCap } (ADR 0749).
 create or replace function "better_supabase"."list_rentals"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -7870,7 +7954,6 @@ declare
   v_from timestamptz;
   v_to timestamptz;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 1000);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -7894,8 +7977,8 @@ begin
     when invalid_datetime_format or datetime_field_overflow then
       raise exception 'from and to are timestamps' using errcode = '22023', hint = 'RENTAL_INVALID';
   end;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'RENTAL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'RENTAL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'kind', 'assetId') then
@@ -7981,7 +8064,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -8020,7 +8103,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -8059,7 +8142,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -8098,7 +8181,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -8137,7 +8220,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -8176,7 +8259,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -8285,6 +8368,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."rental_lines" as res
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."rental_rates"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."rentals"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block-data rentals
@@ -8302,7 +8392,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals
 -- @bsb-block rentals@1 managed
--- @bsb-hash sha256:ed68fad494b5ab39ef03cbcc05b448590f81cdc8f6544db5924bc67504f25816
+-- @bsb-hash sha256:ea7ad42cc4a190e3734dd7917a3a05b986171e5b45cce2c62f9743a43437685f
 -- Rentals of assets (vehicles, equipment, short-stay units) by the hour, day, night, week or month: rates with seasons, minimum stays and usage allowances, quotes and reservations held against overlap with a turnover buffer, maintenance blocks, check-out and check-in with meter and fuel readings, extras, and late, usage, fuel and damage charges posted on the ledger with the deposit applied.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8580,7 +8670,7 @@ grant execute on function "better_supabase"."list_rental_rates"(uuid, uuid, bool
 
 -- Prices renting an asset from starts_at to ends_at without checking the
 -- caller: the given rate, or else the active rate whose season holds the
--- start day: the asset's own before its kind's, a seasonal rate before one
+-- start day in the block's time zone: the asset's own before its kind's, a seasonal rate before one
 -- for the whole year, then the cheapest. Modules call it; it isn't granted
 -- to anyone.
 create or replace function "better_supabase"."rental_price"(tenant uuid, asset_id uuid, starts_at timestamptz, ends_at timestamptz, rate_id uuid default null)
@@ -8603,18 +8693,26 @@ begin
     and (q."asset_id" = rental_price.asset_id or (q."asset_id" is null and q."asset_kind" = v_kind))
     and (rental_price.rate_id is null or q."id" = rental_price.rate_id)
     and (rental_price.rate_id is not null or (
-      (q."season_from" is null or q."season_from" <= rental_price.starts_at::date)
-      and (q."season_to" is null or q."season_to" >= rental_price.starts_at::date)))
+      (q."season_from" is null or q."season_from" <= (rental_price.starts_at at time zone 'UTC')::date)
+      and (q."season_to" is null or q."season_to" >= (rental_price.starts_at at time zone 'UTC')::date)))
   order by (q."asset_id" is null), (q."season_from" is null and q."season_to" is null),
-    greatest((case when q."unit" = 'night' then greatest(1, round(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 86400.0))
-    else greatest(1, ceil(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 3600.0 / (case q."unit" when 'hour' then 1 when 'week' then 168 when 'month' then 720 else 24 end))) end)::integer, q."min_units") * q."price",
+    greatest((case q."unit"
+    when 'hour' then greatest(1, ceil(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 3600.0))
+    when 'night' then greatest(1, round(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 86400.0))
+    when 'week' then greatest(1, ceil(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 604800.0))
+    when 'month' then greatest(1, (extract(year from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))) * 12 + extract(month from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))))::integer + (case when (rental_price.starts_at at time zone 'UTC') + make_interval(months => (extract(year from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))) * 12 + extract(month from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))))::integer) < (rental_price.ends_at at time zone 'UTC') then 1 else 0 end))
+    else greatest(1, ceil(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 86400.0)) end)::integer, q."min_units") * q."price",
     q."id"
   limit 1;
   if not found then
     return null;
   end if;
-  v_units := greatest((case when v_rate."unit" = 'night' then greatest(1, round(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 86400.0))
-    else greatest(1, ceil(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 3600.0 / (case v_rate."unit" when 'hour' then 1 when 'week' then 168 when 'month' then 720 else 24 end))) end)::integer, v_rate."min_units");
+  v_units := greatest((case v_rate."unit"
+    when 'hour' then greatest(1, ceil(extract(epoch from (rental_price.ends_at - rental_price.starts_at)) / 3600.0))
+    when 'night' then greatest(1, round(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 86400.0))
+    when 'week' then greatest(1, ceil(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 604800.0))
+    when 'month' then greatest(1, (extract(year from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))) * 12 + extract(month from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))))::integer + (case when (rental_price.starts_at at time zone 'UTC') + make_interval(months => (extract(year from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))) * 12 + extract(month from age((rental_price.ends_at at time zone 'UTC'), (rental_price.starts_at at time zone 'UTC'))))::integer) < (rental_price.ends_at at time zone 'UTC') then 1 else 0 end))
+    else greatest(1, ceil(extract(epoch from ((rental_price.ends_at at time zone 'UTC') - (rental_price.starts_at at time zone 'UTC'))) / 86400.0)) end)::integer, v_rate."min_units");
   return jsonb_build_object('rateId', v_rate."id", 'rateName', v_rate."name", 'unit', v_rate."unit", 'units', v_units,
     'unitPrice', v_rate."price"::text, 'amount', (v_units * v_rate."price")::text, 'currency', v_rate."currency",
     'includedUsage', (v_rate."included_usage" * v_units)::text, 'usageUnit', v_rate."usage_unit",
@@ -8941,8 +9039,12 @@ begin
   end if;
   if v_row."kind" = 'rental' then
     v_per := v_row."included_usage" / v_row."units";
-    v_units := greatest((case when v_row."unit" = 'night' then greatest(1, round(extract(epoch from (extend_rental.ends_at - v_row."starts_at")) / 86400.0))
-    else greatest(1, ceil(extract(epoch from (extend_rental.ends_at - v_row."starts_at")) / 3600.0 / (case v_row."unit" when 'hour' then 1 when 'week' then 168 when 'month' then 720 else 24 end))) end)::integer,
+    v_units := greatest((case v_row."unit"
+    when 'hour' then greatest(1, ceil(extract(epoch from (extend_rental.ends_at - v_row."starts_at")) / 3600.0))
+    when 'night' then greatest(1, round(extract(epoch from ((extend_rental.ends_at at time zone 'UTC') - (v_row."starts_at" at time zone 'UTC'))) / 86400.0))
+    when 'week' then greatest(1, ceil(extract(epoch from ((extend_rental.ends_at at time zone 'UTC') - (v_row."starts_at" at time zone 'UTC'))) / 604800.0))
+    when 'month' then greatest(1, (extract(year from age((extend_rental.ends_at at time zone 'UTC'), (v_row."starts_at" at time zone 'UTC'))) * 12 + extract(month from age((extend_rental.ends_at at time zone 'UTC'), (v_row."starts_at" at time zone 'UTC'))))::integer + (case when (v_row."starts_at" at time zone 'UTC') + make_interval(months => (extract(year from age((extend_rental.ends_at at time zone 'UTC'), (v_row."starts_at" at time zone 'UTC'))) * 12 + extract(month from age((extend_rental.ends_at at time zone 'UTC'), (v_row."starts_at" at time zone 'UTC'))))::integer) < (extend_rental.ends_at at time zone 'UTC') then 1 else 0 end))
+    else greatest(1, ceil(extract(epoch from ((extend_rental.ends_at at time zone 'UTC') - (v_row."starts_at" at time zone 'UTC'))) / 86400.0)) end)::integer,
       coalesce((select q."min_units" from "better_supabase"."rental_rates" q where q."id" = v_row."rate_id"), 1));
     update "better_supabase"."rental_lines" y set "quantity" = v_units, "amount" = v_units * y."unit_price"
       where y."rental_id" = v_row."id" and y."kind" = 'base' and y."transaction_id" is null;
@@ -9463,7 +9565,7 @@ grant execute on function "better_supabase"."get_rental"(uuid) to authenticated,
 -- Rentals and blocks, latest start first. filters is { status, kind, assetId,
 -- partyType, partyId (each a value or a list), from and to (the ones that
 -- hold the asset in that window, for a calendar), search, sort, direction,
--- facet, count, limit, after, offset, paged, total, totalCap } (ADR 0749).
+-- facet, count, limit, after, paged, total, totalCap } (ADR 0749).
 create or replace function "better_supabase"."list_rentals"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -9479,7 +9581,6 @@ declare
   v_from timestamptz;
   v_to timestamptz;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 100), 1), 1000);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -9503,8 +9604,8 @@ begin
     when invalid_datetime_format or datetime_field_overflow then
       raise exception 'from and to are timestamps' using errcode = '22023', hint = 'RENTAL_INVALID';
   end;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'RENTAL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'RENTAL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'kind', 'assetId') then
@@ -9590,7 +9691,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -9629,7 +9730,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -9668,7 +9769,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."starts_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'startsAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -9707,7 +9808,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."starts_at" <= (v_after ->> 0)::timestamptz and ((x."starts_at" < (v_after ->> 0)::timestamptz) or (x."starts_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."starts_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -9746,7 +9847,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -9785,7 +9886,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -9893,6 +9994,13 @@ create policy bsb_tenant_scope_update on "better_supabase"."rental_lines" as res
 create policy bsb_tenant_scope_delete on "better_supabase"."rental_lines" as restrictive
   for delete to public
   using ("org_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."rental_rates"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."rentals"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_189_rentals.sql
 -- better-supabase module: rentals

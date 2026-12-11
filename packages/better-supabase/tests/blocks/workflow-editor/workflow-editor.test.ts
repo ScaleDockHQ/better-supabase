@@ -1044,14 +1044,21 @@ describe("createWorkflowEditor", () => {
         await builder.triggers.webhook(new Request("https://a.test/wfh_x"))
       ).headers.get("allow"),
     ).toBe("POST");
-    expect((await post("https://a.test/hooks")).status).toBe(404);
+    const anonymous = await post("https://a.test/hooks");
+    expect(anonymous.status).toBe(401);
+    expect(anonymous.headers.get("content-type")).toBe(
+      "application/problem+json",
+    );
+    expect(anonymous.headers.get("www-authenticate")).toBe(
+      'Bearer realm="workflows"',
+    );
     expect(
       (
         await post("https://a.test/hooks", {
           headers: { authorization: "Bearer " },
         })
       ).status,
-    ).toBe(404);
+    ).toBe(401);
     const text = await post("https://a.test/hooks/wfh_x", { body: "plain" });
     expect(text.status).toBe(202);
     expect(starts[0]?.input).toEqual({ body: "plain" });
@@ -1071,13 +1078,12 @@ describe("createWorkflowEditor", () => {
       },
     });
 
-    expect(
-      (
-        await failing.triggers.webhook(
-          new Request("https://a.test/wfh_x", { method: "POST" }),
-        )
-      ).status,
-    ).toBe(500);
+    const down = await failing.triggers.webhook(
+      new Request("https://a.test/wfh_x", { method: "POST" }),
+    );
+
+    expect(down.status).toBe(500);
+    expect(await down.text()).not.toContain("down");
 
     const { transport: unpublished } = fake({
       workflow_webhook_target: () => ({ trigger: TRIGGER }),

@@ -26,6 +26,7 @@ import {
   subjectsOption,
 } from "../subjects.ts";
 import { storefrontOption } from "./catalog-functions.ts";
+import { keysetBefore } from "./keyset.ts";
 import { OPERATIONS } from "./permissions-model.ts";
 import { reviewPageFunctions } from "./reviews-pages.ts";
 
@@ -453,7 +454,7 @@ function build(ctx: BlockSqlContext): string {
   unique (${r("tenant")}, ${r("subjectType")}, ${r("subjectId")}, ${r("author")})
 );
 create index if not exists ${sqlIdent(`${name}_subject_idx`)} on ${reviews} (${r("tenant")}, ${r("subjectType")}, ${r("subjectId")}, ${r("status")}, ${r("createdAt")} desc);
-create index if not exists ${sqlIdent(`${name}_queue_idx`)} on ${reviews} (${r("tenant")}, ${r("status")}, ${r("createdAt")} desc);
+create index if not exists ${sqlIdent(`${name}_queue_idx`)} on ${reviews} (${r("tenant")}, ${r("status")}, ${r("createdAt")} desc, ${r("id")} desc);
 create index if not exists ${sqlIdent(`${name}_author_idx`)} on ${reviews} (${r("author")});${
         ctx.owns("reviews")
           ? ""
@@ -762,8 +763,10 @@ grant execute on function ${fn("reply_to_review")}(uuid, text) to authenticated,
 
 -- A subject's published reviews, newest first, for anyone who can read the
 -- subject (anonymous visitors for a public storefront's products). Author
--- ids stay hidden; mine marks the caller's own review.
-create or replace function ${fn("list_reviews")}(tenant ${idType}, subject_type text, subject_id text, page_size integer default 20, before timestamptz default null, rating integer default null, verified boolean default null)
+-- ids stay hidden; mine marks the caller's own review. before and before_id
+-- (the last review's publishedAt and id) page back.
+drop function if exists ${fn("list_reviews")}(${idType}, text, text, integer, timestamptz, integer, boolean);
+create or replace function ${fn("list_reviews")}(tenant ${idType}, subject_type text, subject_id text, page_size integer default 20, before timestamptz default null, before_id uuid default null, rating integer default null, verified boolean default null)
 returns jsonb
 language plpgsql
 stable
@@ -783,7 +786,7 @@ begin
     from ${reviews} x
     where x.${r("tenant")} = list_reviews.tenant and x.${r("subjectType")} = list_reviews.subject_type
       and x.${r("subjectId")} = list_reviews.subject_id and x.${r("status")} = 'published'
-      and (list_reviews.before is null or x.${r("publishedAt")} < list_reviews.before)
+      and ${keysetBefore(`x.${r("publishedAt")}`, `x.${r("id")}`, "list_reviews.before", "list_reviews.before_id")}
       and (list_reviews.rating is null or x.${r("rating")} = list_reviews.rating)
       and (list_reviews.verified is null or x.${r("verified")} = list_reviews.verified)
     order by x.${r("publishedAt")} desc, x.${r("id")} desc
@@ -792,8 +795,8 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function ${fn("list_reviews")}(${idType}, text, text, integer, timestamptz, integer, boolean) from public;
-grant execute on function ${fn("list_reviews")}(${idType}, text, text, integer, timestamptz, integer, boolean) to anon, authenticated, service_role;
+revoke execute on function ${fn("list_reviews")}(${idType}, text, text, integer, timestamptz, uuid, integer, boolean) from public;
+grant execute on function ${fn("list_reviews")}(${idType}, text, text, integer, timestamptz, uuid, integer, boolean) to anon, authenticated, service_role;
 
 ${reviewPageFunctions({ ctx, reviews, r, has, json, full, notFound, forbidden, readable })}
 -- The caller's own review of a subject in any status, or null.
@@ -814,9 +817,11 @@ grant execute on function ${fn("my_review")}(${idType}, text, text) to authentic
 
 -- Reviews for moderators, newest first: pending by default. statuses is a list
 -- of statuses and matches a review in any of them (ADR 1077); an empty list
--- leaves the status off, and it combines with status by and.
+-- leaves the status off, and it combines with status by and. before and
+-- before_id (the last review's createdAt and id) page back.
 drop function if exists ${fn("review_queue")}(${idType}, text, integer, timestamptz, text, text);
-create or replace function ${fn("review_queue")}(tenant ${idType}, status text default 'pending', page_size integer default 50, before timestamptz default null, subject_type text default null, subject_id text default null, statuses text[] default null)
+drop function if exists ${fn("review_queue")}(${idType}, text, integer, timestamptz, text, text, text[]);
+create or replace function ${fn("review_queue")}(tenant ${idType}, status text default 'pending', page_size integer default 50, before timestamptz default null, before_id uuid default null, subject_type text default null, subject_id text default null, statuses text[] default null)
 returns jsonb
 language plpgsql
 stable
@@ -839,15 +844,15 @@ begin
       and (coalesce(cardinality(review_queue.statuses), 0) = 0 or x.${r("status")} in (select ${ctx.cast("reviews", "status", "s", "null")} from unnest(review_queue.statuses) s))
       and (review_queue.subject_type is null or x.${r("subjectType")} = review_queue.subject_type)
       and (review_queue.subject_id is null or x.${r("subjectId")} = review_queue.subject_id)
-      and (review_queue.before is null or x.${r("createdAt")} < review_queue.before)
+      and ${keysetBefore(`x.${r("createdAt")}`, `x.${r("id")}`, "review_queue.before", "review_queue.before_id")}
     order by x.${r("createdAt")} desc, x.${r("id")} desc
     limit ${pageSize("review_queue.page_size", 50, 200)}
   ) q;
   return v_rows;
 end;
 $$;
-revoke execute on function ${fn("review_queue")}(${idType}, text, integer, timestamptz, text, text, text[]) from public, anon;
-grant execute on function ${fn("review_queue")}(${idType}, text, integer, timestamptz, text, text, text[]) to authenticated, service_role;
+revoke execute on function ${fn("review_queue")}(${idType}, text, integer, timestamptz, uuid, text, text, text[]) from public, anon;
+grant execute on function ${fn("review_queue")}(${idType}, text, integer, timestamptz, uuid, text, text, text[]) to authenticated, service_role;
 
 -- The rating aggregate of up to 200 subjects of one type, as
 -- { subjectId: { count, average, histogram } }, for the subjects the caller
@@ -903,6 +908,7 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
         "text",
         "integer",
         "timestamptz",
+        "uuid",
         "integer",
         "boolean",
       ],

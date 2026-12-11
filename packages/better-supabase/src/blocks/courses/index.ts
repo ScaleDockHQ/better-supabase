@@ -96,6 +96,7 @@ export {
   type XapiResult,
   type XapiStatement,
   type XapiStatementInput,
+  type XapiTimestamp,
   type XapiVerbName,
 } from "./xapi.ts";
 

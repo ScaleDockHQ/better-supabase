@@ -159,7 +159,7 @@ With the [tasks](/docs/blocks/tasks) block and its projects table installed,
 const costs = await db.billableTime.projectCosts(projectId).orThrow();
 
 costs.totals; // [{ currency, timeCost, billed, expenses, income, margin }]
-costs.budgetUsed; // { hours: 0.5, amount: 0.68 }
+costs.budgetUsed; // { hoursBps: 5000, amountBps: 6800 }
 ```
 
 It counts the finished time on the project (when your app registers
@@ -172,7 +172,8 @@ such as expense claims and purchase bills booked to it. Time billed on an
 invoice whose income is already booked to the project's dimension is left out
 of `billed`, so that revenue counts once. The margin is `billed` and `income` less `timeCost` and `expenses`, per currency.
 `budgetUsed` compares the hours to the project's `budgetHours`, and the time
-cost and expenses in the budget's currency to its `budget`.
+cost and expenses in the budget's currency to its `budget`, in basis points
+(10000 is the whole budget).
 
 ## Section
 

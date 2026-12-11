@@ -33,7 +33,8 @@ interface AuditLedgerAccount {
 /** One keyset page of the chart. */
 interface AuditLedgerPage {
   readonly items: readonly AuditLedgerAccount[];
-  readonly nextCursor: readonly string[] | null;
+  /** Opaque: goes back as `after` for the next page. */
+  readonly nextCursor: string | null;
 }
 
 /**
@@ -43,7 +44,7 @@ interface AuditLedgerPage {
 export interface AuditLedgerSource {
   accountPage(input: {
     organizationId: string;
-    after?: readonly string[];
+    after?: string;
     limit?: number;
   }): Outcome<AuditLedgerPage>;
   journalListing(input: {
@@ -149,7 +150,7 @@ async function readAccounts(
   organizationId: string,
 ): Promise<readonly AuditLedgerAccount[]> {
   const accounts: AuditLedgerAccount[] = [];
-  let after: readonly string[] | null = null;
+  let after: string | null = null;
 
   do {
     const page: AuditLedgerPage = await read(

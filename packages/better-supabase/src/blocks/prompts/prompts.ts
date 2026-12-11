@@ -13,22 +13,24 @@ import type {
 } from "../../core/entity-list.ts";
 import type { ErrorMapper } from "../../core/errors.ts";
 import type { Logger } from "../../core/logger.ts";
-import type { AiAccess } from "../ai-access.ts";
+import type { AiAccessOption } from "../ai-access.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
 
 import { pageRowsOf } from "../../core/block-helpers.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
+import { pageCursorKeys } from "../../core/cursor.ts";
 import {
   entityList,
   foundOrNotFound,
   optionalTenant,
 } from "../../core/entity-list.ts";
 import { AsyncResult } from "../../core/result.ts";
-import { accessDenied } from "../ai-access.ts";
+import { accessDenied, accessOf } from "../ai-access.ts";
 import {
   applyTemporal,
   blockCall,
   instantOf,
+  isRecord,
   optionalText,
   recordOf,
   textOf,
@@ -48,6 +50,22 @@ export interface PromptSummary {
   readonly updatedAt: Temporal.Instant | undefined;
 }
 
+/**
+ * The model and sampling settings a prompt version was written and evaluated
+ * for. A version's output depends on them as much as on the template, so they
+ * are saved with it and never change.
+ */
+export interface PromptConfig {
+  /** The model id, such as `openai/gpt-5`. */
+  readonly model?: string;
+  readonly temperature?: number;
+  readonly topP?: number;
+  readonly maxOutputTokens?: number;
+  readonly seed?: number;
+  /** Any other provider setting, as plain JSON. */
+  readonly [setting: string]: unknown;
+}
+
 /** One saved, immutable version of a named prompt template. */
 export interface PromptVersion {
   readonly id: string;
@@ -58,6 +76,8 @@ export interface PromptVersion {
   readonly template: string;
   /** The variable names the template expects. */
   readonly variables: readonly string[];
+  /** The model and sampling settings saved with the version; `{}` when none. */
+  readonly config: PromptConfig;
   readonly createdAt: Temporal.Instant | undefined;
   /** The labels pointing at this version; set by `versions` only. */
   readonly labels: readonly string[];
@@ -76,6 +96,13 @@ export interface PromptSaveOptions {
   readonly variables?: readonly string[];
   /** A label (such as `production`) to move to the new version. */
   readonly label?: string;
+  /** The model and sampling settings this version is written for. */
+  readonly config?: PromptConfig;
+  /**
+   * The user the call acts for. It goes on the `prompt_label.changed` event and
+   * the audit entry when `label` moves.
+   */
+  readonly actorId?: string;
 }
 
 export interface PromptOptions extends BlockTemporalOptions {
@@ -86,11 +113,13 @@ export interface PromptOptions extends BlockTemporalOptions {
   /** Calls as the service role: templates can hold instructions and secrets. */
   readonly transport: BlockTransport;
   /**
-   * The caller these calls act for. When set, every method fails with
+   * The caller these calls act for, or `"trusted"` for server code that serves
+   * no user. Required: without it every method fails with `forbidden`
+   * (`AI_ACCESS_REQUIRED`). With an `AiAccess`, every method fails with
    * `forbidden` unless the caller has an organization and the permission, and a
    * call must name that organization in `organizationId`.
    */
-  readonly access?: AiAccess;
+  readonly access?: AiAccessOption;
   /**
    * The module schema, or its API schema: `defineBlocks` passes it from
    * `blocks.generated.ts`. Default `better_supabase`.
@@ -130,7 +159,8 @@ export interface Prompts {
   list(options?: {
     readonly organizationId?: string;
     readonly limit?: number;
-    readonly after?: readonly string[];
+    /** The previous page's opaque `nextCursor`. */
+    readonly after?: string;
   }): AsyncResult<ListPage<PromptSummary>>;
   /**
    * One keyset page of the prompt names of an organization (the system's
@@ -160,10 +190,15 @@ export interface Prompts {
       readonly organizationId?: string;
     },
   ): AsyncResult<Prompt>;
-  /** Points `label` at an existing version, to promote or roll back. */
+  /**
+   * Points `label` at an existing version, to promote or roll back. A move
+   * records `prompt_label.changed` with the previous version and `actorId`.
+   */
   setLabel(
     input: { name: string; label: string; version: number } & {
       readonly organizationId?: string;
+      /** The user the call acts for, recorded on the event and audit entry. */
+      readonly actorId?: string;
     },
   ): AsyncResult<PromptVersion>;
   /** Every version of `name`, newest first, with its labels. */
@@ -247,6 +282,10 @@ function versionOf(value: unknown): PromptVersion {
       ? list.filter((item): item is string => typeof item === "string")
       : [];
 
+  const raw = row["config"];
+
+  const config: PromptConfig = isRecord(raw) ? raw : {};
+
   return {
     id: textOf(row["id"]),
     organizationId: optionalText(row["tenant_id"]),
@@ -254,6 +293,7 @@ function versionOf(value: unknown): PromptVersion {
     version: Number(row["version"]),
     template: textOf(row["template"]),
     variables: names(variables),
+    config,
     createdAt:
       row["created_at"] === null || row["created_at"] === undefined
         ? undefined
@@ -289,6 +329,8 @@ export function createPrompts(options: PromptOptions): Prompts {
           tenant: saveOptions.organizationId,
           variables: saveOptions.variables ?? placeholders(template),
           label: saveOptions.label,
+          config: saveOptions.config,
+          actor: saveOptions.actorId,
         },
         versionOf,
       ),
@@ -321,24 +363,35 @@ export function createPrompts(options: PromptOptions): Prompts {
       client
         .get(input)
         .andThen((prompt) => foundOrNotFound("prompt", prompt, input.name)),
-    list: (listOptions = {}) =>
-      call(
-        "list_prompts",
-        {
-          tenant: listOptions.organizationId,
-          after: listOptions.after?.[0],
-          max_rows: listOptions.limit,
-        },
-        (value) => {
-          const page = pageRowsOf(value, "list_prompts");
+    list: (listOptions = {}) => {
+      const after = pageCursorKeys(listOptions.after);
 
-          return { ...page, items: page.items.map(summaryOf) };
-        },
-      ),
+      return after.ok
+        ? call(
+            "list_prompts",
+            {
+              tenant: listOptions.organizationId,
+              after: after.data?.[0],
+              max_rows: listOptions.limit,
+            },
+            (value) => {
+              const page = pageRowsOf(value, "list_prompts");
+
+              return { ...page, items: page.items.map(summaryOf) };
+            },
+          )
+        : AsyncResult.err(after.error);
+    },
     setLabel: ({ name, label, version, ...labelOptions }) =>
       call(
         "set_prompt_label",
-        { name, label, version, tenant: labelOptions.organizationId },
+        {
+          name,
+          label,
+          version,
+          tenant: labelOptions.organizationId,
+          actor: labelOptions.actorId,
+        },
         versionOf,
       ),
     versions: ({ name, ...listOptions }) =>
@@ -349,7 +402,7 @@ export function createPrompts(options: PromptOptions): Prompts {
       ),
   };
 
-  const access = options.access;
+  const access = accessOf(options.access);
 
   const scoped: Prompts = {
     create: (input) => {
@@ -399,8 +452,9 @@ export function createPrompts(options: PromptOptions): Prompts {
     },
   };
 
-  return withBlockHooks(access === undefined ? client : scoped, options.hooks, {
-    block: "prompts",
-    ...(options.logger ? { logger: options.logger } : {}),
-  });
+  return withBlockHooks(
+    options.access === "trusted" ? client : scoped,
+    options.hooks,
+    { block: "prompts", ...(options.logger ? { logger: options.logger } : {}) },
+  );
 }

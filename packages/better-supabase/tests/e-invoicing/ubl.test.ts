@@ -63,6 +63,7 @@ const invoice = (overrides: Partial<UblSource> = {}): UblSource => ({
   currency: "EUR",
   termsDays: 30,
   pricesIncludeTax: false,
+  buyerReference: "Dept 42",
   note: "Thanks <3",
   lines: [
     line("Consulting", 2, 10_000, 2100, 1000),
@@ -99,7 +100,7 @@ describe("toUbl", () => {
     );
     expect(tags(document.xml, "cbc:InvoiceTypeCode")).toEqual(["380"]);
     expect(tags(document.xml, "cbc:DueDate")).toEqual(["2026-10-31"]);
-    expect(tags(document.xml, "cbc:BuyerReference")).toEqual(["INV-0001"]);
+    expect(tags(document.xml, "cbc:BuyerReference")).toEqual(["Dept 42"]);
     expect(tags(document.xml, "cbc:Note")).toEqual([
       "Thanks &lt;3",
       "Payment within 30 days",

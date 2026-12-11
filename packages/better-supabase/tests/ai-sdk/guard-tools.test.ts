@@ -83,7 +83,7 @@ describe("guardTools", () => {
     const out = await run(tools, "fetch", { url: "https://ok.test" });
 
     expect(out).toBe("page [x] of https://ok.test");
-    expect(checks.map((c) => c.stage)).toEqual(["input", "output"]);
+    expect(checks.map((c) => c.stage)).toEqual(["tool_input", "tool_output"]);
     expect(checks.map((c) => c.toolDepth)).toEqual([1, 1]);
   });
 

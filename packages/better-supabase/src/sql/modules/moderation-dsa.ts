@@ -1,6 +1,12 @@
 import type { BlockSqlContext } from "../context.ts";
 
+import {
+  DSA_STATEMENT_CATEGORIES,
+  DSA_STATEMENT_SOURCES,
+  DSA_TERRITORY_PATTERN,
+} from "../../blocks/moderation/dsa.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { bsbConstraintName } from "../policy-names.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { recordGuard } from "../record-guard.ts";
 import { fail, lockTable, pageSize, SERVICE_CALLER } from "../shared.ts";
@@ -25,6 +31,73 @@ const DSA_RESTRICTIONS = [
 const restrictionList = DSA_RESTRICTIONS.map((value) => sqlString(value)).join(
   ", ",
 );
+
+const categoryList = DSA_STATEMENT_CATEGORIES.map((value) =>
+  sqlString(value),
+).join(", ");
+
+const sourceList = DSA_STATEMENT_SOURCES.map((value) => sqlString(value)).join(
+  ", ",
+);
+
+/** The restrictions that end for good, so a statement gives them no end. */
+const PERMANENT_RESTRICTIONS = [
+  "removal",
+  "service_termination",
+  "account_termination",
+] as const;
+
+/**
+ * The statement columns DSA Article 17(3) and the Transparency Database need
+ * beyond the first release: the category, the source, the notice it followed,
+ * the territorial scope and the end of a temporary restriction. All are
+ * nullable, so statements issued before them stay valid; `issue_statement` sets
+ * every one it can.
+ */
+function statementColumnDefinitions(ctx: BlockSqlContext): readonly string[] {
+  const s = (column: string): string => ctx.col("statements", column);
+  const territories = `'^(EU|[A-Z]{2})(,(EU|[A-Z]{2}))*$'`;
+
+  // Named as the render names an inline check, so the upgrade adds the same.
+  const check = (column: string): string =>
+    `constraint ${sqlIdent(bsbConstraintName(`${ctx.tableName("statements").name}_${ctx.colName("statements", column)}_check`))} check`;
+
+  return [
+    `${s("category")} text ${check("category")} (${s("category")} is null or ${s("category")} in (${categoryList}))`,
+    `${s("source")} text ${check("source")} (${s("source")} is null or ${s("source")} in (${sourceList}))`,
+    `${s("notice")} uuid references ${ctx.table("notices")} (${ctx.col("notices", "id")}) on delete set null`,
+    `${s("territorialScope")} text[] ${check("territorialScope")} (${s("territorialScope")} is null or (cardinality(${s("territorialScope")}) between 1 and 40 and array_to_string(${s("territorialScope")}, ',') ~ ${territories}))`,
+    `${s("endsAt")} timestamptz`,
+  ];
+}
+
+const statementColumns = (ctx: BlockSqlContext): string =>
+  statementColumnDefinitions(ctx)
+    .map((definition) => `${definition},`)
+    .join("\n  ");
+
+/**
+ * Upgrade SQL from version 3: the new statement columns, and `good_faith` on
+ * notices, true for every stored notice.
+ */
+export function moderationDsaUpgrade(ctx: BlockSqlContext): string {
+  if (!ctx.manages || !ctx.owns("statements") || !ctx.owns("notices")) {
+    return "";
+  }
+
+  const statements = ctx.table("statements");
+  const notices = ctx.table("notices");
+  const goodFaith = ctx.col("notices", "goodFaith");
+
+  return `alter table ${notices} add column if not exists ${goodFaith} boolean not null default true;
+alter table ${notices} alter column ${goodFaith} drop default;
+${statementColumnDefinitions(ctx)
+  .map(
+    (definition) =>
+      `alter table ${statements} add column if not exists ${definition};`,
+  )
+  .join("\n")}`;
+}
 
 /**
  * Answers `missing` to a caller who can't read a moderation record of
@@ -75,27 +148,7 @@ export function moderationDsaTables(ctx: BlockSqlContext): string {
   const name = (logical: string, suffix: string): string =>
     sqlIdent(`${ctx.tableName(logical).name}_${suffix}`);
 
-  return `-- Statements of reasons (DSA Article 17): what was restricted, the facts, the
--- legal or contractual ground, automated means and the ways to appeal.
-create table if not exists ${statements} (
-  ${s("id")} uuid primary key default gen_random_uuid(),
-  ${s("tenant")} ${ctx.idType} not null,
-  ${s("item")} uuid not null references ${items} (${i("id")}) on delete cascade,
-  ${s("restriction")} text not null check (${s("restriction")} in (${restrictionList})),
-  ${s("facts")} text not null check (length(${s("facts")}) between 1 and 5000),
-  ${s("legalGround")} text check (${s("legalGround")} is null or length(${s("legalGround")}) <= 2000),
-  ${s("termsGround")} text check (${s("termsGround")} is null or length(${s("termsGround")}) <= 2000),
-  ${s("automatedDetection")} boolean not null default false,
-  ${s("automatedDecision")} boolean not null default false,
-  ${s("redress")} text[] not null default array['internal_complaint', 'out_of_court', 'judicial'],
-  ${s("issuedBy")} uuid,
-  ${s("createdAt")} timestamptz not null default now(),
-  check (${s("legalGround")} is not null or ${s("termsGround")} is not null)
-);
-create index if not exists ${name("statements", "item_idx")} on ${statements} (${s("item")}, ${s("createdAt")} desc);
-create index if not exists ${name("statements", "tenant_idx")} on ${statements} (${s("tenant")}, ${s("createdAt")} desc, ${s("id")} desc);
-
--- Notices of illegal content (DSA Article 16).
+  return `-- Notices of illegal content (DSA Article 16).
 create table if not exists ${notices} (
   ${n("id")} uuid primary key default gen_random_uuid(),
   ${n("tenant")} ${ctx.idType} not null,
@@ -107,6 +160,7 @@ create table if not exists ${notices} (
   ${n("notifierName")} text check (${n("notifierName")} is null or length(${n("notifierName")}) <= 200),
   ${n("notifierEmail")} text check (${n("notifierEmail")} is null or length(${n("notifierEmail")}) <= 320),
   ${n("notifier")} uuid references auth.users (id) on delete set null,
+  ${n("goodFaith")} boolean not null,
   ${n("trusted")} boolean not null default false,
   ${n("status")} text not null default 'received' check (${n("status")} in ('received', 'actioned', 'rejected')),
   ${n("outcome")} text check (${n("outcome")} is null or length(${n("outcome")}) <= 2000),
@@ -117,6 +171,30 @@ create table if not exists ${notices} (
 create index if not exists ${name("notices", "queue_idx")} on ${notices} (${n("tenant")}, ${n("trusted")} desc, ${n("createdAt")}) where ${n("status")} = 'received';
 create index if not exists ${name("notices", "notifier_idx")} on ${notices} (${n("notifier")});
 create index if not exists ${name("notices", "item_idx")} on ${notices} (${n("item")});
+
+-- Statements of reasons (DSA Article 17): what was restricted, where and until
+-- when, the facts, the legal or contractual ground, what it followed, its
+-- Transparency Database category, automated means and the ways to appeal.
+-- Statements issued before these columns existed keep null in them.
+create table if not exists ${statements} (
+  ${s("id")} uuid primary key default gen_random_uuid(),
+  ${s("tenant")} ${ctx.idType} not null,
+  ${s("item")} uuid not null references ${items} (${i("id")}) on delete cascade,
+  ${s("restriction")} text not null check (${s("restriction")} in (${restrictionList})),
+  ${s("facts")} text not null check (length(${s("facts")}) between 1 and 5000),
+  ${s("legalGround")} text check (${s("legalGround")} is null or length(${s("legalGround")}) <= 2000),
+  ${s("termsGround")} text check (${s("termsGround")} is null or length(${s("termsGround")}) <= 2000),
+  ${s("automatedDetection")} boolean not null default false,
+  ${s("automatedDecision")} boolean not null default false,
+  ${s("redress")} text[] not null default array['internal_complaint', 'out_of_court', 'judicial'],
+  ${statementColumns(ctx)}
+  ${s("issuedBy")} uuid,
+  ${s("createdAt")} timestamptz not null default now(),
+  check (${s("legalGround")} is not null or ${s("termsGround")} is not null)
+);
+create index if not exists ${name("statements", "item_idx")} on ${statements} (${s("item")}, ${s("createdAt")} desc);
+create index if not exists ${name("statements", "tenant_idx")} on ${statements} (${s("tenant")}, ${s("createdAt")} desc, ${s("id")} desc);
+create index if not exists ${name("statements", "notice_idx")} on ${statements} (${s("notice")});
 
 -- Trusted flaggers (DSA Article 22): notices from them are marked and come
 -- first in the queue.
@@ -223,10 +301,10 @@ export function moderationDsaFunctions(ctx: BlockSqlContext): string {
     fail(code, message, "P0002");
 
   const statementJson = (row: string): string =>
-    `jsonb_build_object('id', ${row}.${s("id")}, 'organizationId', ${row}.${s("tenant")}, 'itemId', ${row}.${s("item")}, 'restriction', ${row}.${s("restriction")}, 'facts', ${row}.${s("facts")}, 'legalGround', ${row}.${s("legalGround")}, 'termsGround', ${row}.${s("termsGround")}, 'automatedDetection', ${row}.${s("automatedDetection")}, 'automatedDecision', ${row}.${s("automatedDecision")}, 'redress', to_jsonb(${row}.${s("redress")}), 'issuedBy', ${row}.${s("issuedBy")}, 'createdAt', ${row}.${s("createdAt")})`;
+    `jsonb_build_object('id', ${row}.${s("id")}, 'organizationId', ${row}.${s("tenant")}, 'itemId', ${row}.${s("item")}, 'restriction', ${row}.${s("restriction")}, 'facts', ${row}.${s("facts")}, 'legalGround', ${row}.${s("legalGround")}, 'termsGround', ${row}.${s("termsGround")}, 'automatedDetection', ${row}.${s("automatedDetection")}, 'automatedDecision', ${row}.${s("automatedDecision")}, 'redress', to_jsonb(${row}.${s("redress")}), 'category', ${row}.${s("category")}, 'source', ${row}.${s("source")}, 'noticeId', ${row}.${s("notice")}, 'territorialScope', to_jsonb(${row}.${s("territorialScope")}), 'endsAt', ${row}.${s("endsAt")}, 'issuedBy', ${row}.${s("issuedBy")}, 'createdAt', ${row}.${s("createdAt")})`;
 
   const noticeJson = (row: string): string =>
-    `jsonb_build_object('id', ${row}.${n("id")}, 'organizationId', ${row}.${n("tenant")}, 'itemId', ${row}.${n("item")}, 'subjectType', ${row}.${n("subjectType")}, 'subjectId', ${row}.${n("subjectId")}, 'explanation', ${row}.${n("explanation")}, 'url', ${row}.${n("url")}, 'notifierName', ${row}.${n("notifierName")}, 'notifierEmail', ${row}.${n("notifierEmail")}, 'notifierId', ${row}.${n("notifier")}, 'trusted', ${row}.${n("trusted")}, 'status', ${row}.${n("status")}, 'outcome', ${row}.${n("outcome")}, 'decidedBy', ${row}.${n("decidedBy")}, 'decidedAt', ${row}.${n("decidedAt")}, 'createdAt', ${row}.${n("createdAt")})`;
+    `jsonb_build_object('id', ${row}.${n("id")}, 'organizationId', ${row}.${n("tenant")}, 'itemId', ${row}.${n("item")}, 'subjectType', ${row}.${n("subjectType")}, 'subjectId', ${row}.${n("subjectId")}, 'explanation', ${row}.${n("explanation")}, 'url', ${row}.${n("url")}, 'notifierName', ${row}.${n("notifierName")}, 'notifierEmail', ${row}.${n("notifierEmail")}, 'notifierId', ${row}.${n("notifier")}, 'goodFaith', ${row}.${n("goodFaith")}, 'trusted', ${row}.${n("trusted")}, 'status', ${row}.${n("status")}, 'outcome', ${row}.${n("outcome")}, 'decidedBy', ${row}.${n("decidedBy")}, 'decidedAt', ${row}.${n("decidedAt")}, 'createdAt', ${row}.${n("createdAt")})`;
 
   const flaggerJson = (row: string): string =>
     `jsonb_build_object('id', ${row}.${f("id")}, 'organizationId', ${row}.${f("tenant")}, 'userId', ${row}.${f("user")}, 'name', ${row}.${f("name")}, 'awardedBy', ${row}.${f("awardedBy")}, 'revokedAt', ${row}.${f("revokedAt")}, 'createdAt', ${row}.${f("createdAt")})`;
@@ -234,14 +312,21 @@ export function moderationDsaFunctions(ctx: BlockSqlContext): string {
   const appealJson = (row: string): string =>
     `jsonb_build_object('id', ${row}.${p("id")}, 'organizationId', ${row}.${p("tenant")}, 'statementId', ${row}.${p("statement")}, 'noticeId', ${row}.${p("notice")}, 'appellantId', ${row}.${p("appellant")}, 'reasons', ${row}.${p("reasons")}, 'status', ${row}.${p("status")}, 'outcome', ${row}.${p("outcome")}, 'decidedBy', ${row}.${p("decidedBy")}, 'decidedAt', ${row}.${p("decidedAt")}, 'createdAt', ${row}.${p("createdAt")})`;
 
+  // The median of an interval in hours, two decimals, for the report.
+  const medianHours = (interval: string): string =>
+    `round((percentile_cont(0.5) within group (order by extract(epoch from ${interval})) / 3600)::numeric, 2)`;
+
   const grantFn = (name: string, args: string): string =>
     `revoke execute on function ${fn(name)}(${args}) from public, anon;
 grant execute on function ${fn(name)}(${args}) to authenticated, service_role;`;
 
   return `-- Takes a notice of illegal content (DSA Article 16) for a subject. The
 -- notice is marked trusted when the caller is an active trusted flagger, and
--- the subject gets a moderation item when it has none.
-create or replace function ${fn("submit_notice")}(tenant ${idType}, subject_type text, subject_id text, explanation text, url text default null, notifier_name text default null, notifier_email text default null)
+-- the subject gets a moderation item when it has none. The notifier confirms
+-- their bona fide belief that the notice is accurate and complete (Article
+-- 16(2)(d)); a notice without good_faith true is refused.
+drop function if exists ${fn("submit_notice")}(${idType}, text, text, text, text, text, text);
+create or replace function ${fn("submit_notice")}(tenant ${idType}, subject_type text, subject_id text, explanation text, url text default null, notifier_name text default null, notifier_email text default null, good_faith boolean default null)
 returns jsonb
 language plpgsql
 security definer
@@ -267,6 +352,9 @@ begin
   if submit_notice.explanation is null or length(trim(submit_notice.explanation)) = 0 or length(submit_notice.explanation) > 5000 then
     ${invalid("a notice needs an explanation of at most 5000 characters")}
   end if;
+  if submit_notice.good_faith is not true then
+    ${invalid("a notice needs the notifier's statement of good faith (DSA Article 16(2)(d))")}
+  end if;
   insert into ${items} (${i("tenant")}, ${i("subjectType")}, ${i("subjectId")})
   values (submit_notice.tenant, submit_notice.subject_type, submit_notice.subject_id)
   on conflict (${i("tenant")}, ${i("subjectType")}, ${i("subjectId")}) do nothing;
@@ -276,8 +364,8 @@ begin
     select 1 from ${flaggers} x
     where x.${f("tenant")} = submit_notice.tenant and x.${f("user")} = v_me and x.${f("revokedAt")} is null
   ) into v_trusted;
-  insert into ${notices} (${n("tenant")}, ${n("item")}, ${n("subjectType")}, ${n("subjectId")}, ${n("explanation")}, ${n("url")}, ${n("notifierName")}, ${n("notifierEmail")}, ${n("notifier")}, ${n("trusted")})
-  values (submit_notice.tenant, v_item, submit_notice.subject_type, submit_notice.subject_id, trim(submit_notice.explanation), nullif(trim(submit_notice.url), ''), nullif(trim(submit_notice.notifier_name), ''), nullif(trim(submit_notice.notifier_email), ''), v_me, v_trusted)
+  insert into ${notices} (${n("tenant")}, ${n("item")}, ${n("subjectType")}, ${n("subjectId")}, ${n("explanation")}, ${n("url")}, ${n("notifierName")}, ${n("notifierEmail")}, ${n("notifier")}, ${n("goodFaith")}, ${n("trusted")})
+  values (submit_notice.tenant, v_item, submit_notice.subject_type, submit_notice.subject_id, trim(submit_notice.explanation), nullif(trim(submit_notice.url), ''), nullif(trim(submit_notice.notifier_name), ''), lower(nullif(trim(submit_notice.notifier_email), '')), v_me, true, v_trusted)
   returning * into v_row;
   ${ctx.record({
     type: "moderation_notice.received",
@@ -289,7 +377,7 @@ begin
   return ${noticeJson("v_row")};
 end;
 $$;
-${grantFn("submit_notice", `${idType}, text, text, text, text, text, text`)}
+${grantFn("submit_notice", `${idType}, text, text, text, text, text, text, boolean`)}
 
 -- The notices of an organization, trusted flaggers first, then oldest first.
 -- Without a status it lists the notices that wait for a decision.
@@ -380,8 +468,12 @@ $$;
 ${grantFn("decide_notice", "uuid, text, text")}
 
 -- Records a statement of reasons (DSA Article 17) for an item a moderator
--- restricted. A statement names the legal ground, the terms ground or both.
-create or replace function ${fn("issue_statement")}(item_id uuid, restriction text, facts text, legal_ground text default null, terms_ground text default null, automated_detection boolean default false, automated_decision boolean default false, redress text[] default null)
+-- restricted. A statement names the legal ground, the terms ground or both,
+-- its Transparency Database category and its territorial scope (default the
+-- whole Union). A statement that follows a notice names it, and its source
+-- comes from the notice: trusted_flagger when a trusted flagger sent it.
+drop function if exists ${fn("issue_statement")}(uuid, text, text, text, text, boolean, boolean, text[]);
+create or replace function ${fn("issue_statement")}(item_id uuid, restriction text, facts text, legal_ground text default null, terms_ground text default null, automated_detection boolean default false, automated_decision boolean default false, redress text[] default null, category text default null, territorial_scope text[] default null, ends_at timestamptz default null, notice_id uuid default null, source text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -390,6 +482,9 @@ as $$
 #variable_conflict use_column
 declare
   v_item ${items};
+  v_notice ${notices};
+  v_source text;
+  v_scope text[];
   v_row ${statements};
 begin
   select * into v_item from ${items} x where x.${i("id")} = issue_statement.item_id;
@@ -409,10 +504,47 @@ begin
   if nullif(trim(issue_statement.legal_ground), '') is null and nullif(trim(issue_statement.terms_ground), '') is null then
     ${invalid("a statement needs a legal ground or a terms ground")}
   end if;
-  insert into ${statements} (${s("tenant")}, ${s("item")}, ${s("restriction")}, ${s("facts")}, ${s("legalGround")}, ${s("termsGround")}, ${s("automatedDetection")}, ${s("automatedDecision")}, ${s("redress")}, ${s("issuedBy")})
+  if issue_statement.category is null or issue_statement.category not in (${categoryList}) then
+    ${invalid("a statement needs a Transparency Database category")}
+  end if;
+  v_scope := array(
+    select distinct upper(trim(t.code)) from unnest(coalesce(issue_statement.territorial_scope, array['EU'])) as t (code)
+    where t.code is not null order by 1
+  );
+  if cardinality(v_scope) not between 1 and 40
+    or exists (select 1 from unnest(v_scope) as t (code) where t.code !~ ${sqlString(DSA_TERRITORY_PATTERN)}) then
+    ${invalid("territorial scope must list ISO 3166-1 alpha-2 codes or EU")}
+  end if;
+  if issue_statement.ends_at is not null then
+    if issue_statement.restriction in (${PERMANENT_RESTRICTIONS.map((value) => sqlString(value)).join(", ")}) then
+      ${invalid("a removal or termination has no end date")}
+    end if;
+    if issue_statement.ends_at <= now() then
+      ${invalid("a temporary restriction ends in the future")}
+    end if;
+  end if;
+  if issue_statement.source is not null and issue_statement.source not in (${sourceList}) then
+    ${invalid("source must be notice, trusted_flagger or own_initiative")}
+  end if;
+  if issue_statement.notice_id is not null then
+    select * into v_notice from ${notices} x
+    where x.${n("id")} = issue_statement.notice_id and x.${n("tenant")} = v_item.${i("tenant")}
+      and x.${n("item")} = v_item.${i("id")};
+    if v_notice.${n("id")} is null then
+      ${missing("MODERATION_NOTICE_NOT_FOUND", "notice not found for this item")}
+    end if;
+    if issue_statement.source = 'own_initiative' then
+      ${invalid("a statement that follows a notice is not own initiative")}
+    end if;
+    v_source := coalesce(issue_statement.source, case when v_notice.${n("trusted")} then 'trusted_flagger' else 'notice' end);
+  else
+    v_source := coalesce(issue_statement.source, 'own_initiative');
+  end if;
+  insert into ${statements} (${s("tenant")}, ${s("item")}, ${s("restriction")}, ${s("facts")}, ${s("legalGround")}, ${s("termsGround")}, ${s("automatedDetection")}, ${s("automatedDecision")}, ${s("redress")}, ${s("category")}, ${s("source")}, ${s("notice")}, ${s("territorialScope")}, ${s("endsAt")}, ${s("issuedBy")})
   values (v_item.${i("tenant")}, v_item.${i("id")}, issue_statement.restriction, trim(issue_statement.facts), nullif(trim(issue_statement.legal_ground), ''), nullif(trim(issue_statement.terms_ground), ''),
     coalesce(issue_statement.automated_detection, false), coalesce(issue_statement.automated_decision, false),
-    coalesce(issue_statement.redress, array['internal_complaint', 'out_of_court', 'judicial']), auth.uid())
+    coalesce(issue_statement.redress, array['internal_complaint', 'out_of_court', 'judicial']),
+    issue_statement.category, v_source, v_notice.${n("id")}, v_scope, issue_statement.ends_at, auth.uid())
   returning * into v_row;
   ${ctx.record({
     type: "moderation_statement.issued",
@@ -429,7 +561,7 @@ begin
   return ${statementJson("v_row")};
 end;
 $$;
-${grantFn("issue_statement", "uuid, text, text, text, text, boolean, boolean, text[]")}
+${grantFn("issue_statement", "uuid, text, text, text, text, boolean, boolean, text[], text, text[], timestamptz, uuid, text")}
 
 -- The statements of reasons for one item, newest first. The item's author
 -- reads their own through the same call.
@@ -615,8 +747,12 @@ ${grantFn("decide_appeal", "uuid, text, text")}
 
 -- The transparency report (DSA Articles 15 and 24) for a period, as CSV with
 -- the columns metric, dimension and value: notices by status and from trusted
--- flaggers, statements by restriction and automated means, appeals by
--- outcome, and moderation decisions by action.
+-- flaggers, the median hours from notice to decision, statements by
+-- restriction, category, source and automated means, appeals by outcome and
+-- the median hours to decide them, and moderation decisions by action. A
+-- median counts the notices and appeals decided in the period and is left out
+-- when there are none. Statements from before categories and sources count as
+-- unspecified.
 create or replace function ${fn("transparency_report")}(tenant ${idType}, period_start timestamptz, period_end timestamptz)
 returns text
 language plpgsql
@@ -645,6 +781,10 @@ begin
     where x.${n("tenant")} = transparency_report.tenant and x.${n("createdAt")} >= transparency_report.period_start and x.${n("createdAt")} < transparency_report.period_end
     group by x.${n("status")}
     union all
+    select 'notices', 'median_hours_to_action', ${medianHours(`x.${n("decidedAt")} - x.${n("createdAt")}`)}, 13 from ${notices} x
+    where x.${n("tenant")} = transparency_report.tenant and x.${n("decidedAt")} >= transparency_report.period_start and x.${n("decidedAt")} < transparency_report.period_end
+    having count(*) > 0
+    union all
     select 'statements', x.${s("restriction")}, count(*), 20 from ${statements} x
     where x.${s("tenant")} = transparency_report.tenant and x.${s("createdAt")} >= transparency_report.period_start and x.${s("createdAt")} < transparency_report.period_end
     group by x.${s("restriction")}
@@ -655,12 +795,24 @@ begin
     select 'statements', 'automated_decision', count(*), 22 from ${statements} x
     where x.${s("tenant")} = transparency_report.tenant and x.${s("automatedDecision")} and x.${s("createdAt")} >= transparency_report.period_start and x.${s("createdAt")} < transparency_report.period_end
     union all
+    select 'statement_categories', coalesce(x.${s("category")}, 'unspecified'), count(*), 23 from ${statements} x
+    where x.${s("tenant")} = transparency_report.tenant and x.${s("createdAt")} >= transparency_report.period_start and x.${s("createdAt")} < transparency_report.period_end
+    group by x.${s("category")}
+    union all
+    select 'statement_sources', coalesce(x.${s("source")}, 'unspecified'), count(*), 24 from ${statements} x
+    where x.${s("tenant")} = transparency_report.tenant and x.${s("createdAt")} >= transparency_report.period_start and x.${s("createdAt")} < transparency_report.period_end
+    group by x.${s("source")}
+    union all
     select 'appeals', 'received', count(*), 30 from ${appeals} x
     where x.${p("tenant")} = transparency_report.tenant and x.${p("createdAt")} >= transparency_report.period_start and x.${p("createdAt")} < transparency_report.period_end
     union all
     select 'appeals', x.${p("status")}, count(*), 31 from ${appeals} x
     where x.${p("tenant")} = transparency_report.tenant and x.${p("createdAt")} >= transparency_report.period_start and x.${p("createdAt")} < transparency_report.period_end
     group by x.${p("status")}
+    union all
+    select 'appeals', 'median_hours_to_decision', ${medianHours(`x.${p("decidedAt")} - x.${p("createdAt")}`)}, 32 from ${appeals} x
+    where x.${p("tenant")} = transparency_report.tenant and x.${p("decidedAt")} >= transparency_report.period_start and x.${p("decidedAt")} < transparency_report.period_end
+    having count(*) > 0
     union all
     select 'decisions', x.${ctx.col("actions", "action")}::text, count(*), 40 from ${actions} x
     where x.${ctx.col("actions", "tenant")} = transparency_report.tenant and x.${ctx.col("actions", "createdAt")} >= transparency_report.period_start and x.${ctx.col("actions", "createdAt")} < transparency_report.period_end

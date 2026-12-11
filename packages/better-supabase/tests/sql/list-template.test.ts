@@ -43,7 +43,10 @@ describe("list template", () => {
     expect(sql).not.toContain("v_sort");
     expect(sql).not.toContain("v_facet");
     expect(sql).not.toContain("v_count");
-    expect(sql).toContain("limit v_limit + 1 offset v_offset");
+    // Lists page by keyset only; offset paging was removed and is refused.
+    expect(sql).toContain("limit v_limit + 1\n");
+    expect(sql).not.toContain("offset v_offset");
+    expect(sql).toContain("if v_filters ? 'offset' then");
   });
 
   it("reads each sort in both directions and keeps the default order", () => {

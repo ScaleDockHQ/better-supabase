@@ -22,7 +22,7 @@ events, and `impersonation` emits `support_session.started` and
 
 ## Emitting from SQL
 
-`emit_event(type, payload, subject, tenant, key, source)` appends an event
+`emit_event(type, payload, subject, tenant, key, source, traceparent, tracestate)` appends an event
 and returns its id (a `uuid` on a managed table, as text). Call it from your
 own functions and triggers:
 
@@ -36,18 +36,35 @@ perform better_supabase.emit_event(
 );
 ```
 
-| Argument  | Meaning                                                                                  |
-| --------- | ---------------------------------------------------------------------------------------- |
-| `type`    | Any string, usually `noun.verb`. Consumers filter on it                                  |
-| `payload` | The event data. `subject` defaults to `payload ->> 'subject'`                            |
-| `tenant`  | The organization the event belongs to, relayed as the `partitionkey` extension           |
-| `key`     | With a key, emitting the same key again for the same tenant returns the first event's id |
-| `source`  | The module or function that wrote it, relayed as the `producer` extension                |
+| Argument                    | Meaning                                                                                  |
+| --------------------------- | ---------------------------------------------------------------------------------------- |
+| `type`                      | Any string, usually `noun.verb`. Consumers filter on it                                  |
+| `payload`                   | The event data. `subject` defaults to `payload ->> 'subject'`                            |
+| `tenant`                    | The organization the event belongs to, relayed as the `partitionkey` extension           |
+| `key`                       | With a key, emitting the same key again for the same tenant returns the first event's id |
+| `source`                    | The module or function that wrote it, relayed as the `producer` extension                |
+| `traceparent`, `tracestate` | The W3C Trace Context of the work that emitted it. Default: the request's headers        |
 
 The signed-in user (`auth.uid()`) is stored as the actor. Only
 `service_role` can call `emit_event` directly; the module's own functions are
 `security definer` and call it for the user. Add roles with
 `blocks.outbox.options.emitRoles`.
+
+A payload is at most 64 KB as JSON text; a larger one fails with
+`OUTBOX_PAYLOAD_TOO_LARGE`. Store large data in a table or in Storage and put
+its id in the payload.
+
+### Trace context
+
+`emit_event` stores the [W3C Trace Context](https://www.w3.org/TR/trace-context/)
+of the work that emitted the event. Without the arguments it reads the
+`traceparent` and `tracestate` request headers, which PostgREST passes to the
+database, so an event emitted during an API call joins that call's trace. A
+malformed `traceparent` (wrong form, version `ff`, or an all-zero id) is
+dropped rather than refused, and a `tracestate` over 512 bytes is dropped. The
+client's `emit` takes `traceparent` and `tracestate` for work that doesn't run
+inside a request, such as a job. Relayed events carry them as the CloudEvents
+distributed tracing extension.
 
 `track_events(table, type_prefix, tenant_column)` adds a row trigger that
 emits `<prefix>.created`, `.updated` and `.deleted` with the row as payload
@@ -122,7 +139,8 @@ Dead letters keep the event as it was, so you can fix the cause and emit it
 again. `purge` deletes the ones older than its `olderThan`.
 
 Each type gets `typePrefix` (`dev.better-supabase` by default) in front, the
-payload is the `data` and the tenant is the `partitionkey`. The actor is not
+payload is the `data`, the tenant is the `partitionkey`, and the stored trace
+context is the `traceparent` and `tracestate` extension. The actor is not
 sent: context attributes must not carry personal data, so put it in the
 payload when receivers need it.
 
@@ -339,10 +357,11 @@ warns about them (BS314) until you remove them.
 
 ## Error codes
 
-| `hint`                    | When                                          |
-| ------------------------- | --------------------------------------------- |
-| `OUTBOX_TYPE_REQUIRED`    | `emit_event` without a type                   |
-| `OUTBOX_UNKNOWN_CONSUMER` | Claiming for a consumer that isn't registered |
+| `hint`                     | When                                          |
+| -------------------------- | --------------------------------------------- |
+| `OUTBOX_TYPE_REQUIRED`     | `emit_event` without a type                   |
+| `OUTBOX_PAYLOAD_TOO_LARGE` | A payload over 64 KB as JSON text             |
+| `OUTBOX_UNKNOWN_CONSUMER`  | Claiming for a consumer that isn't registered |
 
 ## Without the client
 

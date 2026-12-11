@@ -38,6 +38,7 @@ import {
   ORGANIZATION_PROFILE_TABLES,
   organizationProfileSql,
   organizationProfileTargets,
+  ORGANIZATION_PROFILE_RATE_UPGRADE,
 } from "./organizations-profile.ts";
 import {
   organizationAttributes,
@@ -1118,6 +1119,8 @@ export const ORGANIZATIONS: BlockSqlDefinition = {
   target: "schema",
   modes: ["managed", "custom"],
   contributes: { imports: organizationProfileTargets },
+  version: 2,
+  upgrades: [ORGANIZATION_PROFILE_RATE_UPGRADE],
   names: NAMES,
   contract: (ctx) =>
     functionsOf(ctx, "{id}").map(([name, args]) => ({

@@ -15,6 +15,7 @@ import {
 } from "../shared.ts";
 import { subjectInTenant, subjectTenant } from "../subject-check-sql.ts";
 import {
+  INGEST_STATUSES,
   OBSERVATION_RESERVED,
   optionalField,
   sqlList,
@@ -850,8 +851,9 @@ $$;
 ${userGrant(`${fn("record_observations")}(${idType}, jsonb)`)}
 
 -- Ingests readings from a device or an import, as the service role. Each
--- item also takes externalId, which makes it idempotent, and source
--- (device, the default, or import). Returns {inserted, skipped, ids}.
+-- item also takes externalId, which makes it idempotent, source (device,
+-- the default, or import) and status (final by default; registered,
+-- preliminary, corrected or cancelled from the source). Returns {inserted, skipped, ids}.
 create or replace function ${fn("ingest_observations")}(tenant ${idType}, items jsonb)
 returns jsonb
 language plpgsql
@@ -881,6 +883,9 @@ begin
     if v_source not in ('device', 'import') then
       ${invalid("source is device or import")}
     end if;
+    if coalesce(v_item ->> 'status', 'final') not in ${sqlList(INGEST_STATUSES)} then
+      ${invalid(`status is one of ${INGEST_STATUSES.join(", ")}`)}
+    end if;
     if not ${itemSubject("ingest_observations.tenant")} then
       ${forbidden("the record isn't in this organization")}
     end if;
@@ -890,6 +895,10 @@ begin
       continue;
     end if;
     ${itemInsert("ingest_observations.tenant", "v_source", "v_external", "null")};
+    if coalesce(v_item ->> 'status', 'final') <> 'final' then
+      update ${observations} x set ${o("status")} = v_item ->> 'status'
+      where x.${o("tenant")} = ingest_observations.tenant and x.${o("id")} = v_row.${o("id")};
+    end if;
     v_ids := v_ids || jsonb_build_array(v_row.${o("id")});
   end loop;
   return jsonb_build_object('inserted', jsonb_array_length(v_ids), 'skipped', v_skipped, 'ids', v_ids);
@@ -922,8 +931,8 @@ begin
   if not (${allowed(`v_old.${o("tenant")}`, recordPermission)} and ${subject(`v_old.${o("tenant")}`, `v_old.${o("subjectType")}`, `v_old.${o("subjectId")}`)}) then
     ${forbidden("not allowed to amend this observation")}
   end if;
-  if v_old.${o("status")} <> 'final' then
-    ${invalid("only a final observation can be amended")}
+  if v_old.${o("status")} not in ('registered', 'preliminary', 'final', 'corrected') then
+    ${invalid("only a registered, preliminary, final or corrected observation can be amended")}
   end if;
   if v_reason is null or length(v_reason) > 2000 then
     ${invalid("an amendment needs a reason of at most 2000 characters")}
@@ -969,8 +978,8 @@ begin
   if v_row.${o("status")} = 'entered_in_error' then
     return ${observationJson(ctx, "v_row", "v_def")};
   end if;
-  if v_row.${o("status")} <> 'final' then
-    ${invalid("only a final observation can be marked entered in error")}
+  if v_row.${o("status")} = 'amended' then
+    ${invalid("an amended observation was replaced; mark its replacement entered in error")}
   end if;
   if v_reason is null or length(v_reason) > 2000 then
     ${invalid("marking an observation entered in error needs a reason of at most 2000 characters")}

@@ -30,3 +30,5 @@ export { tagRefInput, tagsOptimistic, tagsBinding } from "./record-binding.ts";
 export { tagsEvents } from "./events.ts";
 
 export type { TagsEvents } from "./events.ts";
+
+export { tagSlug } from "../../core/slug.ts";

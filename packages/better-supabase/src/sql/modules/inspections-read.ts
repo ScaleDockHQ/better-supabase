@@ -135,7 +135,7 @@ ${userGrant(`${fn("get_inspection")}(uuid)`)}
 -- The organization's inspections, the latest planned first. filters is
 -- { programId, kind, status, leadId, auditeeType, auditeeId (each a value or a
 -- list of them), from, to (on the planned start), search, sort, direction,
--- facet, count, limit, after, offset, paged, total, totalCap } (ADR 0749). Without inspections.read
+-- facet, count, limit, after, paged, total, totalCap } (ADR 0749). Without inspections.read
 -- the caller sees only the inspections they are a member of.
 create or replace function ${fn("list_inspections")}(tenant ${idType}, filters jsonb default '{}'::jsonb)
 returns jsonb

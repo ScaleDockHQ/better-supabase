@@ -1,29 +1,52 @@
 ---
 title: AI guardrails
-description: Per-agent input and output policies with prompt-injection heuristics, PII redaction, topic deny lists and a tool depth limit, and a decision log.
+description: Per-agent policies for user input, model output, tool calls and retrieved context, with prompt-injection heuristics, PII redaction, topic deny lists and a tool depth limit, and a decision log.
 ---
 
 The `ai-guardrails` block checks the text that goes into and comes out of an
-agent against a policy you store per agent. A check returns `allow`, `redact` or
-`block`, logs a block or a redaction, and records the `guardrail.blocked` event.
-It is a heuristic filter, not a complete defence: pair it with least-privilege
-tools and review.
+agent against a policy you store per agent and stage. A check returns one of four
+outcomes, logs it with the policy that decided it, and records the
+`guardrail.blocked` event for a block. It is a heuristic filter, not a complete
+defence: pair it with least-privilege tools and review.
+
+| Outcome  | Means                                                     |
+| -------- | --------------------------------------------------------- |
+| `allow`  | Nothing matched                                           |
+| `flag`   | Reasons matched and are logged; the text passes unchanged |
+| `redact` | PII was replaced; the rewritten text passes               |
+| `block`  | A blocking reason matched; the caller gets the refusal    |
+
+| Stage         | Checks                                         | Injection heuristics | Without its own policy |
+| ------------- | ---------------------------------------------- | -------------------- | ---------------------- |
+| `input`       | The user's message                             | yes                  | none                   |
+| `output`      | The model's answer                             | no                   | none                   |
+| `tool_input`  | The arguments the model sends a tool           | no                   | the `output` policy    |
+| `tool_output` | What a tool returns before the model reads it  | yes                  | the `input` policy     |
+| `retrieval`   | Retrieved chunks before they go in the context | yes                  | the `input` policy     |
+
+Text from a tool or a retrieved document is untrusted in the same way as a
+user's message, so an `input` policy covers `tool_output` and `retrieval` until
+you save a policy for those stages.
 
 ```bash
 better-supabase add ai-guardrails
 ```
 
-| Table                 | Holds                                                                         |
-| --------------------- | ----------------------------------------------------------------------------- |
-| `guardrail_policies`  | The tenant (or none), agent (or `*`), stage, config and whether it is enabled |
-| `guardrail_decisions` | The decision, the reasons, the chat and a SHA-256 hash of the checked text    |
+| Table                 | Holds                                                                                               |
+| --------------------- | --------------------------------------------------------------------------------------------------- |
+| `guardrail_policies`  | The tenant (or none), agent (or `*`), stage, config and whether it is enabled                       |
+| `guardrail_decisions` | The outcome, the reasons, the deciding `policy_id`, the chat and a SHA-256 hash of the checked text |
 
 The log keeps a hash and never the text, so it holds no user content. Only the
 service role reads or writes the tables.
 
-| Option      | Default | Sets                                                    |
-| ----------- | ------- | ------------------------------------------------------- |
-| `retention` | none    | How long decisions stay, such as `90 days`, for `purge` |
+| Option      | Default    | Sets                                 |
+| ----------- | ---------- | ------------------------------------ |
+| `retention` | `180 days` | How long decisions stay, for `purge` |
+
+The default keeps the log for six months, the minimum the EU AI Act sets for
+the logs of a high-risk system (Art. 19 and Art. 26(6)). A shorter retention
+suits a system outside that scope.
 
 ## Set a policy
 
@@ -54,14 +77,17 @@ await guardrails.policies
 A policy for agent `*` applies to every agent without its own. A tenant's policy
 wins over the system policy of the same agent and stage.
 
-| Rule           | Checks                                                                              |
-| -------------- | ----------------------------------------------------------------------------------- |
-| `injection`    | Input only: instruction overrides, prompt extraction and forged roles (OWASP LLM01) |
-| `pii`          | Cards (Luhn), IBANs (mod 97), emails and phone numbers; `block`, `redact` or `flag` |
-| `denyTopics`   | Terms and phrases the agent never discusses                                         |
-| `maxToolDepth` | The deepest chain of tool calls in a run                                            |
+| Rule           | Checks                                                                                                          |
+| -------------- | --------------------------------------------------------------------------------------------------------------- |
+| `injection`    | `input`, `tool_output` and `retrieval`: instruction overrides, prompt extraction and forged roles (OWASP LLM01) |
+| `pii`          | Cards (Luhn), IBANs (mod 97), emails and phone numbers; `block`, `redact` or `flag`                             |
+| `denyTopics`   | Terms and phrases the agent never discusses                                                                     |
+| `maxToolDepth` | The deepest chain of tool calls in a run                                                                        |
 
-`flag` logs the reasons and lets the text through.
+`flag` logs the reasons and lets the text through with the `flag` outcome.
+A check that cannot run, because the policy store is unreachable, returns the
+reason code `unavailable` (never `injection`). It blocks unless you set
+`failOpen`, which lets the text through with the same reason.
 
 `policies.list` returns one page of the policies an organization saved, enabled
 or not, ordered by agent and stage. Pass `agent` to list one agent's two
@@ -90,8 +116,8 @@ from the user text and a `next(text)` that calls the model. It checks the input,
 passes the redacted text to `next`, checks the answer and returns the final
 text, or the `refusal` with `blockedAt`. The middleware reads and rewrites text
 only and never changes a repository `Result`. A check that cannot run (for
-example when the database is unreachable) blocks the stage unless you set
-`failOpen`. A failed log write never changes the decision.
+example when the database is unreachable) blocks the stage with the
+`unavailable` reason unless you set `failOpen`. A failed log write never changes the decision.
 
 ### With the AI SDK
 
@@ -118,14 +144,14 @@ and a check that cannot run blocks the stage unless you set `failOpen`.
 
 ## Functions
 
-| Function                                                          | Who     |
-| ----------------------------------------------------------------- | ------- |
-| `set_guardrail_policy(agent, stage, config, tenant, enabled)`     | service |
-| `get_guardrail_policy(agent, stage, tenant)`                      | service |
-| `list_guardrail_policies(tenant, agent, after_agent, ...)`        | service |
-| `record_guardrail_decision(agent, stage, decision, reasons, ...)` | service |
-| `list_guardrail_decisions(tenant, agent, decision, limit)`        | service |
-| `purge_guardrail_decisions()`                                     | service |
+| Function                                                                                         | Who     |
+| ------------------------------------------------------------------------------------------------ | ------- |
+| `set_guardrail_policy(agent, stage, config, tenant, enabled)`                                    | service |
+| `get_guardrail_policy(agent, stage, tenant)`                                                     | service |
+| `list_guardrail_policies(tenant, agent, after_agent, ...)`                                       | service |
+| `record_guardrail_decision(agent, stage, decision, reasons, tenant, chat, content_hash, policy)` | service |
+| `list_guardrail_decisions(tenant, agent, decision, limit)`                                       | service |
+| `purge_guardrail_decisions()`                                                                    | service |
 
 ## Check the caller
 
@@ -146,8 +172,10 @@ const guardrails = createAiGuardrails({
 
 Every method fails with a `forbidden` error when the caller has no organization
 or lacks the permission. A call must name the caller's organization in `organizationId`, and `decisions.purge`, which deletes across organizations, is refused.
-Without `access` the block trusts its caller, as before, so a background job or
-the assistant's own runtime can keep using an unscoped client.
+`access` is required. A block without it refuses every call with `forbidden`
+(`AI_ACCESS_REQUIRED`). Server code that serves no user, such as a background
+job or the assistant's own runtime, passes `access: "trusted"` to use an
+unscoped client.
 
 ## Without the client
 
@@ -168,9 +196,23 @@ export const guardrails = createAiGuardrails({
 ## Guard tool inputs and outputs
 
 `guardTools(tools, guardrails)` from `better-supabase/ai-sdk` applies the same guardrails to what
-a tool receives and returns. A blocked input never reaches `execute`; the model gets the refusal
-text as the tool result. A redacted input or output is rewritten, and a tool that streams has each
-chunk checked.
+a tool receives (the `tool_input` stage) and returns (the `tool_output` stage, with the injection
+heuristics). A blocked input never reaches `execute`; the model gets the refusal text as the tool
+result. A redacted input or output is rewritten, and a tool that streams has each chunk checked.
+
+Check retrieved chunks at the `retrieval` stage before they go in the prompt, so a document that
+carries injected instructions is caught the same way:
+
+```ts
+const verdict = await guardrails
+  .check({
+    agent: "support",
+    stage: "retrieval",
+    text: chunk.text,
+    organizationId,
+  })
+  .orThrow();
+```
 
 ```ts
 import { guardTools } from "better-supabase/ai-sdk";

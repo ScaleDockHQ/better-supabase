@@ -19,6 +19,9 @@ import {
 } from "../shared.ts";
 import { workNotifyFunction, workNotifyTrigger } from "./work-notify.ts";
 
+/** The largest event payload, in bytes of its JSON text. */
+const OUTBOX_PAYLOAD_LIMIT = 65_536;
+
 const NAMES: BlockSqlNames = {
   options: [
     "defaultSource",
@@ -46,8 +49,19 @@ const NAMES: BlockSqlNames = {
         actor: "actor_id",
         createdAt: "created_at",
         xid: "xid",
+        traceparent: "traceparent",
+        tracestate: "tracestate",
       },
-      optional: ["source", "subject", "tenant", "key", "actor", "xid"],
+      optional: [
+        "source",
+        "subject",
+        "tenant",
+        "key",
+        "actor",
+        "xid",
+        "traceparent",
+        "tracestate",
+      ],
     },
     consumers: {
       name: "outbox_consumers",
@@ -232,6 +246,9 @@ create index if not exists outbox_events_position_idx on ${n.t} (${n.e("position
     n.has("key") ? `${n.e("key")} text` : undefined,
     `${n.e("payload")} jsonb not null default '{}'`,
     n.has("actor") ? `${n.e("actor")} uuid` : undefined,
+    // W3C Trace Context of the request that emitted the event.
+    n.has("traceparent") ? `${n.e("traceparent")} text` : undefined,
+    n.has("tracestate") ? `${n.e("tracestate")} text` : undefined,
     `${n.e("createdAt")} timestamptz not null default now()`,
     n.has("xid")
       ? `${n.e("xid")} xid8 not null default pg_current_xact_id()`
@@ -299,7 +316,7 @@ function eventJson(n: Names, row: string): string {
     'id', ${row}.${n.e("id")},
     'type', ${row}.${n.e("type")},
     'payload', ${row}.${n.e("payload")},
-    'created_at', ${row}.${n.e("createdAt")}${optional("source", "source")}${optional("subject", "subject")}${optional("tenant", "tenant")}${optional("key", "key")}${optional("actor", "actor_id")}
+    'created_at', ${row}.${n.e("createdAt")}${optional("source", "source")}${optional("subject", "subject")}${optional("tenant", "tenant")}${optional("key", "key")}${optional("actor", "actor_id")}${optional("traceparent", "traceparent")}${optional("tracestate", "tracestate")}
   )`;
 }
 
@@ -331,6 +348,14 @@ function emit(ctx: BlockSqlContext, n: Names): string {
 
   if (n.has("actor")) {
     insert.push([n.e("actor"), "auth.uid()"]);
+  }
+
+  if (n.has("traceparent")) {
+    insert.push([n.e("traceparent"), "v_traceparent"]);
+  }
+
+  if (n.has("tracestate")) {
+    insert.push([n.e("tracestate"), "v_tracestate"]);
   }
 
   const sameTenant = n.has("tenant")
@@ -373,21 +398,27 @@ function emit(ctx: BlockSqlContext, n: Names): string {
     }
   }
 
-  const signature = `${ctx.fn("emit_event")}(text, jsonb, text, text, text, text)`;
+  const signature = `${ctx.fn("emit_event")}(text, jsonb, text, text, text, text, text, text)`;
 
   return `
--- create or replace can't change the return type of an earlier install.
+-- create or replace can't change the return type or the arguments of an
+-- earlier install.
+drop function if exists ${ctx.fn("emit_event")}(text, jsonb, text, text, text, text);
 drop function if exists ${signature};
 -- Appends an event in the caller's transaction, so it exists only if the
 -- transaction commits, and returns its id. A repeated key (per tenant)
--- returns the first event's id.
+-- returns the first event's id. The payload is at most ${OUTBOX_PAYLOAD_LIMIT} bytes as JSON.
+-- traceparent and tracestate (W3C Trace Context) default to the request
+-- headers PostgREST exposes; a malformed traceparent is dropped, not refused.
 create or replace function ${ctx.fn("emit_event")}(
   event_type text,
   payload jsonb default '{}',
   subject text default null,
   tenant text default null,
   key text default null,
-  source text default null
+  source text default null,
+  traceparent text default null,
+  tracestate text default null
 )
 returns text
 language plpgsql
@@ -399,9 +430,29 @@ declare
   found_id text;
   v_run uuid := better_supabase.import_run();
   v_mode text;
+  v_headers jsonb := case
+    when traceparent is null then nullif(current_setting('request.headers', true), '')::jsonb
+  end;
+  v_traceparent text := left(coalesce(traceparent, v_headers ->> 'traceparent'), 55);
+  v_tracestate text := coalesce(tracestate, v_headers ->> 'tracestate');
 begin
   if event_type is null or btrim(event_type) = '' then
     ${fail("OUTBOX_TYPE_REQUIRED", "An event needs a type", "22023")}
+  end if;
+  if octet_length(coalesce(payload, '{}')::text) > ${OUTBOX_PAYLOAD_LIMIT} then
+    ${fail("OUTBOX_PAYLOAD_TOO_LARGE", `An event payload is at most ${OUTBOX_PAYLOAD_LIMIT} bytes; store the data and send its id`, "22023")}
+  end if;
+  -- Version 00 has four fields; a later version's extra fields are cut off.
+  if v_traceparent is null
+    or v_traceparent !~ '^[0-9a-f]{2}-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$'
+    or left(v_traceparent, 2) = 'ff'
+    or substr(v_traceparent, 4, 32) = repeat('0', 32)
+    or substr(v_traceparent, 37, 16) = repeat('0', 16) then
+    v_traceparent := null;
+    v_tracestate := null;
+  end if;
+  if octet_length(v_tracestate) > 512 then
+    v_tracestate := null;
   end if;
   -- In import mode (ADR 0141) the run's imports.events policy decides: the
   -- event type's own entry, then the default, then skip.
@@ -917,7 +968,7 @@ export const OUTBOX: BlockSqlDefinition = {
   contract: () => [
     {
       name: "emit_event",
-      args: ["text", "jsonb", "text", "text", "text", "text"],
+      args: ["text", "jsonb", "text", "text", "text", "text", "text", "text"],
       returns: "text",
     },
     {

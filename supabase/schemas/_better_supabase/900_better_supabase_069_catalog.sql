@@ -1,6 +1,6 @@
 -- better-supabase module: catalog
 -- @bsb-block catalog@6 managed
--- @bsb-hash sha256:7b4b05bc7b34eb8ba15086f718b2d9044e063814dfc6466898f42634973eff93
+-- @bsb-hash sha256:19cd7101d6ac4295cac0a8bcf5a51174bb94d91f0f6afde358f5c552afa9730e
 -- Products with options, variants and prices in minor units, price lists, a category tree, collections, sales channels, translations per locale, product media and an optional public storefront.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -102,7 +102,7 @@ create policy bsb_product_variants_read on "better_supabase"."product_variants"
 create table "better_supabase"."product_variant_values" (
   "tenant_id" uuid not null,
   "variant_id" uuid not null references "better_supabase"."product_variants" ("id") on delete cascade,
-  "option_value_id" uuid not null references "better_supabase"."product_option_values" ("id"),
+  "option_value_id" uuid not null references "better_supabase"."product_option_values" ("id") on delete no action,
   primary key ("variant_id", "option_value_id")
 );
 create index product_variant_values_value_idx on "better_supabase"."product_variant_values" ("option_value_id");
@@ -156,7 +156,7 @@ create policy bsb_product_prices_read on "better_supabase"."product_prices"
 create table "better_supabase"."catalog_categories" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
-  "parent_id" uuid references "better_supabase"."catalog_categories" ("id"),
+  "parent_id" uuid references "better_supabase"."catalog_categories" ("id") on delete no action,
   "name" text not null constraint bsb_catalog_categories_name_check check (length("name") >= 1 and length("name") <= 200),
   "slug" text not null constraint bsb_catalog_categories_slug_check check ("slug" ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$'),
   "description" text,
@@ -332,7 +332,7 @@ create table "better_supabase"."product_identifiers" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
   "variant_id" uuid not null references "better_supabase"."product_variants" ("id") on delete cascade,
-  "type" text not null constraint bsb_product_identifiers_type_check check ("type" in ('ean', 'supplier', 'manufacturer', 'other')),
+  "type" text not null constraint bsb_product_identifiers_type_check check ("type" in ('ean', 'gtin', 'supplier', 'manufacturer', 'other')),
   "value" text not null constraint bsb_product_identifiers_value_check check (length("value") >= 1 and length("value") <= 100),
   -- The supplier or manufacturer the code belongs to; a soft reference, so the
   -- contacts block stays optional.
@@ -2702,14 +2702,24 @@ begin
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', upsert_product_identifier.tenant, 'catalog.manage'), false)) then
     raise exception 'not allowed to manage the catalog' using errcode = '42501', hint = 'CATALOG_FORBIDDEN';
   end if;
-  if upsert_product_identifier.type is null or upsert_product_identifier.type not in ('ean', 'supplier', 'manufacturer', 'other') then
-    raise exception 'the type must be one of ean, supplier, manufacturer, other' using errcode = '22023', hint = 'CATALOG_IDENTIFIER_TYPE_INVALID';
+  if upsert_product_identifier.type is null or upsert_product_identifier.type not in ('ean', 'gtin', 'supplier', 'manufacturer', 'other') then
+    raise exception 'the type must be one of ean, gtin, supplier, manufacturer, other' using errcode = '22023', hint = 'CATALOG_IDENTIFIER_TYPE_INVALID';
   end if;
   if v_value is null or length(v_value) not between 1 and 100 then
     raise exception 'the value must be 1 to 100 characters' using errcode = '22023', hint = 'CATALOG_IDENTIFIER_INVALID';
   end if;
   if upsert_product_identifier.type = 'ean' and v_value !~ '^([0-9]{8}|[0-9]{12,14})$' then
     raise exception 'an EAN has 8, 12, 13 or 14 digits' using errcode = '22023', hint = 'CATALOG_IDENTIFIER_INVALID';
+  end if;
+  if upsert_product_identifier.type = 'gtin' then
+    if v_value !~ '^([0-9]{8}|[0-9]{12,14})$' then
+      raise exception 'a GTIN has 8, 12, 13 or 14 digits' using errcode = '22023', hint = 'CATALOG_IDENTIFIER_INVALID';
+    end if;
+    -- GS1 General Specifications 7.9.1: the mod-10 check digit, stored as GTIN-14.
+    v_value := lpad(v_value, 14, '0');
+    if (10 - (select sum(substr(v_value, g, 1)::integer * (case when g % 2 = 1 then 3 else 1 end)) from generate_series(1, 13) g) % 10) % 10 <> substr(v_value, 14, 1)::integer then
+      raise exception 'the GTIN''s check digit is wrong' using errcode = '22023', hint = 'CATALOG_IDENTIFIER_INVALID';
+    end if;
   end if;
   if not exists (select 1 from "better_supabase"."product_variants" x where x."id" = upsert_product_identifier.variant and x."tenant_id" = upsert_product_identifier.tenant) then
     raise exception 'variant not found' using errcode = 'P0002', hint = 'CATALOG_VARIANT_NOT_FOUND';
@@ -2776,7 +2786,8 @@ set search_path = ''
 as $$
   select coalesce(jsonb_agg(jsonb_build_object('identifierId', x."id", 'variantId', y."id", 'productId', y."product_id", 'sku', y."sku", 'type', x."type", 'value', x."value", 'partyId', x."party_id") order by y."sku", x."type"), '[]'::jsonb)
   from "better_supabase"."product_identifiers" x join "better_supabase"."product_variants" y on y."id" = x."variant_id"
-  where x."tenant_id" = $1 and x."value" = btrim($2)
+  where x."tenant_id" = $1
+    and (x."value" = btrim($2) or (x."type" = 'gtin' and btrim($2) ~ '^[0-9]{8,14}$' and x."value" = lpad(btrim($2), 14, '0')))
     and ($3 is null or x."type" = $3)
     and ($4 is null or x."party_id" = $4)
 $$;
@@ -3390,14 +3401,24 @@ begin
   if v_variant is null or not exists (select 1 from "better_supabase"."product_variants" y where y."id" = v_variant and y."tenant_id" = v_tenant) then
     raise exception 'the variant isn''t in this organization; name it with sku or variantId' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
   end if;
-  if v_type is null or v_type not in ('ean', 'supplier', 'manufacturer', 'other') then
-    raise exception 'the type must be one of ean, supplier, manufacturer, other' using errcode = '22023', hint = 'CATALOG_IDENTIFIER_TYPE_INVALID';
+  if v_type is null or v_type not in ('ean', 'gtin', 'supplier', 'manufacturer', 'other') then
+    raise exception 'the type must be one of ean, gtin, supplier, manufacturer, other' using errcode = '22023', hint = 'CATALOG_IDENTIFIER_TYPE_INVALID';
   end if;
   if v_value is null or length(v_value) not between 1 and 100 then
     raise exception 'the value must be 1 to 100 characters' using errcode = '22023', hint = 'CATALOG_IDENTIFIER_INVALID';
   end if;
   if v_type = 'ean' and v_value !~ '^([0-9]{8}|[0-9]{12,14})$' then
     raise exception 'an EAN has 8, 12, 13 or 14 digits' using errcode = '22023', hint = 'CATALOG_IDENTIFIER_INVALID';
+  end if;
+  if v_type = 'gtin' then
+    if v_value !~ '^([0-9]{8}|[0-9]{12,14})$' then
+      raise exception 'a GTIN has 8, 12, 13 or 14 digits' using errcode = '22023', hint = 'CATALOG_IDENTIFIER_INVALID';
+    end if;
+    -- GS1 General Specifications 7.9.1: the mod-10 check digit, stored as GTIN-14.
+    v_value := lpad(v_value, 14, '0');
+    if (10 - (select sum(substr(v_value, g, 1)::integer * (case when g % 2 = 1 then 3 else 1 end)) from generate_series(1, 13) g) % 10) % 10 <> substr(v_value, 14, 1)::integer then
+      raise exception 'the GTIN''s check digit is wrong' using errcode = '22023', hint = 'CATALOG_IDENTIFIER_INVALID';
+    end if;
   end if;
   if import_product_identifier.subject_id is null then
     insert into "better_supabase"."product_identifiers" as x ("tenant_id", "variant_id", "type", "value", "party_id")
@@ -4339,6 +4360,46 @@ create index "product_translations_tenant_idx" on "better_supabase"."product_tra
 create index "product_variant_translations_tenant_idx" on "better_supabase"."product_variant_translations" ("tenant_id");
 create index "product_media_tenant_idx" on "better_supabase"."product_media" ("tenant_id");
 create index "product_relations_tenant_idx" on "better_supabase"."product_relations" ("tenant_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."products"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."product_variants"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."product_prices"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."catalog_categories"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."product_collections"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."catalog_channels"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."product_translations"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."product_variant_translations"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."product_identifiers"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."supplier_items"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."supplier_item_mappings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."discount_groups"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."discount_rules"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.products deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"product","event_prefix":"product"}');

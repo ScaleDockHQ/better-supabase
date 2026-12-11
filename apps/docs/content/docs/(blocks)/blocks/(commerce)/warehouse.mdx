@@ -91,8 +91,9 @@ next run on; run it from a daily job. A plan whose last count is still open
 waits. `runCountPlan` opens one now. Opening a count needs `inventory.manage`
 as well.
 
-`cycleCountVariance` shows each counted line's variance as a percent of what the
-books held, against the plan's `varianceLimitPct` (5 without a plan).
+`cycleCountVariance` shows each counted line's variance in basis points of what
+the books held (`varianceBps`, 10000 is 100 percent), against the plan's
+`varianceLimitBps` (500, 5 percent, without a plan).
 `postCycleCount` posts the count through inventory, which books the movements.
 A count with a line over the limit posts only with `approve: true`, so a person
 has seen the numbers first.

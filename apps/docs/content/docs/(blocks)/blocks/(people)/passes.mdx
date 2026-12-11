@@ -96,6 +96,8 @@ const passes = createPasses({
     { type: "organization", id: organizationId },
     { create: "Ed25519" },
   ),
+  issuer: origin,
+  audience: `${origin}/check-in`,
 });
 
 const pass = await passes.get(passId).orThrow();
@@ -103,9 +105,13 @@ const token = pass && (await passes.token(pass).orThrow());
 ```
 
 The token is a compact JWS with `typ: "vnd.pass+jwt"` (`PASS_TOKEN_TYPE`), so
-another kind of token can't be replayed as a pass. Its claims are the pass id
-(`sub`), the nonce (`jti`), the organization (`org`), `kind`, the holder's
-`name`, and `nbf` and `exp`. A token expires with the pass, or after
+another kind of token can't be replayed as a pass. It carries `iss` and `aud`:
+set `issuer` to your app's URL and `audience` to the scanners that check it in
+(the defaults are `PASS_TOKEN_ISSUER` and `PASS_TOKEN_AUDIENCE`). `checkIn`
+refuses a token from another issuer or for another audience, and one without
+`exp`, with `PASS_TOKEN_INVALID` (RFC 8725 sections 3.8 and 3.9). The other
+claims are the pass id (`sub`), the nonce (`jti`), the organization (`org`),
+`kind`, the holder's `name`, and `nbf` and `exp`. A token expires with the pass, or after
 `tokenLifetime` (30 days) for a pass that runs longer; sign a new one when
 the holder opens their wallet. The `exp` keeps the signing key in the JWKS
 until the token expires, so rotating the key doesn't strand it.
@@ -119,6 +125,8 @@ record. The block doesn't ship one, so the app picks the library.
 const door = createPasses({
   transport,
   jwks: () => fetch(`${origin}/.well-known/jwks.json`).then((r) => r.json()),
+  issuer: origin,
+  audience: `${origin}/check-in`,
 });
 
 const scan = await door
@@ -224,29 +232,29 @@ validity. It is off by default because existing data may already overlap.
 
 ## Errors
 
-| Hint                      | Cause                                                       |
-| ------------------------- | ----------------------------------------------------------- |
-| `PASS_FORBIDDEN`          | the caller lacks `passes.read` or `passes.manage`           |
-| `PASS_NOT_FOUND`          | no pass with this id that the caller manages or checks in   |
-| `PASS_SUBJECT_INVALID`    | only one of the record type and id was passed               |
-| `PASS_SUBJECT_NOT_FOUND`  | the record doesn't exist in the organization                |
-| `PASS_HOLDER_NOT_FOUND`   | no user with `holderUserId`                                 |
-| `PASS_BOOKINGS_MISSING`   | a booking or resource was named without the bookings block  |
-| `PASS_BOOKING_NOT_FOUND`  | the booking doesn't exist in the organization               |
-| `PASS_BOOKING_CANCELLED`  | the booking is cancelled                                    |
-| `PASS_RESOURCE_MISMATCH`  | `resourceId` isn't the booking's resource                   |
-| `PASS_RESOURCE_NOT_FOUND` | the resource doesn't exist in the organization              |
-| `PASS_VALIDITY_INVALID`   | `validUntil` isn't after `validFrom` and in the future      |
-| `PASS_METHOD_INVALID`     | the method isn't `qr`, `nfc` or `manual`                    |
-| `PASS_SIGNER_MISSING`     | `token` was called on a client without `signer`             |
-| `PASS_JWKS_MISSING`       | `checkIn` was called on a client without `jwks`             |
-| `PASS_TOKEN_INVALID`      | the token isn't a pass token signed by a key in the JWKS    |
-| `PASS_TOKEN_EXPIRED`      | the token's `exp` has passed, or its `nbf` is still ahead   |
-| `PASS_REVOKED`            | booking with a revoked pack                                 |
-| `PASS_NOT_CREDITS`        | the pass has no `usesAllowed`, or is a ticket for a booking |
-| `PASS_WRONG_RESOURCE`     | the pack is for another resource than the class             |
-| `PASS_NOT_VALID`          | the class starts outside the pack's validity window         |
-| `PASS_CREDITS_USED_UP`    | every credit of the pack is used                            |
+| Hint                      | Cause                                                                                                      |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `PASS_FORBIDDEN`          | the caller lacks `passes.read` or `passes.manage`                                                          |
+| `PASS_NOT_FOUND`          | no pass with this id that the caller manages or checks in                                                  |
+| `PASS_SUBJECT_INVALID`    | only one of the record type and id was passed                                                              |
+| `PASS_SUBJECT_NOT_FOUND`  | the record doesn't exist in the organization                                                               |
+| `PASS_HOLDER_NOT_FOUND`   | no user with `holderUserId`                                                                                |
+| `PASS_BOOKINGS_MISSING`   | a booking or resource was named without the bookings block                                                 |
+| `PASS_BOOKING_NOT_FOUND`  | the booking doesn't exist in the organization                                                              |
+| `PASS_BOOKING_CANCELLED`  | the booking is cancelled                                                                                   |
+| `PASS_RESOURCE_MISMATCH`  | `resourceId` isn't the booking's resource                                                                  |
+| `PASS_RESOURCE_NOT_FOUND` | the resource doesn't exist in the organization                                                             |
+| `PASS_VALIDITY_INVALID`   | `validUntil` isn't after `validFrom` and in the future                                                     |
+| `PASS_METHOD_INVALID`     | the method isn't `qr`, `nfc` or `manual`                                                                   |
+| `PASS_SIGNER_MISSING`     | `token` was called on a client without `signer`                                                            |
+| `PASS_JWKS_MISSING`       | `checkIn` was called on a client without `jwks`                                                            |
+| `PASS_TOKEN_INVALID`      | the token isn't a pass token signed by a key in the JWKS, or its `iss`, `aud` or `exp` is wrong or missing |
+| `PASS_TOKEN_EXPIRED`      | the token's `exp` has passed, or its `nbf` is still ahead                                                  |
+| `PASS_REVOKED`            | booking with a revoked pack                                                                                |
+| `PASS_NOT_CREDITS`        | the pass has no `usesAllowed`, or is a ticket for a booking                                                |
+| `PASS_WRONG_RESOURCE`     | the pack is for another resource than the class                                                            |
+| `PASS_NOT_VALID`          | the class starts outside the pack's validity window                                                        |
+| `PASS_CREDITS_USED_UP`    | every credit of the pack is used                                                                           |
 
 ## Events
 

@@ -124,8 +124,12 @@ select throws_ok(
 );
 
 -- Age the summaries so an edit or a delete in this transaction lands after them.
+-- The bsb_updated_at trigger stamps now(), which is fixed inside this
+-- transaction, so triggers are off while the test moves updated_at.
 reset role;
+set local session_replication_role = replica;
 update better_supabase.thread_summaries set updated_at = now() - interval '1 minute';
+set local session_replication_role = origin;
 
 select set_config(
   'request.jwt.claims',

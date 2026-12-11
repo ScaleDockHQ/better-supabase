@@ -8,6 +8,7 @@ export {
   type Versions,
   type VersionSource,
   type VersionsOptions,
+  versionContentHash,
 } from "./versions.ts";
 
 export {

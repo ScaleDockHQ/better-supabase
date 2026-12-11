@@ -3,6 +3,12 @@ import type { BlockContributes } from "../contributions.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent } from "../../core/template.ts";
+import {
+  columnCheck,
+  lowerCheck,
+  lowercaseStep,
+  lowerIsFree,
+} from "../codes.ts";
 import { ensureExclusion } from "../exclusion.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
@@ -63,6 +69,8 @@ import { calendarSeeds } from "./calendar-seeds.ts";
 import { defaultHoursTable } from "./calendar-working-hours.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import { shareLinkRow } from "./share-links.ts";
+
+const ATTENDEE_EMAIL_CHECK = "bsb_calendar_attendees_email_lower";
 
 /** The reminders rule that mirrors an event, so reminders can attach to it. */
 /**
@@ -345,7 +353,7 @@ ${addCheck({
 })}${eventColumns}${eventOverlap(ctx)}
 ${lockTable(events, { read: true })}
 ${renderPolicy(makePolicy({ table: events, name: `${ctx.tableName("events").name}_read`, command: "select", roles: ["authenticated"], using: features.access ? eventAccessCall(ctx, e("id"), "read", me) : ctx.scope.check(e("tenant"), read) }), { target: events })}
-${attendeesTable()}${alarmsTable(ctx)}${defaultAlarmsTable(ctx)}${workingHoursTable(ctx)}${defaultHoursTable(ctx)}${grantsTable(ctx)}${recurrenceTables(ctx)}`
+${attendeesTable()}${columnCheck(ctx, "attendees", "email", ATTENDEE_EMAIL_CHECK, lowerCheck, { notValid: true })}${alarmsTable(ctx)}${defaultAlarmsTable(ctx)}${workingHoursTable(ctx)}${defaultHoursTable(ctx)}${grantsTable(ctx)}${recurrenceTables(ctx)}`
     : "";
 
   const attendeeFunctions = attendeesSql(ctx, writesEvent, seesEvent);
@@ -965,7 +973,23 @@ export const CALENDAR: BlockSqlDefinition = {
   ],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 1,
+  version: 2,
+  upgrades: [
+    {
+      from: 1,
+      description:
+        "Lowercases stored attendee emails, unless the event already has the lower-case address, then checks new ones",
+      sql: (ctx) =>
+        ctx.hasTable("attendees")
+          ? lowercaseStep(
+              ctx,
+              "attendees",
+              "email",
+              lowerIsFree(ctx, "attendees", "email", ["event"]),
+            )
+          : "",
+    },
+  ],
   names: CALENDAR_NAMES,
   contract,
   build,

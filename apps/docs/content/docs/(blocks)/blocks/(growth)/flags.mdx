@@ -1,6 +1,6 @@
 ---
 title: Feature flags
-description: Feature flags per tenant, per user and per custom context such as a brand, with targeting rules, overrides and percentage rollouts, evaluated the same way in RLS, in an OpenFeature provider and in the Flags SDK.
+description: Feature flags per tenant, per user and per custom context such as a brand, with targeting rules, overrides and rollouts in basis points, evaluated the same way in RLS, in an OpenFeature provider and in the Flags SDK.
 ---
 
 The `flags` block stores feature flags in Postgres and evaluates them in
@@ -17,12 +17,12 @@ rule can still target plans.
 better-supabase add flags   # adds tenant as well
 ```
 
-| Table            | Holds                                                                                                                                                     |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `flags`          | `key`, `type`, `description`, `variants`, `default_variant`, `enabled`, `archived`, `rules`, `rollout_percentage`, `rollout_variants`, `rollout_schedule` |
-| `flag_overrides` | A variant for one `organization_id`, one `user_id` or one custom context value (`context`, `context_key`)                                                 |
-| `flag_revisions` | Every state `upsert_flag` left, numbered per flag, with a message and who changed it                                                                      |
-| `flag_segments`  | Named audiences that rules reuse, each one condition                                                                                                      |
+| Table            | Holds                                                                                                                                              |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `flags`          | `key`, `type`, `description`, `variants`, `default_variant`, `enabled`, `archived`, `rules`, `rollout_bps`, `rollout_variants`, `rollout_schedule` |
+| `flag_overrides` | A variant for one `organization_id`, one `user_id` or one custom context value (`context`, `context_key`)                                          |
+| `flag_revisions` | Every state `upsert_flag` left, numbered per flag, with a message and who changed it                                                               |
+| `flag_segments`  | Named audiences that rules reuse, each one condition                                                                                               |
 
 Only the service role reads and writes these tables. Manage flags from a
 migration, the Studio or an admin route that runs as the service role.
@@ -33,9 +33,9 @@ migration, the Studio or an admin route that runs as the service role.
 `on` (`true`) and `off` (`false`) by default:
 
 ```sql
-insert into better_supabase.flags (key, rules, rollout_percentage, rollout_variants) values
-  ('new_editor', '[{"variant": "on", "plans": ["pro"]}, {"variant": "on", "roles": ["admin"]}]', 10,
-   '[{"variant": "on", "weight": 100}]');
+insert into better_supabase.flags (key, rules, rollout_bps, rollout_variants) values
+  ('new_editor', '[{"variant": "on", "plans": ["pro"]}, {"variant": "on", "roles": ["admin"]}]', 1000,
+   '[{"variant": "on", "weightBps": 10000}]');
 
 insert into better_supabase.flags (key, type, variants, default_variant) values
   ('checkout_theme', 'string', '{"classic": "classic", "compact": "compact"}', 'classic');
@@ -56,14 +56,26 @@ A flag resolves in this order:
    name to its values, every one must match) and `segments` (the caller
    must be in one of them).
 4. The rollout: the first 32 bits of SHA-256 of `flag.target`, modulo 10000,
-   below the rollout percentage times 100, picks a variant from
+   below the rollout share in basis points (`rollout_bps`, 10000 is 100
+   percent), picks a variant from
    `rollout_variants` by a second bucket of `flag/split.target` against the
    cumulative weights. The target is the user id, or the tenant id when
    there is no user.
 5. The default variant, also for a target past the last weight.
 
 The reason in each result follows OpenFeature: `DISABLED`,
-`TARGETING_MATCH`, `SPLIT` or `DEFAULT`.
+`TARGETING_MATCH`, `SPLIT`, `DEFAULT` or `ERROR`. An evaluation answers
+`ERROR` with the default variant's value and an `errorCode` instead of a
+silent `DEFAULT` when:
+
+- a rollout above 0 percent would decide and the context has neither a user
+  (`targetingKey`) nor a tenant to bucket: `TARGETING_KEY_MISSING`;
+- an override, a rule or a split names a variant the flag doesn't have, or
+  the default variant is missing: `GENERAL`;
+- in TypeScript, the context is malformed, such as a `targetingKey` that is
+  not a non-empty string: `INVALID_CONTEXT`.
+
+A disabled or archived flag still answers `DISABLED` whatever the context.
 
 ### Custom contexts
 
@@ -106,45 +118,44 @@ Flags SDK `identify`.
 
 ### Weighted splits and scheduled rollouts
 
-`rollout_variants` splits the rollout between variants by weight, as
-percentages of the targets inside it. A second bucket picks the variant, so
-raising `rollout_percentage` never moves a target from one variant to
-another. Weights that add up to less than 100 leave the rest on the default
+`rollout_variants` splits the rollout between variants by `weightBps`, the
+share of the targets inside it in basis points. A second bucket picks the
+variant, so raising `rollout_bps` never moves a target from one variant to
+another. Weights that add up to less than 10000 leave the rest on the default
 variant:
 
 ```ts
 await db.flags.upsert("checkout_theme", {
-  rolloutPercentage: 50,
+  rolloutBps: 5000,
   rolloutVariants: [
-    { variant: "compact", weight: 50 },
-    { variant: "dense", weight: 25 },
+    { variant: "compact", weightBps: 5000 },
+    { variant: "dense", weightBps: 2500 },
   ],
 });
 ```
 
-`rolloutSchedule` raises the percentage on its own. Before `startAt` the
-rollout serves no one; then each step holds its percentage for
-`durationSeconds`, and after the last step the rollout stays at
-`finalPercentage` (the last step's percentage when unset). The schedule
-replaces `rolloutPercentage` while it is set; pass `null` to clear it:
+`rolloutSchedule` raises the share on its own. Before `startAt` the rollout
+serves no one; then each step holds its `bps` for `durationSeconds`, and after
+the last step the rollout stays at `finalBps` (the last step's `bps` when
+unset). The schedule replaces `rolloutBps` while it is set; pass `null` to
+clear it:
 
 ```ts
 await db.flags.upsert("new_editor", {
-  rolloutVariants: [{ variant: "on", weight: 100 }],
+  rolloutVariants: [{ variant: "on", weightBps: 10_000 }],
   rolloutSchedule: {
     startAt: "2026-11-02T09:00:00Z",
     steps: [
-      { percentage: 5, durationSeconds: 86_400 },
-      { percentage: 25, durationSeconds: 86_400 },
+      { bps: 500, durationSeconds: 86_400 },
+      { bps: 2500, durationSeconds: 86_400 },
     ],
-    finalPercentage: 100,
+    finalBps: 10_000,
   },
 });
 ```
 
-SQL and TypeScript compute the same percentage at the same time:
-`flag_rollout_percentage(percentage, schedule, at)` and
-`rolloutPercentageAt(schedule, nowMs)`.
+SQL and TypeScript compute the same share at the same time:
+`flag_rollout_bps(bps, schedule, at)` and `rolloutBpsAt(schedule, nowMs)`.
 
 ### Segments
 
@@ -179,7 +190,7 @@ restore is itself in the history:
 ```ts
 await db.flags.upsert(
   "new_editor",
-  { rolloutPercentage: 50 },
+  { rolloutBps: 5000 },
   { message: "Widen to half after the error rate held" },
 );
 
@@ -221,8 +232,8 @@ export const { useList: useFlags } = defineDataHooks(
 import { createFlags, rpcTransport } from "better-supabase/blocks/flags";
 
 await db.flags.upsert("new_editor", {
-  rolloutPercentage: 25,
-  rolloutVariants: [{ variant: "on", weight: 100 }],
+  rolloutBps: 2500,
+  rolloutVariants: [{ variant: "on", weightBps: 10_000 }],
 });
 await db.flags.override("new_editor", { organizationId }, "on");
 await db.flags.override(
@@ -340,8 +351,11 @@ export const flags = OpenFeature.getClient();
 ```
 
 A row whose `type` is not one the table allows resolves to the default
-with `PARSE_ERROR`, or `GENERAL` when the `errorCodes` map has no
-`PARSE_ERROR`.
+with `PARSE_ERROR`. The provider passes `TARGETING_KEY_MISSING`,
+`INVALID_CONTEXT` and `GENERAL` from the evaluation through with the
+caller's default value. A code the `errorCodes` map lacks (an older
+`ErrorCode` enum without `PARSE_ERROR`, `TARGETING_KEY_MISSING` or
+`INVALID_CONTEXT`) is reported as `GENERAL`.
 
 `flagContext(ctx)` builds the evaluation context from verified claims: the
 user id as `targetingKey`, the tenant (`tenant_id`, then
@@ -387,7 +401,7 @@ returns the four `get*Details` methods that `withOpenFeature` calls (see
 | `flagContext(ctx, opts?)`            | The evaluation context from `jwtClaims`; claim names are options                                                                                         |
 | `evaluateFlag(flag, ctx, opts?)`     | `{ value, variant, reason }`, as `flag_evaluation()` computes it; `opts.now` sets the time a schedule is read at                                         |
 | `flagBucket(key, target)`            | The rollout bucket, 0 to 9999                                                                                                                            |
-| `rolloutPercentageAt(schedule, now)` | The percentage a rollout schedule serves at a time, as `flag_rollout_percentage()` computes it                                                           |
+| `rolloutBpsAt(schedule, now)`        | The share in basis points a rollout schedule serves at a time, as `flag_rollout_bps()` computes it                                                       |
 | `chooseSplitVariant(bucket, splits)` | The variant a split bucket falls in, or `undefined` past the last weight                                                                                 |
 | `expandSegments(rule, segments)`     | The conditions a rule's segments name; unknown names drop out                                                                                            |
 | `createFlags(opts)`                  | `list`, `upsert`, `remove`, `override`, `history`, `restore`, `segments`, `saveSegment` and `removeSegment` for platform staff or the service role       |
@@ -411,8 +425,8 @@ const admin = createFlags({
 });
 
 await admin.upsert("new_editor", {
-  rolloutPercentage: 25,
-  rolloutVariants: [{ variant: "on", weight: 100 }],
+  rolloutBps: 2500,
+  rolloutVariants: [{ variant: "on", weightBps: 10_000 }],
 });
 await admin.override("new_editor", { organizationId }, "on");
 await admin.override(

@@ -82,10 +82,21 @@ describe("taskStateOf", () => {
     expect(taskStateOf("queued")).toBe("TASK_STATE_SUBMITTED");
     expect(taskStateOf("cancel_requested")).toBe("TASK_STATE_WORKING");
     expect(taskStateOf("cancelled")).toBe("TASK_STATE_CANCELED");
+    expect(taskStateOf("running", true)).toBe("TASK_STATE_INPUT_REQUIRED");
+    expect(taskStateOf("completed", true)).toBe("TASK_STATE_INPUT_REQUIRED");
+    expect(taskStateOf("failed", true)).toBe("TASK_STATE_FAILED");
   });
 });
 
-function fixture(status: string) {
+function fixture(
+  status: string,
+  options: {
+    readonly pending?: readonly { runId: string }[];
+    readonly authorizeSkill?: () => boolean;
+  } = {},
+) {
+  const pending = options.pending ?? [];
+  const started: unknown[] = [];
   const stored: unknown[] = [];
   const stopped: string[] = [];
 
@@ -116,6 +127,8 @@ function fixture(status: string) {
         ]),
     },
     runs: {
+      pendingApprovals: () => AsyncResult.ok(pending),
+      list: () => AsyncResult.ok([run, { ...run, id: "run2" }]),
       get: (id: string) =>
         id === "run1"
           ? AsyncResult.ok(run)
@@ -130,19 +143,29 @@ function fixture(status: string) {
 
   const handler = createA2AHandler({
     pollMs: 1,
+    resourceMetadata:
+      "https://acme.test/.well-known/oauth-protected-resource/a2a",
+    ...(options.authorizeSkill === undefined
+      ? {}
+      : { authorizeSkill: options.authorizeSkill }),
     resolve: (request) =>
       Promise.resolve(
         request.headers.get("authorization") === "Bearer ok"
           ? {
               chat,
               organizationId: "org1",
-              start: () => Promise.resolve({ runId: "run1" }),
+              actor: { kind: "agent" as const, id: "remote" },
+              start: (input: unknown) => {
+                started.push(input);
+
+                return Promise.resolve({ runId: "run1" });
+              },
             }
           : undefined,
       ),
   });
 
-  return { handler, stored, stopped };
+  return { handler, stored, stopped, started };
 }
 
 const call = (
@@ -170,7 +193,77 @@ describe("createA2AHandler", () => {
     );
 
     expect(response.status).toBe(401);
-    expect(response.headers.get("www-authenticate")).toBe("Bearer");
+    expect(response.headers.get("www-authenticate")).toBe(
+      'Bearer resource_metadata="https://acme.test/.well-known/oauth-protected-resource/a2a"',
+    );
+  });
+
+  it("passes the caller's actor to start", async () => {
+    const { handler, started } = fixture("completed");
+
+    await call(handler, "SendMessage", { message });
+
+    expect(started).toEqual([
+      {
+        chatId: "chat1",
+        agent: undefined,
+        actor: { kind: "agent", id: "remote" },
+      },
+    ]);
+  });
+
+  it("answers 403 when authorizeSkill refuses the skill", async () => {
+    const { handler, stored } = fixture("completed", {
+      authorizeSkill: () => false,
+    });
+
+    const response = await call(handler, "SendMessage", {
+      message,
+      metadata: { agent: "billing" },
+    });
+
+    expect(response.status).toBe(403);
+    expect(stored).toEqual([]);
+  });
+
+  it("reports a run waiting on an approval as input required", async () => {
+    const { handler } = fixture("running", { pending: [{ runId: "run1" }] });
+
+    const response = await call(handler, "SendMessage", { message });
+    const body = await response.json();
+
+    expect(body.result.task.status.state).toBe("TASK_STATE_INPUT_REQUIRED");
+  });
+
+  it("lists the caller's tasks a page at a time", async () => {
+    const { handler } = fixture("completed");
+
+    const first = await (
+      await call(handler, "ListTasks", { pageSize: 1 })
+    ).json();
+
+    expect(first.result.tasks.map((task: { id: string }) => task.id)).toEqual([
+      "run1",
+    ]);
+    expect(first.result.nextPageToken).not.toBe("");
+
+    const second = await (
+      await call(handler, "ListTasks", {
+        pageSize: 1,
+        pageToken: first.result.nextPageToken,
+      })
+    ).json();
+
+    expect(second.result.tasks.map((task: { id: string }) => task.id)).toEqual([
+      "run2",
+    ]);
+    expect(second.result.nextPageToken).toBe("");
+
+    const bad = await (
+      await call(handler, "ListTasks", { pageToken: "nope!" })
+    ).json();
+
+    expect(bad.error.code).toBe(-32_602);
   });
 
   it("refuses a request without the version header", async () => {
@@ -268,7 +361,7 @@ describe("createA2AHandler", () => {
 
   it("answers an unknown method", async () => {
     const { handler } = fixture("running");
-    const body = await (await call(handler, "ListTasks", {})).json();
+    const body = await (await call(handler, "SubscribeToTask", {})).json();
 
     expect(body.error.code).toBe(-32_601);
   });
@@ -314,6 +407,8 @@ function custom(overrides: Overrides, handlerOptions = {}) {
       ...overrides.messages,
     },
     runs: {
+      pendingApprovals: () => AsyncResult.ok([]),
+      list: () => AsyncResult.ok([]),
       get: () => {
         if (overrides.runs !== undefined) {
           const value =

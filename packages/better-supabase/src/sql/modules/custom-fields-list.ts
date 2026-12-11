@@ -148,7 +148,7 @@ ${userGrant(`${ctx.fn("list_field_definitions")}(${ctx.idType}, text${archivable
 -- filters is { entity, type (each a value or a list), sensitive (true keeps
 -- sensitive fields), archived (true adds archived fields), search (key,
 -- label), sort (key, label, type\${rank === "" ? "" : ", rank"}), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function ${ctx.fn("page_field_definitions")}(tenant ${ctx.idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

@@ -337,14 +337,14 @@ describe("apiKeyResolver", () => {
       keys: createApiKeys({ transport: fakeTransport(() => answer).transport }),
     });
 
-  it("reads x-api-key or a key-shaped Bearer token, and passes JWTs on", async () => {
+  it("reads api-key or a key-shaped Bearer token, and passes JWTs on", async () => {
     const resolver = resolverWith({
       status: "ok",
       key: row({ user_id: USER }),
     });
 
     const state = await resolver.resolve(
-      new Request("https://x.test", { headers: { "x-api-key": token } }),
+      new Request("https://x.test", { headers: { "api-key": token } }),
     );
 
     expect(state).toMatchObject({
@@ -387,7 +387,7 @@ describe("apiKeyResolver", () => {
 
   it("answers invalid and rate-limited keys with their errors", async () => {
     const request = () =>
-      new Request("https://x.test", { headers: { "x-api-key": token } });
+      new Request("https://x.test", { headers: { "api-key": token } });
 
     expect(
       await resolverWith({ status: "invalid" }).resolve(request()),
@@ -545,7 +545,7 @@ describe("API keys in a server", () => {
       .get("/write/x", (c) => c.json({}))
       .get("/users/x", (c) => c.json({}));
 
-    const headers = { "x-api-key": token };
+    const headers = { "api-key": token };
     const who = await app.request("/keys/who", { headers });
     expect(who.status).toBe(200);
     expect(await who.json()).toEqual({

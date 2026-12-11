@@ -1,7 +1,7 @@
 -- better-supabase module: vector-search
 -- @bsb-block vector-search@1 managed
--- @bsb-hash sha256:3ae051dd0c77b2f1a1ea69058f3f18934930aedf437499bfbe707a5bb805ac67
--- search_<table>(query, k) for each table in vectorSearch: the k nearest rows the caller can read, with pgvector iterative index scans so RLS filters still return k rows.
+-- @bsb-hash sha256:5066541121b2c7f5f5f787351f910ec5e0ce1b5d67cdc2bf2f85c4e4e4bc4fab
+-- search_<table>(query, k) for each table in vectorSearch: the k nearest rows the caller can read, with pgvector iterative index scans so RLS filters still return k rows. search_<table>_scores returns each row's rank, and its score only to the service role.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -37,9 +37,11 @@ $$;
 revoke execute on function "public"."search_notes"(extensions.vector, integer) from public, anon;
 grant execute on function "public"."search_notes"(extensions.vector, integer) to authenticated, service_role;
 
--- The ids and scores of the same search, best first, for db.$search({ score: true }).
+-- The ids and ranks of the same search, best first, for db.$search({ score: true }).
+-- The service role gets the score; a signed-in caller gets 1 / rank in its
+-- place, so similarity scores can't be used to probe the stored vectors.
 create or replace function "public"."search_notes_scores"(query extensions.vector, k integer default 10)
-returns table (id jsonb, score double precision)
+returns table (id jsonb, score double precision, rank bigint)
 language plpgsql
 stable
 security invoker
@@ -50,7 +52,7 @@ declare
   previous_scan text := current_setting('hnsw.iterative_scan', true);
 begin
   perform set_config('hnsw.iterative_scan', 'strict_order', true);
-  return query select to_jsonb(r.id), r.score from (
+  return query select to_jsonb(r.id), case when coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then r.score else 1.0::double precision / r.ord end, r.ord from (
   with vector_hits as materialized (
     select t."id" as id, t."embedding" operator(extensions.<=>) query as distance
     from "public"."notes" t

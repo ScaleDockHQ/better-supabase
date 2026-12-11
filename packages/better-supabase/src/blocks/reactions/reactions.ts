@@ -9,6 +9,7 @@ import type { BlockTemporalOptions, BlockTenantOptions } from "../shared.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
 import { bySubjectType, subjectKey } from "../../core/block-subjects.ts";
 import { requireTenant } from "../../core/block-tenant.ts";
+import { normalizeEmoji } from "../../text/emoji.ts";
 import {
   applyTemporal,
   blockCall,
@@ -208,6 +209,10 @@ export function createReactions(options: ReactionsOptions): Reactions {
 
   const tenant = (): AsyncResult<string> => requireTenant(options.tenant);
 
+  // The database stores the canonical form and refuses anything else, so a
+  // value normalizeEmoji can't read goes through as given and fails there.
+  const canonical = (emoji: string): string => normalizeEmoji(emoji) ?? emoji;
+
   const client: Reactions = {
     react: ({ subject, emoji, ...react }) =>
       tenant().andThen((organizationId) =>
@@ -217,7 +222,7 @@ export function createReactions(options: ReactionsOptions): Reactions {
             tenant: organizationId,
             subject_type: subject.type,
             subject_id: subject.id,
-            emoji,
+            emoji: canonical(emoji),
             present: react.present ?? true,
             actor: react.actor ?? null,
           },
@@ -249,7 +254,10 @@ export function createReactions(options: ReactionsOptions): Reactions {
         .map((summary) =>
           Object.fromEntries(
             (summary[subjectKey(subject)] ?? [])
-              .filter((entry) => emoji === undefined || entry.emoji === emoji)
+              .filter(
+                (entry) =>
+                  emoji === undefined || entry.emoji === canonical(emoji),
+              )
               .map((entry) => [
                 entry.emoji,
                 {
@@ -321,7 +329,7 @@ export function createReactions(options: ReactionsOptions): Reactions {
       hooked.summary([subject]).andThen((summary) => {
         const reacted =
           summary[subjectKey(subject)]?.some(
-            (c) => c.emoji === emoji && c.reacted,
+            (c) => c.emoji === canonical(emoji) && c.reacted,
           ) ?? false;
 
         return hooked.react({ subject, emoji, present: !reacted });

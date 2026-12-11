@@ -22,6 +22,7 @@ export {
 
 export {
   createSsfReceiver,
+  type SsfEventContext,
   type SsfEventHandler,
   type SsfPollOptions,
   type SsfPollResult,
@@ -50,6 +51,28 @@ export {
   verifySet,
   type VerifySetOptions,
 } from "./set.ts";
+
+export {
+  type BridgedEvent,
+  type CaepCredentialType,
+  createSecurityEventsBridge,
+  type SecurityEventsBridge,
+  type SecurityEventsBridgeOptions,
+} from "./bridge.ts";
+
+export {
+  type CaepAction,
+  caepHandlers,
+  type CaepHandlersOptions,
+} from "./caep-handlers.ts";
+
+export {
+  BACK_CHANNEL_LOGOUT_EVENT,
+  type BackChannelLogout,
+  backChannelLogoutHandler,
+  type BackChannelLogoutOptions,
+  LOGOUT_TOKEN_TYP,
+} from "./back-channel-logout.ts";
 
 export { SSF_POLL, SSF_PUSH } from "./methods.ts";
 

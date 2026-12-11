@@ -183,6 +183,7 @@ describe("createModeration", () => {
           subject_type: "comment",
           page_size: 10,
           before: AT,
+          before_id: null,
         },
       ],
       [
@@ -236,6 +237,7 @@ describe("createModeration", () => {
         subject_type: null,
         page_size: null,
         before: null,
+        before_id: null,
       },
       { tenant: "org-1", subject_type: "post", subject_id: "p1" },
       { tenant: "org-1", subject_type: "post", subject_ids: ["p1"] },

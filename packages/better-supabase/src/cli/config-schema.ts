@@ -366,7 +366,17 @@ const authorization = v.strictObject({
           v.strictObject({
             risk: v.optional(v.picklist(["low", "medium", "high"])),
             effects: v.optional(
-              v.array(v.picklist(["read", "write", "delete", "external"])),
+              v.array(
+                v.picklist([
+                  "read",
+                  "write",
+                  "delete",
+                  "external",
+                  "pay",
+                  "publish",
+                  "access",
+                ]),
+              ),
             ),
             title: v.optional(v.string()),
           }),

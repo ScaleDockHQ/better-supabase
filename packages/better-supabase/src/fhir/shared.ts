@@ -14,6 +14,311 @@ import { optionalTemporal } from "../core/temporal.ts";
 
 export const UCUM = "http://unitsofmeasure.org";
 
+/** The UCUM prefixes (UCUM section 4.2, table 1), case sensitive. */
+const UCUM_PREFIXES = [
+  "da",
+  "Y",
+  "Z",
+  "E",
+  "P",
+  "T",
+  "G",
+  "M",
+  "k",
+  "h",
+  "d",
+  "c",
+  "m",
+  "u",
+  "n",
+  "p",
+  "f",
+  "a",
+  "z",
+  "y",
+] as const;
+
+/**
+ * UCUM atoms clinical and lab data use: the base units, the SI and common
+ * derived units, and the customary ones in square brackets. A unit outside this
+ * list is written as text, never as a UCUM code.
+ */
+const UCUM_ATOMS = new Set([
+  "m",
+  "s",
+  "g",
+  "rad",
+  "K",
+  "C",
+  "cd",
+  "10*",
+  "10^",
+  "%",
+  "[ppth]",
+  "[ppm]",
+  "[ppb]",
+  "[pptr]",
+  "mol",
+  "sr",
+  "Hz",
+  "N",
+  "Pa",
+  "J",
+  "W",
+  "A",
+  "V",
+  "F",
+  "Ohm",
+  "S",
+  "Wb",
+  "Cel",
+  "T",
+  "H",
+  "lm",
+  "lx",
+  "Bq",
+  "Gy",
+  "Sv",
+  "gon",
+  "deg",
+  "'",
+  "''",
+  "l",
+  "L",
+  "ar",
+  "min",
+  "h",
+  "d",
+  "a",
+  "wk",
+  "mo",
+  "t",
+  "bar",
+  "u",
+  "eV",
+  "kat",
+  "U",
+  "[iU]",
+  "[IU]",
+  "eq",
+  "osm",
+  "cal",
+  "[Cal]",
+  "[pH]",
+  "m[Hg]",
+  "m[H2O]",
+  "[in_i]",
+  "[ft_i]",
+  "[yd_i]",
+  "[mi_i]",
+  "[lb_av]",
+  "[oz_av]",
+  "[degF]",
+  "[drp]",
+  "[gal_us]",
+  "[foz_us]",
+  "[pt_us]",
+  "[qt_us]",
+  "[tsp_us]",
+  "[tbs_us]",
+  "[cup_us]",
+  "[in_i'Hg]",
+  "[mesh_i]",
+  "[CFU]",
+  "[arb'U]",
+  "[USP'U]",
+  "[GPL'U]",
+  "[MPL'U]",
+  "[APL'U]",
+  "[beth'U]",
+  "[todd'U]",
+  "[dye'U]",
+  "[smgy'U]",
+  "[bdsk'U]",
+  "[ka'U]",
+  "[knk'U]",
+  "[mclg'U]",
+  "[tb'U]",
+  "[hp'_X]",
+  "[hp'_C]",
+  "[kp_X]",
+  "[kp_C]",
+  "[lcwt_av]",
+  "[stone_av]",
+  "[HPF]",
+  "[LPF]",
+  "[S]",
+  "[mi_us]",
+  "[ft_us]",
+  "B",
+  "B[SPL]",
+  "B[V]",
+  "B[mV]",
+  "B[uV]",
+  "B[W]",
+  "B[kW]",
+  "Np",
+  "bit",
+  "By",
+  "Bd",
+  "mho",
+  "[diop]",
+  "[p'diop]",
+  "%[slope]",
+  "[g]",
+  "gf",
+  "[lbf_av]",
+  "dyn",
+  "erg",
+  "P",
+  "St",
+  "G",
+  "Mx",
+  "Oe",
+  "Gb",
+  "sb",
+  "Lmb",
+  "ph",
+  "Ci",
+  "R",
+  "RAD",
+  "REM",
+  "[m/s2/Hz^(1/2)]",
+]);
+
+/** Atoms that take no prefix: the non-metric ones in the table. */
+const UCUM_UNPREFIXED = new Set([
+  "10*",
+  "10^",
+  "%",
+  "'",
+  "''",
+  "deg",
+  "gon",
+  "min",
+  "h",
+  "d",
+  "wk",
+  "mo",
+  "[pH]",
+  "%[slope]",
+]);
+
+/** Whether a bracketed atom is metric, so it takes a prefix. */
+const metricBracket = (atom: string): boolean =>
+  atom === "[iU]" ||
+  atom === "[IU]" ||
+  atom.startsWith("m[") ||
+  atom.startsWith("B[");
+
+/** An atom, or a prefix and a metric atom. */
+function ucumSimpleUnit(value: string): boolean {
+  if (UCUM_ATOMS.has(value)) {
+    return true;
+  }
+
+  return UCUM_PREFIXES.some((prefix) => {
+    const atom = value.slice(prefix.length);
+
+    return (
+      value.startsWith(prefix) &&
+      atom.length > 0 &&
+      UCUM_ATOMS.has(atom) &&
+      !UCUM_UNPREFIXED.has(atom) &&
+      (!atom.includes("[") || metricBracket(atom))
+    );
+  });
+}
+
+/** One component: a factor, an annotation, a unit with an exponent, or a group. */
+function ucumComponent(value: string): boolean {
+  if (/^\d+$/.test(value)) {
+    return true;
+  }
+
+  const annotation = /^(.*?)(\{[\u0021-\u007A\u007C\u007E]*\})$/.exec(value);
+
+  if (annotation !== null) {
+    const unit = annotation[1] ?? "";
+
+    return unit === "" || ucumComponent(unit);
+  }
+
+  if (value.startsWith("(") && value.endsWith(")")) {
+    return ucumTerm(value.slice(1, -1));
+  }
+
+  const exponent = /^(.*?)([+-]?\d+)$/.exec(value);
+
+  if (
+    exponent !== null &&
+    exponent[1] !== undefined &&
+    exponent[1] !== "" &&
+    !exponent[1].endsWith("*") &&
+    !exponent[1].endsWith("^") &&
+    ucumSimpleUnit(exponent[1])
+  ) {
+    return true;
+  }
+
+  if (/^10[*^][+-]?\d+$/.test(value)) {
+    return true;
+  }
+
+  return ucumSimpleUnit(value);
+}
+
+/** Splits a term at `.` and `/` outside brackets, braces and parentheses. */
+function ucumParts(value: string): string[] | undefined {
+  const parts: string[] = [];
+  let depth = 0;
+  let current = "";
+
+  for (const char of value) {
+    if (char === "[" || char === "{" || char === "(") {
+      depth += 1;
+    } else if (char === "]" || char === "}" || char === ")") {
+      depth -= 1;
+
+      if (depth < 0) {
+        return undefined;
+      }
+    }
+
+    if (depth === 0 && (char === "." || char === "/")) {
+      parts.push(current);
+      current = "";
+    } else {
+      current += char;
+    }
+  }
+
+  parts.push(current);
+
+  return depth === 0 ? parts : undefined;
+}
+
+function ucumTerm(value: string): boolean {
+  const parts = ucumParts(value.startsWith("/") ? value.slice(1) : value);
+
+  return (
+    parts?.every((part) => part.length > 0 && ucumComponent(part)) === true
+  );
+}
+
+/**
+ * Whether `unit` is a UCUM case-sensitive code (UCUM section 2): products and
+ * quotients of prefixed atoms with exponents, factors, annotations in braces
+ * and parentheses, such as `mg/dL`, `mm[Hg]`, `10*3/uL`, `{beats}/min` or
+ * `kg/m2`. The atom table covers the clinical units; a unit it doesn't know is
+ * not UCUM here, so the mappers write it as text.
+ */
+export function isUcumUnit(unit: string): boolean {
+  return (
+    unit.length > 0 && unit.length <= 100 && !/\s/.test(unit) && ucumTerm(unit)
+  );
+}
+
 /** Maps a user id to a FHIR reference, such as a `Practitioner`. */
 export type FhirUserReference = (userId: string) => FhirReference | undefined;
 

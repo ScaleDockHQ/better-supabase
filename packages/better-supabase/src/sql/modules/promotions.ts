@@ -8,8 +8,9 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 import type { PromotionsNames } from "./promotions-functions.ts";
 
+import { lowerCheck, lowercaseStep, whenColumn } from "../codes.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
-import { extraFieldsArg, schemaPreamble } from "../shared.ts";
+import { ensureCheck, extraFieldsArg, schemaPreamble } from "../shared.ts";
 import { columns } from "./orders-shared.ts";
 import { appUniqueIndex, lockModuleTable } from "./over-app.ts";
 import { OPERATIONS } from "./permissions-model.ts";
@@ -61,7 +62,7 @@ const NAMES: BlockSqlNames = {
         name: "name",
         description: "description",
         kind: "kind",
-        percent: "percent",
+        discountBps: "discount_bps",
         currency: "currency",
         amount: "amount",
         minSubtotal: "min_subtotal",
@@ -173,7 +174,7 @@ create table if not exists ${t("promotions")} (
   ${p("tenant")} ${ctx.idType} not null,
   ${p("name")} text not null check (length(${p("name")}) between 1 and 200),${column("promotions", "description", (name) => `${name} text check (length(${name}) <= 2000)`)}
   ${p("kind")} text not null check (${p("kind")} in ('percentage', 'fixed', 'free_shipping')),
-  ${p("percent")} numeric(5, 2) check (${p("percent")} > 0 and ${p("percent")} <= 100),
+  ${p("discountBps")} integer check (${p("discountBps")} > 0 and ${p("discountBps")} <= 10000),
   ${currency(p("currency"), true)},
   ${p("amount")} bigint check (${p("amount")} > 0),
   ${p("minSubtotal")} bigint check (${p("minSubtotal")} > 0),
@@ -190,7 +191,7 @@ create table if not exists ${t("promotions")} (
   ${p("active")} boolean not null default true,
   ${p("createdAt")} timestamptz not null default now(),
   ${p("updatedAt")} timestamptz not null default now(),
-  check ((${p("kind")} = 'percentage') = (${p("percent")} is not null)),
+  check ((${p("kind")} = 'percentage') = (${p("discountBps")} is not null)),
   check ((${p("kind")} = 'fixed') = (${p("amount")} is not null)),
   check ((${p("amount")} is null and ${p("minSubtotal")} is null) or ${p("currency")} is not null),
   check (${p("endsAt")} is null or ${p("startsAt")} is null or ${p("endsAt")} > ${p("startsAt")})
@@ -227,7 +228,7 @@ ${policy("cartCodes", `${tenantRead("cartCodes")} or exists (select 1 from ${ord
 create table if not exists ${t("redemptions")} (
   ${r("id")} uuid primary key default gen_random_uuid(),
   ${r("tenant")} ${ctx.idType} not null,
-  ${r("promotion")} uuid not null references ${t("promotions")} (${p("id")}),
+  ${r("promotion")} uuid not null references ${t("promotions")} (${p("id")}) on delete no action,
   ${r("code")} uuid references ${t("codes")} (${k("id")}) on delete set null,
   ${r("order")} uuid not null references ${orders.table("orders")} (${order("id")}) on delete cascade,
   ${r("customer")} uuid references auth.users (id) on delete set null,${column("redemptions", "email", (name) => `${name} text`)}
@@ -240,9 +241,34 @@ create table if not exists ${t("redemptions")} (
 create index if not exists ${ctx.naming.rename("promotion_redemptions_promotion_idx")} on ${t("redemptions")} (${r("promotion")}, ${r("status")});
 create index if not exists ${ctx.naming.rename("promotion_redemptions_customer_idx")} on ${t("redemptions")} (${r("customer")});
 create index if not exists ${ctx.naming.rename("promotion_redemptions_code_idx")} on ${t("redemptions")} (${r("code")});
-${lockModuleTable(ctx, "redemptions", { read: true })}
+${ctx.owns("redemptions") && ctx.has("redemptions", "email") ? `${ensureCheck(t("redemptions"), "bsb_promotions_redemption_email_lower", lowerCheck(r("email")))}\n` : ""}${lockModuleTable(ctx, "redemptions", { read: true })}
 ${policy("redemptions", `${tenantRead("redemptions")} or ${r("customer")} = (select auth.uid())`)}
 `;
+}
+
+/**
+ * Version 1 to 2: `percent numeric(5, 2)` becomes `discount_bps integer` (basis
+ * points), and redemption emails are stored in lower case.
+ */
+function discountBpsUpgrade(ctx: BlockSqlContext): string {
+  const t = ctx.table("promotions");
+  const p = (logical: string): string => ctx.col("promotions", logical);
+
+  const bps = ctx.owns("promotions")
+    ? whenColumn(
+        ctx,
+        "promotions",
+        "percent",
+        `alter table ${t} add column if not exists ${p("discountBps")} integer check (${p("discountBps")} > 0 and ${p("discountBps")} <= 10000);
+update ${t} set ${p("discountBps")} = round(percent * 100)::integer where percent is not null;
+alter table ${t} drop column percent;
+alter table ${t} add check ((${p("kind")} = 'percentage') = (${p("discountBps")} is not null));`,
+      )
+    : "";
+
+  return [bps, lowercaseStep(ctx, "redemptions", "email")]
+    .filter((statement) => statement !== "")
+    .join("\n");
 }
 
 function namesOf(ctx: BlockSqlContext): PromotionsNames {
@@ -310,7 +336,15 @@ export const PROMOTIONS: BlockSqlDefinition = {
   integrates: ["outbox"],
   target: "schema",
   modes: ["managed", "custom"],
-  version: 1,
+  version: 2,
+  upgrades: [
+    {
+      from: 1,
+      description:
+        "promotions.percent numeric(5, 2) becomes discount_bps integer in basis points (10000 is 100 percent); the step converts each stored percentage. promotion_redemptions.email is stored in lower case and checked; the step lowercases stored emails.",
+      sql: discountBpsUpgrade,
+    },
+  ],
   names: NAMES,
   contract,
   build,

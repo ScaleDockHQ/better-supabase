@@ -372,7 +372,11 @@ describe("createMailSync", () => {
     expect(gmail.send).toHaveBeenCalledWith(
       expect.objectContaining({
         from: { address: "me@acme.test" },
-        reply: { threadId: "gt1", externalId: "g1" },
+        reply: {
+          threadId: "gt1",
+          externalId: "g1",
+          references: ["<m1@globex.test>"],
+        },
         draft: expect.not.objectContaining({ threadId: "t1" }),
       }),
     );

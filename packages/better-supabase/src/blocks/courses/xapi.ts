@@ -74,8 +74,8 @@ export interface XapiStatementInput {
   readonly result?: XapiResult;
   /** Parent activities, such as the course of a lesson. */
   readonly parents?: readonly XapiActivity[];
-  /** When it happened. Default now. */
-  readonly timestamp?: Date;
+  /** When it happened, not after now. Default now. */
+  readonly timestamp?: XapiTimestamp;
   /** Registration of the enrollment, a UUID. */
   readonly registration?: string;
   readonly extensions?: Readonly<Record<string, unknown>>;
@@ -150,6 +150,13 @@ function resultOf(result: XapiResult): Record<string, unknown> {
   };
 }
 
+/** A statement's time, as a `Temporal.Instant` or a `Date`. */
+export type XapiTimestamp = Temporal.Instant | Date;
+
+function epochMillisecondsOf(value: XapiTimestamp): number {
+  return value instanceof Date ? value.getTime() : value.epochMilliseconds;
+}
+
 function isIri(value: string): boolean {
   return /^[a-z][a-z0-9+.-]*:\S+$/i.test(value);
 }
@@ -157,7 +164,8 @@ function isIri(value: string): boolean {
 /**
  * Builds an xAPI statement and checks what the LRS would refuse: an IRI for the
  * verb and the activity, a UUID for the id and registration, a scaled score
- * between 0 and 1. Returns a `validation` error instead of throwing.
+ * between 0 and 1, and a timestamp that is not in the future (xAPI 2.0 says an
+ * LRS should refuse one). Returns a `validation` error instead of throwing.
  */
 export function xapiStatement(
   input: XapiStatementInput,
@@ -190,6 +198,18 @@ export function xapiStatement(
     issues.push({
       message: "The registration is not a UUID",
       path: ["registration"],
+    });
+  }
+
+  const at =
+    input.timestamp === undefined
+      ? Date.now()
+      : epochMillisecondsOf(input.timestamp);
+
+  if (!Number.isFinite(at) || at > Date.now()) {
+    issues.push({
+      message: "The timestamp is a valid time that is not in the future",
+      path: ["timestamp"],
     });
   }
 
@@ -245,7 +265,7 @@ export function xapiStatement(
     object: activityOf(input.object),
     ...(Object.keys(result).length === 0 ? {} : { result }),
     ...(Object.keys(context).length === 0 ? {} : { context }),
-    timestamp: (input.timestamp ?? new Date()).toISOString(),
+    timestamp: new Date(at).toISOString(),
   });
 }
 
@@ -255,7 +275,7 @@ export function xapiLessonCompleted(input: {
   readonly lesson: XapiActivity;
   readonly course: XapiActivity;
   readonly durationSeconds?: number;
-  readonly timestamp?: Date;
+  readonly timestamp?: XapiTimestamp;
 }): Result<XapiStatement> {
   return xapiStatement({
     actor: input.actor,
@@ -280,7 +300,7 @@ export function xapiQuizResult(input: {
   /** 0 to 1. */
   readonly scoreScaled: number;
   readonly passed: boolean;
-  readonly timestamp?: Date;
+  readonly timestamp?: XapiTimestamp;
 }): Result<XapiStatement> {
   return xapiStatement({
     actor: input.actor,
@@ -300,7 +320,7 @@ export function xapiQuizResult(input: {
 export function xapiCourseCompleted(input: {
   readonly actor: XapiAccount;
   readonly course: XapiActivity;
-  readonly timestamp?: Date;
+  readonly timestamp?: XapiTimestamp;
 }): Result<XapiStatement> {
   return xapiStatement({
     actor: input.actor,

@@ -30,7 +30,9 @@ const person = {
 
 describe("vCard export", () => {
   it("writes a person with a tel URI and a urn:uuid UID", () => {
-    const card = toVCard(personVCard(person));
+    const card = toVCard(
+      personVCard(person, { givenName: "Ada", familyName: "Lovelace" }),
+    );
 
     expect(card).toContain("FN:Ada Lovelace");
     expect(card).toContain("N:Lovelace;Ada;;;");
@@ -84,8 +86,51 @@ describe("vCard export", () => {
 });
 
 describe("vCard import", () => {
+  it("writes N only from name parts, never split from the full name", () => {
+    const plain = toVCard(personVCard({ ...person, name: "Jan van der Berg" }));
+
+    expect(plain).not.toMatch(/^N:/mu);
+
+    const full = toVCard(
+      personVCard(
+        { ...person, name: "Dr. Jan Pieter van der Berg Jr." },
+        {
+          familyName: "van der Berg",
+          givenName: "Jan",
+          additionalNames: ["Pieter", " "],
+          honorificPrefixes: ["Dr."],
+          honorificSuffixes: ["Jr.", "PhD, MSc"],
+        },
+      ),
+    );
+
+    expect(full).toContain(
+      String.raw`N:van der Berg;Jan;Pieter;Dr.;Jr.,PhD\, MSc`,
+    );
+    expect(parseVCards(full).cards[0]).toMatchObject({
+      familyName: "van der Berg",
+      givenName: "Jan",
+      additionalNames: ["Pieter"],
+      honorificPrefixes: ["Dr."],
+      honorificSuffixes: ["Jr.", "PhD, MSc"],
+    });
+  });
+
+  it("writes a tel URI only for a number with a leading plus", () => {
+    expect(toVCard({ name: "A", phones: ["020 555 1234"] })).toContain(
+      "TEL;VALUE=text:020 555 1234",
+    );
+    expect(toVCard({ name: "A", phones: ["+1 (555) 010-9999"] })).toContain(
+      "TEL;VALUE=uri:tel:+15550109999",
+    );
+  });
+
   it("round-trips an exported person", () => {
-    const { cards, skipped } = parseVCards(toVCard(personVCard(person)));
+    const { cards, skipped } = parseVCards(
+      toVCard(
+        personVCard(person, { givenName: "Ada", familyName: "Lovelace" }),
+      ),
+    );
 
     expect(skipped).toEqual([]);
     expect(cards[0]).toMatchObject({

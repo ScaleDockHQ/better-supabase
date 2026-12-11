@@ -1,5 +1,6 @@
 import type { Money } from "../../commerce/money.ts";
 
+import { minorUnits } from "../../commerce/money.ts";
 import { base64ToText, toBase64 } from "../../core/base64.ts";
 import { isRecord } from "../../core/guards.ts";
 
@@ -85,12 +86,29 @@ export interface X402Facilitator {
   ): Promise<X402Settlement>;
 }
 
-export interface X402RequirementOptions {
-  /**
-   * The price in the asset's atomic units: the `Money` minor units must be the
-   * asset's smallest unit (6 decimals for USDC).
-   */
-  readonly price: Money;
+/**
+ * The price of an x402 requirement: `Money` with the asset's decimals, or
+ * atomic units.
+ */
+export type X402Price =
+  | {
+      /**
+       * The price in its ISO 4217 currency (minor units). It is scaled to the
+       * asset's atomic units with `decimals`, so `money(100n, "USD")` (1.00
+       * USD) is `1000000` atomic USDC at 6 decimals. A price that does not fit
+       * the asset's precision throws.
+       */
+      readonly price: Money;
+      /** The asset's decimals: 6 for USDC. */
+      readonly decimals: number;
+    }
+  | {
+      /** The price in the asset's atomic units, as the chain counts them. */
+      readonly atomicAmount: bigint;
+    };
+
+export type X402RequirementOptions = X402Price & {
+  /** A CAIP-2 chain id, such as `eip155:8453` (Base). */
   readonly network: string;
   readonly asset: string;
   readonly payTo: string;
@@ -99,20 +117,60 @@ export interface X402RequirementOptions {
   /** Default 60. */
   readonly maxTimeoutSeconds?: number;
   readonly extra?: Readonly<Record<string, unknown>>;
+};
+
+/** A CAIP-2 chain id: `namespace:reference`. */
+const CAIP2 = /^[-a-z0-9]{3,8}:[-_a-zA-Z0-9]{1,32}$/u;
+
+/** Whether `network` is a CAIP-2 chain id such as `eip155:8453`. */
+export function isCaip2(network: string): boolean {
+  return CAIP2.test(network);
 }
 
-/** One `accepts` entry for a price as `Money`. */
+/** `price` in atomic units of an asset with `decimals` decimals. */
+function atomicOf(price: Money, decimals: number): bigint {
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 36) {
+    throw new RangeError("An x402 asset has 0 to 36 decimals");
+  }
+
+  const shift = decimals - minorUnits(price.currency);
+
+  if (shift >= 0) {
+    return price.amount * 10n ** BigInt(shift);
+  }
+
+  const divisor = 10n ** BigInt(-shift);
+
+  if (price.amount % divisor !== 0n) {
+    throw new RangeError("The price is finer than the asset's decimals");
+  }
+
+  return price.amount / divisor;
+}
+
+/** One `accepts` entry for a price. */
 export function x402Requirement(
   options: X402RequirementOptions,
 ): X402Requirement {
-  if (options.price.amount <= 0n) {
+  if (!isCaip2(options.network)) {
+    throw new RangeError(
+      `An x402 network is a CAIP-2 chain id such as eip155:8453, got ${options.network}`,
+    );
+  }
+
+  const amount =
+    "atomicAmount" in options
+      ? options.atomicAmount
+      : atomicOf(options.price, options.decimals);
+
+  if (amount <= 0n) {
     throw new RangeError("An x402 price is greater than zero");
   }
 
   return {
     scheme: options.scheme ?? "exact",
     network: options.network,
-    amount: options.price.amount.toString(),
+    amount: amount.toString(),
     asset: options.asset,
     payTo: options.payTo,
     maxTimeoutSeconds: options.maxTimeoutSeconds ?? 60,

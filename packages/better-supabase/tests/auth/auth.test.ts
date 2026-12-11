@@ -1010,19 +1010,25 @@ describe("problem details", () => {
       title: "Conflict",
       status: 409,
       kind: "conflict",
-      detail: "duplicate key",
+      detail: "The request conflicts with an existing record.",
       instance: "/customers",
-      code: "23505",
+    });
+
+    const exposed = toProblem(error, { instance: "/customers", expose: true });
+    expect(exposed).toMatchObject({
+      detail: "duplicate key",
+      sqlstate: "23505",
       constraint: "customers_kvk_key",
       columns: ["kvk"],
     });
-    expect(fromProblem(body)).toEqual(error);
+    expect(fromProblem(exposed)).toEqual(error);
   });
 
   it("hides internal messages and challenges 401s", () => {
     expect(
-      toProblem(dbError("unexpected", 'relation "secret" does not exist')),
-    ).not.toHaveProperty("detail");
+      toProblem(dbError("unexpected", 'relation "secret" does not exist'))
+        .detail,
+    ).toBe("The server failed to answer the request.");
     const response = problemResponse(dbError("unauthorized", "bad token"));
     expect(response.headers.get("www-authenticate")).toBe(
       'Bearer realm="supabase", error="invalid_token"',

@@ -23,8 +23,10 @@ export interface ActClaim {
  * - `impersonation`: an admin acting as the user (`act.kind: "impersonation"`,
  *   from `actClaim`).
  * - `agent`: an AI agent running tools for the user (`act.kind: "agent"`, from
- *   `agentClaims`). Its writes run under the user's permissions, and a token
- *   that also carries a `scope` limits it to those scopes.
+ *   `agentClaims`). It may call only the tools in `act.tools` and is read-only
+ *   unless `act.read_only` is `false`: an agent with no delegation is denied
+ *   everything. Its writes run under the user's permissions, and a token that
+ *   also carries a `scope` limits it to those scopes.
  */
 export type SessionActor =
   | {
@@ -58,11 +60,14 @@ export type SessionActor =
       readonly kind: "agent";
       readonly id: string;
       /**
-       * `act.tools`: the tools the run may call. Missing means every tool; `[]`
-       * means none.
+       * `act.tools`: the tools the run may call. Missing and `[]` both mean
+       * none.
        */
-      readonly tools?: readonly string[];
-      /** `act.read_only`; an agent without it may write as the user. */
+      readonly tools: readonly string[];
+      /**
+       * `act.read_only`. Only `read_only: false` lets the agent write as the
+       * user; an agent without it is read-only.
+       */
       readonly readOnly: boolean;
       /** The full `act` level, with whoever acted before the agent. */
       readonly chain: ActClaim;
@@ -188,8 +193,8 @@ function actorAt(
       actor: {
         kind: "agent",
         id,
-        ...(Array.isArray(tools) ? { tools: tools.filter(isString) } : {}),
-        readOnly: readOnly ?? false,
+        tools: Array.isArray(tools) ? tools.filter(isString) : [],
+        readOnly: readOnly ?? true,
         chain: copyAct(outer),
       },
     };
@@ -263,9 +268,16 @@ export function actorOf(
  */
 export interface AgentActOptions {
   readonly agent: string;
-  /** The tools the run may call. Leave it out for every tool; `[]` allows none. */
+  /**
+   * The tools the run may call. Leaving it out, like `[]`, allows none: an
+   * agent gets only the tools it is delegated.
+   */
   readonly tools?: readonly string[];
-  /** Writes `read_only: true`, so `actor_may_write()` refuses the run's writes. */
+  /**
+   * Whether the run is read-only, `true` by default. Pass `false` to let the
+   * agent write as the user; `actor_may_write()` refuses every other run's
+   * writes.
+   */
   readonly readOnly?: boolean;
 }
 
@@ -284,8 +296,8 @@ export function agentClaims<C extends Readonly<Record<string, unknown>>>(
   const act: ActClaim = {
     kind: "agent",
     sub: options.agent,
-    ...(options.tools === undefined ? {} : { tools: [...options.tools] }),
-    ...(options.readOnly === undefined ? {} : { read_only: options.readOnly }),
+    tools: [...(options.tools ?? [])],
+    read_only: options.readOnly ?? true,
     ...(isRecord(prior) ? { act: copyAct(prior) } : {}),
   };
 

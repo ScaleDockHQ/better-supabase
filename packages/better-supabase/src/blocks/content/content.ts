@@ -27,6 +27,7 @@ import {
   textOf,
 } from "../shared.ts";
 import { contentEntryListSurface } from "./lists.ts";
+import { localeArg } from "./locale.ts";
 
 const STATUSES = ["draft", "scheduled", "published", "archived"] as const;
 
@@ -118,7 +119,6 @@ export interface ContentFilter {
   readonly query?: string;
   /** 1 to 200. Default 50. */
   readonly limit?: number;
-  readonly offset?: number;
 }
 
 /** A published entry, as anyone reads it. */
@@ -148,6 +148,11 @@ export interface PublishedContentFilter {
   readonly limit?: number;
   /** Entries published before this time, to page back. */
   readonly before?: Temporal.Instant;
+  /**
+   * The previous page's last id, with `before`, so rows that share its time are
+   * neither skipped nor repeated.
+   */
+  readonly beforeId?: string;
 }
 
 export interface Content {
@@ -404,7 +409,7 @@ export function createContent(options: ContentOptions): Content {
             tenant: organizationId,
             type: input.type,
             slug: input.slug,
-            locale: input.locale ?? null,
+            locale: localeArg(input.locale),
           },
           (value) =>
             value === null || value === undefined
@@ -419,10 +424,11 @@ export function createContent(options: ContentOptions): Content {
           {
             tenant: organizationId,
             type: filter.type ?? null,
-            locale: filter.locale ?? null,
+            locale: localeArg(filter.locale),
             page_size: filter.limit ?? null,
             before:
               filter.before === undefined ? null : instantArg(filter.before),
+            before_id: filter.beforeId ?? null,
           },
           (value) =>
             recordsOf(value, "public_content_entries").map((row) =>

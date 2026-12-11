@@ -87,10 +87,28 @@ export type ObservationFlag =
   | "critical_high";
 
 /**
- * `final`: the current value. `amended`: replaced by a correction.
- * `entered_in_error`: withdrawn.
+ * The FHIR R4 Observation statuses, with `entered_in_error` for
+ * `entered-in-error`. `final` and `corrected` are current values; `registered`
+ * and `preliminary` are not final yet; `cancelled` never got a result.
+ * `amended` marks an observation another one replaced with `amend`, and
+ * `entered_in_error` one that was withdrawn.
  */
-export type ObservationStatus = "final" | "amended" | "entered_in_error";
+export type ObservationStatus =
+  | "registered"
+  | "preliminary"
+  | "final"
+  | "amended"
+  | "corrected"
+  | "cancelled"
+  | "entered_in_error";
+
+/** The statuses `ingest` stores: a source's own status for the reading. */
+export type ObservationIngestStatus =
+  | "registered"
+  | "preliminary"
+  | "final"
+  | "corrected"
+  | "cancelled";
 
 /** How an observation was recorded. */
 export type ObservationSource = "manual" | "form" | "device" | "import";
@@ -219,6 +237,11 @@ export interface ObservationIngestItem<
   readonly externalId: string;
   /** Default `device`. */
   readonly source?: "device" | "import";
+  /**
+   * The source's status for the reading. Default `final`. Reads that show the
+   * current value keep `final` and `corrected` ones.
+   */
+  readonly status?: ObservationIngestStatus;
 }
 
 export interface ObservationIngestResult {
@@ -406,8 +429,12 @@ const FLAGS: readonly ObservationFlag[] = [
 ];
 
 const STATUSES: readonly ObservationStatus[] = [
+  "registered",
+  "preliminary",
   "final",
   "amended",
+  "corrected",
+  "cancelled",
   "entered_in_error",
 ];
 
@@ -658,6 +685,7 @@ export function createObservations<
     details: details(input),
     ...("externalId" in input ? { externalId: input.externalId } : {}),
     ...("source" in input ? optional("source", input.source) : {}),
+    ...("status" in input ? optional("status", input.status) : {}),
     ...(checked === undefined ? {} : { fields: checked }),
   });
 

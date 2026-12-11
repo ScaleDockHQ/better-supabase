@@ -50,7 +50,8 @@ select is(
   (select jsonb_build_array(c ->> 'legal_name', c ->> 'registration_id', c ->> 'phone')
    from (select better_supabase.upsert_company('00000000-0000-4000-8000-000000000001', null,
      '{"name": "Gaps BV", "legalName": "Gaps Holding B.V.", "registrationId": "12345678", "phone": "+31 10 555 0100"}') as c) x),
-  '["Gaps Holding B.V.", "12345678", "+31 10 555 0100"]'::jsonb,
+  -- Phone numbers are stored in E.164 now, so the spaces are dropped.
+  '["Gaps Holding B.V.", "12345678", "+31105550100"]'::jsonb,
   'a company keeps its legal name, register number and phone'
 );
 

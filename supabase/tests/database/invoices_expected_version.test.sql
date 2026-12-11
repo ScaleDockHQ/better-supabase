@@ -19,7 +19,13 @@ select is(
   'a matching expectedVersion applies the update'
 );
 
+-- The bsb_updated_at trigger stamps now(), which is fixed inside this
+-- transaction, so triggers are off while the test moves updated_at.
+reset role;
+set local session_replication_role = replica;
 update better_supabase.invoices set updated_at = updated_at + interval '1 second' where id = current_setting('test.draft')::uuid;
+set local session_replication_role = origin;
+set local role service_role;
 
 select throws_ok(
   format($q$select better_supabase.update_invoice(%L::uuid, jsonb_build_object('title', 'Second', 'expectedVersion', %L))$q$,

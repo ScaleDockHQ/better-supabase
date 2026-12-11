@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block automations@3 managed
--- @bsb-hash sha256:fa5ed1d33b6bbd0abc5ad3ff96975d432a71fe87c34a4b4973e2d54a6c7a85c4
+-- @bsb-hash sha256:4c8a0392194b61877e87920fcb26d578ab2b40f5a21e171926f37afee5d97473
 -- Tenant-editable automations: a filter tree over a subject type's field catalog, tested when a trigger event happens, with action references the action registry runs. Blocks ship default automations (rule_defaults) that every organization gets a copy of, may turn off or edit, and can reset. rule_matches() evaluates a tree in SQL the same way evaluateFilterQuery does in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -92,7 +92,7 @@ create table "better_supabase"."automation_evaluations" (
   "evaluated_by" uuid,
   "evaluated_at" timestamptz not null default now()
 );
-create index "automation_evaluations_rule_idx" on "better_supabase"."automation_evaluations" ("rule_id", "evaluated_at" desc);
+create index "automation_evaluations_rule_idx" on "better_supabase"."automation_evaluations" ("rule_id", "evaluated_at" desc, "id" desc);
 create index "automation_evaluations_tenant_idx" on "better_supabase"."automation_evaluations" ("tenant_id", "evaluated_at" desc);
 alter table "better_supabase"."automation_evaluations" enable row level security;
 revoke all on "better_supabase"."automation_evaluations" from public, anon, authenticated;
@@ -1521,8 +1521,10 @@ begin
 end;
 $$;
 
--- A rule's evaluation log, newest first.
-create or replace function "better_supabase"."rule_evaluations_list"(rule uuid, before timestamptz default null, page_size integer default 50)
+-- A rule's evaluation log, newest first; before and before_id (the last
+-- row's evaluatedAt and id) page back.
+
+create or replace function "better_supabase"."rule_evaluations_list"(rule uuid, before timestamptz default null, before_id bigint default null, page_size integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -1541,7 +1543,7 @@ begin
     from (
       select * from "better_supabase"."automation_evaluations" x
       where x."rule_id" = rule_evaluations_list.rule
-        and (rule_evaluations_list.before is null or x."evaluated_at" < rule_evaluations_list.before)
+        and (rule_evaluations_list.before is null or (x."evaluated_at", x."id") < (rule_evaluations_list.before, coalesce(rule_evaluations_list.before_id, 0)))
       order by x."evaluated_at" desc, x."id" desc
       limit least(greatest(coalesce(rule_evaluations_list.page_size, 50), 1), 200)
     ) y
@@ -1605,8 +1607,8 @@ revoke execute on function "better_supabase"."matching_rules"(uuid, text, text, 
 grant execute on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text, jsonb) to authenticated, service_role;
 revoke execute on function "better_supabase"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) from public, anon;
 grant execute on function "better_supabase"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) to authenticated, service_role;
-revoke execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, bigint, integer) from public, anon;
+grant execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, bigint, integer) to authenticated, service_role;
 revoke execute on function "better_supabase"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) from public, anon;
 grant execute on function "better_supabase"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) to authenticated, service_role;
 revoke execute on function "better_supabase"."sync_rule_fields"(text, jsonb) from public, anon, authenticated;
@@ -1619,6 +1621,16 @@ revoke execute on function "better_supabase"."run_timed_rule"(uuid, jsonb, text,
 grant execute on function "better_supabase"."run_timed_rule"(uuid, jsonb, text, timestamptz) to service_role;
 revoke execute on function "better_supabase"."timed_rules"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."timed_rules"(uuid) to service_role;
+
+create trigger bsb_updated_at before update on "better_supabase"."automations"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."automation_defaults"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."automation_fields"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
@@ -1637,7 +1649,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block automations@3 managed
--- @bsb-hash sha256:a4f68b4ee9501a7165b8f8942a6796a95b5d01d9a8a75a84c42b61ef4445a6c1
+-- @bsb-hash sha256:179bb4392521cee1cc119c010ba1ce859a095a13db0a2db806e54c781a67b95b
 -- Tenant-editable automations: a filter tree over a subject type's field catalog, tested when a trigger event happens, with action references the action registry runs. Blocks ship default automations (rule_defaults) that every organization gets a copy of, may turn off or edit, and can reset. rule_matches() evaluates a tree in SQL the same way evaluateFilterQuery does in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1728,7 +1740,7 @@ create table "better_supabase"."automation_evaluations" (
   "evaluated_by" uuid,
   "evaluated_at" timestamptz not null default now()
 );
-create index "automation_evaluations_rule_idx" on "better_supabase"."automation_evaluations" ("rule_id", "evaluated_at" desc);
+create index "automation_evaluations_rule_idx" on "better_supabase"."automation_evaluations" ("rule_id", "evaluated_at" desc, "id" desc);
 create index "automation_evaluations_tenant_idx" on "better_supabase"."automation_evaluations" ("tenant_id", "evaluated_at" desc);
 alter table "better_supabase"."automation_evaluations" enable row level security;
 revoke all on "better_supabase"."automation_evaluations" from public, anon, authenticated;
@@ -3237,8 +3249,10 @@ begin
 end;
 $$;
 
--- A rule's evaluation log, newest first.
-create or replace function "better_supabase"."rule_evaluations_list"(rule uuid, before timestamptz default null, page_size integer default 50)
+-- A rule's evaluation log, newest first; before and before_id (the last
+-- row's evaluatedAt and id) page back.
+
+create or replace function "better_supabase"."rule_evaluations_list"(rule uuid, before timestamptz default null, before_id bigint default null, page_size integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -3257,7 +3271,7 @@ begin
     from (
       select * from "better_supabase"."automation_evaluations" x
       where x."rule_id" = rule_evaluations_list.rule
-        and (rule_evaluations_list.before is null or x."evaluated_at" < rule_evaluations_list.before)
+        and (rule_evaluations_list.before is null or (x."evaluated_at", x."id") < (rule_evaluations_list.before, coalesce(rule_evaluations_list.before_id, 0)))
       order by x."evaluated_at" desc, x."id" desc
       limit least(greatest(coalesce(rule_evaluations_list.page_size, 50), 1), 200)
     ) y
@@ -3321,8 +3335,8 @@ revoke execute on function "better_supabase"."matching_rules"(uuid, text, text, 
 grant execute on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text, jsonb) to authenticated, service_role;
 revoke execute on function "better_supabase"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) from public, anon;
 grant execute on function "better_supabase"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) to authenticated, service_role;
-revoke execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, bigint, integer) from public, anon;
+grant execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, bigint, integer) to authenticated, service_role;
 revoke execute on function "better_supabase"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) from public, anon;
 grant execute on function "better_supabase"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) to authenticated, service_role;
 revoke execute on function "better_supabase"."sync_rule_fields"(text, jsonb) from public, anon, authenticated;
@@ -3335,6 +3349,16 @@ revoke execute on function "better_supabase"."run_timed_rule"(uuid, jsonb, text,
 grant execute on function "better_supabase"."run_timed_rule"(uuid, jsonb, text, timestamptz) to service_role;
 revoke execute on function "better_supabase"."timed_rules"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."timed_rules"(uuid) to service_role;
+
+create trigger bsb_updated_at before update on "better_supabase"."automations"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."automation_defaults"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."automation_fields"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.automations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"automation","event_prefix":"automation"}');
@@ -3356,7 +3380,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block automations@3 managed
--- @bsb-hash sha256:4d6b0b01ab80a66074e38e4aac11eeb47379676f85743a162a718e47166085b0
+-- @bsb-hash sha256:6f32431e6cb40d78d18aac92bcfc6925c872a135a55daacf628c90c0ee59effb
 -- Tenant-editable automations: a filter tree over a subject type's field catalog, tested when a trigger event happens, with action references the action registry runs. Blocks ship default automations (rule_defaults) that every organization gets a copy of, may turn off or edit, and can reset. rule_matches() evaluates a tree in SQL the same way evaluateFilterQuery does in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3452,7 +3476,7 @@ create table "app_private"."automation_evaluations" (
   "evaluated_by" uuid,
   "evaluated_at" timestamptz not null default now()
 );
-create index "automation_evaluations_rule_idx" on "app_private"."automation_evaluations" ("rule_id", "evaluated_at" desc);
+create index "automation_evaluations_rule_idx" on "app_private"."automation_evaluations" ("rule_id", "evaluated_at" desc, "id" desc);
 create index "automation_evaluations_tenant_idx" on "app_private"."automation_evaluations" ("tenant_id", "evaluated_at" desc);
 alter table "app_private"."automation_evaluations" enable row level security;
 revoke all on "app_private"."automation_evaluations" from public, anon, authenticated;
@@ -4881,8 +4905,10 @@ begin
 end;
 $$;
 
--- A rule's evaluation log, newest first.
-create or replace function "app_private"."rule_evaluations_list"(rule uuid, before timestamptz default null, page_size integer default 50)
+-- A rule's evaluation log, newest first; before and before_id (the last
+-- row's evaluatedAt and id) page back.
+
+create or replace function "app_private"."rule_evaluations_list"(rule uuid, before timestamptz default null, before_id bigint default null, page_size integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -4901,7 +4927,7 @@ begin
     from (
       select * from "app_private"."automation_evaluations" x
       where x."rule_id" = rule_evaluations_list.rule
-        and (rule_evaluations_list.before is null or x."evaluated_at" < rule_evaluations_list.before)
+        and (rule_evaluations_list.before is null or (x."evaluated_at", x."id") < (rule_evaluations_list.before, coalesce(rule_evaluations_list.before_id, 0)))
       order by x."evaluated_at" desc, x."id" desc
       limit least(greatest(coalesce(rule_evaluations_list.page_size, 50), 1), 200)
     ) y
@@ -4965,8 +4991,8 @@ revoke execute on function "app_private"."matching_rules"(uuid, text, text, json
 grant execute on function "app_private"."matching_rules"(uuid, text, text, jsonb, text, jsonb) to authenticated, service_role;
 revoke execute on function "app_private"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) from public, anon;
 grant execute on function "app_private"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) to authenticated, service_role;
-revoke execute on function "app_private"."rule_evaluations_list"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "app_private"."rule_evaluations_list"(uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "app_private"."rule_evaluations_list"(uuid, timestamptz, bigint, integer) from public, anon;
+grant execute on function "app_private"."rule_evaluations_list"(uuid, timestamptz, bigint, integer) to authenticated, service_role;
 revoke execute on function "app_private"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) from public, anon;
 grant execute on function "app_private"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) to authenticated, service_role;
 revoke execute on function "app_private"."sync_rule_fields"(text, jsonb) from public, anon, authenticated;
@@ -4979,6 +5005,16 @@ revoke execute on function "app_private"."run_timed_rule"(uuid, jsonb, text, tim
 grant execute on function "app_private"."run_timed_rule"(uuid, jsonb, text, timestamptz) to service_role;
 revoke execute on function "app_private"."timed_rules"(uuid) from public, anon, authenticated;
 grant execute on function "app_private"."timed_rules"(uuid) to service_role;
+
+create trigger bsb_updated_at before update on "app_private"."automations"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."automation_defaults"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "app_private"."automation_fields"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
@@ -4997,7 +5033,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block automations@3 managed
--- @bsb-hash sha256:92bf8bcda11a07cf2f58cc6e74547f15f816600d431654af4abcf9f7602956e0
+-- @bsb-hash sha256:039fc1cbd4a516fdd0aa6ae0ef7af6095a1ccf76311ec43c53363740268fa1bd
 -- Tenant-editable automations: a filter tree over a subject type's field catalog, tested when a trigger event happens, with action references the action registry runs. Blocks ship default automations (rule_defaults) that every organization gets a copy of, may turn off or edit, and can reset. rule_matches() evaluates a tree in SQL the same way evaluateFilterQuery does in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5088,7 +5124,7 @@ create table "better_supabase"."automation_evaluations" (
   "evaluated_by" uuid,
   "evaluated_at" timestamptz not null default now()
 );
-create index "automation_evaluations_rule_idx" on "better_supabase"."automation_evaluations" ("rule_id", "evaluated_at" desc);
+create index "automation_evaluations_rule_idx" on "better_supabase"."automation_evaluations" ("rule_id", "evaluated_at" desc, "id" desc);
 create index "automation_evaluations_tenant_idx" on "better_supabase"."automation_evaluations" ("tenant_id", "evaluated_at" desc);
 alter table "better_supabase"."automation_evaluations" enable row level security;
 revoke all on "better_supabase"."automation_evaluations" from public, anon, authenticated;
@@ -6517,8 +6553,10 @@ begin
 end;
 $$;
 
--- A rule's evaluation log, newest first.
-create or replace function "better_supabase"."rule_evaluations_list"(rule uuid, before timestamptz default null, page_size integer default 50)
+-- A rule's evaluation log, newest first; before and before_id (the last
+-- row's evaluatedAt and id) page back.
+
+create or replace function "better_supabase"."rule_evaluations_list"(rule uuid, before timestamptz default null, before_id bigint default null, page_size integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -6537,7 +6575,7 @@ begin
     from (
       select * from "better_supabase"."automation_evaluations" x
       where x."rule_id" = rule_evaluations_list.rule
-        and (rule_evaluations_list.before is null or x."evaluated_at" < rule_evaluations_list.before)
+        and (rule_evaluations_list.before is null or (x."evaluated_at", x."id") < (rule_evaluations_list.before, coalesce(rule_evaluations_list.before_id, 0)))
       order by x."evaluated_at" desc, x."id" desc
       limit least(greatest(coalesce(rule_evaluations_list.page_size, 50), 1), 200)
     ) y
@@ -6601,8 +6639,8 @@ revoke execute on function "better_supabase"."matching_rules"(uuid, text, text, 
 grant execute on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text, jsonb) to authenticated, service_role;
 revoke execute on function "better_supabase"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) from public, anon;
 grant execute on function "better_supabase"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) to authenticated, service_role;
-revoke execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, bigint, integer) from public, anon;
+grant execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, bigint, integer) to authenticated, service_role;
 revoke execute on function "better_supabase"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) from public, anon;
 grant execute on function "better_supabase"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) to authenticated, service_role;
 revoke execute on function "better_supabase"."sync_rule_fields"(text, jsonb) from public, anon, authenticated;
@@ -6615,6 +6653,16 @@ revoke execute on function "better_supabase"."run_timed_rule"(uuid, jsonb, text,
 grant execute on function "better_supabase"."run_timed_rule"(uuid, jsonb, text, timestamptz) to service_role;
 revoke execute on function "better_supabase"."timed_rules"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."timed_rules"(uuid) to service_role;
+
+create trigger bsb_updated_at before update on "better_supabase"."automations"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."automation_defaults"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."automation_fields"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- blocks.automations.api: entry points for the Data API.
 create schema if not exists "api";
@@ -6893,15 +6941,15 @@ as $$ select "better_supabase"."record_rule_evaluation"($1, $2, $3, $4, $5) $$;
 revoke execute on function "api"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) from public, anon;
 grant execute on function "api"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) to authenticated, service_role;
 
-create or replace function "api"."rule_evaluations_list"(rule uuid, before timestamptz default null, page_size integer default 50)
+create or replace function "api"."rule_evaluations_list"(rule uuid, before timestamptz default null, before_id bigint default null, page_size integer default 50)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."rule_evaluations_list"($1, $2, $3) $$;
-revoke execute on function "api"."rule_evaluations_list"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "api"."rule_evaluations_list"(uuid, timestamptz, integer) to authenticated, service_role;
+as $$ select "better_supabase"."rule_evaluations_list"($1, $2, $3, $4) $$;
+revoke execute on function "api"."rule_evaluations_list"(uuid, timestamptz, bigint, integer) from public, anon;
+grant execute on function "api"."rule_evaluations_list"(uuid, timestamptz, bigint, integer) to authenticated, service_role;
 
 create or replace function "api"."preview_rule"(tenant uuid, rule jsonb, items jsonb, time_zone text default 'UTC', at timestamptz default now())
 returns jsonb
@@ -6976,7 +7024,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block automations@3 managed
--- @bsb-hash sha256:fe5e3378bc2857389a8438aa7e683617944a0864032d7c0be040d724d65dce83
+-- @bsb-hash sha256:4131f5b40c3d23f992a6494c08acb5a936af492e007f24050b6f468e455551cd
 -- Tenant-editable automations: a filter tree over a subject type's field catalog, tested when a trigger event happens, with action references the action registry runs. Blocks ship default automations (rule_defaults) that every organization gets a copy of, may turn off or edit, and can reset. rule_matches() evaluates a tree in SQL the same way evaluateFilterQuery does in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7064,7 +7112,7 @@ alter table "better_supabase"."automation_evaluations" add column if not exists 
 alter table "better_supabase"."automation_evaluations" add column if not exists "mode" text not null default 'live' constraint bsb_automation_evaluations_mode_check check ("mode" in ('live', 'test'));
 alter table "better_supabase"."automation_evaluations" add column if not exists "evaluated_by" uuid;
 alter table "better_supabase"."automation_evaluations" add column if not exists "evaluated_at" timestamptz not null default now();
-create index if not exists "automation_evaluations_rule_idx" on "better_supabase"."automation_evaluations" ("rule_id", "evaluated_at" desc);
+create index if not exists "automation_evaluations_rule_idx" on "better_supabase"."automation_evaluations" ("rule_id", "evaluated_at" desc, "id" desc);
 create index if not exists "automation_evaluations_tenant_idx" on "better_supabase"."automation_evaluations" ("tenant_id", "evaluated_at" desc);
 alter table "better_supabase"."automation_evaluations" enable row level security;
 grant all on "better_supabase"."automation_evaluations" to service_role;
@@ -8487,8 +8535,10 @@ begin
 end;
 $$;
 
--- A rule's evaluation log, newest first.
-create or replace function "better_supabase"."rule_evaluations_list"(rule uuid, before timestamptz default null, page_size integer default 50)
+-- A rule's evaluation log, newest first; before and before_id (the last
+-- row's evaluatedAt and id) page back.
+
+create or replace function "better_supabase"."rule_evaluations_list"(rule uuid, before timestamptz default null, before_id bigint default null, page_size integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -8507,7 +8557,7 @@ begin
     from (
       select * from "better_supabase"."automation_evaluations" x
       where x."rule_id" = rule_evaluations_list.rule
-        and (rule_evaluations_list.before is null or x."evaluated_at" < rule_evaluations_list.before)
+        and (rule_evaluations_list.before is null or (x."evaluated_at", x."id") < (rule_evaluations_list.before, coalesce(rule_evaluations_list.before_id, 0)))
       order by x."evaluated_at" desc, x."id" desc
       limit least(greatest(coalesce(rule_evaluations_list.page_size, 50), 1), 200)
     ) y
@@ -8571,8 +8621,8 @@ revoke execute on function "better_supabase"."matching_rules"(uuid, text, text, 
 grant execute on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text, jsonb) to authenticated, service_role;
 revoke execute on function "better_supabase"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) from public, anon;
 grant execute on function "better_supabase"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) to authenticated, service_role;
-revoke execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, bigint, integer) from public, anon;
+grant execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, bigint, integer) to authenticated, service_role;
 revoke execute on function "better_supabase"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) from public, anon;
 grant execute on function "better_supabase"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) to authenticated, service_role;
 revoke execute on function "better_supabase"."sync_rule_fields"(text, jsonb) from public, anon, authenticated;
@@ -8585,6 +8635,16 @@ revoke execute on function "better_supabase"."run_timed_rule"(uuid, jsonb, text,
 grant execute on function "better_supabase"."run_timed_rule"(uuid, jsonb, text, timestamptz) to service_role;
 revoke execute on function "better_supabase"."timed_rules"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."timed_rules"(uuid) to service_role;
+
+create trigger bsb_updated_at before update on "better_supabase"."automations"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."automation_defaults"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."automation_fields"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
@@ -8603,7 +8663,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_111_automations.sql
 -- better-supabase module: automations
 -- @bsb-block automations@3 managed
--- @bsb-hash sha256:468c1d7e9292c4235764c38b328124d2e8938bef36c4b486f9682cef33f02104
+-- @bsb-hash sha256:f0fc19e95003a0005992e189ef70f069c83c9beb05f5ae2aff92092b602441ba
 -- Tenant-editable automations: a filter tree over a subject type's field catalog, tested when a trigger event happens, with action references the action registry runs. Blocks ship default automations (rule_defaults) that every organization gets a copy of, may turn off or edit, and can reset. rule_matches() evaluates a tree in SQL the same way evaluateFilterQuery does in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8694,7 +8754,7 @@ create table "better_supabase"."automation_evaluations" (
   "evaluated_by" uuid,
   "evaluated_at" timestamptz not null default now()
 );
-create index "automation_evaluations_rule_idx" on "better_supabase"."automation_evaluations" ("rule_id", "evaluated_at" desc);
+create index "automation_evaluations_rule_idx" on "better_supabase"."automation_evaluations" ("rule_id", "evaluated_at" desc, "id" desc);
 create index "automation_evaluations_tenant_idx" on "better_supabase"."automation_evaluations" ("org_id", "evaluated_at" desc);
 alter table "better_supabase"."automation_evaluations" enable row level security;
 revoke all on "better_supabase"."automation_evaluations" from public, anon, authenticated;
@@ -10123,8 +10183,10 @@ begin
 end;
 $$;
 
--- A rule's evaluation log, newest first.
-create or replace function "better_supabase"."rule_evaluations_list"(rule uuid, before timestamptz default null, page_size integer default 50)
+-- A rule's evaluation log, newest first; before and before_id (the last
+-- row's evaluatedAt and id) page back.
+
+create or replace function "better_supabase"."rule_evaluations_list"(rule uuid, before timestamptz default null, before_id bigint default null, page_size integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -10143,7 +10205,7 @@ begin
     from (
       select * from "better_supabase"."automation_evaluations" x
       where x."rule_id" = rule_evaluations_list.rule
-        and (rule_evaluations_list.before is null or x."evaluated_at" < rule_evaluations_list.before)
+        and (rule_evaluations_list.before is null or (x."evaluated_at", x."id") < (rule_evaluations_list.before, coalesce(rule_evaluations_list.before_id, 0)))
       order by x."evaluated_at" desc, x."id" desc
       limit least(greatest(coalesce(rule_evaluations_list.page_size, 50), 1), 200)
     ) y
@@ -10207,8 +10269,8 @@ revoke execute on function "better_supabase"."matching_rules"(uuid, text, text, 
 grant execute on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text, jsonb) to authenticated, service_role;
 revoke execute on function "better_supabase"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) from public, anon;
 grant execute on function "better_supabase"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) to authenticated, service_role;
-revoke execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, bigint, integer) from public, anon;
+grant execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, bigint, integer) to authenticated, service_role;
 revoke execute on function "better_supabase"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) from public, anon;
 grant execute on function "better_supabase"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) to authenticated, service_role;
 revoke execute on function "better_supabase"."sync_rule_fields"(text, jsonb) from public, anon, authenticated;
@@ -10221,6 +10283,16 @@ revoke execute on function "better_supabase"."run_timed_rule"(uuid, jsonb, text,
 grant execute on function "better_supabase"."run_timed_rule"(uuid, jsonb, text, timestamptz) to service_role;
 revoke execute on function "better_supabase"."timed_rules"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."timed_rules"(uuid) to service_role;
+
+create trigger bsb_updated_at before update on "better_supabase"."automations"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."automation_defaults"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."automation_fields"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_111_automations.sql
 -- better-supabase module: automations

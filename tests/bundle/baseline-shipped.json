@@ -1,11 +1,11 @@
 {
   "client/native + react/native + powersync": 49492,
-  "createNext member: action": 89876,
-  "createNext member: tenant": 89900,
+  "createNext member: action": 95796,
+  "createNext member: tenant": 95818,
   "hono": 79496,
-  "next + client": 95262,
+  "next + client": 100741,
   "next proxy": 28529,
   "one block controller": 1475,
   "react + query": 38183,
-  "saas client with blocks": 59545
+  "saas client with blocks": 62682
 }

@@ -5,6 +5,8 @@ import type { ApproverCheck } from "./approver.ts";
 
 import { sqlString } from "../../core/template.ts";
 import {
+  actorApprovalForbidden,
+  CALLER_IS_PRINCIPAL,
   insertExtraColumns,
   raise,
   SERVICE_CALLER,
@@ -117,7 +119,8 @@ function toolApprover(
 /**
  * Who may decide a waiting tool call besides the service role: a user the
  * provider's approver check allows (never the chat's owner when the check is
- * distinct), else the chat's owner.
+ * distinct), else the chat's owner. Either way the caller is the user, never an
+ * agent or OAuth client holding their delegated token.
  */
 function approver(
   names: AiChatNames,
@@ -126,14 +129,14 @@ function approver(
   const a = names.c.approvals;
 
   if (check === undefined) {
-    return `v_row.${a.owner} = (select auth.uid())`;
+    return `${CALLER_IS_PRINCIPAL} and v_row.${a.owner} = (select auth.uid())`;
   }
 
   const distinct = check.distinct
     ? `v_row.${a.owner} is distinct from (select auth.uid()) and `
     : "";
 
-  return `(select auth.uid()) is not null and ${distinct}coalesce((${check.sql}), false)`;
+  return `${CALLER_IS_PRINCIPAL} and (select auth.uid()) is not null and ${distinct}coalesce((${check.sql}), false)`;
 }
 
 function approvals(
@@ -336,7 +339,8 @@ $$;
 revoke execute on function ${fn("ai_tool_approval_approvable")}(text) from public, anon, authenticated;
 
 -- Approves or denies a waiting tool call, once; the service role or ${provider === undefined ? "the chat's owner" : `a user the authorization provider's ${provider.template} allows${provider.distinct ? " other than the chat's owner" : ""}`}.
--- Repeating the same decision returns the row.
+-- Repeating the same decision returns the row. An agent or OAuth client acting
+-- for the user may not decide (ACTOR_APPROVAL_FORBIDDEN).
 create or replace function ${fn("decide_ai_tool_approval")}(approval_id text, approved boolean, reason text default null)
 returns jsonb
 language plpgsql
@@ -348,6 +352,7 @@ declare
   v_row ${t.approvals};
 begin
   ${READ_ONLY_GUARD}
+  ${actorApprovalForbidden()}
   select * into v_row from ${t.approvals} x where x.${a.id} = decide_ai_tool_approval.approval_id for update;
   if not found or not (${SERVICE_CALLER} or ${approver(names, provider)}) then
     ${raise("No approval %", "P0002", "AI_APPROVAL_NOT_FOUND", "decide_ai_tool_approval.approval_id")}
@@ -380,7 +385,8 @@ $$;
 ${userGrant(`${fn("get_ai_tool_approvals")}(uuid, text[])`)}
 
 -- Sets whether a tool runs (auto), asks (ask) or never runs (deny) in a
--- tenant (${perm.admin}); policy null removes the rule.
+-- tenant (${perm.admin}); policy null removes the rule. Only the user sets it,
+-- so an agent can't turn its own approvals off.
 create or replace function ${fn("set_ai_tool_policy")}(tenant ${ctx.idType}, tool text, policy text)
 returns jsonb
 language plpgsql
@@ -389,6 +395,7 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 begin
+  ${actorApprovalForbidden()}
   if not (${SERVICE_CALLER} or ${can("set_ai_tool_policy.tenant", perm.admin)}) then
     ${raise("You may not change tool policies here", "42501", "AI_CHAT_FORBIDDEN")}
   end if;

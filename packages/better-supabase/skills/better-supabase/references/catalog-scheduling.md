@@ -12,7 +12,7 @@ Recurrence rules and reminders. Expansion follows RFC 5545 in TypeScript. Delive
 - Docs: https://bettersupabase.com/docs/blocks/reminders
 - Client: `remindersBlock` from `better-supabase/blocks/reminders`
 - Modes: `managed`, `custom`
-- Requires: `memberships`, `permissions`, `queue`
+- Requires: `memberships`, `permissions`, `queue`, `recurrence`
 - Works with: `notifications`, `outbox`, `subjects`
 - Entities: `reminder`
 - Tables: `reminders`
@@ -67,7 +67,7 @@ Admission passes on QR codes and NFC tags, signed with the signing-keys block: a
 
 ## recurrence
 
-An RFC 5545 expander in SQL: rrule_occurrences lists the instants a rule starts in a range and rrule_next gives the first after an instant, matching the TypeScript expander in better-supabase/recurrence.
+An RFC 5545 expander in SQL: rrule_occurrences lists the instants a rule starts in a range, rrule_next gives the first after an instant, and rrule_problem and rrule_normalize check and rewrite a rule on write, matching validateRrule, normalizeRrule and the expander in better-supabase/recurrence.
 
 - Title: Recurrence
 - Docs: https://bettersupabase.com/docs/blocks/sql

@@ -116,7 +116,7 @@ export function memoryPagesSql(
 -- newest first. ns names the namespace as memory_list does. filters is { kind
 -- (core, archival; archival by default), category (a value or a list), search
 -- (content), sort (createdAt, updatedAt, path${has("useCount") ? ", useCount" : ""}${has("lastUsedAt") ? ", lastUsedAt" : ""}), direction, facet,
--- count, limit, after, offset, paged, total, totalCap }. It runs as the
+-- count, limit, after, paged, total, totalCap }. It runs as the
 -- caller: row level security decides what shows.
 create or replace function ${fn("page_memories")}(tenant ${id}, ns jsonb default '{}', filters jsonb default '{}')
 returns jsonb

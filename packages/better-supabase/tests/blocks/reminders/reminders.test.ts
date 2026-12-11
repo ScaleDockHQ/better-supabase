@@ -332,6 +332,14 @@ describe("createReminders: schedule", () => {
       offset_minutes: 0,
       tenant: "org-1",
     },
+    {
+      reminder: "r-5",
+      dtstart: "2026-10-14T09:00:00Z",
+      tzid: "UTC",
+      rrule: "FREQ=DAILY;BYHOUR=9",
+      offset_minutes: 0,
+      tenant: "org-1",
+    },
   ];
 
   it("enqueues each occurrence due in the window once", async () => {
@@ -354,7 +362,22 @@ describe("createReminders: schedule", () => {
 
     expect(
       await reminders.schedule({ now: NOW, horizonMinutes: 60 * 24 }).orThrow(),
-    ).toEqual({ planned: 2, enqueued: 1, duplicates: 1, skipped: 2 });
+    ).toEqual({
+      planned: 2,
+      enqueued: 1,
+      duplicates: 1,
+      skipped: 3,
+      invalid: [
+        {
+          reminderId: "r-4",
+          problem: "tzid Nowhere/City is not an IANA time zone",
+        },
+        {
+          reminderId: "r-5",
+          problem: "Invalid RRULE: BYHOUR is not supported",
+        },
+      ],
+    });
     expect(enqueued).toEqual([
       {
         payload: {

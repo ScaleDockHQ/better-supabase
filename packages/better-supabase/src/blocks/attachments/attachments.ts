@@ -44,6 +44,7 @@ import { AsyncResult, err, ok, toDbError } from "../../core/result.ts";
 import { storageReply } from "../../storage/file-store.ts";
 import { ttlSeconds } from "../../storage/ttl.ts";
 import { transformFor } from "../../storage/variants.ts";
+import { normalizeFileName } from "../../text/file-name.ts";
 import {
   blockCall,
   isRecord,
@@ -69,6 +70,7 @@ import {
   uploadTicket,
 } from "./files.ts";
 import { attachmentListSurface } from "./lists.ts";
+import { inlineSafe } from "./sniff.ts";
 
 interface StorageReply<T> {
   readonly data: T | null;
@@ -231,6 +233,12 @@ export interface Attachment {
   readonly sha256: string | undefined;
   /** When the scan step computed `sha256`. */
   readonly hashVerifiedAt: Temporal.Instant | undefined;
+  /**
+   * The type the scan step read from the file's first bytes (WHATWG MIME
+   * Sniffing), when they match a known pattern. A file whose bytes disagree
+   * with `mimeType` fails the scan.
+   */
+  readonly detectedMimeType: string | undefined;
   /** The id of the file's document type, from `documentTypes`. */
   readonly documentTypeId: string | undefined;
   /** Where the record came from: an import source or one of `options.sources`. */
@@ -423,13 +431,20 @@ export interface Attachments<F extends object = Record<never, never>> {
   attachmentCount(options?: CountOptions): AsyncResult<Count>;
   /**
    * A signed URL for a file the scanner passed. `invalid_request` with hint
-   * `ATTACHMENT_NOT_SCANNED` until then, and for an infected file.
+   * `ATTACHMENT_NOT_SCANNED` until then, and for an infected file. The URL
+   * saves the file under its name (`Content-Disposition: attachment`) unless
+   * `inline` is set, which only images other than SVG, PDF, audio and video
+   * allow (hint `ATTACHMENT_INLINE_REFUSED` otherwise), so an uploaded page
+   * never runs on the storage origin.
    */
   download(input: {
     id: string;
     options?:
       | {
-          readonly as?: string | boolean;
+          /** The name to save the file under; default the attachment's name. */
+          readonly as?: string;
+          /** Shows the file in the browser instead of saving it. */
+          readonly inline?: boolean;
           /** An earlier version from `versions(id)`; default the current one. */
           readonly version?: number;
         }
@@ -579,6 +594,7 @@ export function attachmentOf(value: unknown): Attachment {
     scannedAt: optionalInstant(row["scanned_at"]),
     sha256: optionalText(row["sha256"]),
     hashVerifiedAt: optionalInstant(row["hash_verified_at"]),
+    detectedMimeType: optionalText(row["detected_mime_type"]),
     documentTypeId: optionalText(row["document_type_id"]),
     source: optionalText(row["source"]),
     externalId: optionalText(row["external_id"]),
@@ -626,7 +642,7 @@ export function attachmentVersionOf(value: unknown): AttachmentVersion {
 /** The parts of a file version `download` reads. */
 type FileVersion = Pick<
   Attachment,
-  "bucket" | "path" | "status" | "uploadedAt"
+  "bucket" | "path" | "status" | "uploadedAt" | "mimeType"
 >;
 
 const CLAIM_HINTS = {
@@ -903,7 +919,8 @@ export function createAttachments<
     subject: RecordRef | null,
     attachment: NewAttachment,
   ): AsyncResult<Attachment & F> =>
-    tenantOf(subject)
+    AsyncResult.from(() => Promise.resolve(normalizeFileName(attachment.name)))
+      .andThen(() => tenantOf(subject))
       .andThen((organizationId) =>
         AsyncResult.from(() =>
           extraFieldsArg(fields, extraOf(attachment, NEW_ATTACHMENT)),
@@ -1009,10 +1026,38 @@ export function createAttachments<
             return Promise.resolve(err(blocked));
           }
 
+          const inline = download.inline === true;
+
+          if (
+            inline &&
+            !inlineSafe(
+              (chosen === attachment
+                ? attachment.detectedMimeType
+                : undefined) ?? chosen.mimeType,
+            )
+          ) {
+            return Promise.resolve(
+              err(
+                dbError(
+                  "invalid_request",
+                  "This type of file can only be downloaded, not shown inline",
+                  { hint: "ATTACHMENT_INLINE_REFUSED" },
+                ),
+              ),
+            );
+          }
+
           return withFiles((store) =>
             store.signedUrl(chosen.bucket, chosen.path, {
               expiresIn: ttl,
-              ...(download.as === undefined ? {} : { download: download.as }),
+              ...(inline
+                ? {}
+                : {
+                    download:
+                      typeof download.as === "string"
+                        ? download.as
+                        : attachment.name,
+                  }),
             }),
           ).map((signedUrl) => ({ attachment, signedUrl }));
         });

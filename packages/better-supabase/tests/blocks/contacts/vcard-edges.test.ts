@@ -90,10 +90,13 @@ describe("vCard writer edges", () => {
 
   it("maps people and companies with and without optional fields", () => {
     expect(personVCard(basePerson)).toEqual({ name: "Cher", uid: "p1" });
-    expect(personVCard({ ...basePerson, name: "A B C" })).toMatchObject({
-      givenName: "A",
-      familyName: "B C",
+    expect(personVCard({ ...basePerson, name: "A B C" })).toEqual({
+      name: "A B C",
+      uid: "p1",
     });
+    expect(
+      personVCard(basePerson, { givenName: " ", familyName: "Sarkisian" }),
+    ).toEqual({ name: "Cher", familyName: "Sarkisian", uid: "p1" });
 
     expect(companyVCard(company({}))).toMatchObject({
       kind: "org",

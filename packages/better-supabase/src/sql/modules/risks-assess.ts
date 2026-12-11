@@ -381,10 +381,9 @@ ${userGrant(`${fn("get_risk")}(uuid)`)}
 
 -- The organization's risks, the highest residual score first. filters is
 -- { category, band (residual), ownerId, status (each a value or a list of them),
--- reviewDue, search, sort, direction, facet, count, limit, after, offset, paged,
--- total, totalCap }; closed risks are left out unless status asks for them.
--- Pages by keyset (after is the previous nextCursor); offset stays for callers
--- that show page numbers (ADR 0637). facet returns { facet, values } and count
+-- reviewDue, search, sort, direction, facet, count, limit, after, paged, total,
+-- totalCap }; closed risks are left out unless status asks for them. Pages by
+-- keyset (after is the previous nextCursor; there is no offset, ADR 1357). facet returns { facet, values } and count
 -- returns { value, exact } under the same filters (ADR 0749).
 create or replace function ${fn("list_risks")}(tenant ${idType}, filters jsonb default '{}'::jsonb)
 returns jsonb

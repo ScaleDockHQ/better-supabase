@@ -8,11 +8,22 @@ export {
   type SignatureRequestInput,
   type SignatureRequestListOptions,
   type SignatureRequestStatus,
+  type SignatureSeal,
+  type SignatureSealer,
+  type SignatureSealInput,
   type Signatures,
   type SignaturesOptions,
   type SignatureVerification,
   type SignInput,
 } from "./signatures.ts";
+
+export {
+  type SignatureEvidenceInput,
+  type SignatureHashAlg,
+  signatureEvidence,
+  signatureEvidenceHash,
+  verifySignature,
+} from "./evidence.ts";
 
 export {
   dbTransport,

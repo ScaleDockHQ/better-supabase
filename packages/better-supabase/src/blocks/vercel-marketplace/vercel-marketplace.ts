@@ -1,3 +1,4 @@
+import type { Money } from "../../commerce/money.ts";
 import type { BlockHooks } from "../../core/block-hooks.ts";
 import type { BlockTransport } from "../../core/block-transport.ts";
 import type { DbError, ErrorMapper } from "../../core/errors.ts";
@@ -8,6 +9,7 @@ import type { Result } from "../../core/result.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
 import type { PartnerApiOptions } from "./partner-api.ts";
 
+import { isCurrency, parseMoney } from "../../commerce/money.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
 import { cronRoute } from "../../core/cron-route.ts";
 import { dbError } from "../../core/errors.ts";
@@ -82,8 +84,8 @@ export interface MarketplaceInvoice {
   readonly installationId: string;
   readonly externalId: string;
   readonly state: string;
-  readonly total: number;
-  readonly currency: string;
+  /** The total in the currency's minor units. */
+  readonly total: Money;
 }
 
 export interface MeterReport {
@@ -158,6 +160,11 @@ export interface VercelMarketplaceOptions extends BlockTemporalOptions {
   readonly apiUrl?: string;
   /** Keys for the SSO `id_token`. Default: Vercel's published JWKS. */
   readonly jwks?: Jwks | URL | (() => Promise<Jwks>);
+  /**
+   * The ISO 4217 currency of an invoice event that names none
+   * (`blockConfig['vercel-marketplace'].options.currency`). Default `USD`.
+   */
+  readonly currency?: string;
 }
 
 export interface InvoiceItem {
@@ -402,6 +409,37 @@ function invalid<T = never>(message: string, hint: string): Result<T> {
 /** A string field of a JSON object, or `undefined`. */
 function field(value: unknown, name: string): string | undefined {
   return isRecord(value) ? optionalText(value[name]) : undefined;
+}
+
+/**
+ * The invoice total of a webhook payload in minor units, read from the decimal
+ * `invoiceTotal` with the minor units of its currency: `{}` without a total, a
+ * string for a total that is not money in that currency.
+ */
+function invoiceTotalOf(
+  payload: Record<string, unknown>,
+  fallback: string,
+): { readonly total_minor?: string; readonly currency?: string } | string {
+  const decimal = field(payload, "invoiceTotal");
+
+  if (decimal === undefined) {
+    return {};
+  }
+
+  const currency = (field(payload, "currency") ?? fallback).toUpperCase();
+
+  if (!isCurrency(currency)) {
+    return `The invoice currency ${String(currency)} is not an ISO 4217 code`;
+  }
+
+  try {
+    return {
+      total_minor: parseMoney(decimal, currency).amount.toString(),
+      currency,
+    };
+  } catch (error) {
+    return errorText(error);
+  }
 }
 
 /** The payload object of a Vercel webhook, whose fields sit under `payload`. */
@@ -674,6 +712,11 @@ export function createVercelMarketplace(
           }
 
           const createdAt = event["createdAt"];
+          const total = invoiceTotalOf(payload, options.currency ?? "USD");
+
+          if (typeof total === "string") {
+            return invalid(total, "MARKETPLACE_BODY");
+          }
 
           return call(
             "record_marketplace_invoice",
@@ -681,6 +724,7 @@ export function createVercelMarketplace(
               configuration_id: configurationId,
               external_id: externalId,
               state: type.slice("marketplace.invoice.".length),
+              ...total,
               event_at:
                 typeof createdAt === "number"
                   ? new Date(createdAt).toISOString()

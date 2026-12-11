@@ -93,7 +93,7 @@ describe("activity module", () => {
     ]);
 
     expect(sql).toContain(
-      `create or replace function "better_supabase"."activity_subject_deliveries"(tenant uuid, subject_type text, subject_id text, before timestamptz, max_rows integer)`,
+      `create or replace function "better_supabase"."activity_subject_deliveries"(tenant uuid, subject_type text, subject_id text, before timestamptz, before_id text, max_rows integer)`,
     );
     expect(sql).toMatch(
       /activity_subject_deliveries"\(tenant uuid[\s\S]*?security definer/,
@@ -104,6 +104,25 @@ describe("activity module", () => {
       `(list_activity.sources is null or 'delivery' = any (list_activity.sources))`,
     );
     expect(sql).toContain(`'source', 'delivery'`);
+  });
+
+  it("pages every branch by time and id, so entries that share a time are not skipped", () => {
+    const sql = render([
+      "permissions",
+      "timeline",
+      "notifications",
+      "subjects",
+    ]);
+
+    expect(sql).toContain("before_id text default null\n)");
+    expect(sql).toContain(
+      `(list_activity.before is null or (y."occurred_at", y."id"::text collate "C") < (list_activity.before, coalesce(list_activity.before_id, '')))`,
+    );
+    expect(sql).toContain(
+      `(activity_subject_deliveries.before is null or (d."created_at", d."id"::text collate "C") < (activity_subject_deliveries.before, coalesce(activity_subject_deliveries.before_id, '')))`,
+    );
+    expect(sql).toContain(`order by u.at desc, u.id collate "C" desc`);
+    expect(sql).not.toMatch(/< list_activity\.before\b/);
   });
 
   it("renders nothing for a custom implementation", () => {

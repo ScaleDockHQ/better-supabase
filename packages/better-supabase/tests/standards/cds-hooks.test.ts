@@ -6,6 +6,8 @@ import { createCdsHooksServer } from "../../src/fhir/cds-hooks.ts";
 describe(`CDS Hooks ${SPEC_PINS.cdsHooks}`, () => {
   it("answers discovery with hook, id and description, and cards with the required fields", async () => {
     const handle = createCdsHooksServer({
+      // The server fails closed; this test authorizes every caller.
+      authorize: async () => true,
       services: [
         {
           apiVersion: 1,

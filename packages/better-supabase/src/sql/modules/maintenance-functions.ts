@@ -649,7 +649,7 @@ $$;
 ${userGrant(`${fn("get_calibration")}(uuid)`)}
 
 -- Calibrations, newest first. filters is { assetId (a value or a list of them),
--- dueBefore, sort, direction, facet, count, limit, after, offset, paged, total,
+-- dueBefore, sort, direction, facet, count, limit, after, paged, total,
 -- totalCap } (ADR 0749).
 create or replace function ${fn("list_calibrations")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
@@ -745,7 +745,7 @@ ${userGrant(`${fn("get_maintenance_plan")}(uuid)`)}
 
 -- Plans of an organization, soonest due first. filters is { status, kind,
 -- assetId (each a value or a list of them), due: true, sort, direction, facet,
--- count, limit, after, offset, paged, total, totalCap } (ADR 0749). Each plan
+-- count, limit, after, paged, total, totalCap } (ADR 0749). Each plan
 -- carries its parts and whether it is due now.
 create or replace function ${fn("list_maintenance_plans")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb

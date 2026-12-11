@@ -1,4 +1,8 @@
+import type { Money } from "../../commerce/money.ts";
+
+import { moneyOf } from "../money-codec.ts";
 import {
+  bigintOf,
   intervalOf,
   oneOf,
   optionalInstant,
@@ -28,7 +32,7 @@ export interface BookingPolicy {
    */
   readonly autoConfirmPercent: number;
   /** In minor units of `currency`; 0 asks for none. */
-  readonly depositAmount: number;
+  readonly depositAmount: bigint;
   readonly currency?: string;
   /** How long a hold waits for its deposit: 1 to 72 hours. */
   readonly unpaidHoldFor: Temporal.Duration;
@@ -36,9 +40,9 @@ export interface BookingPolicy {
   readonly cancelWindow: Temporal.Duration;
   readonly lateCancel: BookingLateCancel;
   /** In minor units, added as a due charge on a late cancel. */
-  readonly lateCancelFee: number;
+  readonly lateCancelFee: bigint;
   /** In minor units, added as a due charge when a no-show is marked. */
-  readonly noShowFee: number;
+  readonly noShowFee: bigint;
   /** Whether customers can wait for a full slot. */
   readonly waitlist: boolean;
   /** How long a waitlist offer holds a freed slot. */
@@ -51,14 +55,15 @@ export interface BookingPolicy {
 export interface BookingPolicyInput {
   readonly confirmation?: BookingConfirmation;
   readonly autoConfirmPercent?: number;
-  readonly depositAmount?: number;
+  /** In minor units of `currency`. */
+  readonly depositAmount?: bigint;
   /** ISO 4217, such as `EUR`; needed once any amount is above 0. */
   readonly currency?: string | null;
   readonly unpaidHoldFor?: Temporal.Duration | string;
   readonly cancelWindow?: Temporal.Duration | string;
   readonly lateCancel?: BookingLateCancel;
-  readonly lateCancelFee?: number;
-  readonly noShowFee?: number;
+  readonly lateCancelFee?: bigint;
+  readonly noShowFee?: bigint;
   readonly waitlist?: boolean;
   readonly offerFor?: Temporal.Duration | string;
   readonly waitlistLock?: Temporal.Duration | string;
@@ -76,9 +81,7 @@ export interface BookingCharge {
   readonly id: string;
   readonly bookingId: string;
   readonly kind: BookingChargeKind;
-  /** In minor units of `currency`. */
-  readonly amount: number;
-  readonly currency: string;
+  readonly amount: Money;
   /** `void`: a deposit whose hold expired or was cancelled unpaid. */
   readonly status: BookingChargeStatus;
   /** The app's payment id. */
@@ -151,13 +154,13 @@ export function bookingPolicyOf(value: unknown): BookingPolicy {
     serviceId: textOf(row["serviceId"]),
     confirmation: oneOf(row["confirmation"], CONFIRMATIONS, "auto"),
     autoConfirmPercent: Number(row["autoConfirmPercent"] ?? 100),
-    depositAmount: Number(row["depositAmount"] ?? 0),
+    depositAmount: bigintOf(row["depositAmount"] ?? "0", "depositAmount"),
     ...(currency === undefined ? {} : { currency }),
     unpaidHoldFor: intervalOf(row["unpaidHoldFor"]),
     cancelWindow: intervalOf(row["cancelWindow"]),
     lateCancel: oneOf(row["lateCancel"], LATE_CANCELS, "fee"),
-    lateCancelFee: Number(row["lateCancelFee"] ?? 0),
-    noShowFee: Number(row["noShowFee"] ?? 0),
+    lateCancelFee: bigintOf(row["lateCancelFee"] ?? "0", "lateCancelFee"),
+    noShowFee: bigintOf(row["noShowFee"] ?? "0", "noShowFee"),
     waitlist: row["waitlist"] === true,
     offerFor: intervalOf(row["offerFor"]),
     waitlistLock: intervalOf(row["waitlistLock"]),
@@ -174,7 +177,9 @@ export function policyItem(input: BookingPolicyInput): Record<string, unknown> {
     }
 
     item[key] =
-      value !== null && typeof value === "object" ? String(value) : value;
+      typeof value === "bigint" || (value !== null && typeof value === "object")
+        ? String(value)
+        : value;
   }
 
   return item;
@@ -189,8 +194,7 @@ export function bookingChargeOf(value: unknown): BookingCharge {
     id: textOf(row["id"]),
     bookingId: textOf(row["bookingId"]),
     kind: oneOf(row["kind"], KINDS, "deposit"),
-    amount: Number(row["amount"]),
-    currency: textOf(row["currency"]),
+    amount: moneyOf(row["amount"], row["currency"], "amount"),
     status: oneOf(row["status"], CHARGE_STATUSES, "due"),
     ...(reference === undefined ? {} : { reference }),
     createdAt: requiredInstant(row["createdAt"], "createdAt"),

@@ -392,7 +392,7 @@ ${userGrant(`${fn("list_score_models")}(${idType}, text${archivable ? ", boolean
 -- The organization's score models as a keyset page, by name (ADR 1077). Needs
 -- scores.read. filters is { subjectType, enabled (each a value or a list),
 -- archived (["true"] lists the archived ones), search (name, key), sort (name,
--- key, version), direction, facet, count, limit, after, offset, paged, total,
+-- key, version), direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function ${fn("page_score_models")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb

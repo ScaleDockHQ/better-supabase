@@ -74,7 +74,13 @@ describe.skipIf(!live)("audit block", () => {
         ocsf
           .filter((event) => event["class_uid"] === 6003)
           .map((event) => event["type_uid"]),
-      ).toEqual([600_301, 600_304, 600_304]);
+      ).toEqual([600_301, 600_304]);
+      // API key events are User Management (3007) since the OCSF class mapping.
+      expect(
+        ocsf
+          .filter((event) => event["class_uid"] === 3007)
+          .map((event) => event["activity_name"]),
+      ).toHaveLength(1);
 
       // With the read policy, a member reads only their own tenant.
       await s.asRole(owner);
@@ -543,7 +549,10 @@ describe.skipIf(!live)("audit block", () => {
         .list({
           organizationId: organization,
           limit: 1,
-          offset: 2,
+          cursor: {
+            occurredAt: first.entries[1]!.occurredAt,
+            id: first.entries[1]!.id,
+          },
           count: true,
         })
         .orThrow();

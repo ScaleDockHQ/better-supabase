@@ -6,7 +6,7 @@ import {
   articleJsonLd,
   breadcrumbJsonLd,
   jsonLdScript,
-  robotsTxt,
+  SITEMAP_MAX_URL_LENGTH,
   sitemapChunks,
   sitemapIndexXml,
   sitemapXml,
@@ -89,21 +89,48 @@ describe("sitemapXml", () => {
   });
 });
 
-describe("robotsTxt", () => {
-  it("writes rules and sitemap lines", () => {
-    expect(
-      robotsTxt({
-        disallow: ["/admin"],
-        sitemaps: ["https://site.example/sitemap.xml"],
+describe("sitemap limits", () => {
+  it("refuses a second host and a URL of 2,048 characters", () => {
+    expect(() =>
+      sitemapXml([entry(), entry({ slug: "b" })], {
+        urlFor: (item) =>
+          item.slug === "b"
+            ? "https://other.example/b"
+            : "https://site.example/a",
       }),
-    ).toBe(
-      "User-agent: *\nDisallow: /admin\nSitemap: https://site.example/sitemap.xml\n",
-    );
-    expect(robotsTxt()).toBe("User-agent: *\nDisallow:\n");
+    ).toThrow(/one host/);
+    expect(() =>
+      sitemapXml([entry()], {
+        urlFor: () =>
+          `https://site.example/${"a".repeat(SITEMAP_MAX_URL_LENGTH)}`,
+      }),
+    ).toThrow(/shorter than 2048/);
+    expect(() =>
+      sitemapXml([entry()], { urlFor, origin: "https://elsewhere.example" }),
+    ).toThrow(/one host/);
+    expect(() =>
+      sitemapIndexXml([
+        { url: "https://site.example/a.xml" },
+        { url: "https://cdn.example/b.xml" },
+      ]),
+    ).toThrow(/one host/);
   });
 
-  it("refuses a path with a line break", () => {
-    expect(() => robotsTxt({ disallow: ["/a\nAllow: /"] })).toThrow(TypeError);
+  it("adds an x-default alternate next to the translations", () => {
+    const xml = sitemapXml(
+      [entry({ translations: [{ locale: "nl", slug: "hallo" }] })],
+      {
+        urlFor,
+        translationUrlFor: (_, translation) =>
+          `https://site.example/${translation.locale}/${translation.slug}`,
+        xDefaultUrlFor: () => "https://site.example/hello",
+      },
+    );
+
+    expect(xml).toContain(
+      '<xhtml:link rel="alternate" hreflang="x-default" href="https://site.example/hello"/>',
+    );
+    expect(xml).toContain('hreflang="nl"');
   });
 });
 

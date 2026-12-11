@@ -55,6 +55,14 @@ must be absolute, carry no fragment, and use `https` or `http` on a loopback
 host (RFC 9700 section 2.1). Metadata without a column of its own, such as
 `logo_uri`, goes in `metadata`.
 
+A native app listens on a port the system picks, so for an `http` redirect on
+a loopback IP literal (`127.0.0.1` or `[::1]`) the authorization request may
+use any port, as RFC 8252 section 7.3 requires: a client that registered
+`http://127.0.0.1/callback` can send `http://127.0.0.1:51234/callback`. The
+scheme, host, path and query must still match, and the token request must
+repeat the exact URI the authorization request used. `localhost` gets no such
+leeway, since RFC 8252 section 8.3 advises against it.
+
 ```ts
 const { client, clientSecret, registrationAccessToken } = await oauth
   .registerClient({

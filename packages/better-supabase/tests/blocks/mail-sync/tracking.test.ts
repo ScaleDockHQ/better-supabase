@@ -9,6 +9,7 @@ import {
   trackingHash,
   trackingHitOf,
 } from "../../../src/blocks/mail-sync/tracking.ts";
+import { dbError } from "../../../src/core/errors.ts";
 import { AsyncResult } from "../../../src/core/result.ts";
 import { fakeTransport } from "../inbox/fixtures.ts";
 
@@ -17,6 +18,15 @@ const AT = "2026-01-01T00:00:00Z";
 const BASE = "https://app.test/api/mail/t";
 
 const TOKEN = "a".repeat(43);
+
+/** Tracking where only the addresses in `yes` consented. */
+const consentTracking = (yes: readonly string[] = ["bob@globex.test"]) => ({
+  url: BASE,
+  consentPurpose: "email_tracking",
+  consented: vi.fn(({ address }: { address: string }) =>
+    AsyncResult.ok(yes.includes(address)),
+  ),
+});
 
 const accountRow = {
   id: "a1",
@@ -188,17 +198,18 @@ describe("createMailSync tracking", () => {
       transport,
       credentials,
       providers: [provider],
-      tracking: { url: BASE },
+      tracking: consentTracking(),
     });
 
     const sent = await mail
       .send({
         accountId: "a1",
         draft: {
-          to: [{ address: "bob@globex.test" }],
+          to: [{ address: "Bob@globex.test" }],
           subject: "Hi",
           html: '<p><a href="https://x.test">x</a></p>',
           templateVersionId: "v1",
+          track: true,
         },
       })
       .orThrow();
@@ -235,7 +246,7 @@ describe("createMailSync tracking", () => {
     );
   });
 
-  it("leaves a message untracked when asked, or without HTML", async () => {
+  it("leaves a message untracked by default, or without HTML", async () => {
     const { transport, call } = fakeTransport({
       ...answers,
       record_sent_mail: {
@@ -255,7 +266,7 @@ describe("createMailSync tracking", () => {
       transport,
       credentials,
       providers: [provider],
-      tracking: { url: BASE },
+      tracking: consentTracking(),
     });
 
     const sent = await mail
@@ -265,7 +276,6 @@ describe("createMailSync tracking", () => {
           to: [{ address: "bob@globex.test" }],
           subject: "Hi",
           html: "<p>Hi</p>",
-          track: false,
         },
       })
       .orThrow();
@@ -290,6 +300,93 @@ describe("createMailSync tracking", () => {
         }),
       },
     );
+  });
+
+  it("sends untracked when a recipient has no consent", async () => {
+    const { transport } = fakeTransport(answers);
+    const provider = gmail();
+    const tracking = consentTracking(["bob@globex.test"]);
+
+    const mail = createMailSync({
+      transport,
+      credentials,
+      providers: [provider],
+      tracking,
+    });
+
+    await mail
+      .send({
+        accountId: "a1",
+        draft: {
+          to: [{ address: "bob@globex.test" }],
+          cc: [{ address: "eve@globex.test" }],
+          subject: "Hi",
+          html: '<p><a href="https://x.test">x</a></p>',
+          track: true,
+        },
+      })
+      .orThrow();
+
+    expect(provider.send.mock.lastCall?.[0]?.draft.html).toBe(
+      '<p><a href="https://x.test">x</a></p>',
+    );
+    expect(tracking.consented).toHaveBeenCalledWith({
+      organizationId: "org",
+      address: "eve@globex.test",
+      purpose: "email_tracking",
+    });
+  });
+
+  it("returns the error of a consent lookup and sends nothing", async () => {
+    const { transport } = fakeTransport(answers);
+    const provider = gmail();
+
+    const mail = createMailSync({
+      transport,
+      credentials,
+      providers: [provider],
+      tracking: {
+        url: BASE,
+        consentPurpose: "email_tracking",
+        consented: () => AsyncResult.err(dbError("network", "down")),
+      },
+    });
+
+    const sent = await mail.send({
+      accountId: "a1",
+      draft: {
+        to: [{ address: "bob@globex.test" }],
+        subject: "Hi",
+        html: "<p>Hi</p>",
+        track: true,
+      },
+    });
+
+    expect(sent.ok ? undefined : sent.error.kind).toBe("network");
+    expect(provider.send).not.toHaveBeenCalled();
+  });
+
+  it("refuses a header the message sets itself", async () => {
+    const { transport } = fakeTransport(answers);
+    const provider = gmail();
+
+    const mail = createMailSync({
+      transport,
+      credentials,
+      providers: [provider],
+    });
+
+    const sent = await mail.send({
+      accountId: "a1",
+      draft: {
+        to: [{ address: "bob@globex.test" }],
+        subject: "Hi",
+        headers: { Subject: "other" },
+      },
+    });
+
+    expect(sent.ok ? undefined : sent.error.hint).toBe("MAIL_HEADER_INVALID");
+    expect(provider.send).not.toHaveBeenCalled();
   });
 
   it("refuses to track without a tracking URL", async () => {

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_112_vercel_marketplace.sql
 -- better-supabase module: vercel-marketplace
--- @bsb-block vercel-marketplace@3 managed
--- @bsb-hash sha256:46fc88ac5423a097f067c3036724288663713c2e0fbc80e2ee0bfb3cbc776f58
+-- @bsb-block vercel-marketplace@4 managed
+-- @bsb-hash sha256:b9dbb0d63bfb46fafc7c41cdee48f2b2751fdcad8d98d97851055e2c09b64c52
 -- Vercel Marketplace provider state: installations per configuration id, provisioned resources with their tenant and secret handles, access tokens sealed in Vault, plans, invoices kept by event time and meter reports sent to Vercel per period. Only the service role calls it; createVercelMarketplace() in better-supabase/blocks/vercel-marketplace serves the Partner API, verifies webhooks, exchanges SSO codes and reports usage.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -83,13 +83,15 @@ create table "better_supabase"."marketplace_invoices" (
   "state" text not null default 'pending',
   "period_starts_at" timestamptz,
   "period_ends_at" timestamptz,
-  "total" numeric not null default 0,
-  "currency" text not null default 'usd',
+  "total_minor" bigint not null default 0,
+  "currency" text not null default 'USD',
   "items" jsonb not null default '[]'::jsonb,
   "event_at" timestamptz not null default now(),
   "created_at" timestamptz not null default now(),
   unique ("installation_id", "external_id")
 );
+alter table "better_supabase"."marketplace_invoices" add constraint "bsb_vercel_marketplace_invoice_currency"
+  check ("currency" ~ '^[A-Z]{3}$');
 alter table "better_supabase"."marketplace_invoices" add column "updated_at" timestamptz not null default now();
 create trigger bsb_updated_at before update on "better_supabase"."marketplace_invoices"
   for each row
@@ -252,9 +254,11 @@ begin
 end;
 $$;
 
--- Stores an invoice Vercel sent, or its newer state. An older event never
--- overwrites a newer one (event_at guard), so redelivery in any order is safe.
-create or replace function "better_supabase"."record_marketplace_invoice"(configuration_id text, external_id text, state text, period_start timestamptz default null, period_end timestamptz default null, total numeric default null, currency text default null, items jsonb default null, event_at timestamptz default now())
+-- Stores an invoice Vercel sent, or its newer state. total_minor is the total
+-- in the currency's minor units. An older event never overwrites a newer one
+-- (event_at guard), so redelivery in any order is safe.
+
+create or replace function "better_supabase"."record_marketplace_invoice"(configuration_id text, external_id text, state text, period_start timestamptz default null, period_end timestamptz default null, total_minor bigint default null, currency text default null, items jsonb default null, event_at timestamptz default now())
 returns jsonb
 language plpgsql
 security definer
@@ -274,13 +278,13 @@ begin
     raise exception 'No installation has this configuration id' using errcode = 'P0002', hint = 'MARKETPLACE_INSTALLATION_NOT_FOUND';
   end if;
   select y."state" into v_before from "better_supabase"."marketplace_invoices" y where y."installation_id" = v_installation and y."external_id" = record_marketplace_invoice.external_id;
-  insert into "better_supabase"."marketplace_invoices" ("installation_id", "external_id", "state", "period_starts_at", "period_ends_at", "total", "currency", "items", "event_at")
-  values (v_installation, record_marketplace_invoice.external_id, record_marketplace_invoice.state, record_marketplace_invoice.period_start, record_marketplace_invoice.period_end, coalesce(record_marketplace_invoice.total, 0), coalesce(record_marketplace_invoice.currency, 'usd'), coalesce(record_marketplace_invoice.items, '[]'::jsonb), coalesce(record_marketplace_invoice.event_at, now()))
+  insert into "better_supabase"."marketplace_invoices" ("installation_id", "external_id", "state", "period_starts_at", "period_ends_at", "total_minor", "currency", "items", "event_at")
+  values (v_installation, record_marketplace_invoice.external_id, record_marketplace_invoice.state, record_marketplace_invoice.period_start, record_marketplace_invoice.period_end, coalesce(record_marketplace_invoice.total_minor, 0), coalesce(upper(record_marketplace_invoice.currency), 'USD'), coalesce(record_marketplace_invoice.items, '[]'::jsonb), coalesce(record_marketplace_invoice.event_at, now()))
   on conflict ("installation_id", "external_id") do update set
     "state" = excluded."state",
     "period_starts_at" = coalesce(excluded."period_starts_at", "better_supabase"."marketplace_invoices"."period_starts_at"),
     "period_ends_at" = coalesce(excluded."period_ends_at", "better_supabase"."marketplace_invoices"."period_ends_at"),
-    "total" = case when record_marketplace_invoice.total is null then "better_supabase"."marketplace_invoices"."total" else excluded."total" end,
+    "total_minor" = case when record_marketplace_invoice.total_minor is null then "better_supabase"."marketplace_invoices"."total_minor" else excluded."total_minor" end,
     "currency" = case when record_marketplace_invoice.currency is null then "better_supabase"."marketplace_invoices"."currency" else excluded."currency" end,
     "items" = case when record_marketplace_invoice.items is null then "better_supabase"."marketplace_invoices"."items" else excluded."items" end,
     "event_at" = excluded."event_at"
@@ -291,7 +295,7 @@ begin
   elsif v_before is distinct from v_row."state" then
     null;
   end if;
-  return to_jsonb(v_row);
+  return to_jsonb(v_row) || jsonb_build_object('total_minor', v_row."total_minor"::text);
 end;
 $$;
 
@@ -608,8 +612,8 @@ revoke execute on function "better_supabase"."upsert_marketplace_plan"(text, tex
 grant execute on function "better_supabase"."upsert_marketplace_plan"(text, text, text, jsonb) to service_role;
 revoke execute on function "better_supabase"."upsert_marketplace_resource"(text, text, text, text, text, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."upsert_marketplace_resource"(text, text, text, text, text, jsonb) to service_role;
-revoke execute on function "better_supabase"."record_marketplace_invoice"(text, text, text, timestamptz, timestamptz, numeric, text, jsonb, timestamptz) from public, anon, authenticated;
-grant execute on function "better_supabase"."record_marketplace_invoice"(text, text, text, timestamptz, timestamptz, numeric, text, jsonb, timestamptz) to service_role;
+revoke execute on function "better_supabase"."record_marketplace_invoice"(text, text, text, timestamptz, timestamptz, bigint, text, jsonb, timestamptz) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_marketplace_invoice"(text, text, text, timestamptz, timestamptz, bigint, text, jsonb, timestamptz) to service_role;
 revoke execute on function "better_supabase"."record_marketplace_meter_report"(text, text, timestamptz, timestamptz, numeric, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."record_marketplace_meter_report"(text, text, timestamptz, timestamptz, numeric, text) to service_role;
 revoke execute on function "better_supabase"."mark_marketplace_meter_reported"(uuid[]) from public, anon, authenticated;
@@ -640,21 +644,21 @@ grant execute on function "better_supabase"."marketplace_resources_for"(text) to
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_112_vercel_marketplace.sql
 -- better-supabase module: vercel-marketplace
 -- @bsb-block-data vercel-marketplace
--- @bsb-hash sha256:300b06c65c9cb7f99ea870834a3ba48d6c8001d1762ae712fe409b9951ecd1d9
+-- @bsb-hash sha256:4dc28b298b775c5d235d5ae2a04a41376fa759eb2299d9aed2da73741d1e4663
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('vercel-marketplace', 3, 'managed')
+values ('vercel-marketplace', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_112_vercel_marketplace.sql
 -- better-supabase module: vercel-marketplace
--- @bsb-block vercel-marketplace@3 managed
--- @bsb-hash sha256:eff1060b57465bddcc436d6f0266f782354cc7f239da27f4d511b333f42e4b7f
+-- @bsb-block vercel-marketplace@4 managed
+-- @bsb-hash sha256:d2250e1df74f380d0a3e1f9ef5b7c257959eefdc9cf79dc5f7c90890a12e15d9
 -- Vercel Marketplace provider state: installations per configuration id, provisioned resources with their tenant and secret handles, access tokens sealed in Vault, plans, invoices kept by event time and meter reports sent to Vercel per period. Only the service role calls it; createVercelMarketplace() in better-supabase/blocks/vercel-marketplace serves the Partner API, verifies webhooks, exchanges SSO codes and reports usage.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -736,13 +740,15 @@ create table "better_supabase"."marketplace_invoices" (
   "state" text not null default 'pending',
   "period_starts_at" timestamptz,
   "period_ends_at" timestamptz,
-  "total" numeric not null default 0,
-  "currency" text not null default 'usd',
+  "total_minor" bigint not null default 0,
+  "currency" text not null default 'USD',
   "items" jsonb not null default '[]'::jsonb,
   "event_at" timestamptz not null default now(),
   "created_at" timestamptz not null default now(),
   unique ("installation_id", "external_id")
 );
+alter table "better_supabase"."marketplace_invoices" add constraint "bsb_vercel_marketplace_invoice_currency"
+  check ("currency" ~ '^[A-Z]{3}$');
 alter table "better_supabase"."marketplace_invoices" add column "updated_at" timestamptz not null default now();
 create trigger bsb_updated_at before update on "better_supabase"."marketplace_invoices"
   for each row
@@ -926,9 +932,11 @@ begin
 end;
 $$;
 
--- Stores an invoice Vercel sent, or its newer state. An older event never
--- overwrites a newer one (event_at guard), so redelivery in any order is safe.
-create or replace function "better_supabase"."record_marketplace_invoice"(configuration_id text, external_id text, state text, period_start timestamptz default null, period_end timestamptz default null, total numeric default null, currency text default null, items jsonb default null, event_at timestamptz default now())
+-- Stores an invoice Vercel sent, or its newer state. total_minor is the total
+-- in the currency's minor units. An older event never overwrites a newer one
+-- (event_at guard), so redelivery in any order is safe.
+
+create or replace function "better_supabase"."record_marketplace_invoice"(configuration_id text, external_id text, state text, period_start timestamptz default null, period_end timestamptz default null, total_minor bigint default null, currency text default null, items jsonb default null, event_at timestamptz default now())
 returns jsonb
 language plpgsql
 security definer
@@ -948,13 +956,13 @@ begin
     raise exception 'No installation has this configuration id' using errcode = 'P0002', hint = 'MARKETPLACE_INSTALLATION_NOT_FOUND';
   end if;
   select y."state" into v_before from "better_supabase"."marketplace_invoices" y where y."installation_id" = v_installation and y."external_id" = record_marketplace_invoice.external_id;
-  insert into "better_supabase"."marketplace_invoices" ("installation_id", "external_id", "state", "period_starts_at", "period_ends_at", "total", "currency", "items", "event_at")
-  values (v_installation, record_marketplace_invoice.external_id, record_marketplace_invoice.state, record_marketplace_invoice.period_start, record_marketplace_invoice.period_end, coalesce(record_marketplace_invoice.total, 0), coalesce(record_marketplace_invoice.currency, 'usd'), coalesce(record_marketplace_invoice.items, '[]'::jsonb), coalesce(record_marketplace_invoice.event_at, now()))
+  insert into "better_supabase"."marketplace_invoices" ("installation_id", "external_id", "state", "period_starts_at", "period_ends_at", "total_minor", "currency", "items", "event_at")
+  values (v_installation, record_marketplace_invoice.external_id, record_marketplace_invoice.state, record_marketplace_invoice.period_start, record_marketplace_invoice.period_end, coalesce(record_marketplace_invoice.total_minor, 0), coalesce(upper(record_marketplace_invoice.currency), 'USD'), coalesce(record_marketplace_invoice.items, '[]'::jsonb), coalesce(record_marketplace_invoice.event_at, now()))
   on conflict ("installation_id", "external_id") do update set
     "state" = excluded."state",
     "period_starts_at" = coalesce(excluded."period_starts_at", "better_supabase"."marketplace_invoices"."period_starts_at"),
     "period_ends_at" = coalesce(excluded."period_ends_at", "better_supabase"."marketplace_invoices"."period_ends_at"),
-    "total" = case when record_marketplace_invoice.total is null then "better_supabase"."marketplace_invoices"."total" else excluded."total" end,
+    "total_minor" = case when record_marketplace_invoice.total_minor is null then "better_supabase"."marketplace_invoices"."total_minor" else excluded."total_minor" end,
     "currency" = case when record_marketplace_invoice.currency is null then "better_supabase"."marketplace_invoices"."currency" else excluded."currency" end,
     "items" = case when record_marketplace_invoice.items is null then "better_supabase"."marketplace_invoices"."items" else excluded."items" end,
     "event_at" = excluded."event_at"
@@ -972,7 +980,7 @@ begin
     metadata => jsonb_build_object('installationId', v_installation, 'invoiceId', v_row."id", 'externalId', v_row."external_id", 'state', v_row."state")
   );
   end if;
-  return to_jsonb(v_row);
+  return to_jsonb(v_row) || jsonb_build_object('total_minor', v_row."total_minor"::text);
 end;
 $$;
 
@@ -1289,8 +1297,8 @@ revoke execute on function "better_supabase"."upsert_marketplace_plan"(text, tex
 grant execute on function "better_supabase"."upsert_marketplace_plan"(text, text, text, jsonb) to service_role;
 revoke execute on function "better_supabase"."upsert_marketplace_resource"(text, text, text, text, text, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."upsert_marketplace_resource"(text, text, text, text, text, jsonb) to service_role;
-revoke execute on function "better_supabase"."record_marketplace_invoice"(text, text, text, timestamptz, timestamptz, numeric, text, jsonb, timestamptz) from public, anon, authenticated;
-grant execute on function "better_supabase"."record_marketplace_invoice"(text, text, text, timestamptz, timestamptz, numeric, text, jsonb, timestamptz) to service_role;
+revoke execute on function "better_supabase"."record_marketplace_invoice"(text, text, text, timestamptz, timestamptz, bigint, text, jsonb, timestamptz) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_marketplace_invoice"(text, text, text, timestamptz, timestamptz, bigint, text, jsonb, timestamptz) to service_role;
 revoke execute on function "better_supabase"."record_marketplace_meter_report"(text, text, timestamptz, timestamptz, numeric, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."record_marketplace_meter_report"(text, text, timestamptz, timestamptz, numeric, text) to service_role;
 revoke execute on function "better_supabase"."mark_marketplace_meter_reported"(uuid[]) from public, anon, authenticated;
@@ -1321,21 +1329,21 @@ grant execute on function "better_supabase"."marketplace_resources_for"(text) to
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_112_vercel_marketplace.sql
 -- better-supabase module: vercel-marketplace
 -- @bsb-block-data vercel-marketplace
--- @bsb-hash sha256:300b06c65c9cb7f99ea870834a3ba48d6c8001d1762ae712fe409b9951ecd1d9
+-- @bsb-hash sha256:4dc28b298b775c5d235d5ae2a04a41376fa759eb2299d9aed2da73741d1e4663
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('vercel-marketplace', 3, 'managed')
+values ('vercel-marketplace', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_112_vercel_marketplace.sql
 -- better-supabase module: vercel-marketplace
--- @bsb-block vercel-marketplace@3 managed
--- @bsb-hash sha256:2789f1da2a32d8bf843d9d9101675ee0be0498ba57e3d6f6c5a66083f9441e2e
+-- @bsb-block vercel-marketplace@4 managed
+-- @bsb-hash sha256:9f17e94cbd6ab88e61f244af9c60b47fe239a48f73e2456d0fcdb0e6cffef437
 -- Vercel Marketplace provider state: installations per configuration id, provisioned resources with their tenant and secret handles, access tokens sealed in Vault, plans, invoices kept by event time and meter reports sent to Vercel per period. Only the service role calls it; createVercelMarketplace() in better-supabase/blocks/vercel-marketplace serves the Partner API, verifies webhooks, exchanges SSO codes and reports usage.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1422,13 +1430,15 @@ create table "app_private"."marketplace_invoices" (
   "state" text not null default 'pending',
   "period_starts_at" timestamptz,
   "period_ends_at" timestamptz,
-  "total" numeric not null default 0,
-  "currency" text not null default 'usd',
+  "total_minor" bigint not null default 0,
+  "currency" text not null default 'USD',
   "items" jsonb not null default '[]'::jsonb,
   "event_at" timestamptz not null default now(),
   "created_at" timestamptz not null default now(),
   unique ("installation_id", "external_id")
 );
+alter table "app_private"."marketplace_invoices" add constraint "bsb_vercel_marketplace_invoice_currency"
+  check ("currency" ~ '^[A-Z]{3}$');
 alter table "app_private"."marketplace_invoices" add column "updated_at" timestamptz not null default now();
 create trigger bsb_updated_at before update on "app_private"."marketplace_invoices"
   for each row
@@ -1591,9 +1601,11 @@ begin
 end;
 $$;
 
--- Stores an invoice Vercel sent, or its newer state. An older event never
--- overwrites a newer one (event_at guard), so redelivery in any order is safe.
-create or replace function "app_private"."record_marketplace_invoice"(configuration_id text, external_id text, state text, period_start timestamptz default null, period_end timestamptz default null, total numeric default null, currency text default null, items jsonb default null, event_at timestamptz default now())
+-- Stores an invoice Vercel sent, or its newer state. total_minor is the total
+-- in the currency's minor units. An older event never overwrites a newer one
+-- (event_at guard), so redelivery in any order is safe.
+
+create or replace function "app_private"."record_marketplace_invoice"(configuration_id text, external_id text, state text, period_start timestamptz default null, period_end timestamptz default null, total_minor bigint default null, currency text default null, items jsonb default null, event_at timestamptz default now())
 returns jsonb
 language plpgsql
 security definer
@@ -1613,13 +1625,13 @@ begin
     raise exception 'No installation has this configuration id' using errcode = 'P0002', hint = 'MARKETPLACE_INSTALLATION_NOT_FOUND';
   end if;
   select y."state" into v_before from "app_private"."marketplace_invoices" y where y."installation_id" = v_installation and y."external_id" = record_marketplace_invoice.external_id;
-  insert into "app_private"."marketplace_invoices" ("installation_id", "external_id", "state", "period_starts_at", "period_ends_at", "total", "currency", "items", "event_at")
-  values (v_installation, record_marketplace_invoice.external_id, record_marketplace_invoice.state, record_marketplace_invoice.period_start, record_marketplace_invoice.period_end, coalesce(record_marketplace_invoice.total, 0), coalesce(record_marketplace_invoice.currency, 'usd'), coalesce(record_marketplace_invoice.items, '[]'::jsonb), coalesce(record_marketplace_invoice.event_at, now()))
+  insert into "app_private"."marketplace_invoices" ("installation_id", "external_id", "state", "period_starts_at", "period_ends_at", "total_minor", "currency", "items", "event_at")
+  values (v_installation, record_marketplace_invoice.external_id, record_marketplace_invoice.state, record_marketplace_invoice.period_start, record_marketplace_invoice.period_end, coalesce(record_marketplace_invoice.total_minor, 0), coalesce(upper(record_marketplace_invoice.currency), 'USD'), coalesce(record_marketplace_invoice.items, '[]'::jsonb), coalesce(record_marketplace_invoice.event_at, now()))
   on conflict ("installation_id", "external_id") do update set
     "state" = excluded."state",
     "period_starts_at" = coalesce(excluded."period_starts_at", "app_private"."marketplace_invoices"."period_starts_at"),
     "period_ends_at" = coalesce(excluded."period_ends_at", "app_private"."marketplace_invoices"."period_ends_at"),
-    "total" = case when record_marketplace_invoice.total is null then "app_private"."marketplace_invoices"."total" else excluded."total" end,
+    "total_minor" = case when record_marketplace_invoice.total_minor is null then "app_private"."marketplace_invoices"."total_minor" else excluded."total_minor" end,
     "currency" = case when record_marketplace_invoice.currency is null then "app_private"."marketplace_invoices"."currency" else excluded."currency" end,
     "items" = case when record_marketplace_invoice.items is null then "app_private"."marketplace_invoices"."items" else excluded."items" end,
     "event_at" = excluded."event_at"
@@ -1630,7 +1642,7 @@ begin
   elsif v_before is distinct from v_row."state" then
     null;
   end if;
-  return to_jsonb(v_row);
+  return to_jsonb(v_row) || jsonb_build_object('total_minor', v_row."total_minor"::text);
 end;
 $$;
 
@@ -1947,8 +1959,8 @@ revoke execute on function "app_private"."upsert_marketplace_plan"(text, text, t
 grant execute on function "app_private"."upsert_marketplace_plan"(text, text, text, jsonb) to service_role;
 revoke execute on function "app_private"."upsert_marketplace_resource"(text, text, text, text, text, jsonb) from public, anon, authenticated;
 grant execute on function "app_private"."upsert_marketplace_resource"(text, text, text, text, text, jsonb) to service_role;
-revoke execute on function "app_private"."record_marketplace_invoice"(text, text, text, timestamptz, timestamptz, numeric, text, jsonb, timestamptz) from public, anon, authenticated;
-grant execute on function "app_private"."record_marketplace_invoice"(text, text, text, timestamptz, timestamptz, numeric, text, jsonb, timestamptz) to service_role;
+revoke execute on function "app_private"."record_marketplace_invoice"(text, text, text, timestamptz, timestamptz, bigint, text, jsonb, timestamptz) from public, anon, authenticated;
+grant execute on function "app_private"."record_marketplace_invoice"(text, text, text, timestamptz, timestamptz, bigint, text, jsonb, timestamptz) to service_role;
 revoke execute on function "app_private"."record_marketplace_meter_report"(text, text, timestamptz, timestamptz, numeric, text) from public, anon, authenticated;
 grant execute on function "app_private"."record_marketplace_meter_report"(text, text, timestamptz, timestamptz, numeric, text) to service_role;
 revoke execute on function "app_private"."mark_marketplace_meter_reported"(uuid[]) from public, anon, authenticated;
@@ -1979,21 +1991,21 @@ grant execute on function "app_private"."marketplace_resources_for"(text) to aut
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_112_vercel_marketplace.sql
 -- better-supabase module: vercel-marketplace
 -- @bsb-block-data vercel-marketplace
--- @bsb-hash sha256:300b06c65c9cb7f99ea870834a3ba48d6c8001d1762ae712fe409b9951ecd1d9
+-- @bsb-hash sha256:4dc28b298b775c5d235d5ae2a04a41376fa759eb2299d9aed2da73741d1e4663
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('vercel-marketplace', 3, 'managed')
+values ('vercel-marketplace', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_112_vercel_marketplace.sql
 -- better-supabase module: vercel-marketplace
--- @bsb-block vercel-marketplace@3 managed
--- @bsb-hash sha256:9b7776cac98a8ce7d65da467fb419a058a46bffa6f70e2134561a7677cbf69f0
+-- @bsb-block vercel-marketplace@4 managed
+-- @bsb-hash sha256:2d2bcf24cacc32cd87b18f9062d7482eb85ddb97d3d715bc5498033ce1e36129
 -- Vercel Marketplace provider state: installations per configuration id, provisioned resources with their tenant and secret handles, access tokens sealed in Vault, plans, invoices kept by event time and meter reports sent to Vercel per period. Only the service role calls it; createVercelMarketplace() in better-supabase/blocks/vercel-marketplace serves the Partner API, verifies webhooks, exchanges SSO codes and reports usage.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2075,13 +2087,15 @@ create table "better_supabase"."marketplace_invoices" (
   "state" text not null default 'pending',
   "period_starts_at" timestamptz,
   "period_ends_at" timestamptz,
-  "total" numeric not null default 0,
-  "currency" text not null default 'usd',
+  "total_minor" bigint not null default 0,
+  "currency" text not null default 'USD',
   "items" jsonb not null default '[]'::jsonb,
   "event_at" timestamptz not null default now(),
   "created_at" timestamptz not null default now(),
   unique ("installation_id", "external_id")
 );
+alter table "better_supabase"."marketplace_invoices" add constraint "bsb_vercel_marketplace_invoice_currency"
+  check ("currency" ~ '^[A-Z]{3}$');
 alter table "better_supabase"."marketplace_invoices" add column "updated_at" timestamptz not null default now();
 create trigger bsb_updated_at before update on "better_supabase"."marketplace_invoices"
   for each row
@@ -2244,9 +2258,11 @@ begin
 end;
 $$;
 
--- Stores an invoice Vercel sent, or its newer state. An older event never
--- overwrites a newer one (event_at guard), so redelivery in any order is safe.
-create or replace function "better_supabase"."record_marketplace_invoice"(configuration_id text, external_id text, state text, period_start timestamptz default null, period_end timestamptz default null, total numeric default null, currency text default null, items jsonb default null, event_at timestamptz default now())
+-- Stores an invoice Vercel sent, or its newer state. total_minor is the total
+-- in the currency's minor units. An older event never overwrites a newer one
+-- (event_at guard), so redelivery in any order is safe.
+
+create or replace function "better_supabase"."record_marketplace_invoice"(configuration_id text, external_id text, state text, period_start timestamptz default null, period_end timestamptz default null, total_minor bigint default null, currency text default null, items jsonb default null, event_at timestamptz default now())
 returns jsonb
 language plpgsql
 security definer
@@ -2266,13 +2282,13 @@ begin
     raise exception 'No installation has this configuration id' using errcode = 'P0002', hint = 'MARKETPLACE_INSTALLATION_NOT_FOUND';
   end if;
   select y."state" into v_before from "better_supabase"."marketplace_invoices" y where y."installation_id" = v_installation and y."external_id" = record_marketplace_invoice.external_id;
-  insert into "better_supabase"."marketplace_invoices" ("installation_id", "external_id", "state", "period_starts_at", "period_ends_at", "total", "currency", "items", "event_at")
-  values (v_installation, record_marketplace_invoice.external_id, record_marketplace_invoice.state, record_marketplace_invoice.period_start, record_marketplace_invoice.period_end, coalesce(record_marketplace_invoice.total, 0), coalesce(record_marketplace_invoice.currency, 'usd'), coalesce(record_marketplace_invoice.items, '[]'::jsonb), coalesce(record_marketplace_invoice.event_at, now()))
+  insert into "better_supabase"."marketplace_invoices" ("installation_id", "external_id", "state", "period_starts_at", "period_ends_at", "total_minor", "currency", "items", "event_at")
+  values (v_installation, record_marketplace_invoice.external_id, record_marketplace_invoice.state, record_marketplace_invoice.period_start, record_marketplace_invoice.period_end, coalesce(record_marketplace_invoice.total_minor, 0), coalesce(upper(record_marketplace_invoice.currency), 'USD'), coalesce(record_marketplace_invoice.items, '[]'::jsonb), coalesce(record_marketplace_invoice.event_at, now()))
   on conflict ("installation_id", "external_id") do update set
     "state" = excluded."state",
     "period_starts_at" = coalesce(excluded."period_starts_at", "better_supabase"."marketplace_invoices"."period_starts_at"),
     "period_ends_at" = coalesce(excluded."period_ends_at", "better_supabase"."marketplace_invoices"."period_ends_at"),
-    "total" = case when record_marketplace_invoice.total is null then "better_supabase"."marketplace_invoices"."total" else excluded."total" end,
+    "total_minor" = case when record_marketplace_invoice.total_minor is null then "better_supabase"."marketplace_invoices"."total_minor" else excluded."total_minor" end,
     "currency" = case when record_marketplace_invoice.currency is null then "better_supabase"."marketplace_invoices"."currency" else excluded."currency" end,
     "items" = case when record_marketplace_invoice.items is null then "better_supabase"."marketplace_invoices"."items" else excluded."items" end,
     "event_at" = excluded."event_at"
@@ -2283,7 +2299,7 @@ begin
   elsif v_before is distinct from v_row."state" then
     null;
   end if;
-  return to_jsonb(v_row);
+  return to_jsonb(v_row) || jsonb_build_object('total_minor', v_row."total_minor"::text);
 end;
 $$;
 
@@ -2600,8 +2616,8 @@ revoke execute on function "better_supabase"."upsert_marketplace_plan"(text, tex
 grant execute on function "better_supabase"."upsert_marketplace_plan"(text, text, text, jsonb) to service_role;
 revoke execute on function "better_supabase"."upsert_marketplace_resource"(text, text, text, text, text, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."upsert_marketplace_resource"(text, text, text, text, text, jsonb) to service_role;
-revoke execute on function "better_supabase"."record_marketplace_invoice"(text, text, text, timestamptz, timestamptz, numeric, text, jsonb, timestamptz) from public, anon, authenticated;
-grant execute on function "better_supabase"."record_marketplace_invoice"(text, text, text, timestamptz, timestamptz, numeric, text, jsonb, timestamptz) to service_role;
+revoke execute on function "better_supabase"."record_marketplace_invoice"(text, text, text, timestamptz, timestamptz, bigint, text, jsonb, timestamptz) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_marketplace_invoice"(text, text, text, timestamptz, timestamptz, bigint, text, jsonb, timestamptz) to service_role;
 revoke execute on function "better_supabase"."record_marketplace_meter_report"(text, text, timestamptz, timestamptz, numeric, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."record_marketplace_meter_report"(text, text, timestamptz, timestamptz, numeric, text) to service_role;
 revoke execute on function "better_supabase"."mark_marketplace_meter_reported"(uuid[]) from public, anon, authenticated;
@@ -2679,14 +2695,14 @@ as $$ select "better_supabase"."upsert_marketplace_resource"($1, $2, $3, $4, $5,
 revoke execute on function "api"."upsert_marketplace_resource"(text, text, text, text, text, jsonb) from public, anon, authenticated;
 grant execute on function "api"."upsert_marketplace_resource"(text, text, text, text, text, jsonb) to service_role;
 
-create or replace function "api"."record_marketplace_invoice"(configuration_id text, external_id text, state text, period_start timestamptz default null, period_end timestamptz default null, total numeric default null, currency text default null, items jsonb default null, event_at timestamptz default now())
+create or replace function "api"."record_marketplace_invoice"(configuration_id text, external_id text, state text, period_start timestamptz default null, period_end timestamptz default null, total_minor bigint default null, currency text default null, items jsonb default null, event_at timestamptz default now())
 returns jsonb
 language sql
 security invoker
 set search_path = ''
 as $$ select "better_supabase"."record_marketplace_invoice"($1, $2, $3, $4, $5, $6, $7, $8, $9) $$;
-revoke execute on function "api"."record_marketplace_invoice"(text, text, text, timestamptz, timestamptz, numeric, text, jsonb, timestamptz) from public, anon, authenticated;
-grant execute on function "api"."record_marketplace_invoice"(text, text, text, timestamptz, timestamptz, numeric, text, jsonb, timestamptz) to service_role;
+revoke execute on function "api"."record_marketplace_invoice"(text, text, text, timestamptz, timestamptz, bigint, text, jsonb, timestamptz) from public, anon, authenticated;
+grant execute on function "api"."record_marketplace_invoice"(text, text, text, timestamptz, timestamptz, bigint, text, jsonb, timestamptz) to service_role;
 
 create or replace function "api"."record_marketplace_meter_report"(configuration_id text, meter_id text, period_start timestamptz, period_end timestamptz, quantity numeric, resource_external_id text default '')
 returns jsonb
@@ -2814,21 +2830,21 @@ grant execute on function "api"."marketplace_resources_for"(text) to authenticat
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_112_vercel_marketplace.sql
 -- better-supabase module: vercel-marketplace
 -- @bsb-block-data vercel-marketplace
--- @bsb-hash sha256:300b06c65c9cb7f99ea870834a3ba48d6c8001d1762ae712fe409b9951ecd1d9
+-- @bsb-hash sha256:4dc28b298b775c5d235d5ae2a04a41376fa759eb2299d9aed2da73741d1e4663
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('vercel-marketplace', 3, 'managed')
+values ('vercel-marketplace', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_112_vercel_marketplace.sql
 -- better-supabase module: vercel-marketplace
--- @bsb-block vercel-marketplace@3 managed
--- @bsb-hash sha256:efca7ebcbca3262666748161ead3cd44866ebb3a646df059ebbbb60a1cc095f2
+-- @bsb-block vercel-marketplace@4 managed
+-- @bsb-hash sha256:cfd5437673df522d0246ef720516e7b82cef4574af00ed86a168c112963689cd
 -- Vercel Marketplace provider state: installations per configuration id, provisioned resources with their tenant and secret handles, access tokens sealed in Vault, plans, invoices kept by event time and meter reports sent to Vercel per period. Only the service role calls it; createVercelMarketplace() in better-supabase/blocks/vercel-marketplace serves the Partner API, verifies webhooks, exchanges SSO codes and reports usage.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2906,8 +2922,8 @@ alter table "better_supabase"."marketplace_invoices" add column if not exists "e
 alter table "better_supabase"."marketplace_invoices" add column if not exists "state" text not null default 'pending';
 alter table "better_supabase"."marketplace_invoices" add column if not exists "period_starts_at" timestamptz;
 alter table "better_supabase"."marketplace_invoices" add column if not exists "period_ends_at" timestamptz;
-alter table "better_supabase"."marketplace_invoices" add column if not exists "total" numeric not null default 0;
-alter table "better_supabase"."marketplace_invoices" add column if not exists "currency" text not null default 'usd';
+alter table "better_supabase"."marketplace_invoices" add column if not exists "total_minor" bigint not null default 0;
+alter table "better_supabase"."marketplace_invoices" add column if not exists "currency" text not null default 'USD';
 alter table "better_supabase"."marketplace_invoices" add column if not exists "items" jsonb not null default '[]'::jsonb;
 alter table "better_supabase"."marketplace_invoices" add column if not exists "event_at" timestamptz not null default now();
 alter table "better_supabase"."marketplace_invoices" add column if not exists "created_at" timestamptz not null default now();
@@ -3071,9 +3087,11 @@ begin
 end;
 $$;
 
--- Stores an invoice Vercel sent, or its newer state. An older event never
--- overwrites a newer one (event_at guard), so redelivery in any order is safe.
-create or replace function "better_supabase"."record_marketplace_invoice"(configuration_id text, external_id text, state text, period_start timestamptz default null, period_end timestamptz default null, total numeric default null, currency text default null, items jsonb default null, event_at timestamptz default now())
+-- Stores an invoice Vercel sent, or its newer state. total_minor is the total
+-- in the currency's minor units. An older event never overwrites a newer one
+-- (event_at guard), so redelivery in any order is safe.
+
+create or replace function "better_supabase"."record_marketplace_invoice"(configuration_id text, external_id text, state text, period_start timestamptz default null, period_end timestamptz default null, total_minor bigint default null, currency text default null, items jsonb default null, event_at timestamptz default now())
 returns jsonb
 language plpgsql
 security definer
@@ -3093,13 +3111,13 @@ begin
     raise exception 'No installation has this configuration id' using errcode = 'P0002', hint = 'MARKETPLACE_INSTALLATION_NOT_FOUND';
   end if;
   select y."state" into v_before from "better_supabase"."marketplace_invoices" y where y."installation_id" = v_installation and y."external_id" = record_marketplace_invoice.external_id;
-  insert into "better_supabase"."marketplace_invoices" ("installation_id", "external_id", "state", "period_starts_at", "period_ends_at", "total", "currency", "items", "event_at")
-  values (v_installation, record_marketplace_invoice.external_id, better_supabase.as_column_type(record_marketplace_invoice.state, (null::"better_supabase"."marketplace_invoices")."state"), record_marketplace_invoice.period_start, record_marketplace_invoice.period_end, coalesce(record_marketplace_invoice.total, 0), coalesce(record_marketplace_invoice.currency, 'usd'), coalesce(record_marketplace_invoice.items, '[]'::jsonb), coalesce(record_marketplace_invoice.event_at, now()))
+  insert into "better_supabase"."marketplace_invoices" ("installation_id", "external_id", "state", "period_starts_at", "period_ends_at", "total_minor", "currency", "items", "event_at")
+  values (v_installation, record_marketplace_invoice.external_id, better_supabase.as_column_type(record_marketplace_invoice.state, (null::"better_supabase"."marketplace_invoices")."state"), record_marketplace_invoice.period_start, record_marketplace_invoice.period_end, coalesce(record_marketplace_invoice.total_minor, 0), coalesce(upper(record_marketplace_invoice.currency), 'USD'), coalesce(record_marketplace_invoice.items, '[]'::jsonb), coalesce(record_marketplace_invoice.event_at, now()))
   on conflict ("installation_id", "external_id") do update set
     "state" = excluded."state",
     "period_starts_at" = coalesce(excluded."period_starts_at", "better_supabase"."marketplace_invoices"."period_starts_at"),
     "period_ends_at" = coalesce(excluded."period_ends_at", "better_supabase"."marketplace_invoices"."period_ends_at"),
-    "total" = case when record_marketplace_invoice.total is null then "better_supabase"."marketplace_invoices"."total" else excluded."total" end,
+    "total_minor" = case when record_marketplace_invoice.total_minor is null then "better_supabase"."marketplace_invoices"."total_minor" else excluded."total_minor" end,
     "currency" = case when record_marketplace_invoice.currency is null then "better_supabase"."marketplace_invoices"."currency" else excluded."currency" end,
     "items" = case when record_marketplace_invoice.items is null then "better_supabase"."marketplace_invoices"."items" else excluded."items" end,
     "event_at" = excluded."event_at"
@@ -3110,7 +3128,7 @@ begin
   elsif v_before is distinct from v_row."state"::text then
     null;
   end if;
-  return jsonb_build_object('id', v_row."id", 'installation_id', v_row."installation_id", 'external_id', v_row."external_id", 'state', v_row."state", 'period_starts_at', v_row."period_starts_at", 'period_ends_at', v_row."period_ends_at", 'total', v_row."total", 'currency', v_row."currency", 'items', v_row."items", 'event_at', v_row."event_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at");
+  return jsonb_build_object('id', v_row."id", 'installation_id', v_row."installation_id", 'external_id', v_row."external_id", 'state', v_row."state", 'period_starts_at', v_row."period_starts_at", 'period_ends_at', v_row."period_ends_at", 'total_minor', v_row."total_minor", 'currency', v_row."currency", 'items', v_row."items", 'event_at', v_row."event_at", 'created_at', v_row."created_at", 'updated_at', v_row."updated_at") || jsonb_build_object('total_minor', v_row."total_minor"::text);
 end;
 $$;
 
@@ -3427,8 +3445,8 @@ revoke execute on function "better_supabase"."upsert_marketplace_plan"(text, tex
 grant execute on function "better_supabase"."upsert_marketplace_plan"(text, text, text, jsonb) to service_role;
 revoke execute on function "better_supabase"."upsert_marketplace_resource"(text, text, text, text, text, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."upsert_marketplace_resource"(text, text, text, text, text, jsonb) to service_role;
-revoke execute on function "better_supabase"."record_marketplace_invoice"(text, text, text, timestamptz, timestamptz, numeric, text, jsonb, timestamptz) from public, anon, authenticated;
-grant execute on function "better_supabase"."record_marketplace_invoice"(text, text, text, timestamptz, timestamptz, numeric, text, jsonb, timestamptz) to service_role;
+revoke execute on function "better_supabase"."record_marketplace_invoice"(text, text, text, timestamptz, timestamptz, bigint, text, jsonb, timestamptz) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_marketplace_invoice"(text, text, text, timestamptz, timestamptz, bigint, text, jsonb, timestamptz) to service_role;
 revoke execute on function "better_supabase"."record_marketplace_meter_report"(text, text, timestamptz, timestamptz, numeric, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."record_marketplace_meter_report"(text, text, timestamptz, timestamptz, numeric, text) to service_role;
 revoke execute on function "better_supabase"."mark_marketplace_meter_reported"(uuid[]) from public, anon, authenticated;
@@ -3459,21 +3477,21 @@ grant execute on function "better_supabase"."marketplace_resources_for"(text) to
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_112_vercel_marketplace.sql
 -- better-supabase module: vercel-marketplace
 -- @bsb-block-data vercel-marketplace
--- @bsb-hash sha256:300b06c65c9cb7f99ea870834a3ba48d6c8001d1762ae712fe409b9951ecd1d9
+-- @bsb-hash sha256:4dc28b298b775c5d235d5ae2a04a41376fa759eb2299d9aed2da73741d1e4663
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('vercel-marketplace', 3, 'managed')
+values ('vercel-marketplace', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_112_vercel_marketplace.sql
 -- better-supabase module: vercel-marketplace
--- @bsb-block vercel-marketplace@3 managed
--- @bsb-hash sha256:a468496f4b44ca20767da97d97e80f6ae42b7c08c47878301591386d060277d4
+-- @bsb-block vercel-marketplace@4 managed
+-- @bsb-hash sha256:e23e45e7e056b6c526befca9e4a19508aee38c935ae43b180531b51f5fd48fc2
 -- Vercel Marketplace provider state: installations per configuration id, provisioned resources with their tenant and secret handles, access tokens sealed in Vault, plans, invoices kept by event time and meter reports sent to Vercel per period. Only the service role calls it; createVercelMarketplace() in better-supabase/blocks/vercel-marketplace serves the Partner API, verifies webhooks, exchanges SSO codes and reports usage.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3555,13 +3573,15 @@ create table "better_supabase"."marketplace_invoices" (
   "state" text not null default 'pending',
   "period_starts_at" timestamptz,
   "period_ends_at" timestamptz,
-  "total" numeric not null default 0,
-  "currency" text not null default 'usd',
+  "total_minor" bigint not null default 0,
+  "currency" text not null default 'USD',
   "items" jsonb not null default '[]'::jsonb,
   "event_at" timestamptz not null default now(),
   "created_at" timestamptz not null default now(),
   unique ("installation_id", "external_id")
 );
+alter table "better_supabase"."marketplace_invoices" add constraint "bsb_vercel_marketplace_invoice_currency"
+  check ("currency" ~ '^[A-Z]{3}$');
 alter table "better_supabase"."marketplace_invoices" add column "updated_at" timestamptz not null default now();
 create trigger bsb_updated_at before update on "better_supabase"."marketplace_invoices"
   for each row
@@ -3724,9 +3744,11 @@ begin
 end;
 $$;
 
--- Stores an invoice Vercel sent, or its newer state. An older event never
--- overwrites a newer one (event_at guard), so redelivery in any order is safe.
-create or replace function "better_supabase"."record_marketplace_invoice"(configuration_id text, external_id text, state text, period_start timestamptz default null, period_end timestamptz default null, total numeric default null, currency text default null, items jsonb default null, event_at timestamptz default now())
+-- Stores an invoice Vercel sent, or its newer state. total_minor is the total
+-- in the currency's minor units. An older event never overwrites a newer one
+-- (event_at guard), so redelivery in any order is safe.
+
+create or replace function "better_supabase"."record_marketplace_invoice"(configuration_id text, external_id text, state text, period_start timestamptz default null, period_end timestamptz default null, total_minor bigint default null, currency text default null, items jsonb default null, event_at timestamptz default now())
 returns jsonb
 language plpgsql
 security definer
@@ -3746,13 +3768,13 @@ begin
     raise exception 'No installation has this configuration id' using errcode = 'P0002', hint = 'MARKETPLACE_INSTALLATION_NOT_FOUND';
   end if;
   select y."state" into v_before from "better_supabase"."marketplace_invoices" y where y."installation_id" = v_installation and y."external_id" = record_marketplace_invoice.external_id;
-  insert into "better_supabase"."marketplace_invoices" ("installation_id", "external_id", "state", "period_starts_at", "period_ends_at", "total", "currency", "items", "event_at")
-  values (v_installation, record_marketplace_invoice.external_id, record_marketplace_invoice.state, record_marketplace_invoice.period_start, record_marketplace_invoice.period_end, coalesce(record_marketplace_invoice.total, 0), coalesce(record_marketplace_invoice.currency, 'usd'), coalesce(record_marketplace_invoice.items, '[]'::jsonb), coalesce(record_marketplace_invoice.event_at, now()))
+  insert into "better_supabase"."marketplace_invoices" ("installation_id", "external_id", "state", "period_starts_at", "period_ends_at", "total_minor", "currency", "items", "event_at")
+  values (v_installation, record_marketplace_invoice.external_id, record_marketplace_invoice.state, record_marketplace_invoice.period_start, record_marketplace_invoice.period_end, coalesce(record_marketplace_invoice.total_minor, 0), coalesce(upper(record_marketplace_invoice.currency), 'USD'), coalesce(record_marketplace_invoice.items, '[]'::jsonb), coalesce(record_marketplace_invoice.event_at, now()))
   on conflict ("installation_id", "external_id") do update set
     "state" = excluded."state",
     "period_starts_at" = coalesce(excluded."period_starts_at", "better_supabase"."marketplace_invoices"."period_starts_at"),
     "period_ends_at" = coalesce(excluded."period_ends_at", "better_supabase"."marketplace_invoices"."period_ends_at"),
-    "total" = case when record_marketplace_invoice.total is null then "better_supabase"."marketplace_invoices"."total" else excluded."total" end,
+    "total_minor" = case when record_marketplace_invoice.total_minor is null then "better_supabase"."marketplace_invoices"."total_minor" else excluded."total_minor" end,
     "currency" = case when record_marketplace_invoice.currency is null then "better_supabase"."marketplace_invoices"."currency" else excluded."currency" end,
     "items" = case when record_marketplace_invoice.items is null then "better_supabase"."marketplace_invoices"."items" else excluded."items" end,
     "event_at" = excluded."event_at"
@@ -3763,7 +3785,7 @@ begin
   elsif v_before is distinct from v_row."state" then
     null;
   end if;
-  return to_jsonb(v_row);
+  return to_jsonb(v_row) || jsonb_build_object('total_minor', v_row."total_minor"::text);
 end;
 $$;
 
@@ -4080,8 +4102,8 @@ revoke execute on function "better_supabase"."upsert_marketplace_plan"(text, tex
 grant execute on function "better_supabase"."upsert_marketplace_plan"(text, text, text, jsonb) to service_role;
 revoke execute on function "better_supabase"."upsert_marketplace_resource"(text, text, text, text, text, jsonb) from public, anon, authenticated;
 grant execute on function "better_supabase"."upsert_marketplace_resource"(text, text, text, text, text, jsonb) to service_role;
-revoke execute on function "better_supabase"."record_marketplace_invoice"(text, text, text, timestamptz, timestamptz, numeric, text, jsonb, timestamptz) from public, anon, authenticated;
-grant execute on function "better_supabase"."record_marketplace_invoice"(text, text, text, timestamptz, timestamptz, numeric, text, jsonb, timestamptz) to service_role;
+revoke execute on function "better_supabase"."record_marketplace_invoice"(text, text, text, timestamptz, timestamptz, bigint, text, jsonb, timestamptz) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_marketplace_invoice"(text, text, text, timestamptz, timestamptz, bigint, text, jsonb, timestamptz) to service_role;
 revoke execute on function "better_supabase"."record_marketplace_meter_report"(text, text, timestamptz, timestamptz, numeric, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."record_marketplace_meter_report"(text, text, timestamptz, timestamptz, numeric, text) to service_role;
 revoke execute on function "better_supabase"."mark_marketplace_meter_reported"(uuid[]) from public, anon, authenticated;
@@ -4112,13 +4134,13 @@ grant execute on function "better_supabase"."marketplace_resources_for"(text) to
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_112_vercel_marketplace.sql
 -- better-supabase module: vercel-marketplace
 -- @bsb-block-data vercel-marketplace
--- @bsb-hash sha256:300b06c65c9cb7f99ea870834a3ba48d6c8001d1762ae712fe409b9951ecd1d9
+-- @bsb-hash sha256:4dc28b298b775c5d235d5ae2a04a41376fa759eb2299d9aed2da73741d1e4663
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 insert into better_supabase.blocks (name, version, mode)
-values ('vercel-marketplace', 3, 'managed')
+values ('vercel-marketplace', 4, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();

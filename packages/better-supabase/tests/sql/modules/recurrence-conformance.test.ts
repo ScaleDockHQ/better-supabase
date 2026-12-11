@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { rruleOccurrences } from "../../../src/core/recurrence.ts";
+import {
+  normalizeRrule,
+  rruleOccurrences,
+  validateRrule,
+} from "../../../src/core/recurrence.ts";
 import { renderBlocks } from "../../../src/sql/render.ts";
 import { liteStack } from "../../../src/testing/lite.ts";
 
@@ -38,7 +42,94 @@ const CASES: readonly Case[] = [
     from: "2026-03-05T00:00:00Z",
     until: "2026-04-01T00:00:00Z",
   },
+  {
+    label: "monthly limited to BYMONTH",
+    rule: "FREQ=MONTHLY;BYMONTH=1,7",
+    dtstart: "2026-01-10T09:00:00Z",
+    tz: "UTC",
+    from: "2026-01-01T00:00:00Z",
+    until: "2028-01-01T00:00:00Z",
+  },
+  {
+    label: "monthly on the 31st skips short months",
+    rule: "FREQ=MONTHLY;COUNT=4",
+    dtstart: "2026-01-31T09:00:00Z",
+    tz: "Europe/Amsterdam",
+    from: "2026-01-01T00:00:00Z",
+    until: "2027-01-01T00:00:00Z",
+  },
+  {
+    label: "daily limited to month days",
+    rule: "FREQ=DAILY;BYMONTH=6;BYMONTHDAY=1,-1",
+    dtstart: "2026-05-30T09:00:00Z",
+    tz: "UTC",
+    from: "2026-01-01T00:00:00Z",
+    until: "2028-01-01T00:00:00Z",
+  },
+  {
+    label: "a date UNTIL in a local zone",
+    rule: "FREQ=DAILY;UNTIL=20260103",
+    dtstart: "2026-01-01T14:30:00Z",
+    tz: "Asia/Tokyo",
+    from: "2026-01-01T00:00:00Z",
+    until: "2026-02-01T00:00:00Z",
+  },
+  {
+    label: "an invalid rule is one occurrence",
+    rule: "FREQ=DAILY;BYHOUR=9",
+    dtstart: "2026-01-01T09:00:00Z",
+    tz: "UTC",
+    from: "2026-01-01T00:00:00Z",
+    until: "2026-02-01T00:00:00Z",
+  },
 ];
+
+/** Rules whose first problem and normal form SQL must agree on. */
+const RULES: readonly string[] = [
+  "rrule:count=3;byday=+1mo,-1fr;freq=monthly;interval=1",
+  "WKST=MO;BYMONTHDAY=+05;FREQ=MONTHLY",
+  "FREQ=WEEKLY;INTERVAL=002;BYDAY=MO,WE;WKST=SU;UNTIL=20300601t000000z",
+  "FREQ=DAILY;UNTIL=20301231",
+  "FREQ=YEARLY;BYMONTH=11;BYDAY=4TH",
+  "",
+  "FREQ=DAILY;",
+  "FREQ=DAILY;FREQ=WEEKLY",
+  "FREQ=HOURLY;BYHOUR=9",
+  "FREQ=DAILY;X-NAME=1",
+  "FREQ=DAILY;COUNT=",
+  "FREQ=SOMETIMES",
+  "FREQ=DAILY;INTERVAL=0",
+  "FREQ=DAILY;COUNT=1000000",
+  "FREQ=DAILY;UNTIL=20300230",
+  "FREQ=DAILY;UNTIL=20300101T240000Z",
+  "FREQ=DAILY;COUNT=2;UNTIL=20300101",
+  "FREQ=MONTHLY;BYDAY=XX",
+  "FREQ=MONTHLY;BYDAY=6MO",
+  "FREQ=WEEKLY;BYDAY=1MO",
+  "FREQ=MONTHLY;BYDAY=1MO,FR",
+  "FREQ=MONTHLY;BYMONTHDAY=0",
+  "FREQ=WEEKLY;BYMONTHDAY=1",
+  "FREQ=YEARLY;BYMONTH=13",
+  "FREQ=MONTHLY;BYDAY=MO;BYSETPOS=400",
+  "FREQ=MONTHLY;BYSETPOS=1",
+  "FREQ=DAILY;WKST=XX",
+  "FREQ=MONTHLY;BYDAY=MO;BYMONTHDAY=1",
+  "FREQ=YEARLY;BYMONTHDAY=1",
+];
+
+const quote = (text: string): string => `'${text.replaceAll("'", "''")}'`;
+
+function ruleCheck(rule: string): string {
+  const problem = validateRrule(rule)[0];
+
+  const expected =
+    problem === undefined ? normalizeRrule(rule) : `problem: ${problem}`;
+
+  return `
+  if (select case when better_supabase.rrule_problem(${quote(rule)}) is null then better_supabase.rrule_normalize(${quote(rule)}) else 'problem: ' || better_supabase.rrule_problem(${quote(rule)}) end) is distinct from ${quote(expected)} then
+    raise exception 'rule %: %', ${quote(rule)}, (select coalesce(better_supabase.rrule_problem(${quote(rule)}), better_supabase.rrule_normalize(${quote(rule)})));
+  end if;`;
+}
 
 const RANGE_START = (item: Case): string => item.from;
 
@@ -83,6 +174,8 @@ describe("rrule_occurrences", () => {
         ),
       ).join("\n");
 
+      const rules = RULES.map(ruleCheck).join("\n");
+
       const files = renderBlocks(["recurrence"], {});
 
       await using stack = await liteStack({
@@ -93,7 +186,7 @@ describe("rrule_occurrences", () => {
             .filter((file) => file.kind === "schema")
             .map((file) => file.contents),
         ],
-        seed: [`do $$\nbegin${checks}\nend;\n$$;`],
+        seed: [`do $$\nbegin${checks}${rules}\nend;\n$$;`],
       });
 
       expect(stack.url).not.toBe("");

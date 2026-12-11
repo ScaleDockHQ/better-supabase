@@ -82,7 +82,7 @@ const NAMES: BlockSqlNames = {
     rental_rate: { table: "rates", singular: "rental_rate" },
   },
   events: EVENTS,
-  options: ["noOverlap"],
+  options: ["noOverlap", "timeZone"],
   tables: {
     rates: {
       name: "rental_rates",

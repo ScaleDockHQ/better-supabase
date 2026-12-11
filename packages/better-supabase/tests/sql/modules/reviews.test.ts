@@ -55,7 +55,7 @@ describe("reviews module", () => {
 
     expect(open).toContain(`"better_supabase"."storefront_products"()`);
     expect(open).toContain(
-      `grant execute on function "better_supabase"."list_reviews"(uuid, text, text, integer, timestamptz, integer, boolean) to anon, authenticated, service_role;`,
+      `grant execute on function "better_supabase"."list_reviews"(uuid, text, text, integer, timestamptz, uuid, integer, boolean) to anon, authenticated, service_role;`,
     );
   });
 

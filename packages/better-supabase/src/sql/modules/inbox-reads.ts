@@ -13,6 +13,7 @@ import {
 import { fail, pageSize } from "../shared.ts";
 import { forbidden, messageSeen, missing } from "./inbox-names.ts";
 import { inboxCatalogPages } from "./inbox-pages.ts";
+import { keysetAfter, keysetBefore } from "./keyset.ts";
 
 const PRIORITIES = ["low", "normal", "high", "urgent"] as const;
 const SLA_STATES = ["ok", "due", "breached", "met"] as const;
@@ -213,7 +214,7 @@ ${authed(`${fn("list_inbox_conversations")}(${id}, jsonb)`)}
 -- sla (ok, due, breached, met: the first response state, with slaMinutes the
 -- target, 60 by default), tagId (conversations tagged with any of the tags,
 -- through the tags block), sort (lastMessageAt, createdAt), direction, facet
--- (status, inboxId, priority, sla), count, limit, after, offset, paged, total,
+-- (status, inboxId, priority, sla), count, limit, after, paged, total,
 -- totalCap }.
 create or replace function ${fn("page_inbox_conversations")}(tenant ${id} default null, filters jsonb default '{}'::jsonb)
 returns jsonb
@@ -279,10 +280,12 @@ ${authed(`${fn("get_conversation")}(uuid)`)}
 ${inboxCatalogPages(q)}
 ${tagged === undefined ? "" : inboxTaggedFunction(q, tagged)}
 
--- A page of messages, oldest first: the newest sent before the given instant,
--- or with after the oldest sent after it. Staff also get notes and each
+-- A page of messages, oldest first: the newest before the cursor before and
+-- before_id (the first message's sentAt and id), or with after and after_id
+-- (the last message's) the oldest after it. Staff also get notes and each
 -- outbound message's delivery.
-create or replace function ${fn("list_inbox_messages")}(conversation uuid, before timestamptz default null, max integer default 50, after timestamptz default null)
+drop function if exists ${fn("list_inbox_messages")}(uuid, timestamptz, integer, timestamptz);
+create or replace function ${fn("list_inbox_messages")}(conversation uuid, before timestamptz default null, before_id uuid default null, max integer default 50, after timestamptz default null, after_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -297,8 +300,8 @@ begin
     select m.${cm("id")} from ${core.t("messages")} m
     where m.${cm("conversation")} = list_inbox_messages.conversation
       and m.${cm("sentAt")} is not null
-      and (list_inbox_messages.before is null or m.${cm("sentAt")} < list_inbox_messages.before)
-      and (list_inbox_messages.after is null or m.${cm("sentAt")} > list_inbox_messages.after)
+      and ${keysetBefore(`m.${cm("sentAt")}`, `m.${cm("id")}`, "list_inbox_messages.before", "list_inbox_messages.before_id")}
+      and ${keysetAfter(`m.${cm("sentAt")}`, `m.${cm("id")}`, "list_inbox_messages.after", "list_inbox_messages.after_id")}
       and (m.${cm("kind")} = 'message' or ${fn("inbox_note_readable")}(list_inbox_messages.conversation))
     order by
       case when list_inbox_messages.after is null then m.${cm("sentAt")} end desc,
@@ -308,7 +311,7 @@ begin
   ));
 end;
 $$;
-${authed(`${fn("list_inbox_messages")}(uuid, timestamptz, integer, timestamptz)`)}
+${authed(`${fn("list_inbox_messages")}(uuid, timestamptz, uuid, integer, timestamptz, uuid)`)}
 
 -- One message as list_inbox_messages returns it, for a Realtime ping.
 create or replace function ${fn("get_inbox_message")}(message uuid)

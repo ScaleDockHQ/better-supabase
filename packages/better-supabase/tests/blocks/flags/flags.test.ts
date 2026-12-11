@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { FlagDefinition } from "../../../src/blocks/flags/index.ts";
+import type {
+  FlagContext,
+  FlagDefinition,
+} from "../../../src/blocks/flags/index.ts";
 
 import {
   chooseSplitVariant,
@@ -11,38 +14,35 @@ import {
   flagBucket,
   flagContext,
   flagDefinitionsOf,
-  rolloutPercentageAt,
+  rolloutBpsAt,
 } from "../../../src/blocks/flags/index.ts";
 
 describe("rollout helpers", () => {
   const schedule = {
     startAt: "2026-10-20T00:00:00Z",
     steps: [
-      { percentage: 1, durationSeconds: 60 },
-      { percentage: 10, durationSeconds: 60 },
+      { bps: 100, durationSeconds: 60 },
+      { bps: 1000, durationSeconds: 60 },
     ],
   };
 
   const start = Date.parse(schedule.startAt);
 
-  it("walks a schedule's steps, then holds the last percentage", () => {
-    expect(rolloutPercentageAt(schedule, start - 1)).toBe(0);
-    expect(rolloutPercentageAt(schedule, start)).toBe(1);
-    expect(rolloutPercentageAt(schedule, start + 60_000)).toBe(10);
-    expect(rolloutPercentageAt(schedule, start + 120_000)).toBe(10);
-    expect(
-      rolloutPercentageAt(
-        { ...schedule, finalPercentage: 50 },
-        start + 120_000,
-      ),
-    ).toBe(50);
-    expect(rolloutPercentageAt({ startAt: "never", steps: [] }, start)).toBe(0);
+  it("walks a schedule's steps, then holds the last share", () => {
+    expect(rolloutBpsAt(schedule, start - 1)).toBe(0);
+    expect(rolloutBpsAt(schedule, start)).toBe(100);
+    expect(rolloutBpsAt(schedule, start + 60_000)).toBe(1000);
+    expect(rolloutBpsAt(schedule, start + 120_000)).toBe(1000);
+    expect(rolloutBpsAt({ ...schedule, finalBps: 5000 }, start + 120_000)).toBe(
+      5000,
+    );
+    expect(rolloutBpsAt({ startAt: "never", steps: [] }, start)).toBe(0);
   });
 
   it("picks a split by cumulative weight, leaving the rest to the default", () => {
     const splits = [
-      { variant: "a", weight: 25 },
-      { variant: "b", weight: 25 },
+      { variant: "a", weightBps: 2500 },
+      { variant: "b", weightBps: 2500 },
     ];
 
     expect(chooseSplitVariant(0, splits)).toBe("a");
@@ -71,7 +71,7 @@ const flag = (patch: Partial<FlagDefinition> = {}): FlagDefinition => ({
   defaultVariant: "off",
   enabled: true,
   rules: [],
-  rolloutPercentage: 0,
+  rolloutBps: 0,
   rolloutVariants: [],
   overrides: [],
   ...patch,
@@ -175,22 +175,46 @@ describe("evaluateFlag", () => {
 
   it("rolls out by bucket, by user first and then by tenant", async () => {
     // new_editor buckets USER at 1154 and org-1 at 697.
-    const at = (rolloutPercentage: number) =>
+    const at = (rolloutBps: number) =>
       flag({
-        rolloutPercentage,
-        rolloutVariants: [{ variant: "on", weight: 100 }],
+        rolloutBps,
+        rolloutVariants: [{ variant: "on", weightBps: 10_000 }],
       });
 
-    expect(await evaluateFlag(at(11.55), { targetingKey: USER })).toMatchObject(
-      { variant: "on", reason: "SPLIT" },
-    );
-    expect(await evaluateFlag(at(11.54), { targetingKey: USER })).toMatchObject(
-      { variant: "off", reason: "DEFAULT" },
-    );
-    expect(await evaluateFlag(at(7), { tenant: "org-1" })).toMatchObject({
+    expect(await evaluateFlag(at(1155), { targetingKey: USER })).toMatchObject({
+      variant: "on",
       reason: "SPLIT",
     });
-    expect(await evaluateFlag(at(100))).toMatchObject({ reason: "DEFAULT" });
+    expect(await evaluateFlag(at(1154), { targetingKey: USER })).toMatchObject({
+      variant: "off",
+      reason: "DEFAULT",
+    });
+    expect(await evaluateFlag(at(700), { tenant: "org-1" })).toMatchObject({
+      reason: "SPLIT",
+    });
+    expect(await evaluateFlag(at(10_000))).toMatchObject({
+      variant: "off",
+      reason: "ERROR",
+      errorCode: "TARGETING_KEY_MISSING",
+    });
+    expect(await evaluateFlag(at(0))).toMatchObject({ reason: "DEFAULT" });
+  });
+
+  it("answers INVALID_CONTEXT for a malformed context", async () => {
+    // SAFETY: an untyped caller can pass a non-string targeting key.
+    const bad = { targetingKey: 42 } as unknown as FlagContext;
+
+    expect(await evaluateFlag(flag(), bad)).toMatchObject({
+      variant: "off",
+      reason: "ERROR",
+      errorCode: "INVALID_CONTEXT",
+    });
+    expect(await evaluateFlag(flag(), { targetingKey: "" })).toMatchObject({
+      errorCode: "INVALID_CONTEXT",
+    });
+    expect(await evaluateFlag(flag({ enabled: false }), bad)).toMatchObject({
+      reason: "DISABLED",
+    });
   });
 
   it("splits the rollout by weight on a second bucket", async () => {
@@ -198,10 +222,10 @@ describe("evaluateFlag", () => {
       type: "string",
       variants: { a: "a", b: "b", control: "control" },
       defaultVariant: "control",
-      rolloutPercentage: 100,
+      rolloutBps: 10_000,
       rolloutVariants: [
-        { variant: "a", weight: 50 },
-        { variant: "b", weight: 50 },
+        { variant: "a", weightBps: 5000 },
+        { variant: "b", weightBps: 5000 },
       ],
     });
 
@@ -215,11 +239,11 @@ describe("evaluateFlag", () => {
 
   it("reads a scheduled rollout at options.now", async () => {
     const scheduled = flag({
-      rolloutVariants: [{ variant: "on", weight: 100 }],
+      rolloutVariants: [{ variant: "on", weightBps: 10_000 }],
       rolloutSchedule: {
         startAt: "2026-10-20T00:00:00Z",
-        steps: [{ percentage: 5, durationSeconds: 3600 }],
-        finalPercentage: 100,
+        steps: [{ bps: 500, durationSeconds: 3600 }],
+        finalBps: 10_000,
       },
     });
 
@@ -316,21 +340,36 @@ describe("evaluateFlag", () => {
     expect(await evaluateFlag(definition)).toMatchObject({ reason: "DEFAULT" });
   });
 
-  it("falls back to the default for a variant that does not exist", async () => {
+  it("answers ERROR with the default for a variant that does not exist", async () => {
     expect(await evaluateFlag(flag({ rules: [{ variant: "gone" }] }))).toEqual({
       value: false,
       variant: "off",
-      reason: "DEFAULT",
+      reason: "ERROR",
       found: true,
+      errorCode: "GENERAL",
+      errorMessage:
+        'A rule of flag "new_editor" names the unknown variant "gone"',
     });
+    expect(
+      await evaluateFlag(
+        flag({
+          overrides: [
+            { organizationId: "org-1", userId: undefined, variant: "gone" },
+          ],
+        }),
+        { tenant: "org-1" },
+      ),
+    ).toMatchObject({ reason: "ERROR", errorCode: "GENERAL" });
   });
 
   it("tells a missing default variant from a null value", async () => {
     expect(await evaluateFlag(flag({ defaultVariant: "gone" }))).toEqual({
       value: null,
       variant: "gone",
-      reason: "DEFAULT",
+      reason: "ERROR",
       found: false,
+      errorCode: "GENERAL",
+      errorMessage: 'Flag "new_editor" has no default variant "gone"',
     });
     expect(
       await evaluateFlag(
@@ -360,11 +399,11 @@ describe("flagDefinitionsOf", () => {
             { variant: "a", contexts: { brand: ["acme", 3], region: "eu" } },
             { nope: 1 },
           ],
-          rollout_percentage: "12.50",
-          rollout_variants: [{ variant: "b", weight: "50" }, { nope: 1 }],
+          rollout_bps: 1250,
+          rollout_variants: [{ variant: "b", weightBps: "5000" }, { nope: 1 }],
           rollout_schedule: {
             startAt: "2026-10-20T00:00:00Z",
-            steps: [{ percentage: 10, durationSeconds: 3600 }],
+            steps: [{ bps: 1000, durationSeconds: 3600 }],
           },
           segments: { beta: { tenants: ["org-2"] } },
           created_at: "2026-10-01T10:00:00+00:00",
@@ -394,11 +433,11 @@ describe("flagDefinitionsOf", () => {
           { variant: "b", plans: ["pro"] },
           { variant: "a", contexts: { brand: ["acme", "3"], region: [] } },
         ],
-        rolloutPercentage: 12.5,
-        rolloutVariants: [{ variant: "b", weight: 50 }],
+        rolloutBps: 1250,
+        rolloutVariants: [{ variant: "b", weightBps: 5000 }],
         rolloutSchedule: {
           startAt: "2026-10-20T00:00:00Z",
-          steps: [{ percentage: 10, durationSeconds: 3600 }],
+          steps: [{ bps: 1000, durationSeconds: 3600 }],
         },
         segments: { beta: { tenants: ["org-2"] } },
         createdAt: "2026-10-01T10:00:00+00:00",
@@ -422,7 +461,7 @@ describe("flagDefinitionsOf", () => {
         defaultVariant: "",
         enabled: false,
         rules: [],
-        rolloutPercentage: 0,
+        rolloutBps: 0,
         rolloutVariants: [],
         overrides: [],
       },
@@ -508,6 +547,44 @@ describe("createFlagsProvider", () => {
     expect(
       await provider.resolveObjectEvaluation("limit", {}, {}),
     ).toMatchObject({ errorCode: "TYPE_MISMATCH" });
+  });
+
+  it("passes evaluation errors through with the caller's default", async () => {
+    const definitions = [
+      flag({
+        rolloutBps: 10_000,
+        rolloutVariants: [{ variant: "on", weightBps: 10_000 }],
+      }),
+      flag({ key: "broken", rules: [{ variant: "gone" }] }),
+    ];
+
+    const provider = createFlagsProvider({ definitions });
+
+    expect(
+      await provider.resolveBooleanEvaluation("new_editor", true, {}),
+    ).toMatchObject({
+      value: true,
+      reason: "ERROR",
+      errorCode: "TARGETING_KEY_MISSING",
+    });
+    expect(
+      await provider.resolveBooleanEvaluation("broken", true, {}),
+    ).toMatchObject({ value: true, reason: "ERROR", errorCode: "GENERAL" });
+
+    // An ErrorCode enum without the newer codes reports them as GENERAL.
+    const older = createFlagsProvider({
+      definitions,
+      errorCodes: {
+        FLAG_NOT_FOUND: "FLAG_NOT_FOUND",
+        TYPE_MISMATCH: "TYPE_MISMATCH",
+        PROVIDER_NOT_READY: "PROVIDER_NOT_READY",
+        GENERAL: "GENERAL",
+      },
+    });
+
+    expect(
+      await older.resolveBooleanEvaluation("new_editor", true, {}),
+    ).toMatchObject({ errorCode: "GENERAL" });
   });
 
   it("reports a flag of an unknown type as PARSE_ERROR", async () => {

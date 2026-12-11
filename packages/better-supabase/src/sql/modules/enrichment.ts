@@ -8,6 +8,7 @@ import type {
 import type { BlockSqlDefinition } from "../module-types.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { E164_PATTERN, normalizedPhone } from "../codes.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
   fail,
@@ -327,8 +328,10 @@ begin
         where c.${co("id")} = v_company.${co("id")};
       end if;
     else
-      v_phone := nullif(trim(v_data ->> 'phone'), '');
-      if v_person.${pe("phone")} is null and length(v_phone) <= 50 then
+      -- Stored in E.164 like every other write; a number that is still not
+      -- E.164 after normalizing (a local one without its country) is left out.
+      v_phone := ${normalizedPhone("trim(v_data ->> 'phone')")};
+      if v_person.${pe("phone")} is null and v_phone ~ ${E164_PATTERN} then
         v_filled := v_filled || 'phone'::text;
       else
         v_phone := null;

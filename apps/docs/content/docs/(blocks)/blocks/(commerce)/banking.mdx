@@ -314,6 +314,9 @@ another `apiVersion`.
 | `connection(accountId)`                  | the account's bank connection, or undefined                  |
 | `disconnect(accountId)`                  | nothing                                                      |
 
+`transactions` pages by keyset: pass the id of the last transaction of a page
+as `after` to read the next one. There is no offset.
+
 ## Block options
 
 `blocks.banking.options` in `better-supabase.config.ts`:
@@ -344,6 +347,7 @@ returns.
 | `BANK_TRANSACTION_NOT_FOUND`      | no transaction with this id that the caller sees           |
 | `BANK_TRANSACTION_MATCH_INVALID`  | the matches don't add up or a target doesn't fit           |
 | `BANK_TRANSACTION_STATUS_INVALID` | the call doesn't fit the status, such as matching it twice |
+| `BANK_TRANSACTION_CURSOR_INVALID` | `after` is not a transaction of the account                |
 | `BANK_RULE_INVALID`               | a condition names an unknown field or operator             |
 | `BANK_RULE_NOT_FOUND`             | no bank rule with this id that the caller sees             |
 | `BANK_CONNECTION_INVALID`         | a connection lacks its provider, account or credential ref |

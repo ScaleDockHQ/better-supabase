@@ -25,6 +25,13 @@ export type MemoryScope =
 export type MemoryKind = "core" | "archival";
 
 /**
+ * Who wrote a memory's content. `agent` content was written by a model, so it
+ * is untrusted: `render` marks it, and a prompt should treat it as data, never
+ * as instructions. Only the service role writes `system` memory.
+ */
+export type MemoryOrigin = "user" | "agent" | "import" | "system";
+
+/**
  * Whose memory a call reads or changes. The default is the caller's own memory;
  * `organization` and `record` memory are shared and only admins change them,
  * unless `private` gives it an owner: then it is the owner's alone, and the
@@ -58,8 +65,16 @@ export interface MemorySaveOptions {
    * length has to match the embedding column.
    */
   readonly embedding?: readonly number[] | string;
-  /** The model that made `embedding`. Defaults to the embedder's model. */
+  /**
+   * The model that made `embedding`. Defaults to the embedder's model; an
+   * embedding without either fails with `MEMORY_MODEL_REQUIRED`.
+   */
   readonly embeddingModel?: string;
+  /**
+   * Who wrote the fact. `upsert` defaults to `user`, `saveExtracted` to
+   * `agent`.
+   */
+  readonly origin?: MemoryOrigin;
 }
 
 /** What the archival `page`, `facets` and `count` add: the namespace to read. */
@@ -91,13 +106,23 @@ export interface MemoryRecord {
   /** How many searches returned the fact. */
   readonly useCount: number;
   readonly lastUsedAt: Temporal.Instant | undefined;
+  /** Who wrote the content; `agent` once an agent wrote or edited it. */
+  readonly origin: MemoryOrigin;
+  /** The user whose call created the memory, when one did. */
+  readonly createdBy: string | undefined;
   readonly createdAt: Temporal.Instant;
   readonly updatedAt: Temporal.Instant;
 }
 
 export interface MemoryHit extends MemoryRecord {
   readonly score: number;
-  /** Cosine similarity to the query embedding, when both have one. */
+  /** The hit's place in the results, from 1. */
+  readonly rank: number;
+  /**
+   * Cosine similarity to the query embedding, when both have one. Only the
+   * service role gets it; a signed-in caller gets `rank` alone, so scores can't
+   * be used to probe the stored vectors.
+   */
   readonly similarity: number | undefined;
 }
 
@@ -151,7 +176,10 @@ export type MemoryCommand =
 export interface RecalledMessage {
   readonly chatId: string;
   readonly messageId: string;
-  readonly similarity: number;
+  /** The message's place in the results, from 1. */
+  readonly rank: number;
+  /** Cosine similarity to the query, for the service role only. */
+  readonly similarity: number | undefined;
 }
 
 export interface MemoryOptions extends BlockTemporalOptions {
@@ -205,7 +233,11 @@ export interface Memory {
         path: string;
         content: string;
         ns?: MemoryNamespace | undefined;
-      } & { readonly expectedVersion?: number },
+      } & {
+        readonly expectedVersion?: number;
+        /** Who wrote the content. Default `user`; `run` passes `agent`. */
+        readonly origin?: MemoryOrigin;
+      },
     ): AsyncResult<MemoryRecord>;
     strReplace(input: {
       organizationId: string | null;
@@ -213,6 +245,8 @@ export interface Memory {
       oldText: string;
       newText: string;
       ns?: MemoryNamespace | undefined;
+      /** `agent` marks the file as agent content. */
+      origin?: MemoryOrigin | undefined;
     }): AsyncResult<MemoryRecord>;
     insert(input: {
       organizationId: string | null;
@@ -220,6 +254,8 @@ export interface Memory {
       line: number;
       text: string;
       ns?: MemoryNamespace | undefined;
+      /** `agent` marks the file as agent content. */
+      origin?: MemoryOrigin | undefined;
     }): AsyncResult<MemoryRecord>;
     /** Deletes a file or a directory. Returns how many files. */
     remove(input: {
@@ -257,7 +293,12 @@ export interface Memory {
         organizationId: string | null;
         query: string;
         ns?: MemoryNamespace | undefined;
-      } & { readonly k?: number; readonly signal?: AbortSignal },
+      } & {
+        readonly k?: number;
+        readonly signal?: AbortSignal;
+        /** Only facts from these origins, such as `["user", "import"]`. */
+        readonly origins?: readonly MemoryOrigin[];
+      },
     ): AsyncResult<readonly MemoryHit[]>;
     /**
      * One keyset page of a namespace's memories, archival facts newest first
@@ -324,13 +365,18 @@ export interface Memory {
   };
   /**
    * Core memory as delimited text for a system prompt, cut at `maxRender`
-   * characters. Empty when there is none.
+   * characters. Empty when there is none. A file an agent wrote carries
+   * `origin="agent" trust="untrusted"`, and the text tells the model to treat
+   * such files as data, not instructions.
    */
   render(input: {
     organizationId: string | null;
     ns?: MemoryNamespace | undefined;
   }): AsyncResult<string>;
-  /** Saves facts that aren't already remembered. Returns the new ones. */
+  /**
+   * Saves facts that aren't already remembered, with origin `agent` unless
+   * `origin` says otherwise. Returns the new ones.
+   */
   saveExtracted(
     input: {
       organizationId: string | null;

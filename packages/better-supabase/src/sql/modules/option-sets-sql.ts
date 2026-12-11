@@ -479,7 +479,7 @@ ${userGrant(`${fn("list_option_sets")}(${idType}, jsonb)`)}
 -- The option sets of a tenant as a keyset page, the default set first (ADR
 -- 1077). filters is { subjectType, field, scopeId (each a value or a list),
 -- archived, search (name, key and field), sort (createdAt, name), direction,
--- facet, count, limit, after, offset, paged, total, totalCap }.
+-- facet, count, limit, after, paged, total, totalCap }.
 create or replace function ${fn("page_option_sets")}(tenant ${idType}, filters jsonb default '{}')
 returns jsonb
 language plpgsql

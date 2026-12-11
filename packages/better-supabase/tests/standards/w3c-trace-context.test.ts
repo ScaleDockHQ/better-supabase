@@ -15,6 +15,7 @@ import {
 } from "@opentelemetry/api";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { SPEC_PINS } from "../../src/core/spec-pins.ts";
 import { tracedFetch } from "../../src/otel/index.ts";
 
 /**
@@ -143,5 +144,11 @@ describe("W3C Trace Context", () => {
     const { fetch, seen } = capture();
     await fetch("https://abc.supabase.co/rest/v1/x");
     expect(seen[0]!.has("traceparent")).toBe(false);
+  });
+});
+
+describe(`W3C Trace Context ${SPEC_PINS.traceContext}`, () => {
+  it("is the version whose traceparent emitted events carry", () => {
+    expect(SPEC_PINS.traceContext).toBe("Level 1");
   });
 });
