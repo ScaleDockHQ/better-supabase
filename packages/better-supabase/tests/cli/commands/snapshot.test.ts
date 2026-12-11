@@ -485,9 +485,14 @@ describe("serializeSnapshot", () => {
       2 * JSON.stringify(snapshot, null, 2).length,
     );
 
-    for (const fn of snapshot.generator.functions) {
-      expect(text).toContain(JSON.stringify(fn.definition));
-      expect(text).not.toContain(JSON.stringify(fn.complete_statement));
-    }
+    // One parse instead of a substring search of the whole file per function,
+    // which took 85 s over the repo's snapshot.
+    // SAFETY: text is serializeSnapshot's output for this snapshot.
+    const written = (JSON.parse(text) as typeof snapshot).generator.functions;
+
+    expect(written.map((fn) => fn.definition)).toEqual(
+      snapshot.generator.functions.map((fn) => fn.definition),
+    );
+    expect(written.filter((fn) => fn.complete_statement !== "")).toEqual([]);
   });
 });
