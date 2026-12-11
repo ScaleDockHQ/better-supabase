@@ -169,6 +169,7 @@
   "blocks/own-schemas",
   "blocks/partners",
   "blocks/passes",
+  "blocks/payments",
   "blocks/payroll-export",
   "blocks/people",
   "blocks/periods",
