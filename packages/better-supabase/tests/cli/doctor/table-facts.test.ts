@@ -170,4 +170,42 @@ describe("table tags that cannot take effect (BS703)", () => {
       expect.stringContaining(`same-tenant on ${column}`),
     ]);
   });
+
+  it("reports an on= tag that cannot take effect", async () => {
+    const name = publicTable();
+
+    const installed: BetterSupabaseConfig = { blocks: { attachments: {} } };
+
+    const messages = async (
+      comment: string,
+      config: BetterSupabaseConfig,
+    ): Promise<string[]> =>
+      (await run("BS703", context(commented(name, comment), config))).map(
+        (finding) => finding.message,
+      );
+
+    const typed: BetterSupabaseConfig = {
+      recordTypes: { own: { table: name }, other: { table: "elsewhere" } },
+      blocks: { attachments: {} },
+    };
+
+    expect(await messages("@bsb on=attachments colour=red", typed)).toEqual([
+      expect.stringContaining("colour is not an option"),
+    ]);
+    expect(await messages("@bsb on=comments", typed)).toEqual([
+      expect.stringContaining("not installed"),
+    ]);
+    expect(await messages("@bsb on=attachments", installed)).toEqual([
+      expect.stringContaining("needs a record type"),
+    ]);
+    expect(await messages("@bsb on=attachments type=other", typed)).toEqual([
+      expect.stringContaining("names the record type of elsewhere"),
+    ]);
+    expect(await messages("@bsb on=attachments bucket=files", typed)).toEqual(
+      [],
+    );
+    expect(await messages("@bsb on=attachments type=loose", installed)).toEqual(
+      [],
+    );
+  });
 });

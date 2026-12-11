@@ -1124,7 +1124,11 @@ comment on column public.seats.organization_id is '@bsb column=tenant';
 ```
 
 A `tables` or `columns` entry in the config wins over a tag for the same name.
-The tag names the logical table and column the way the config keys do.
+The tag names the logical table and column the way the config keys do. The
+config loader merges the tags into every block's config and into the record
+types the blocks register, so a block that reaches the mapped table through
+another block, such as approvals on a company, renders it as it would with the
+config entry.
 
 ### Renaming a table to the block's names
 

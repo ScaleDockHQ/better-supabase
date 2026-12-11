@@ -45,6 +45,18 @@ const EVENTS: BlockSqlEvents<AttachmentsEvents> = {
   },
 };
 
+/**
+ * The keys a `blocks.attachments.on.<type>` entry takes besides the base
+ * subject keys. The `on=attachments` table tag reads the same list (ADR 1358).
+ */
+export const ON_KEYS = [
+  "bucket",
+  "allowedMimeTypes",
+  "permissions",
+  "scope",
+  "upload",
+] as const;
+
 /** The keys the attachment reads return next to the extra columns. */
 export const RESERVED = ["fields"] as const;
 

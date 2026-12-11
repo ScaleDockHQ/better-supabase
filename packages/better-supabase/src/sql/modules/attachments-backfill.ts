@@ -2,6 +2,7 @@ import type { BlockSqlContext } from "../context.ts";
 
 import { subjectsOption } from "../subjects.ts";
 import { documentsOn, storageStatusBackfill } from "./attachments-documents.ts";
+import { ON_KEYS } from "./attachments-names.ts";
 import { pathExpression } from "./attachments-path.ts";
 
 /**
@@ -14,11 +15,9 @@ export function attachmentBackfills(ctx: BlockSqlContext): string {
   const t = ctx.table("attachments");
   const c = (logical: string): string => ctx.col("attachments", logical);
 
-  const tenantless = subjectsOption(
-    ctx,
-    ["bucket", "allowedMimeTypes", "permissions", "scope", "upload"],
-    { tenantless: true },
-  ).filter(([, subject]) => subject.tenant === false);
+  const tenantless = subjectsOption(ctx, ON_KEYS, { tenantless: true }).filter(
+    ([, subject]) => subject.tenant === false,
+  );
 
   // The trigger fills a null path again, so clearing it rewrites the row. A
   // stored object stays where it is, so its row keeps the path that finds it.

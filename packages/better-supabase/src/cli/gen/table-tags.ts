@@ -1,3 +1,4 @@
+import type { InstanceOn } from "../../config/blocks.ts";
 import type {
   AnyBlocksConfig,
   AppColumnConfig,
@@ -24,6 +25,7 @@ import {
   lifecycleTag,
   parseBsbComment,
 } from "../../sql/index.ts";
+import { onTagBlock, onTagEntry, sameTable } from "../../sql/on-tag.ts";
 import { subjectFromTag } from "../subject-tag.ts";
 
 /** The part of a table a tag reader needs: its name and comment. */
@@ -142,6 +144,64 @@ function bindOn(
   return { ...blocks, [name]: { ...current, on: { ...bound, [type]: entry } } };
 }
 
+function isList(value: InstanceOn | undefined): value is readonly string[] {
+  return Array.isArray(value);
+}
+
+/**
+ * The config with the `on=<block>` tag's entry for `type` under the block's
+ * default instance (ADR 1358), below the config: a type the block's `on`
+ * already holds keeps its config entry. A bare tag on a block whose `on` is a
+ * list adds the type to the list.
+ */
+function bindOnTag(
+  config: Pick<ResolvedConfig, "blocks" | "instances">,
+  name: string,
+  type: string,
+  entry: Readonly<Record<string, unknown>>,
+): Pick<ResolvedConfig, "blocks" | "instances"> {
+  const instance = config.instances[name];
+
+  if (instance?.block !== name) {
+    return config;
+  }
+
+  const current = config.blocks[name] ?? {};
+  const on = current.on;
+
+  let bound: InstanceOn;
+
+  if (isList(on)) {
+    if (on.includes(type)) {
+      return config;
+    }
+
+    bound =
+      Object.keys(entry).length === 0
+        ? [...on, type]
+        : {
+            ...Object.fromEntries(on.map((each) => [each, {}])),
+            [type]: entry,
+          };
+  } else {
+    const keyed = { ...on };
+
+    if (type in keyed) {
+      return config;
+    }
+
+    bound = { ...keyed, [type]: entry };
+  }
+
+  return {
+    blocks: { ...config.blocks, [name]: { ...current, on: bound } },
+    instances: {
+      ...config.instances,
+      [name]: { ...instance, config: { ...instance.config, on: bound } },
+    },
+  };
+}
+
 function text(value: string | true | undefined): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
@@ -152,9 +212,10 @@ function text(value: string | true | undefined): string | undefined {
  * or `column=import:module#Name`), `encrypted` (`column=type`, a bare column is
  * text), `lookup` (bare encrypted columns), `events` (`on`, `include`) and
  * `search` (`columns`) and `embedding` (`content`, `dimensions`, `type`,
- * `schedule`, `batch`). `audit`, `audit-reads` and `expose` change the table's
- * SQL only, so `gen` has nothing to read from them. A key the config sets
- * itself wins, so a project can move to tags one table at a time. Tables
+ * `schedule`, `batch`), and `on=<block>` (the table's record type in the
+ * block's `on`, ADR 1358). `audit`, `audit-reads` and `expose` change the
+ * table's SQL only, so `gen` has nothing to read from them. A key the config
+ * sets itself wins, so a project can move to tags one table at a time. Tables
  * outside `config.schemas` are ignored.
  */
 export function withTableTags(
@@ -178,6 +239,7 @@ export function withTableTags(
   const eventTables = new Set<string>();
 
   let blocks = config.blocks;
+  let instances = config.instances;
 
   const pending: {
     table: string;
@@ -436,6 +498,12 @@ export function withTableTags(
           tag: tag.name,
           args: tag.args,
         });
+      } else if (onTagBlock(tag) !== undefined) {
+        pending.push({
+          table: names.has(short) ? short : qualified,
+          tag: tag.name,
+          args: tag.args,
+        });
       } else if (tag.name === "filled-by-trigger") {
         const columns = Object.keys(tag.args).filter(
           (key) => tag.args[key] === true,
@@ -481,12 +549,38 @@ export function withTableTags(
   }
 
   for (const { table, tag, args } of pending) {
-    const type = Object.entries(subjects).find(
-      ([, subject]) =>
-        subject.table === table ||
-        subject.table === `public.${table}` ||
-        `public.${subject.table}` === table,
+    const type = Object.entries(subjects).find(([, subject]) =>
+      sameTable(subject.table, table),
     )?.[0];
+
+    const block = onTagBlock({ name: tag, args });
+
+    if (block !== undefined) {
+      const read = safely(() => onTagEntry(block, args));
+      const named = read?.type ?? type;
+      const registered = named === undefined ? undefined : subjects[named];
+
+      // A type the registry holds for another table is a mistake doctor
+      // reports (BS703); a type it doesn't hold takes the tagged table.
+      if (
+        read !== undefined &&
+        named !== undefined &&
+        (registered === undefined || sameTable(registered.table, table))
+      ) {
+        const next = bindOnTag(
+          { blocks, instances },
+          block,
+          named,
+          registered === undefined ? { table, ...read.entry } : read.entry,
+        );
+
+        changed ||= next.blocks !== blocks;
+        blocks = next.blocks;
+        instances = next.instances;
+      }
+
+      continue;
+    }
 
     if (type === undefined) {
       continue;
@@ -520,11 +614,12 @@ export function withTableTags(
   return changed
     ? {
         ...config,
+        ...(instances === config.instances ? {} : { instances }),
         ...(withSearch
           ? {
               blockNames: [...config.blockNames, "vector-search"],
               instances: {
-                ...config.instances,
+                ...instances,
                 "vector-search": {
                   name: "vector-search",
                   block: "vector-search",

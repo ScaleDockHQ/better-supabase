@@ -39,29 +39,30 @@ quote a value that holds spaces. A table has one tag per name, and a config
 key of the same meaning wins over the tag. `better-supabase table <name>
 enable <feature>` writes a tag for you (see [table](/docs/cli/table)).
 
-| Tag                 | What it does                                                                                                                                                             |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `subject`           | Registers the table as a subject type: comments, tags, search, versions and the other blocks reach it.                                                                   |
-| `realtime`          | Adds the table to the realtime publication and registry.                                                                                                                 |
-| `audit`             | Writes a row to the audit log for each change.                                                                                                                           |
-| `audit-reads`       | Audits reads of the table's sensitive columns.                                                                                                                           |
-| `filled-by-trigger` | Names columns a trigger fills, so an insert may leave them out (the same as `tables.<t>.insertOptional`): `@bsb filled-by-trigger created_by owner_id`.                  |
-| `append-only`       | Refuses update, delete and truncate for every role.                                                                                                                      |
-| `function-writes`   | Removes the Data API write privileges, so rows arrive through security definer functions.                                                                                |
-| `chain`             | Links each inserted row to the previous one with a hash, per `organization_id` when the table has it.                                                                    |
-| `template`          | Adds `template_id` and `source_template_id`, and refuses a row switching between a template and a live record. Needs the templates block.                                |
-| `vector-search`     | Keeps an embedding column and its index.                                                                                                                                 |
-| `json`              | Types the table's jsonb columns, `json meta=Type`.                                                                                                                       |
-| `audit-exempt`      | Leaves the table out of the audit coverage check (doctor BS315), `audit-exempt reason="rebuilt nightly"`. The reason is required.                                        |
-| `data-lifecycle`    | Adds the table to data exports and the purge, `data-lifecycle user=owner_id tenant=organization_id export=false purge=false omit=notes`. Needs the data-lifecycle block. |
-| `grant`             | Sets the Data API privileges per role, `grant authenticated="select,update(title)" anon=select service-role=select`. The `grants` module writes them.                    |
-| `expose`            | Exposes the table through the Data API.                                                                                                                                  |
-| `encrypted`         | Names the columns stored with field encryption, `encrypted diagnosis=text birth_date=date`.                                                                              |
-| `lookup`            | Names the encrypted columns that keep a lookup hash for equality searches, `lookup bsn email`.                                                                           |
-| `server`            | Names the columns signed-in users can't select, so `gen` types them as not selectable.                                                                                   |
-| `search`            | Adds a stored `search_tsv` tsvector column and a GIN index, `search columns="name, notes"`.                                                                              |
-| `events`            | Writes `<type>.created`, `.updated` and `.deleted` to the outbox, `events include="status, project_id"`.                                                                 |
-| `embedding`         | Keeps a vector column current from text columns, `embedding content=title,body dimensions=1536`.                                                                         |
+| Tag                 | What it does                                                                                                                                                                |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `subject`           | Registers the table as a subject type: comments, tags, search, versions and the other blocks reach it.                                                                      |
+| `realtime`          | Adds the table to the realtime publication and registry.                                                                                                                    |
+| `audit`             | Writes a row to the audit log for each change.                                                                                                                              |
+| `audit-reads`       | Audits reads of the table's sensitive columns.                                                                                                                              |
+| `filled-by-trigger` | Names columns a trigger fills, so an insert may leave them out (the same as `tables.<t>.insertOptional`): `@bsb filled-by-trigger created_by owner_id`.                     |
+| `append-only`       | Refuses update, delete and truncate for every role.                                                                                                                         |
+| `function-writes`   | Removes the Data API write privileges, so rows arrive through security definer functions.                                                                                   |
+| `chain`             | Links each inserted row to the previous one with a hash, per `organization_id` when the table has it.                                                                       |
+| `template`          | Adds `template_id` and `source_template_id`, and refuses a row switching between a template and a live record. Needs the templates block.                                   |
+| `vector-search`     | Keeps an embedding column and its index.                                                                                                                                    |
+| `json`              | Types the table's jsonb columns, `json meta=Type`.                                                                                                                          |
+| `audit-exempt`      | Leaves the table out of the audit coverage check (doctor BS315), `audit-exempt reason="rebuilt nightly"`. The reason is required.                                           |
+| `data-lifecycle`    | Adds the table to data exports and the purge, `data-lifecycle user=owner_id tenant=organization_id export=false purge=false omit=notes`. Needs the data-lifecycle block.    |
+| `grant`             | Sets the Data API privileges per role, `grant authenticated="select,update(title)" anon=select service-role=select`. The `grants` module writes them.                       |
+| `expose`            | Exposes the table through the Data API.                                                                                                                                     |
+| `encrypted`         | Names the columns stored with field encryption, `encrypted diagnosis=text birth_date=date`.                                                                                 |
+| `lookup`            | Names the encrypted columns that keep a lookup hash for equality searches, `lookup bsn email`.                                                                              |
+| `server`            | Names the columns signed-in users can't select, so `gen` types them as not selectable.                                                                                      |
+| `search`            | Adds a stored `search_tsv` tsvector column and a GIN index, `search columns="name, notes"`.                                                                                 |
+| `events`            | Writes `<type>.created`, `.updated` and `.deleted` to the outbox, `events include="status, project_id"`.                                                                    |
+| `embedding`         | Keeps a vector column current from text columns, `embedding content=title,body dimensions=1536`.                                                                            |
+| `on=<block>`        | Attaches a block to the table's record type with the block's `on` entry, `on=attachments bucket=receipts cascade`. See [blocks on a record type](#blocks-on-a-record-type). |
 
 A column comment can carry `same-tenant`, on a column a foreign key to another
 tenant table holds: `comment on column tasks.project_id is '@bsb same-tenant
@@ -77,6 +78,36 @@ A tag replaces every entry for its column, derived or listed in
 `blocks.memberships.options.sameTenant`. A config entry for the same table wins
 over a `data-lifecycle` or `grant` tag, and doctor BS702 lists the config
 entries a tag can hold.
+
+### Blocks on a record type
+
+`on=<block>` puts the table's record type in `blocks.<block>.on`, with the
+entry's keys as arguments, so the table says which blocks reach it. A table
+takes one `on=` tag per block:
+
+```sql
+comment on table public.expenses is 'Expense claims. @bsb subject type=expense; on=comments; on=attachments bucket=receipts cascade upload=subject allowed-mime-types=image/*,application/pdf permissions.read=expenses.read permissions.upload=expenses.update';
+```
+
+The record type is the one the table registers, through its `subject` tag, a
+`recordTypes` entry or a block table that a `block-table` tag maps onto it.
+`type=<name>` names another type, and the table becomes the entry's table,
+for a type no registry entry holds. Keys are kebab-case versions of the
+entry's keys (`allowed-mime-types` for `allowedMimeTypes`). A bare key is
+`true`, `key=false` is `false`, a list takes commas and an object takes one
+`key.<name>=value` argument per name. Every block takes the base keys `id`,
+`id-type`, `tenant` (a column or `false`), `permission` and `cascade`; the
+attachments block adds `bucket`, `allowed-mime-types`, `permissions.<action>`,
+`scope` and `upload`. A key another block reads keeps its entry in the config.
+
+A config entry for the same block and type wins over the tag. A bare tag on a
+block whose `on` is a list adds the type to the list; otherwise the list
+becomes an object. A block whose `on` is unset reaches every record type, and
+its first `on=` tag narrows it to the tagged types. The tag reaches the
+block's default instance; a second instance of a block keeps its `on` in the
+config. Doctor BS703 reports a tag with a key the block does not take, a block
+that is not installed, a table without a record type or a `type=` of another
+table.
 
 ### The subject tag
 
