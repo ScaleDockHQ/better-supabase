@@ -122,7 +122,7 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
   forecasts:
     "forecast_changes forecast_snapshot forecast_snapshots page_forecast_snapshots take_forecast_snapshot",
   forms:
-    "archive_form_submission create_form form_nps get_form get_form_submission get_form_version list_forms page_form_submissions publish_form_version purge_form_submission restore_form_submission review_form_submission submit_form update_form",
+    "archive_form_submission create_form form_nps form_results get_form get_form_submission get_form_version list_forms page_form_submissions publish_form_version purge_form_submission restore_form_submission review_form_submission submit_form update_form",
   funding:
     "approve_funding_deliveries archive_funding_claim build_funding_claim end_funding_award funding_award_usage get_funding_claim invoice_funding_claim list_funding_awards list_funding_claims list_funding_deliveries list_funding_products mark_funding_claim_sent purge_funding_claim record_funding_claim_response register_funding_deliveries_from_time register_funding_delivery request_funding_claim_approval restore_funding_claim upsert_funding_award upsert_funding_product",
   goals: "goal_progress upsert_goal",
@@ -285,6 +285,10 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
     "search search_favorites search_page search_recents search_refresh search_reindex search_remove search_star search_touch",
   "security-events":
     "create_ssf_stream delete_ssf_stream forget_ssf_received note_ssf_verification poll_ssf_events purge_shared_signals queue_ssf_set record_ssf_received set_ssf_stream_status ssf_stream ssf_streams ssf_streams_for_event update_ssf_stream",
+  campaigns:
+    "add_campaign_suppression campaign_stats cancel_campaign claim_campaign_batch get_campaign launch_campaign list_campaign_recipients list_campaign_suppressions page_campaigns record_campaign_conversion record_campaign_delivery record_campaign_feedback remove_campaign_suppression unsubscribe_campaign_address upsert_campaign",
+  telephony:
+    "calls_of delete_phone_number get_call list_phone_numbers log_call page_calls record_call update_call upsert_phone_number",
   segments:
     "delete_segment list_segment_members page_segments refresh_due_segments refresh_segment segment_get segments_list segments_of upsert_segment",
   sequences:

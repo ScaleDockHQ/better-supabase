@@ -43,6 +43,9 @@ describe("forms module", () => {
     expect(sqlOf(["forms"])).not.toContain("submit_public_form");
     const shared = sqlOf(["share-links", "forms"]);
     expect(shared).toContain(`"better_supabase"."submit_public_form"`);
+    expect(shared).toContain(`"better_supabase"."start_public_form"`);
+    expect(shared).toContain("FORM_TIME_NOT_STARTED");
+    expect(shared).toContain("FORM_TIME_EXPIRED");
     expect(shared).toContain("to anon");
     expect(shared).not.toContain("hit_rate_limit");
     const limited = sqlOf(["share-links", "rate-limit", "forms"]);

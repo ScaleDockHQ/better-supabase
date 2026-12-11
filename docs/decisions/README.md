@@ -737,6 +737,9 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1367](1367-document-links-carry-open-quantity-per-line.md)                          | Document links carry the open quantity of every line, copy through app build functions and close apart from cancel                                                                         |
 | [1370](1370-reports-compile-declared-entities-and-run-as-the-caller.md)              | Reports compile declared entities to SQL that runs as the caller, with dashboards and exports that run as the requester                                                                    |
 | [1371](1371-sync-keeps-state-and-retries-and-leaves-the-system-to-a-provider.md)     | Sync keeps connections, id maps and per-record status with retries in SQL, and leaves each outside system to a provider port                                                               |
+| [1375](1375-campaigns-send-to-a-segment.md)                                          | Campaigns send to a segment with consent and suppression checked when a recipient is claimed, not at launch                                                                                |
+| [1376](1376-telephony-keeps-numbers-and-a-call-log.md)                               | Telephony keeps phone numbers and a call log behind a provider port, with recording governed by the number and the call's consent                                                          |
+| [1377](1377-forms-grow-into-surveys.md)                                              | Forms grow into surveys with scale and matrix questions, time limits and per-question results, not a second engine                                                                         |
 
 ## Archive
 

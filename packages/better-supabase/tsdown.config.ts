@@ -222,6 +222,8 @@ const entries = [
   "blocks/activities/index",
   "blocks/mail-sync/index",
   "blocks/segments/index",
+  "blocks/telephony/index",
+  "blocks/campaigns/index",
   "blocks/assignment/index",
   "blocks/enrichment/index",
   "blocks/field-history/index",

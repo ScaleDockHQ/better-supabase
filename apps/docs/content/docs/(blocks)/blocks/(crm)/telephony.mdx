@@ -1,0 +1,126 @@
+---
+title: Telephony
+description: Keep the organization's phone numbers and a call log fed by your provider's webhooks, with each call linked to the contact whose phone matches and recording kept only when allowed.
+---
+
+The `telephony` block keeps the phone numbers an organization owns and a log of
+its calls. A provider's webhook writes calls through a port you implement
+(Twilio, Telnyx, a PBX), a person can log a call by hand, and each call is
+linked to the contact or record whose phone number matches. The block imports no
+provider SDK.
+
+```bash
+better-supabase add telephony   # adds tenant, access and subjects as well
+```
+
+| Permission         | Lets a member                             | Default roles           |
+| ------------------ | ----------------------------------------- | ----------------------- |
+| `telephony.read`   | read numbers and calls                    | `member`, `admin`       |
+| `telephony.write`  | log, dial, summarize and link calls       | `admin` (`telephony.*`) |
+| `telephony.manage` | register, change and remove phone numbers | `admin` (`telephony.*`) |
+
+## Numbers and the call log
+
+```ts
+import {
+  createTelephony,
+  rpcTransport,
+} from "better-supabase/blocks/telephony";
+
+const telephony = createTelephony({
+  transport: rpcTransport(supabase),
+  provider,
+});
+
+await telephony
+  .upsertNumber({
+    organizationId,
+    number: {
+      e164: "+14155550100",
+      provider: "twilio",
+      label: "Support line",
+      recordingMode: "consent",
+    },
+  })
+  .orThrow();
+```
+
+A number is registered for one organization only. The numbers are in E.164
+form. `page`, `facets` and `count` list calls newest first; filters are
+`callDirection`, `status`, `subjectType` and `subjectId`, and `callsOf({ type,
+id })` lists the calls of one record.
+
+## Linking calls to records
+
+Tell the block which columns hold the phone numbers of each subject type with
+the `parties` option:
+
+```ts title="better-supabase.config.ts"
+blocks: {
+  telephony: {
+    options: { parties: { contact: { phone: ["mobile", "phone"] } } },
+  },
+},
+```
+
+When a call is written, the other party's number is compared, as digits with an
+optional `+`, with those columns, and the first record that matches links the
+call. A call that names `subjectType` and `subjectId` keeps that link, and
+`updateCall(callId, { subject })` links or unlinks one later. Store the numbers
+in E.164 form, because the comparison does not guess a country code.
+
+## Provider webhooks
+
+```ts title="app/api/telephony/route.ts"
+export const POST = (request: Request) => telephony.webhook(request);
+```
+
+`webhook` asks `provider.parseWebhook(request)` to verify the signature and
+return the calls it reports, records each one and answers 200, or 400 for a
+request the provider refuses. Run it over the service role. A call is
+idempotent on `provider` and `providerCallId`, so a retried webhook or a call
+that moves from ringing to completed updates one row. The organization is the
+one that owns the call's own number.
+
+```ts
+const provider: TelephonyProvider = {
+  name: "twilio",
+  async parseWebhook(request) {
+    const form = await verifyTwilio(request);
+
+    return [
+      {
+        providerCallId: form.CallSid,
+        direction: form.Direction === "inbound" ? "in" : "out",
+        status: statusOf(form.CallStatus),
+        from: form.From,
+        to: form.To,
+      },
+    ];
+  },
+  dial: async ({ from, to }) => ({ providerCallId: await startCall(from, to) }),
+};
+```
+
+`dial({ organizationId, from, to, subject })` places a call through
+`provider.dial` and logs it as ringing for the signed-in user.
+
+## Recording
+
+A number's `recordingMode` decides what is kept. With `off` the database drops
+any `recordingPath` it receives. With `consent` it keeps the path only for a
+call whose `recordingConsent` is true, and with `always` it keeps every path.
+The column holds a storage path, never a URL, so the app signs it when a user
+plays it. A path that looks like a URL is refused.
+
+## Events
+
+| Event                                          | Written when                                 |
+| ---------------------------------------------- | -------------------------------------------- |
+| `call.started`                                 | a call is first written                      |
+| `call.completed`, `call.missed`                | a call ends answered, or missed or voicemail |
+| `call.linked`                                  | a call gets a record, by match or by hand    |
+| `phone_number.created`, `.updated`, `.deleted` | a number is registered, changed or removed   |
+
+Call events carry `subjectType` and `subjectId`, so the
+[activities](/docs/blocks/activities) timeline shows them on the record.

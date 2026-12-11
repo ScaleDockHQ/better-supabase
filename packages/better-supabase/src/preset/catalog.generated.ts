@@ -13950,6 +13950,219 @@ export const PRESET_CATALOG: PresetCatalog = {
           "manage": "sync.manage"
         }
       }
+    },
+    {
+      "name": "campaigns",
+      "title": "Campaigns",
+      "category": "crm",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects",
+        "segments"
+      ],
+      "integrates": [
+        "consents",
+        "outbox",
+        "audit",
+        "data-lifecycle"
+      ],
+      "manifest": "campaigns",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "campaign": {
+            "table": "campaigns",
+            "singular": "campaign",
+            "primary": true
+          },
+          "campaign_recipient": {
+            "table": "recipients",
+            "singular": "campaign_recipient"
+          },
+          "campaign_suppression": {
+            "table": "suppressions",
+            "singular": "campaign_suppression"
+          },
+          "campaign_conversion": {
+            "table": "conversions",
+            "singular": "campaign_conversion"
+          }
+        },
+        "tables": {
+          "campaigns": {
+            "name": "campaigns",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "key": "key",
+              "name": "name",
+              "channel": "channel",
+              "status": "status",
+              "segment": "segment_id",
+              "subjectType": "subject_type",
+              "subjectLine": "subject_line",
+              "bodyText": "body_text",
+              "bodyHtml": "body_html",
+              "templateId": "template_id",
+              "consentPurpose": "consent_purpose",
+              "throttle": "throttle_per_minute",
+              "scheduledAt": "scheduled_at",
+              "launchedAt": "launched_at",
+              "completedAt": "completed_at",
+              "recipientCount": "recipient_count",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "recipients": {
+            "name": "campaign_recipients",
+            "columns": {
+              "id": "id",
+              "campaign": "campaign_id",
+              "tenant": "tenant_id",
+              "subjectType": "subject_type",
+              "subjectId": "subject_id",
+              "address": "address",
+              "variables": "variables",
+              "status": "status",
+              "reason": "reason",
+              "provider": "provider",
+              "providerMessageId": "provider_message_id",
+              "error": "error",
+              "claimedAt": "claimed_at",
+              "sentAt": "sent_at",
+              "openedAt": "opened_at",
+              "clickedAt": "clicked_at",
+              "repliedAt": "replied_at",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "suppressions": {
+            "name": "campaign_suppressions",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "channel": "channel",
+              "address": "address",
+              "reason": "reason",
+              "source": "source",
+              "campaign": "campaign_id",
+              "detail": "detail",
+              "createdBy": "created_by",
+              "createdAt": "created_at"
+            }
+          },
+          "conversions": {
+            "name": "campaign_conversions",
+            "columns": {
+              "id": "id",
+              "campaign": "campaign_id",
+              "recipient": "recipient_id",
+              "tenant": "tenant_id",
+              "subjectType": "subject_type",
+              "subjectId": "subject_id",
+              "reference": "reference",
+              "value": "value",
+              "currency": "currency",
+              "occurredAt": "occurred_at",
+              "detail": "detail"
+            }
+          }
+        },
+        "keys": {
+          "read": "campaigns.read",
+          "write": "campaigns.write",
+          "send": "campaigns.send",
+          "manage": "campaigns.manage"
+        }
+      }
+    },
+    {
+      "name": "telephony",
+      "title": "Telephony",
+      "category": "crm",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "data-lifecycle"
+      ],
+      "manifest": "telephony",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "call": {
+            "table": "calls",
+            "singular": "call",
+            "primary": true
+          },
+          "phone_number": {
+            "table": "numbers",
+            "singular": "phone_number"
+          }
+        },
+        "tables": {
+          "calls": {
+            "name": "calls",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "direction": "direction",
+              "status": "status",
+              "fromNumber": "from_number",
+              "toNumber": "to_number",
+              "number": "number_id",
+              "subjectType": "subject_type",
+              "subjectId": "subject_id",
+              "userId": "user_id",
+              "startedAt": "started_at",
+              "answeredAt": "answered_at",
+              "endedAt": "ended_at",
+              "durationSeconds": "duration_seconds",
+              "recordingPath": "recording_path",
+              "recordingConsent": "recording_consent",
+              "transcript": "transcript",
+              "summary": "summary",
+              "provider": "provider",
+              "providerCallId": "provider_call_id",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "numbers": {
+            "name": "phone_numbers",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "e164": "e164",
+              "label": "label",
+              "provider": "provider",
+              "providerRef": "provider_ref",
+              "forwardTo": "forward_to",
+              "recordingMode": "recording_mode",
+              "status": "status",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "telephony.read",
+          "write": "telephony.write",
+          "manage": "telephony.manage"
+        }
+      }
     }
   ],
   "manifests": [
@@ -37222,6 +37435,558 @@ export const PRESET_CATALOG: PresetCatalog = {
           "search": [
             "name",
             "description"
+          ]
+        }
+      }
+    },
+    {
+      "name": "telephony",
+      "sql": [
+        "telephony"
+      ],
+      "category": "crm",
+      "client": {
+        "export": "telephonyBlock",
+        "subpath": "better-supabase/blocks/telephony"
+      },
+      "consumes": {},
+      "provides": [],
+      "entitySchemas": {
+        "call": {
+          "input": {
+            "title": "CallInput",
+            "fields": {
+              "provider": {
+                "kind": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "optional": true
+              },
+              "providerCallId": {
+                "kind": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "optional": true
+              },
+              "direction": {
+                "kind": "enum",
+                "values": [
+                  "in",
+                  "out"
+                ]
+              },
+              "status": {
+                "kind": "enum",
+                "values": [
+                  "ringing",
+                  "in_progress",
+                  "completed",
+                  "missed",
+                  "busy",
+                  "failed",
+                  "voicemail",
+                  "cancelled"
+                ],
+                "optional": true
+              },
+              "from": {
+                "kind": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "to": {
+                "kind": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "startedAt": {
+                "kind": "instant",
+                "optional": true
+              },
+              "answeredAt": {
+                "kind": "instant",
+                "optional": true
+              },
+              "endedAt": {
+                "kind": "instant",
+                "optional": true
+              },
+              "durationSeconds": {
+                "kind": "integer",
+                "minimum": 0,
+                "optional": true
+              },
+              "recordingPath": {
+                "kind": "string",
+                "maxLength": 1000,
+                "optional": true
+              },
+              "recordingConsent": {
+                "kind": "boolean",
+                "optional": true
+              },
+              "transcript": {
+                "kind": "string",
+                "maxLength": 200000,
+                "optional": true
+              },
+              "summary": {
+                "kind": "string",
+                "maxLength": 10000,
+                "optional": true
+              },
+              "subjectType": {
+                "kind": "string",
+                "maxLength": 63,
+                "optional": true
+              },
+              "subjectId": {
+                "kind": "string",
+                "maxLength": 200,
+                "optional": true
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "CallInput",
+              "type": "object",
+              "properties": {
+                "provider": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "providerCallId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "direction": {
+                  "type": "string",
+                  "enum": [
+                    "in",
+                    "out"
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "ringing",
+                    "in_progress",
+                    "completed",
+                    "missed",
+                    "busy",
+                    "failed",
+                    "voicemail",
+                    "cancelled"
+                  ]
+                },
+                "from": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "to": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                "startedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "answeredAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "endedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "durationSeconds": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "recordingPath": {
+                  "type": "string",
+                  "maxLength": 1000
+                },
+                "recordingConsent": {
+                  "type": "boolean"
+                },
+                "transcript": {
+                  "type": "string",
+                  "maxLength": 200000
+                },
+                "summary": {
+                  "type": "string",
+                  "maxLength": 10000
+                },
+                "subjectType": {
+                  "type": "string",
+                  "maxLength": 63
+                },
+                "subjectId": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              },
+              "required": [
+                "direction",
+                "from",
+                "to"
+              ],
+              "additionalProperties": false
+            },
+            "export": "callInputSchema"
+          }
+        },
+        "phone_number": {
+          "input": {
+            "title": "PhoneNumberInput",
+            "fields": {
+              "id": {
+                "kind": "uuid",
+                "optional": true
+              },
+              "e164": {
+                "kind": "string",
+                "minLength": 8,
+                "maxLength": 16,
+                "optional": true,
+                "description": "The number in E.164 form, such as +14155550100."
+              },
+              "label": {
+                "kind": "string",
+                "maxLength": 200,
+                "optional": true,
+                "nullable": true
+              },
+              "provider": {
+                "kind": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "optional": true
+              },
+              "providerRef": {
+                "kind": "string",
+                "maxLength": 200,
+                "optional": true,
+                "nullable": true
+              },
+              "forwardTo": {
+                "kind": "string",
+                "minLength": 8,
+                "maxLength": 16,
+                "optional": true,
+                "nullable": true
+              },
+              "recordingMode": {
+                "kind": "enum",
+                "values": [
+                  "off",
+                  "consent",
+                  "always"
+                ],
+                "optional": true
+              },
+              "status": {
+                "kind": "enum",
+                "values": [
+                  "active",
+                  "disabled"
+                ],
+                "optional": true
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "PhoneNumberInput",
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "e164": {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 16,
+                  "description": "The number in E.164 form, such as +14155550100."
+                },
+                "label": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 200
+                },
+                "provider": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "providerRef": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 200
+                },
+                "forwardTo": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 8,
+                  "maxLength": 16
+                },
+                "recordingMode": {
+                  "type": "string",
+                  "enum": [
+                    "off",
+                    "consent",
+                    "always"
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "active",
+                    "disabled"
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
+            "export": "phoneNumberInputSchema"
+          }
+        }
+      },
+      "entityLists": {
+        "call": {
+          "sorts": [
+            "startedAt",
+            "durationSeconds"
+          ],
+          "facets": [
+            "status",
+            "direction"
+          ],
+          "filters": [
+            "callDirection",
+            "status",
+            "subjectType",
+            "subjectId"
+          ],
+          "search": [
+            "fromNumber",
+            "toNumber",
+            "summary"
+          ]
+        }
+      }
+    },
+    {
+      "name": "campaigns",
+      "sql": [
+        "campaigns"
+      ],
+      "category": "crm",
+      "client": {
+        "export": "campaignsBlock",
+        "subpath": "better-supabase/blocks/campaigns"
+      },
+      "consumes": {},
+      "provides": [],
+      "entitySchemas": {
+        "campaign": {
+          "input": {
+            "title": "CampaignInput",
+            "fields": {
+              "id": {
+                "kind": "uuid",
+                "optional": true
+              },
+              "key": {
+                "kind": "string",
+                "minLength": 1,
+                "maxLength": 63,
+                "optional": true
+              },
+              "name": {
+                "kind": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "optional": true
+              },
+              "channel": {
+                "kind": "enum",
+                "values": [
+                  "email",
+                  "sms",
+                  "whatsapp"
+                ],
+                "optional": true
+              },
+              "segmentId": {
+                "kind": "uuid",
+                "optional": true,
+                "nullable": true
+              },
+              "subjectLine": {
+                "kind": "string",
+                "maxLength": 998,
+                "optional": true,
+                "nullable": true
+              },
+              "bodyText": {
+                "kind": "string",
+                "minLength": 1,
+                "maxLength": 100000,
+                "optional": true
+              },
+              "bodyHtml": {
+                "kind": "string",
+                "maxLength": 500000,
+                "optional": true,
+                "nullable": true
+              },
+              "templateId": {
+                "kind": "uuid",
+                "optional": true,
+                "nullable": true
+              },
+              "consentPurpose": {
+                "kind": "string",
+                "maxLength": 63,
+                "optional": true,
+                "nullable": true
+              },
+              "throttlePerMinute": {
+                "kind": "integer",
+                "minimum": 1,
+                "maximum": 10000,
+                "optional": true
+              },
+              "scheduledAt": {
+                "kind": "instant",
+                "optional": true,
+                "nullable": true
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "CampaignInput",
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "key": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 63
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "channel": {
+                  "type": "string",
+                  "enum": [
+                    "email",
+                    "sms",
+                    "whatsapp"
+                  ]
+                },
+                "segmentId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid"
+                },
+                "subjectLine": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 998
+                },
+                "bodyText": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100000
+                },
+                "bodyHtml": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 500000
+                },
+                "templateId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid"
+                },
+                "consentPurpose": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 63
+                },
+                "throttlePerMinute": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 10000
+                },
+                "scheduledAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                }
+              },
+              "additionalProperties": false
+            },
+            "export": "campaignInputSchema"
+          }
+        }
+      },
+      "schedules": [
+        {
+          "name": "dispatch",
+          "cron": "* * * * *",
+          "runs": "dispatch()",
+          "description": "Claims the next recipients of every sending campaign within its throttle, skips the suppressed and the ones without consent, and hands the rest to the sender."
+        }
+      ],
+      "entityLists": {
+        "campaign": {
+          "sorts": [
+            "createdAt",
+            "name",
+            "launchedAt"
+          ],
+          "facets": [
+            "status",
+            "channel"
+          ],
+          "filters": [
+            "status",
+            "channel"
+          ],
+          "search": [
+            "name",
+            "key"
           ]
         }
       }

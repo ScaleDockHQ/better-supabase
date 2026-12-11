@@ -29,6 +29,7 @@ import { billingBlock } from "./billing/manifest.ts";
 import { bookingsBlock } from "./bookings/manifest.ts";
 import { bulkActionsBlock } from "./bulk-actions/manifest.ts";
 import { calendarBlock } from "./calendar/manifest.ts";
+import { campaignsBlock } from "./campaigns/manifest.ts";
 import { carePlansBlock } from "./care-plans/manifest.ts";
 import { careBlock } from "./care/manifest.ts";
 import { casesBlock } from "./cases/manifest.ts";
@@ -192,6 +193,7 @@ import { tagsBlock } from "./tags/manifest.ts";
 import { tasksBlock } from "./tasks/manifest.ts";
 import { taxBlock } from "./tax/manifest.ts";
 import { teamsBlock } from "./teams/manifest.ts";
+import { telephonyBlock } from "./telephony/manifest.ts";
 import { templatesBlock } from "./templates/manifest.ts";
 import { tillsBlock } from "./tills/manifest.ts";
 import { timeEntriesBlock } from "./time-entries/manifest.ts";
@@ -361,6 +363,8 @@ export const BLOCK_MANIFESTS: readonly AnyBlock[] = [
   timelineBlock,
   mailSyncBlock,
   segmentsBlock,
+  telephonyBlock,
+  campaignsBlock,
   assignmentBlock,
   enrichmentBlock,
   fieldHistoryBlock,

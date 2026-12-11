@@ -229,6 +229,8 @@ const PURE_BARRELS = [
   "blocks/channels",
   "blocks/mail-sync",
   "blocks/segments",
+  "blocks/telephony",
+  "blocks/campaigns",
   "blocks/assignment",
   "blocks/enrichment",
   "blocks/field-history",

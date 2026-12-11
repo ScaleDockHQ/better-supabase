@@ -758,6 +758,16 @@
       "types": "./dist/blocks/segments/index.d.ts",
       "default": "./dist/blocks/segments/index.js"
     },
+    "./blocks/telephony": {
+      "@better-supabase/source": "./src/blocks/telephony/index.ts",
+      "types": "./dist/blocks/telephony/index.d.ts",
+      "default": "./dist/blocks/telephony/index.js"
+    },
+    "./blocks/campaigns": {
+      "@better-supabase/source": "./src/blocks/campaigns/index.ts",
+      "types": "./dist/blocks/campaigns/index.d.ts",
+      "default": "./dist/blocks/campaigns/index.js"
+    },
     "./blocks/assignment": {
       "@better-supabase/source": "./src/blocks/assignment/index.ts",
       "types": "./dist/blocks/assignment/index.d.ts",
@@ -2233,6 +2243,14 @@
       "./blocks/segments": {
         "types": "./dist/blocks/segments/index.d.ts",
         "default": "./dist/blocks/segments/index.js"
+      },
+      "./blocks/telephony": {
+        "types": "./dist/blocks/telephony/index.d.ts",
+        "default": "./dist/blocks/telephony/index.js"
+      },
+      "./blocks/campaigns": {
+        "types": "./dist/blocks/campaigns/index.d.ts",
+        "default": "./dist/blocks/campaigns/index.js"
       },
       "./blocks/assignment": {
         "types": "./dist/blocks/assignment/index.d.ts",

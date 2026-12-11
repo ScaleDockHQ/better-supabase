@@ -8,7 +8,7 @@ import type {
 import type { BlockContributes } from "../contributions.ts";
 import type { BlockSqlDefinition } from "../module-types.ts";
 
-import { isRecord } from "../../core/guards.ts";
+import { TIME_LIMIT_GRACE } from "../../core/contracts/form-definition.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
@@ -22,10 +22,11 @@ import {
   writeExtraColumns,
 } from "../shared.ts";
 import { subjectReadable, subjectsOption } from "../subjects.ts";
-import { DURATION } from "./approvals-policies.ts";
 import { archiveFunctions, hidden, submissionSeen } from "./forms-archive.ts";
 import { formListFunction, formSubmissionPageFunction } from "./forms-list.ts";
 import { formNpsFunction } from "./forms-nps.ts";
+import { functionName, handlersOf, publicLimitOf } from "./forms-options.ts";
+import { formResultsFunction } from "./forms-results.ts";
 import {
   formSchemaDialectUpgrade,
   formSchemaFunctions,
@@ -41,7 +42,6 @@ const FORM_SUBJECT = "form";
 /** The share-links role a public form link carries. */
 const FORM_LINK_ROLE = "respond";
 
-const WHERE = "blocks.forms.options";
 const SUBJECT_PAYLOAD = ["organizationId", "subjectType", "subjectId"] as const;
 
 const EVENTS: BlockSqlEvents<FormsEvents> = {
@@ -184,86 +184,6 @@ const NAMES: BlockSqlNames = {
 };
 
 /** The buckets `form_nps` groups periods by. */
-
-const FORM_KEY = /^[a-z][a-z0-9_-]{0,62}$/;
-const FUNCTION = /^[a-z_][a-z0-9_]*(\.[a-z_][a-z0-9_]*)?$/;
-
-const functionName = (name: string): string =>
-  name.includes(".")
-    ? name
-        .split(".")
-        .map((part) => sqlIdent(part))
-        .join(".")
-    : `public.${sqlIdent(name)}`;
-
-/**
- * `options.handlers`: form key to `schema.function(submission_id uuid) returns
- * jsonb`.
- */
-function handlersOf(
-  ctx: BlockSqlContext,
-): readonly (readonly [string, string])[] {
-  const raw = ctx.option("handlers");
-
-  if (raw === undefined) {
-    return [];
-  }
-
-  if (!isRecord(raw)) {
-    throw new TypeError(
-      `${WHERE}.handlers must map form keys to functions, such as { contact: "public.lead_from_submission" }`,
-    );
-  }
-
-  return Object.entries(raw).map(([key, fn]) => {
-    if (!FORM_KEY.test(key)) {
-      throw new TypeError(`${WHERE}.handlers: "${key}" is not a form key`);
-    }
-
-    if (typeof fn !== "string" || !FUNCTION.test(fn)) {
-      throw new TypeError(
-        `${WHERE}.handlers.${key} must name a function, such as public.lead_from_submission`,
-      );
-    }
-
-    return [key, fn] as const;
-  });
-}
-
-interface PublicLimit {
-  readonly max: number;
-  readonly period: string;
-}
-
-/** `options.publicLimit`: public submissions per form and caller, or `false`. */
-function publicLimitOf(ctx: BlockSqlContext): PublicLimit | undefined {
-  const raw = ctx.option("publicLimit");
-
-  if (raw === false) {
-    return undefined;
-  }
-
-  if (raw === undefined) {
-    return { max: 20, period: "PT1H" };
-  }
-
-  const max = isRecord(raw) ? raw["max"] : undefined;
-  const period = isRecord(raw) ? raw["period"] : undefined;
-
-  if (
-    typeof max !== "number" ||
-    !Number.isInteger(max) ||
-    max < 1 ||
-    typeof period !== "string" ||
-    !DURATION.test(period)
-  ) {
-    throw new TypeError(
-      `${WHERE}.publicLimit must be false or { max, period } with a whole max and an ISO 8601 period such as PT1H`,
-    );
-  }
-
-  return { max, period };
-}
 
 /** Scoring needs the score columns, which `columns` can map to `null`. */
 function scoringOn(ctx: BlockSqlContext): boolean {
@@ -716,13 +636,14 @@ set search_path = ''
 as $$
 declare
   v_form ${forms}%rowtype;
-  v_schema jsonb;${
+  v_schema jsonb;
+  v_definition jsonb;${
     scoring
       ? `
-  v_definition jsonb;
   v_grade jsonb;`
       : ""
   }
+  v_limit integer;
   v_errors text[];
   v_row ${submissions}%rowtype;
   v_link jsonb;
@@ -742,7 +663,7 @@ begin
     ["jsonb", "form_submission_save.answers"],
   ])}
   if not form_submission_save.draft then
-    select x.${v("schema")}${scoring ? `, x.${v("definition")}` : ""} into v_schema${scoring ? ", v_definition" : ""} from ${versions} x where x.${v("id")} = v_form.${f("currentVersion")};
+    select x.${v("schema")}, x.${v("definition")} into v_schema, v_definition from ${versions} x where x.${v("id")} = v_form.${f("currentVersion")};
     v_errors := extensions.jsonschema_validation_errors(v_schema::json, form_submission_save.answers::json);
     if cardinality(v_errors) > 0 then
       ${answersInvalid(ctx.tableName("submissions").name)}
@@ -753,6 +674,10 @@ begin
         : ""
     }
   end if;
+  v_limit := (v_definition ->> 'timeLimit')::integer;
+  if v_limit is not null and form_submission_save.submission_id is null then
+    ${fail("FORM_TIME_NOT_STARTED", "this form is timed: start it before submitting", "55000")}
+  end if;
   if form_submission_save.submission_id is not null then
     select * into v_row from ${submissions} x where x.${s("id")} = form_submission_save.submission_id for update;
     if not found or v_row.${s("form")} <> form_submission_save.form_id or v_row.${s("respondent")} is distinct from form_submission_save.respondent then
@@ -760,6 +685,9 @@ begin
     end if;
     if v_row.${s("status")} <> 'draft' then
       ${fail("FORM_SUBMISSION_LOCKED", "only a draft submission can change", "55000")}
+    end if;
+    if v_limit is not null and now() > v_row.${s("createdAt")} + make_interval(secs => v_limit + ${String(TIME_LIMIT_GRACE)}) then
+      ${fail("FORM_TIME_EXPIRED", "the time limit of this form has passed", "55000")}
     end if;
     update ${submissions} x set
       ${s("version")} = v_form.${f("currentVersion")},
@@ -858,7 +786,8 @@ grant execute on function ${fn("get_public_form")}(text) to anon, authenticated,
 -- right-most x-forwarded-for hop) gets options.publicLimit submissions per
 -- form when the rate-limit module is installed, and before_public_form_submission
 -- receives the bot-check token to refuse it.
-create or replace function ${fn("submit_public_form")}(token text, answers jsonb, bot_token text default null)
+drop function if exists ${fn("submit_public_form")}(text, jsonb, text);
+create or replace function ${fn("submit_public_form")}(token text, answers jsonb, bot_token text default null, submission_id uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -878,12 +807,42 @@ begin
     ["jsonb", "submit_public_form.answers"],
     ["text", "submit_public_form.bot_token"],
   ])}
-  v_result := ${fn("form_submission_save")}(v_form_id, submit_public_form.answers, null, null, auth.uid(), 'public', false, null);
+  v_result := ${fn("form_submission_save")}(v_form_id, submit_public_form.answers, null, null, auth.uid(), 'public', false, submit_public_form.submission_id);
   return jsonb_build_object('id', v_result -> 'id', 'status', v_result -> 'status', 'submittedAt', v_result -> 'submittedAt');
 end;
 $$;
-revoke all on function ${fn("submit_public_form")}(text, jsonb, text) from public;
-grant execute on function ${fn("submit_public_form")}(text, jsonb, text) to anon, authenticated, service_role;
+revoke all on function ${fn("submit_public_form")}(text, jsonb, text, uuid) from public;
+grant execute on function ${fn("submit_public_form")}(text, jsonb, text, uuid) to anon, authenticated, service_role;
+
+-- Starts a public respondent's attempt: saves an empty draft and returns its
+-- id, when it started and the form's time limit in seconds (null when the
+-- form is untimed). A timed form takes a submission only from such a draft,
+-- through submit_public_form's submission_id, within the limit. Counts
+-- against the same rate limit as a submission.
+create or replace function ${fn("start_public_form")}(token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_form_id uuid;
+  v_headers jsonb;
+  v_caller text;
+  v_allowed boolean;
+  v_retry integer;
+  v_result jsonb;
+  v_definition jsonb;
+begin
+  ${linkCheck("start_public_form.token")}${rateLimit}
+  v_result := ${fn("form_submission_save")}(v_form_id, '{}'::jsonb, null, null, auth.uid(), 'public', true, null);
+  select x.${v("definition")} into v_definition from ${versions} x
+  where x.${v("id")} = (select y.${f("currentVersion")} from ${forms} y where y.${f("id")} = v_form_id);
+  return jsonb_build_object('id', v_result -> 'id', 'startedAt', v_result -> 'createdAt', 'timeLimit', v_definition -> 'timeLimit');
+end;
+$$;
+revoke all on function ${fn("start_public_form")}(text) from public;
+grant execute on function ${fn("start_public_form")}(text) to anon, authenticated, service_role;
 `
     : ""
 }
@@ -952,6 +911,7 @@ $$;
 ${userGrant(`${fn("list_form_submissions")}(uuid, text, integer, timestamptz${archivable ? ", boolean" : ""}, uuid)`)}
 
 ${formNpsFunction(ctx)}
+${formResultsFunction(ctx)}
 
 create or replace function ${fn("review_form_submission")}(submission_id uuid, status text)
 returns jsonb

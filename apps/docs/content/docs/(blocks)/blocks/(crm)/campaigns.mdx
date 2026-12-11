@@ -1,0 +1,198 @@
+---
+title: Campaigns
+description: Send a message to a segment on email, SMS or WhatsApp with consent and suppression checked at send time, throttled batches, feedback handling and conversion attribution.
+---
+
+The `campaigns` block sends one message to the members of a
+[segment](/docs/blocks/segments). A launch refreshes the segment and turns its
+records into recipients, a runner claims them in throttled batches and hands
+each to your sender, and the provider's bounce, complaint and unsubscribe
+feedback comes back as suppressions and events. A conversion you record is
+credited to the last campaign that reached the record.
+
+```bash
+better-supabase add campaigns   # adds tenant, access, subjects and segments as well
+```
+
+| Permission         | Lets a member                                           | Default roles           |
+| ------------------ | ------------------------------------------------------- | ----------------------- |
+| `campaigns.read`   | read campaigns, recipients, suppressions and statistics | `member`, `admin`       |
+| `campaigns.write`  | create and change draft campaigns, record conversions   | `admin` (`campaigns.*`) |
+| `campaigns.send`   | launch and cancel a campaign                            | `admin` (`campaigns.*`) |
+| `campaigns.manage` | add and lift suppressions                               | `admin` (`campaigns.*`) |
+
+## Audiences
+
+A campaign's audience is a segment. Tell the block where each subject type
+keeps its addresses with the `addresses` option, one entry per subject type of
+`config.recordTypes`:
+
+```ts title="better-supabase.config.ts"
+blocks: {
+  campaigns: {
+    options: {
+      addresses: {
+        contact: {
+          email: "email",
+          sms: "mobile",
+          variables: { firstName: "first_name", company: "company_name" },
+        },
+      },
+    },
+  },
+},
+```
+
+The values are columns of the subject's table. A record with no address on the
+campaign's channel becomes a recipient that is skipped with the reason
+`no_address`, so the counts still add up. `variables` names the merge fields a
+message can use.
+
+## Write and launch
+
+```ts
+import {
+  createCampaigns,
+  rpcTransport,
+} from "better-supabase/blocks/campaigns";
+
+const campaigns = createCampaigns({
+  transport: rpcTransport(supabase),
+  sender,
+  unsubscribe: { url: "https://app.example.com/unsubscribe", secret },
+});
+
+const campaign = await campaigns
+  .upsert({
+    organizationId,
+    campaign: {
+      key: "spring-sale",
+      name: "Spring sale",
+      channel: "email",
+      segmentId: segment.id,
+      subjectLine: "{{firstName}}, the spring sale starts today",
+      bodyText:
+        "Hello {{firstName}}, see the offers. Unsubscribe: {{unsubscribeUrl}}",
+      consentPurpose: "marketing_email",
+      throttlePerMinute: 120,
+    },
+  })
+  .orThrow();
+
+await campaigns.launch(campaign.id).orThrow();
+```
+
+Only a draft changes. `launch` takes an optional `at`; a campaign launched for
+a later time is `scheduled` and starts sending when the time passes. `cancel`
+stops a campaign and skips the recipients that were still queued.
+
+## Sending
+
+`dispatch()` is the runner. The manifest declares it as a schedule that runs
+every minute with the service role. It claims the next recipients of each
+sending campaign, at most `throttlePerMinute` per campaign per minute, renders
+the subject and body with the recipient's merge fields and passes each message
+to your `sender`:
+
+```ts
+const sender: CampaignSender = {
+  async send(message) {
+    const sent = await resend.emails.send({
+      from: "Shop <news@example.com>",
+      to: message.to,
+      subject: message.subject ?? "",
+      text: message.text,
+      html: message.html,
+      headers: message.headers,
+    });
+
+    return { provider: "resend", messageId: sent.data.id };
+  },
+};
+```
+
+A sender that throws marks the recipient `failed` with the error, and the run
+goes on. An email carries `List-Unsubscribe` and `List-Unsubscribe-Post`
+headers and a `{{unsubscribeUrl}}` merge field. Without the `unsubscribe`
+option an email recipient fails with `CAMPAIGN_NO_UNSUBSCRIBE` instead of going
+out.
+
+## Consent and suppression
+
+Both are checked in the database at the moment a recipient is claimed, not at
+launch, so a withdrawal between launch and send is honored.
+
+- A **suppression** holds an address back on one channel or, with `*`, on every
+  channel. A recipient whose address is suppressed is skipped with the reason
+  `suppressed` and a `campaign_recipient.skipped` event.
+- A campaign with a `consentPurpose` goes only to records whose consent for the
+  purpose is in force (see [consents](/docs/blocks/consents)). Others are
+  skipped with the reason `no_consent`. Without the `consents` block the
+  purpose is ignored.
+
+Suppressions are per organization and separate from the
+[notifications](/docs/blocks/notifications) address list, which is global.
+
+```ts
+await campaigns
+  .addSuppression({ organizationId, address: "a@example.com", channel: "*" })
+  .orThrow();
+```
+
+## Feedback
+
+Wire the provider's webhook to the block, and the unsubscribe link to the
+handler:
+
+```ts title="app/api/unsubscribe/route.ts"
+export const POST = createUnsubscribeHandler({
+  secret,
+  apply: (scope) => campaigns.unsubscribe(scope),
+});
+```
+
+```ts
+export const POST = resendWebhook({ secret, notifications: campaigns });
+```
+
+A bounce or an unsubscribe suppresses the address on the campaign's channel, a
+complaint suppresses it on every channel, and each sets the recipient's status
+and writes `campaign_recipient.bounced`, `.complained` or `.unsubscribed`.
+`recordFeedback({ provider, messageId, kind })` takes the same feedback from
+any provider, and also records `open`, `click` and `reply` times on the
+recipient. Events carry the recipient's `subjectType` and `subjectId`, so the
+[activities](/docs/blocks/activities) timeline can show them on the record.
+
+## Attribution
+
+```ts
+await campaigns
+  .recordConversion({
+    organizationId,
+    subject: { type: "contact", id: contactId },
+    reference: order.id,
+    value: order.totalMinor,
+    currency: "EUR",
+    windowDays: 14,
+  })
+  .orThrow();
+```
+
+The conversion is credited to the record's most recent sent recipient inside
+the window (30 days by default), or of the campaign `campaignKey` names. It
+returns undefined when no campaign reached the record, and `reference` makes a
+retry a no-op. `stats(campaignId)` returns the counts by status, opens, clicks,
+replies, conversions and the attributed value per currency.
+
+## Events
+
+| Event                                                        | Written when                                 |
+| ------------------------------------------------------------ | -------------------------------------------- |
+| `campaign.created`, `.updated`                               | a draft is saved                             |
+| `campaign.launched`                                          | the audience is built and the send is queued |
+| `campaign.sent`                                              | no recipient is queued or sending any more   |
+| `campaign.cancelled`                                         | a campaign is cancelled                      |
+| `campaign_recipient.skipped`                                 | a recipient is held back at send time        |
+| `campaign_recipient.bounced`, `.complained`, `.unsubscribed` | the provider reports it                      |
+| `campaign_suppression.created`, `.deleted`                   | a suppression is added or lifted             |
+| `campaign_conversion.recorded`                               | a conversion is attributed                   |
