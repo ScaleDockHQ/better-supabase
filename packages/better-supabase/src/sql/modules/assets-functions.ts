@@ -490,7 +490,7 @@ begin
     ${fail("ASSETS_NOT_ASSIGNED", "the asset isn't assigned to anyone", "55000")}
   end if;
   if not (
-    (v_assignment.${g("assigneeType")} = 'member' and v_assignment.${g("assigneeId")} = auth.uid()::text)
+    (v_assignment.${g("assigneeType")} = 'member' and coalesce(v_assignment.${g("assigneeId")} = auth.uid()::text, false))
     or ${allowed(`v_row.${s("tenant")}`, assign)}
   ) then
     ${forbidden("only the holder or a member who may assign assets can acknowledge")}

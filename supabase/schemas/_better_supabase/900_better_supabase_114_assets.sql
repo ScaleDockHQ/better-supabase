@@ -1,6 +1,6 @@
 -- better-supabase module: assets
 -- @bsb-block assets@2 managed
--- @bsb-hash sha256:97f5f34f1ffe31da8f1a018fcca3f76e64b93ae13774fef867aed024413ab6ae
+-- @bsb-hash sha256:9f73fa892c91f69e1bbfadc4acae2877c3f4e733f3f49c2b91efda2b16c82a91
 -- A location hierarchy (site, building, unit) and an asset registry with tags, status, coordinates and assignment to members or records. Optional PostGIS stores points and areas as geography; bookings resources and work items can name an asset.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -796,7 +796,7 @@ begin
     raise exception 'the asset isn''t assigned to anyone' using errcode = '55000', hint = 'ASSETS_NOT_ASSIGNED';
   end if;
   if not (
-    (v_assignment."assignee_type" = 'member' and v_assignment."assignee_id" = auth.uid()::text)
+    (v_assignment."assignee_type" = 'member' and coalesce(v_assignment."assignee_id" = auth.uid()::text, false))
     or (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'assets.assign'), false))
   ) then
     raise exception 'only the holder or a member who may assign assets can acknowledge' using errcode = '42501', hint = 'ASSETS_FORBIDDEN';
