@@ -313,7 +313,8 @@
       "subjectsOf",
       "suggestSqlApi",
       "tenantClaimPaths",
-      "tenantNameOf"
+      "tenantNameOf",
+      "withBlockSubjects"
     ],
     "types": [
       "* from ./snapshot.ts",
@@ -428,6 +429,7 @@
       "GenGroupConfig",
       "GenTask",
       "HooksFramework",
+      "InstanceOn",
       "IntegrationInfo",
       "IntegrationName",
       "JsonSchemaSource",
@@ -8530,6 +8532,7 @@
     ],
     "types": [
       "Asset",
+      "AssetAcknowledgedEventData",
       "AssetAssignee",
       "AssetAssignment",
       "AssetDepreciatedEventData",
@@ -8550,7 +8553,9 @@
       "AssetLocationPatch",
       "AssetLocationStep",
       "AssetMergedEventData",
+      "AssetOwnerOption",
       "AssetOwnership",
+      "AssetOwnershipPeriod",
       "AssetPatch",
       "Assets",
       "AssetsEvents",

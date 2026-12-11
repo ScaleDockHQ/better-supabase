@@ -21,9 +21,10 @@ export interface AssetEventData {
   readonly organizationId: string;
   /** The asset. */
   readonly id: string;
-  readonly kind: string;
+  /** Empty when the assets table has no kind column. */
+  readonly kind: string | null;
   readonly name: string;
-  /** `active`, `maintenance` or `retired`. */
+  /** `active`, `maintenance`, `retired` or a status of `options.statuses`. */
   readonly status: string;
   readonly locationId: string | null;
   /** `member` or a record type such as `party`, while assigned. */
@@ -38,6 +39,13 @@ export interface AssetTransferredEventData extends AssetEventData {
   readonly previousOwnership: string | null;
   /** When the new owner took over, ISO 8601. */
   readonly effectiveAt: string;
+}
+
+/** `asset.acknowledged`: the holder confirmed they received the asset. */
+export interface AssetAcknowledgedEventData extends AssetEventData {
+  readonly assignmentId: string;
+  /** ISO 8601. */
+  readonly acknowledgedAt: string;
 }
 
 /** `asset.merged`: a duplicate asset was folded into this one. */
@@ -87,6 +95,7 @@ export type AssetsEvents = {
   readonly "asset.updated": AssetEventData;
   readonly "asset.assigned": AssetEventData;
   readonly "asset.released": AssetEventData;
+  readonly "asset.acknowledged": AssetAcknowledgedEventData;
   readonly "asset.transferred": AssetTransferredEventData;
   readonly "asset.merged": AssetMergedEventData;
   readonly "asset.depreciated": AssetDepreciatedEventData;
@@ -103,6 +112,7 @@ export const assetsEvents: Events<AssetsEvents> = defineEvents({
   "asset.updated": event<AssetEventData>(),
   "asset.assigned": event<AssetEventData>(),
   "asset.released": event<AssetEventData>(),
+  "asset.acknowledged": event<AssetAcknowledgedEventData>(),
   "asset.transferred": event<AssetTransferredEventData>(),
   "asset.merged": event<AssetMergedEventData>(),
   "asset.depreciated": event<AssetDepreciatedEventData>(),

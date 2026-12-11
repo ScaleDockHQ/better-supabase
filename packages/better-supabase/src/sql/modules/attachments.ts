@@ -56,7 +56,7 @@ import {
   importAttachmentSql,
   metadataFirstSql,
 } from "./attachments-documents.ts";
-import { NAMES, RESERVED } from "./attachments-names.ts";
+import { NAMES, ON_KEYS, RESERVED } from "./attachments-names.ts";
 import {
   attachmentsOfflineSql,
   attachmentsOnlineSql,
@@ -150,11 +150,7 @@ function build(ctx: BlockSqlContext, layout: BlockSqlLayout): string {
   const offline = ctx.flag("offline", false);
   const requireScan = ctx.flag("requireScan", !offline);
 
-  const subjects = subjectsOption(
-    ctx,
-    ["bucket", "allowedMimeTypes", "permissions", "scope", "upload"],
-    { tenantless: true },
-  );
+  const subjects = subjectsOption(ctx, ON_KEYS, { tenantless: true });
 
   // Subject types without a tenant: their files have no organization_id, and
   // the subject's own policies decide who reads and uploads them.
@@ -1009,11 +1005,7 @@ function data(ctx: BlockSqlContext): string {
   const { bucket, maxSize, mimeTypes } = bucketOptions(ctx);
 
   const subjects = subjectBuckets(
-    subjectsOption(
-      ctx,
-      ["bucket", "allowedMimeTypes", "permissions", "scope", "upload"],
-      { tenantless: true },
-    ),
+    subjectsOption(ctx, ON_KEYS, { tenantless: true }),
     bucket,
   );
 

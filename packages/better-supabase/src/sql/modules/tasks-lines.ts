@@ -101,11 +101,42 @@ ${renderPolicy(
       )
     : "";
 
+  // A priced column of the materials table, when the app keeps it.
+  const has = (logical: string): boolean =>
+    materials && ctx.has("materials", logical);
+
+  const m = (logical: string): string => c("materials", logical);
+
+  // A priced column's definition, when the app keeps the column.
+  const priced = (
+    logical: string,
+    definition: (column: string) => string,
+  ): readonly string[] =>
+    has(logical) ? [`${m(logical)} ${definition(m(logical))}`] : [];
+
   const material = materials
     ? table(
         "materials",
-        `${variant()}${c("materials", "quantity")} numeric(12, 3) not null check (${c("materials", "quantity")} >= 0),
-  ${c("materials", "unit")} text check (char_length(${c("materials", "unit")}) between 1 and 30),`,
+        `${variant()}${[
+          ...priced(
+            "description",
+            (column) => `text check (char_length(${column}) between 1 and 500)`,
+          ),
+          `${m("quantity")} numeric(12, 3) not null check (${m("quantity")} >= 0)`,
+          `${m("unit")} text check (char_length(${m("unit")}) between 1 and 30)`,
+          ...priced("unitAmount", (column) => `bigint check (${column} >= 0)`),
+          ...priced("unitCost", (column) => `bigint check (${column} >= 0)`),
+          ...priced(
+            "taxRateBps",
+            (column) => `integer check (${column} between 0 and 10000)`,
+          ),
+          ...priced("billable", () => "boolean not null default true"),
+          ...priced("invoicedAt", () => "timestamptz"),
+          ...priced(
+            "invoiceRef",
+            (column) => `text check (char_length(${column}) between 1 and 200)`,
+          ),
+        ].join(",\n  ")},`,
       )
     : "";
 
@@ -116,6 +147,7 @@ ${renderPolicy(
     columns: readonly string[],
     values: readonly string[],
     sets: readonly string[],
+    guard = "",
   ): string => {
     if (!ctx.hasTable(logical)) {
       return "";
@@ -153,7 +185,7 @@ begin
     insert into ${t(logical)} (${k("tenant")}, ${k("item")}, ${listed}, ${k("rank")})
     values (v_row.${w("tenant")}, v_row.${w("id")}, ${values.join(", ")}, coalesce(nullif(${functionName}.attrs ->> 'rank', ''), ${rankAfter("v_last")}))
     returning * into v_line;
-  else
+  else${guard}
     update ${t(logical)} y set ${sets.join(", ")}
     where y.${k("id")} = v_id and y.${k("item")} = v_row.${w("id")}
     returning * into v_line;
@@ -201,9 +233,44 @@ ${userGrant(`${fn(functionName)}(uuid)`)}
     ? `jsonb_build_object('id', y.${c("specification", "id")}, 'taskId', y.${c("specification", "item")}, 'description', y.${c("specification", "description")}, 'quantity', y.${c("specification", "quantity")}, 'unit', y.${c("specification", "unit")}, 'estimate', y.${c("specification", "estimate")}, 'rank', y.${c("specification", "rank")})`
     : "";
 
+  const or = (logical: string): string =>
+    has(logical) ? `y.${m(logical)}` : "null";
+
   const materialObject = materials
-    ? `jsonb_build_object('id', y.${c("materials", "id")}, 'taskId', y.${c("materials", "item")}, 'variantId', y.${c("materials", "variant")}, 'quantity', y.${c("materials", "quantity")}, 'unit', y.${c("materials", "unit")}, 'rank', y.${c("materials", "rank")})`
+    ? `jsonb_build_object('id', y.${m("id")}, 'taskId', y.${m("item")}, 'variantId', y.${m("variant")}, 'description', ${or("description")}, 'quantity', y.${m("quantity")}, 'unit', y.${m("unit")}, 'unitAmount', ${or("unitAmount")}, 'unitCost', ${or("unitCost")}, 'taxRateBps', ${or("taxRateBps")}, 'billable', ${has("billable") ? `y.${m("billable")}` : "true"}, 'invoicedAt', ${or("invoicedAt")}, 'invoiceRef', ${or("invoiceRef")}, 'rank', y.${m("rank")})`
     : "";
+
+  // [logical column, attrs key, value]. billable keeps its default when attrs
+  // leaves it out or passes null.
+  const pricedKeys = (
+    [
+      [
+        "description",
+        "description",
+        "nullif(btrim(upsert_task_material_line.attrs ->> 'description'), '')",
+      ],
+      [
+        "unitAmount",
+        "unitAmount",
+        "nullif(upsert_task_material_line.attrs ->> 'unitAmount', '')::bigint",
+      ],
+      [
+        "unitCost",
+        "unitCost",
+        "nullif(upsert_task_material_line.attrs ->> 'unitCost', '')::bigint",
+      ],
+      [
+        "taxRateBps",
+        "taxRateBps",
+        "nullif(upsert_task_material_line.attrs ->> 'taxRateBps', '')::integer",
+      ],
+      [
+        "billable",
+        "billable",
+        "coalesce(nullif(upsert_task_material_line.attrs ->> 'billable', '')::boolean, true)",
+      ],
+    ] as const
+  ).filter(([logical]) => has(logical));
 
   return `${specification}${material}
 ${
@@ -236,22 +303,38 @@ ${
         "materials",
         "upsert_task_material_line",
         "line_id",
-        ["variant", "quantity", "unit"],
+        [
+          "variant",
+          "quantity",
+          "unit",
+          ...pricedKeys.map(([logical]) => logical),
+        ],
         [
           "nullif(upsert_task_material_line.attrs ->> 'variantId', '')::uuid",
           "nullif(upsert_task_material_line.attrs ->> 'quantity', '')::numeric",
           "nullif(btrim(upsert_task_material_line.attrs ->> 'unit'), '')",
+          ...pricedKeys.map(([, , insert]) => insert),
         ],
         [
-          `${c("materials", "variant")} = coalesce(nullif(upsert_task_material_line.attrs ->> 'variantId', '')::uuid, ${c("materials", "variant")})`,
-          `${c("materials", "quantity")} = coalesce(nullif(upsert_task_material_line.attrs ->> 'quantity', '')::numeric, ${c("materials", "quantity")})`,
-          `${c("materials", "unit")} = case when upsert_task_material_line.attrs ? 'unit' then nullif(btrim(upsert_task_material_line.attrs ->> 'unit'), '') else ${c("materials", "unit")} end`,
-          `${c("materials", "rank")} = coalesce(nullif(upsert_task_material_line.attrs ->> 'rank', ''), ${c("materials", "rank")})`,
+          `${m("variant")} = coalesce(nullif(upsert_task_material_line.attrs ->> 'variantId', '')::uuid, ${m("variant")})`,
+          `${m("quantity")} = coalesce(nullif(upsert_task_material_line.attrs ->> 'quantity', '')::numeric, ${m("quantity")})`,
+          `${m("unit")} = case when upsert_task_material_line.attrs ? 'unit' then nullif(btrim(upsert_task_material_line.attrs ->> 'unit'), '') else ${m("unit")} end`,
+          ...pricedKeys.map(
+            ([logical, key, insert]) =>
+              `${m(logical)} = case when upsert_task_material_line.attrs ? '${key}' then ${insert} else ${m(logical)} end`,
+          ),
+          `${m("rank")} = coalesce(nullif(upsert_task_material_line.attrs ->> 'rank', ''), ${m("rank")})`,
         ],
+        has("invoicedAt")
+          ? `
+    if exists (select 1 from ${t("materials")} y where y.${m("id")} = v_id and y.${m("item")} = v_row.${w("id")} and y.${m("invoicedAt")} is not null) then
+      ${fail("TASK_LINE_INVOICED", "an invoiced material line can't change", "22023")}
+    end if;`
+          : "",
       )
     : ""
 }
-${materials ? list("materials", "list_task_materials", materialObject) : ""}`;
+${materials ? list("materials", "list_task_materials", materialObject) : ""}${materialBillingSql(ctx, n, { editable, readable, missing })}`;
 }
 
 /** The contract entries for the specification and material line functions. */
@@ -279,5 +362,128 @@ export function taskLinesContract(
           { name: "list_task_materials", args: ["uuid"], returns: "jsonb" },
         ]
       : []),
+    ...(ctx.hasTable("materials") && ctx.has("materials", "invoicedAt")
+      ? [
+          {
+            name: "mark_task_materials_invoiced",
+            args: ["uuid", "uuid[]", "text"],
+            returns: "jsonb",
+          },
+        ]
+      : []),
+    ...(ctx.hasTable("materials") && ctx.has("materials", "unitAmount")
+      ? [{ name: "task_material_totals", args: ["uuid"], returns: "jsonb" }]
+      : []),
   ];
+}
+
+interface LineChecks {
+  readonly editable: (alias: string) => string;
+  readonly readable: (alias: string) => string;
+  readonly missing: string;
+}
+
+/**
+ * `mark_task_materials_invoiced` (with `invoicedAt`) and `task_material_totals`
+ * (with `unitAmount`): the billing side of priced material lines.
+ */
+function materialBillingSql(
+  ctx: BlockSqlContext,
+  n: TaskNames,
+  checks: LineChecks,
+): string {
+  if (!ctx.manages || !ctx.hasTable("materials")) {
+    return "";
+  }
+
+  const { fn, t, c } = n;
+  const w = (column: string): string => c("items", column);
+  const m = (column: string): string => c("materials", column);
+  const has = (column: string): boolean => ctx.has("materials", column);
+  const billable = has("billable") ? `y.${m("billable")}` : "true";
+
+  const mark = has("invoicedAt")
+    ? `
+-- Marks billable, uninvoiced material lines of a work item as invoiced, with
+-- an optional reference such as the invoice line id. Every line must qualify,
+-- or none is marked. Needs tasks.write.
+create or replace function ${fn("mark_task_materials_invoiced")}(task uuid, line_ids uuid[], invoice_ref text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row ${t("items")};
+  v_ids uuid[];
+begin
+  if mark_task_materials_invoiced.line_ids is null or cardinality(mark_task_materials_invoiced.line_ids) = 0 then
+    ${fail("TASK_LINE_INVALID", "pass at least one material line", "22023")}
+  end if;
+  select * into v_row from ${t("items")} x
+  where x.${w("id")} = mark_task_materials_invoiced.task and ${checks.editable("x")} and x.${w("archivedAt")} is null;
+  if v_row.${w("id")} is null then
+    ${checks.missing}
+  end if;
+  with marked as (
+    update ${t("materials")} y set ${m("invoicedAt")} = now()${has("invoiceRef") ? `, ${m("invoiceRef")} = nullif(btrim(mark_task_materials_invoiced.invoice_ref), '')` : ""}
+    where y.${m("item")} = v_row.${w("id")}
+      and y.${m("id")} = any (mark_task_materials_invoiced.line_ids)
+      and y.${m("invoicedAt")} is null
+      and ${billable}
+    returning y.${m("id")}
+  )
+  select coalesce(array_agg(marked.${m("id")} order by marked.${m("id")}), '{}') into v_ids from marked;
+  if cardinality(v_ids) <> (select count(distinct u) from unnest(mark_task_materials_invoiced.line_ids) u) then
+    ${fail("TASK_LINE_INVALID", "each line must be a billable, uninvoiced material line of this work item", "22023")}
+  end if;
+  return to_jsonb(v_ids);
+end;
+$$;
+${userGrant(`${fn("mark_task_materials_invoiced")}(uuid, uuid[], text)`)}
+`
+    : "";
+
+  if (!has("unitAmount")) {
+    return mark;
+  }
+
+  const net = `round(y.${m("quantity")} * y.${m("unitAmount")})`;
+
+  const tax = has("taxRateBps")
+    ? `coalesce(sum(round(${net} * coalesce(y.${m("taxRateBps")}, 0) / 10000.0)), 0)::bigint`
+    : "0::bigint";
+
+  const cost = has("unitCost")
+    ? `coalesce(sum(round(y.${m("quantity")} * y.${m("unitCost")})), 0)::bigint`
+    : "null::bigint";
+
+  const open = has("invoicedAt") ? ` and y.${m("invoicedAt")} is null` : "";
+
+  return `${mark}
+-- The priced material lines of one work item, in cents: amount (quantity times
+-- unit amount), tax, cost and the billable amount not yet invoiced. Lines
+-- without a unit amount count only in lines. Needs tasks.read. It runs as the
+-- caller, so the tables' read policies apply as well.
+create or replace function ${fn("task_material_totals")}(task uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'lines', count(y.${m("id")}),
+    'amount', coalesce(sum(${net}), 0)::bigint,
+    'tax', ${tax},
+    'cost', ${cost},
+    'unbilledAmount', coalesce(sum(${net}) filter (where ${billable}${open}), 0)::bigint
+  )
+  from ${t("items")} x
+  left join ${t("materials")} y on y.${m("item")} = x.${w("id")}
+  where x.${w("id")} = task_material_totals.task and ${checks.readable("x")}
+  having count(x.${w("id")}) > 0
+$$;
+${userGrant(`${fn("task_material_totals")}(uuid)`)}
+`;
 }

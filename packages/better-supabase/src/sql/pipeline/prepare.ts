@@ -15,6 +15,7 @@ import {
 } from "../over-app-tables.ts";
 import { withoutAppTablePolicies } from "../policy-cover.ts";
 import { renderSeedDefaults, seedFunctionName } from "../seeds.ts";
+import { subjectColumnsSql } from "../subject-foreign-keys.ts";
 import { applyTenantIndexes } from "../tenant-indexes.ts";
 import { applyTenantScope } from "../tenant-scope.ts";
 import { applyUpdatedAtTriggers } from "../updated-at-triggers.ts";
@@ -64,7 +65,9 @@ export function moduleSql(
   // The tenant indexes run after the actor guards: they only append `create
   // index` statements, and they read the policies the guards already masked.
   // The shared updated_at triggers come last and only append triggers.
-  return applyUpdatedAtTriggers(
+  // The typed subject columns come after the table's own statements, which
+  // they alter.
+  return `${applyUpdatedAtTriggers(
     applyTenantIndexes(
       applyActorWriteGuards(
         applyTenantScope(
@@ -78,7 +81,7 @@ export function moduleSql(
       ctx,
     ),
     ctx,
-  );
+  )}${subjectColumnsSql(ctx)}`;
 }
 
 /** The module's declared tenant defaults as `seed_<module>_defaults`, if any. */

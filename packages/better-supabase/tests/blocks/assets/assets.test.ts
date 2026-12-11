@@ -424,11 +424,158 @@ describe("createAssets", () => {
     });
   });
 
-  it("rejects an unknown asset status", async () => {
-    const fake = fakeTransport({ get_asset: { ...ASSET, status: "lost" } });
-    const assets = createAssets({ transport: fake.transport, tenant: "org-1" });
+  it("lends an asset, reads the acknowledgement and the ownership history", async () => {
+    const period = {
+      id: "o1",
+      assetId: "a1",
+      ownerType: "customer",
+      ownerId: "c1",
+      ownership: "customer",
+      note: "Sold",
+      changedBy: "u1",
+      startedAt: AT,
+      endedAt: null,
+    };
 
-    expect((await assets.asset("a1")).ok).toBe(false);
+    const fake = fakeTransport({
+      assign_asset: ASSET,
+      release_asset: BARE_ASSET,
+      acknowledge_asset_assignment: {
+        ...ASSIGNMENT,
+        releasedAt: null,
+        expectedReturnOn: "2026-12-24",
+        conditionOut: "Clean",
+        acknowledgedAt: AT,
+      },
+      asset_ownership_history: [
+        period,
+        {
+          ...period,
+          id: "o0",
+          ownerType: null,
+          ownerId: null,
+          ownership: "stock",
+          endedAt: AT,
+        },
+      ],
+      assets_owned_by: [{ ...ASSET, period }],
+    });
+
+    const assets = createAssets({ transport: fake.transport });
+
+    await assets
+      .assign({
+        assetId: "a1",
+        assignee: { type: "member", id: "u2" },
+        expectedReturnOn: Temporal.PlainDate.from("2026-12-24"),
+        conditionOut: "Clean",
+      })
+      .orThrow();
+    const acknowledged = await assets.acknowledge("a1").orThrow();
+    await assets.release({ assetId: "a1", conditionIn: "Scratched" }).orThrow();
+    const history = await assets.ownershipHistory({ assetId: "a1" }).orThrow();
+
+    const owned = await assets
+      .ownedBy({ owner: { id: "c1" }, at: Temporal.Instant.from(AT) })
+      .orThrow();
+
+    expect(acknowledged).toMatchObject({ conditionOut: "Clean" });
+    expect(acknowledged.acknowledgedAt).toBeDefined();
+    expect(history[0]).toMatchObject({
+      owner: { type: "customer", id: "c1" },
+      ownership: "customer",
+      note: "Sold",
+    });
+    expect(history[1]?.owner).toBeUndefined();
+    expect(owned[0]?.period.owner).toEqual({ type: "customer", id: "c1" });
+    expect(fake.calls.map(([fn, args]) => [fn, args])).toEqual([
+      [
+        "assign_asset",
+        {
+          asset_id: "a1",
+          assignee_type: "member",
+          assignee_id: "u2",
+          note: null,
+          expected_return_on: "2026-12-24",
+          condition_out: "Clean",
+        },
+      ],
+      ["acknowledge_asset_assignment", { asset_id: "a1" }],
+      ["release_asset", { asset_id: "a1", condition_in: "Scratched" }],
+      ["asset_ownership_history", { asset_id: "a1", page_size: null }],
+      [
+        "assets_owned_by",
+        { owner_id: "c1", owner_type: null, at: AT, page_size: null },
+      ],
+    ]);
+  });
+
+  it("transfers, merges and reparents assets", async () => {
+    const fake = fakeTransport({
+      transfer_asset: ASSET,
+      merge_assets: ASSET,
+      set_asset_parent: BARE_ASSET,
+    });
+
+    const assets = createAssets({ transport: fake.transport });
+
+    await assets
+      .transfer({
+        assetId: "a1",
+        ownership: "customer",
+        owner: { type: "customer", id: "c1" },
+        note: "Sold",
+        effectiveAt: Temporal.Instant.from(AT),
+      })
+      .orThrow();
+    await assets.transfer({ assetId: "a1", ownership: "stock" }).orThrow();
+
+    const kept = await assets.merge({ keepId: "a1", dropId: "a2" }).orThrow();
+
+    const moved = await assets
+      .setParent({ assetId: "a2", parentId: null })
+      .orThrow();
+
+    expect(kept.id).toBe("a1");
+    expect(moved.id).toBe("a2");
+    expect(fake.calls).toEqual([
+      [
+        "transfer_asset",
+        {
+          asset_id: "a1",
+          ownership: "customer",
+          owner_type: "customer",
+          owner_id: "c1",
+          note: "Sold",
+          effective_at: AT,
+        },
+      ],
+      [
+        "transfer_asset",
+        {
+          asset_id: "a1",
+          ownership: "stock",
+          owner_type: null,
+          owner_id: null,
+          note: null,
+          effective_at: null,
+        },
+      ],
+      ["merge_assets", { keep_id: "a1", drop_id: "a2" }],
+      ["set_asset_parent", { asset_id: "a2", parent_id: null }],
+    ]);
+  });
+
+  it("reads a status the app added", async () => {
+    const pending = fakeTransport({
+      get_asset: { ...ASSET, status: "pending" },
+    });
+
+    expect(
+      await createAssets({ transport: pending.transport })
+        .asset("a1")
+        .orThrow(),
+    ).toMatchObject({ status: "pending" });
   });
 
   it("assigns, releases and lists an asset's assignments", async () => {

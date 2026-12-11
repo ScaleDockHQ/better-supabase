@@ -391,6 +391,32 @@ tasks: {
 `estimated_minutes` is optional, the same way `estimate` is. Mapping it to
 `null` leaves the column out. It stores a whole number of minutes.
 
+### Priced materials
+
+A material line can carry a `description`, a `unitAmount` and a `unitCost` in
+cents, a `taxRateBps` VAT rate and a `billable` flag (default true), set through
+`upsert_task_material_line`:
+
+```sql
+select better_supabase.upsert_task_material_line(task_id, null,
+  '{"description": "Pump", "quantity": 2, "unitAmount": 1250, "unitCost": 800, "taxRateBps": 2100}');
+```
+
+`task_material_totals(task)` returns the item's `lines`, `amount` (quantity
+times unit amount), `tax`, `cost` and the `unbilledAmount` of billable lines not
+yet invoiced, all in cents. `mark_task_materials_invoiced(task, line_ids,
+invoice_ref)` stamps `invoiced_at` and an optional reference, such as the
+invoice line id, on billable lines that are not yet invoiced. Every line must
+qualify, or none is marked, and an invoiced line can't change any more
+(`TASK_LINE_INVOICED`). Marking needs `tasks.write`, and the totals need
+`tasks.read`.
+
+The priced columns are optional: map `description`, `unitAmount`, `unitCost`,
+`taxRateBps`, `billable`, `invoicedAt` or `invoiceRef` to `null` under
+`columns.materials` to leave one out. Without `unitAmount` there are no
+totals, and without `invoicedAt` no marking. Upgrading from `tasks@10` adds the
+columns as nullable, with `billable` true on existing lines.
+
 ## Assign to yourself
 
 `tasks.assignToMe({ taskId, userId })` adds a user to the item's assignees and keeps the others, where

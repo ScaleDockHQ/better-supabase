@@ -7,10 +7,6 @@ const plain = (qualified: string): string => qualified.replaceAll('"', "");
 
 /** Asset and identifier import targets. */
 export function assetImportSql(ctx: BlockSqlContext): string {
-  if (ctx.mode === "custom") {
-    return "";
-  }
-
   const assets = ctx.table("assets");
   const s = (column: string): string => ctx.col("assets", column);
   const identifiers = `${ctx.schema}.${ctx.tableName("identifiers").name}`;
@@ -52,11 +48,11 @@ begin
     ${fail("IMPORT_ITEM_INVALID", "an asset needs a name", "22023")}
   end if;
   if v_id is null then
-    insert into ${assets} (${s("tenant")}, ${s("kind")}, ${s("name")}${ctx.has("assets", "make") ? `, ${s("make")}` : ""}${ctx.has("assets", "model") ? `, ${s("model")}` : ""}${ctx.has("assets", "ownership") ? `, ${s("ownership")}` : ""})
-    values (v_tenant, coalesce(nullif(v_data ->> 'kind', ''), 'asset'), btrim(v_data ->> 'name')${ctx.has("assets", "make") ? `, nullif(btrim(v_data ->> 'make'), '')` : ""}${ctx.has("assets", "model") ? `, nullif(btrim(v_data ->> 'model'), '')` : ""}${ctx.has("assets", "ownership") ? `, nullif(v_data ->> 'ownership', '')` : ""})
+    insert into ${assets} (${s("tenant")}${ctx.has("assets", "kind") ? `, ${s("kind")}` : ""}, ${s("name")}${ctx.has("assets", "make") ? `, ${s("make")}` : ""}${ctx.has("assets", "model") ? `, ${s("model")}` : ""}${ctx.has("assets", "ownership") ? `, ${s("ownership")}` : ""})
+    values (v_tenant${ctx.has("assets", "kind") ? ", coalesce(nullif(v_data ->> 'kind', ''), 'asset')" : ""}, btrim(v_data ->> 'name')${ctx.has("assets", "make") ? `, nullif(btrim(v_data ->> 'make'), '')` : ""}${ctx.has("assets", "model") ? `, nullif(btrim(v_data ->> 'model'), '')` : ""}${ctx.has("assets", "ownership") ? `, ${ctx.cast("assets", "ownership", "nullif(v_data ->> 'ownership', '')")}` : ""})
     returning ${s("id")}, ${s("updatedAt")} into v_id, v_updated;
   else
-    update ${assets} x set ${s("name")} = btrim(v_data ->> 'name')${set("make", "nullif(btrim(v_data ->> 'make'), '')")}${set("model", "nullif(btrim(v_data ->> 'model'), '')")}${set("ownership", "nullif(v_data ->> 'ownership', '')")}, ${s("updatedAt")} = now()
+    update ${assets} x set ${s("name")} = btrim(v_data ->> 'name')${set("make", "nullif(btrim(v_data ->> 'make'), '')")}${set("model", "nullif(btrim(v_data ->> 'model'), '')")}${ctx.has("assets", "ownership") ? set("ownership", ctx.cast("assets", "ownership", "nullif(v_data ->> 'ownership', '')")) : ""}, ${s("updatedAt")} = now()
     where x.${s("id")} = v_id and x.${s("tenant")} = v_tenant
     returning x.${s("updatedAt")} into v_updated;
   end if;

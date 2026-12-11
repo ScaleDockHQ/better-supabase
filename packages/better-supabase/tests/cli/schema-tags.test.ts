@@ -65,4 +65,36 @@ describe("withSchemaTags", () => {
 
     expect(await withSchemaTags(config)).toBe(config);
   });
+
+  it("maps block tables before the other tags look a table's type up", async () => {
+    dir = await mkdtemp(join(tmpdir(), "bsb-tags-"));
+    await mkdir(join(dir, "supabase", "schemas", "public", "tables"), {
+      recursive: true,
+    });
+    await writeFile(join(dir, "supabase", "config.toml"), "");
+    await writeFile(
+      join(dir, "supabase", "schemas", "public", "tables", "accounts.sql"),
+      [
+        "create table public.accounts (id uuid primary key, tenant_id uuid not null, legal_name text not null);",
+        "comment on table public.accounts is '@bsb block-table=contacts.companies; on=attachments bucket=accounts';",
+        "comment on column public.accounts.legal_name is '@bsb column=name';",
+        "",
+      ].join("\n"),
+    );
+
+    const config = resolveConfig(
+      { blocks: { contacts: {}, attachments: {} } },
+      dir,
+    );
+
+    const next = await withSchemaTags(config);
+
+    expect(next.blocks["contacts"]?.tables).toMatchObject({
+      companies: "public.accounts",
+    });
+    expect(next.subjects["company"]?.table).toBe("public.accounts");
+    expect(next.blocks["attachments"]?.on).toEqual({
+      company: { bucket: "accounts" },
+    });
+  });
 });

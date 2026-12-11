@@ -52,6 +52,8 @@ const PURE = new Set([
   join(SRC, "sql/policy-shape.ts"),
   // The draft-07 lowering the check constraints and doctor BS704 share.
   join(SRC, "sql/pg-jsonschema.ts"),
+  // The `on=` tag reader `gen`, the config loader and doctor BS703 share.
+  join(SRC, "sql/on-tag.ts"),
 ]);
 
 describe("the CLI's library imports", () => {

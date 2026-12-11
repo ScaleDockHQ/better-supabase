@@ -41,24 +41,30 @@ function definedFunctions(): ReadonlyMap<string, ReadonlySet<string>> {
 }
 
 describe("delete and purge function names", () => {
-  it("gives every record with an archive a purge function", () => {
-    const missing = [...definedFunctions()]
-      .flatMap(([module, defined]) =>
-        [...defined]
-          .filter((name) => name.startsWith("delete_"))
-          .filter((name) => {
-            const entity = name.slice("delete_".length);
+  // Renders every module once: 14.8 s in the unit time budget and past the 20 s
+  // default on a loaded CI shard, like the render of every module in registry.test.ts.
+  it(
+    "gives every record with an archive a purge function",
+    { timeout: 60_000 },
+    () => {
+      const missing = [...definedFunctions()]
+        .flatMap(([module, defined]) =>
+          [...defined]
+            .filter((name) => name.startsWith("delete_"))
+            .filter((name) => {
+              const entity = name.slice("delete_".length);
 
-            return (
-              (defined.has(`archive_${entity}`) ||
-                defined.has(`archive_${entity.replace(/s$/, "")}`)) &&
-              !defined.has(`purge_${entity}`)
-            );
-          })
-          .map((name) => `${module}.${name}`),
-      )
-      .toSorted();
+              return (
+                (defined.has(`archive_${entity}`) ||
+                  defined.has(`archive_${entity.replace(/s$/, "")}`)) &&
+                !defined.has(`purge_${entity}`)
+              );
+            })
+            .map((name) => `${module}.${name}`),
+        )
+        .toSorted();
 
-    expect(missing).toStrictEqual([...DELETE_BY_DECISION].toSorted());
-  });
+      expect(missing).toStrictEqual([...DELETE_BY_DECISION].toSorted());
+    },
+  );
 });

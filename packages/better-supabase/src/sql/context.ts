@@ -117,6 +117,11 @@ export interface BlockSqlTableSpec {
     readonly value: string | boolean;
   };
   /**
+   * This table is absent unless `options.<option>` is set to any value, for a
+   * table an object option such as `assets.owner` turns on.
+   */
+  readonly omitUnlessSet?: string;
+  /**
    * This table is absent unless `blocks.<name>.tables.<table>` maps it: the
    * module never creates it and only reads the app's table.
    */
@@ -921,8 +926,8 @@ function checkIdent(where: string, value: string): string {
 }
 
 /**
- * `config` with every table whose `omitWhen`, `omitWithout`, `omitUnless` or
- * `omitUnlessMapped` applies mapped to `null`.
+ * `config` with every table whose `omitWhen`, `omitWithout`, `omitUnless`,
+ * `omitUnlessSet` or `omitUnlessMapped` applies mapped to `null`.
  */
 function omitTables(
   config: ResolvedBlock,
@@ -955,11 +960,19 @@ function omitTables(
       spec.omitUnlessMapped === true && config.tables[table] === undefined,
   );
 
+  const byUnset = Object.entries(names.tables).filter(
+    ([table, spec]) =>
+      spec.omitUnlessSet !== undefined &&
+      config.options[spec.omitUnlessSet] === undefined &&
+      !byOption.some(([each]) => each === table),
+  );
+
   if (
     byOption.length === 0 &&
     byTable.length === 0 &&
     byUnless.length === 0 &&
-    byUnmapped.length === 0
+    byUnmapped.length === 0 &&
+    byUnset.length === 0
   ) {
     return config;
   }
@@ -988,15 +1001,22 @@ function omitTables(
     }
   }
 
+  for (const [table, spec] of byUnset) {
+    if (typeof config.tables[table] === "string") {
+      throw new TypeError(
+        `${where}.tables.${table} can't be mapped unless options.${spec.omitUnlessSet} is set`,
+      );
+    }
+  }
+
   return {
     ...config,
     tables: {
       ...config.tables,
       ...Object.fromEntries(
-        [...byOption, ...byTable, ...byUnless, ...byUnmapped].map(([table]) => [
-          table,
-          null,
-        ]),
+        [...byOption, ...byTable, ...byUnless, ...byUnmapped, ...byUnset].map(
+          ([table]) => [table, null],
+        ),
       ),
     },
   };

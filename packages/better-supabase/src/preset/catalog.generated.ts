@@ -5915,6 +5915,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "status": "status",
               "assigneeType": "assignee_type",
               "assigneeId": "assignee_id",
+              "owner": "owner_id",
               "latitude": "latitude",
               "longitude": "longitude",
               "metadata": "metadata",
@@ -19724,6 +19725,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "Asset"
         },
         {
+          "name": "AssetAcknowledgedEventData"
+        },
+        {
           "name": "AssetAssignee"
         },
         {
@@ -19784,7 +19788,13 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "AssetMergedEventData"
         },
         {
+          "name": "AssetOwnerOption"
+        },
+        {
           "name": "AssetOwnership"
+        },
+        {
+          "name": "AssetOwnershipPeriod"
         },
         {
           "name": "AssetPatch"
@@ -19826,6 +19836,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "asset.updated",
           "asset.assigned",
           "asset.released",
+          "asset.acknowledged",
           "asset.transferred",
           "asset.merged",
           "asset.depreciated",

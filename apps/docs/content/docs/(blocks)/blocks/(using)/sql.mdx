@@ -1850,6 +1850,63 @@ const ref: RecordRef<SubjectType> = { type: "task", id: taskId };
 Doctor reports a registered table or column the database lacks (BS331) and a
 registered table without row level security (BS332).
 
+### Typed subject columns
+
+A block table that links a row to any record keeps the link as a
+`subject_type` and `subject_id` pair, so the database can't check that the
+record exists. `subjectColumns` adds a typed column per subject type, keyed by
+the block's logical table:
+
+```ts
+export default defineConfig({
+  recordTypes: {
+    order: { table: "public.orders", idType: "bigint", cascade: true },
+  },
+  blocks: [
+    {
+      block: "shipments",
+      subjectColumns: {
+        shipments: {
+          order: "order_id",
+          invoice: {
+            column: "invoice_id",
+            table: "billing.invoices",
+            idType: "uuid",
+            onDelete: "restrict",
+            sameTenant: true,
+          },
+        },
+      },
+    },
+  ],
+});
+```
+
+Each entry adds three things to the block's table:
+
+- A stored generated column that holds the subject id while the row's
+  `subject_type` is that type, and null otherwise. A malformed id fails the
+  cast when the row is written.
+- A foreign key to the subject's table, so an id of no row is refused. With
+  `onDelete: "cascade"`, deleting the record deletes the block's rows; with
+  `"restrict"`, the delete fails while rows point at it.
+- A partial index on the column.
+
+The block's functions keep reading and writing the pair, so nothing else
+changes. Where the block's table is exposed to the Data API, PostgREST can
+embed the record through the key.
+
+A type in `recordTypes` takes its table, id column and id type from there, and
+`onDelete` defaults to `cascade` when the type sets `cascade: true`. For any
+other type, set `table`, and set `idType` unless the schema files declare the
+id column's type. `sameTenant: true` keys the column together with the block
+table's tenant column, so a row can only point at a record of its own tenant.
+The subject table needs a unique index on its tenant column and id for that.
+
+The option applies to tables the block creates. Over a table of your own, add
+the column and its key to your table. Existing rows must hold valid ids before
+the column is added: a row with a malformed or unknown id fails the migration.
+
 ### Merging subject records
 
 When two rows of a subject table are merged, one call moves every module's

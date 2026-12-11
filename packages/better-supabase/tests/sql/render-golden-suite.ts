@@ -104,6 +104,10 @@ const VARIANTS: readonly Variant[] = [
   },
 ];
 
+const TENANT_RENAMED: Variant = VARIANTS.find(
+  (each) => each.name === "tenant column renamed",
+)!;
+
 /** Modules that refuse a renamed column on a table they create or keep in Vault. */
 const KEEPS_TENANT: ReadonlySet<string> = new Set([
   "credentials",
@@ -180,14 +184,86 @@ function render(variant: Variant, module: string): string {
 
 export function registerGoldenSnapshots(names: readonly string[]): void {
   describe("SQL module output", () => {
-    it.each(names)("%s renders the golden SQL", async (module) => {
-      const out = VARIANTS.filter((variant) => variant.applies(module))
-        .map((variant) => render(variant, module))
-        .join("\n");
+    // A module renders once per variant: up to 15 s in the unit time budget,
+    // and past the 20 s default on a loaded CI shard (tasks in run 48764787332).
+    it.each(names)(
+      "%s renders the golden SQL",
+      { timeout: 60_000 },
+      async (module) => {
+        const out = VARIANTS.filter((variant) => variant.applies(module))
+          .map((variant) => render(variant, module))
+          .join("\n");
 
-      await expect(out).toMatchFileSnapshot(`__golden__/${module}.sql`);
-    });
+        await expect(out).toMatchFileSnapshot(`__golden__/${module}.sql`);
+      },
+    );
+
+    // Here and not in one test over every module: that rendered each module in
+    // every variant again, past 180 s with coverage on a CI runner, while these
+    // shards have the renders cached already.
+    it.each(names)(
+      "%s stamps every file with the hash of its own body",
+      (module) => {
+        const unstamped = VARIANTS.filter((variant) =>
+          variant.applies(module),
+        ).flatMap((variant) => {
+          const files = filesOf(variant, module);
+
+          return "error" in files
+            ? []
+            : files
+                .filter((file) => !stampChecked(file.contents))
+                .map((file) => `${variant.name}: ${file.path}`);
+        });
+
+        expect(unstamped).toEqual([]);
+      },
+    );
+
+    // Per module in these shards, on their cached renders: over every module
+    // in one test it took past the 20 s default on a loaded CI shard (run
+    // 48764787332).
+    it.each(names.filter((module) => TENANT_RENAMED.applies(module)))(
+      "%s names no tenant_id column once every tenant column is renamed",
+      (module) => {
+        const files = filesOf(TENANT_RENAMED, module);
+
+        const left =
+          "error" in files
+            ? [`${module}: ${String(files.error)}`]
+            : files
+                .filter((file) => file.module === module)
+                .flatMap((file) =>
+                  file.contents
+                    .split("\n")
+                    .map((line) =>
+                      line.replace(COMMENT, "").replaceAll(LITERAL, "''"),
+                    )
+                    .filter((line) => TENANT_ID.test(line))
+                    .map((line) => line.trim()),
+                );
+
+        expect(left).toEqual([]);
+      },
+    );
   });
+}
+
+const CLEAN_BODIES = new Set<string>();
+
+/** Whether `body` carries the hash of its own text, checking each body once. */
+function stampChecked(body: string): boolean {
+  if (CLEAN_BODIES.has(body)) {
+    return true;
+  }
+
+  const clean = blockFileState(body) === "clean";
+
+  if (clean) {
+    CLEAN_BODIES.add(body);
+  }
+
+  return clean;
 }
 
 export function registerGoldenChecks(): void {
@@ -215,62 +291,12 @@ export function registerGoldenChecks(): void {
       },
     );
 
-    it("stamps every file with the hash of its own body", () => {
-      const each = VARIANTS.filter(
-        (variant) => variant.name !== "with every module",
-      ).flatMap((variant) =>
-        NAMES.filter((module) => variant.applies(module)).flatMap((module) => {
-          const files = filesOf(variant, module);
-
-          return "error" in files ? [] : files;
-        }),
-      );
-
-      const pathsByBody = new Map<string, Set<string>>();
-
-      for (const file of [...each, ...renderEveryModule()]) {
-        const paths = pathsByBody.get(file.contents) ?? new Set<string>();
-
-        paths.add(file.path);
-        pathsByBody.set(file.contents, paths);
-      }
-
+    it("stamps every file of the render with every module", () => {
       expect(
-        [...pathsByBody]
-          .filter(([body]) => blockFileState(body) !== "clean")
-          .flatMap(([, paths]) => [...paths]),
+        renderEveryModule()
+          .filter((file) => blockFileState(file.contents) !== "clean")
+          .map((file) => file.path),
       ).toEqual([]);
-      // The render shares the runner with the other SQL files, so 60s is not enough.
-      // With coverage on a CI runner it passed 120s once tenant indexes added a
-      // policy parse per tenant module (about 15% more work).
-    }, 180_000);
-
-    it("names no tenant_id column once every tenant column is renamed", () => {
-      const variant = VARIANTS.find(
-        (each) => each.name === "tenant column renamed",
-      );
-
-      const left = NAMES.filter((module) => variant?.applies(module)).flatMap(
-        (module) => {
-          const files = variant === undefined ? [] : filesOf(variant, module);
-
-          return "error" in files
-            ? [`${module}: ${String(files.error)}`]
-            : files
-                .filter((file) => file.module === module)
-                .flatMap((file) =>
-                  file.contents
-                    .split("\n")
-                    .map((line) =>
-                      line.replace(COMMENT, "").replaceAll(LITERAL, "''"),
-                    )
-                    .filter((line) => TENANT_ID.test(line))
-                    .map((line) => `${module}: ${line.trim()}`),
-                );
-        },
-      );
-
-      expect(left).toEqual([]);
     });
 
     it("gives every table one owning module", () => {

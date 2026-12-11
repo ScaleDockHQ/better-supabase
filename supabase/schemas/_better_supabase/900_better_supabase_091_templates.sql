@@ -1,6 +1,6 @@
 -- better-supabase module: templates
 -- @bsb-block templates@1 managed
--- @bsb-hash sha256:310cee4c5119e4f9ee901baf56dc16d133aa35980d84bb76fd4a63d1fa107e1d
+-- @bsb-hash sha256:379f0ccef3a5c8ee57d4b9d0e1ce032139631ccc2670865a0e19532159d68214
 -- Typed, versioned templates (system starters and tenant forks) that create records, with merge fields and workflows started on each record they create.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1856,6 +1856,7 @@ begin
     from pg_catalog.pg_constraint c
     join pg_catalog.pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
     where c.confrelid = target and c.contype = 'f' and c.conrelid <> target
+      and cardinality(c.conkey) = 1 and a.attgenerated = ''
   loop
     execute format(
       'insert into %s select (jsonb_populate_record(null::%s, to_jsonb(x) || jsonb_build_object(%L, $1, ''id'', gen_random_uuid()))).* from %s x where x.%I = $2',

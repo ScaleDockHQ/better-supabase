@@ -5,8 +5,10 @@ import {
   grantExpose,
   grantTag,
   lifecycleTag,
+  parseBsbComment,
   sameTenantTag,
 } from "../../sql/index.ts";
+import { onTagBlock, onTagEntry, sameTable } from "../../sql/on-tag.ts";
 import { globs } from "./audit-coverage.ts";
 import { catalogOf, qualified, tableObject } from "./shared.ts";
 
@@ -99,6 +101,59 @@ function tryTag(read: () => unknown): string | undefined {
   return undefined;
 }
 
+/**
+ * Why each `on=<block>` tag in `comment` cannot take effect: a key or value the
+ * block does not take, a block that is not installed, a table with no record
+ * type, or a `type=` that names another table's record type.
+ */
+function onTagProblems(
+  config: DoctorContext["config"],
+  target: string,
+  comment: string | null,
+): string[] {
+  return parseBsbComment(comment).tags.flatMap((tag) => {
+    const block = onTagBlock(tag);
+
+    if (block === undefined) {
+      return [];
+    }
+
+    let type: string | undefined;
+
+    try {
+      type = onTagEntry(block, tag.args).type;
+    } catch (error) {
+      return [error instanceof Error ? error.message : String(error)];
+    }
+
+    if (config.instances[block]?.block !== block) {
+      return [
+        `@bsb on=${block} names a block that is not installed under its own name`,
+      ];
+    }
+
+    const named =
+      type ??
+      Object.entries(config.subjects).find(([, subject]) =>
+        sameTable(subject.table, target),
+      )?.[0];
+
+    if (named === undefined) {
+      return [
+        `@bsb on=${block} needs a record type: add a subject tag to the table, or type=<record type>`,
+      ];
+    }
+
+    const registered = config.subjects[named];
+
+    return registered === undefined || sameTable(registered.table, target)
+      ? []
+      : [
+          `@bsb on=${block} type=${named} names the record type of ${registered.table}`,
+        ];
+  });
+}
+
 /** `@bsb` table facts that cannot take effect (BS703). */
 function tableFactProblems(context: DoctorContext): FindingInput[] {
   return catalogOf(context).tables.flatMap((table) => {
@@ -167,7 +222,9 @@ function tableFactProblems(context: DoctorContext): FindingInput[] {
           ];
     });
 
-    return [...problems, ...columnProblems].map((problem) => ({
+    const onProblems = onTagProblems(context.config, target, comment);
+
+    return [...problems, ...columnProblems, ...onProblems].map((problem) => ({
       message: `${target}: ${problem}.`,
       target,
       object: tableObject(table),
@@ -190,7 +247,7 @@ export const TABLE_FACT_RULES: readonly Rule[] = [
     severity: "warning",
     title: "Table tag cannot take effect",
     description:
-      "A `@bsb data-lifecycle`, `grant` or `same-tenant` tag is malformed or incomplete: a non-boolean flag, a `data-lifecycle` tag with neither `user=` nor `tenant=`, a `grant` with an unknown role or privilege, or `same-tenant` on a column no foreign key holds. The tag is ignored until it is fixed.",
+      "A `@bsb data-lifecycle`, `grant`, `same-tenant` or `on=<block>` tag is malformed or incomplete: a non-boolean flag, a `data-lifecycle` tag with neither `user=` nor `tenant=`, a `grant` with an unknown role or privilege, `same-tenant` on a column no foreign key holds, or an `on=<block>` tag with a key the block does not take, a block that is not installed, no record type for the table, or a `type=` of another table. The tag is ignored until it is fixed.",
     check: tableFactProblems,
   },
 ];
