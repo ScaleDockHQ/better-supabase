@@ -6268,6 +6268,10 @@
     "message": "input must be an object"
   },
   {
+    "code": "TASK_LINE_INVOICED",
+    "message": "an invoiced material line can"
+  },
+  {
     "code": "TASK_LOCKED",
     "message": "the item is locked; its dates can"
   },

@@ -1,6 +1,6 @@
 -- better-supabase module: tasks
--- @bsb-block tasks@10 managed
--- @bsb-hash sha256:a715de8b2fb58006d92367857daa198c99ad6d2182b5168c6f740255b1e25970
+-- @bsb-block tasks@11 managed
+-- @bsb-hash sha256:0fd23bd9d03cdd632e9b8435e3125fcddc5472f2a187c152badbe6545c6eff37
 -- @bsb-names tasks task=work_item/work_items project=work_project/work_projects
 -- Issues and tasks on pipelines: identifiers, parents without cycles, several assignees, priority 0 to 4, estimates, start, end and due dates, locking, projects, iterations, batched edits and a progress tree.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -179,8 +179,15 @@ create table "better_supabase"."work_item_material_lines" (
   "tenant_id" uuid not null,
   "work_item_id" uuid not null references "better_supabase"."work_items" ("id") on delete cascade,
   "variant_id" uuid references "better_supabase"."product_variants" ("id") on delete set null,
+  "description" text constraint bsb_work_item_material_lines_description_check check (char_length("description") >= 1 and char_length("description") <= 500),
   "quantity" numeric(12, 3) not null constraint bsb_work_item_material_lines_quantity_check check ("quantity" >= 0),
   "unit" text constraint bsb_work_item_material_lines_unit_check check (char_length("unit") >= 1 and char_length("unit") <= 30),
+  "unit_amount" bigint constraint bsb_work_item_material_lines_unit_amount_check check ("unit_amount" >= 0),
+  "unit_cost" bigint constraint bsb_work_item_material_lines_unit_cost_check check ("unit_cost" >= 0),
+  "tax_rate_bps" integer constraint bsb_work_item_material_lines_tax_rate_bps_check check ("tax_rate_bps" >= 0 and "tax_rate_bps" <= 10000),
+  "billable" boolean not null default true,
+  "invoiced_at" timestamptz,
+  "invoice_ref" text constraint bsb_work_item_material_lines_invoice_ref_check check (char_length("invoice_ref") >= 1 and char_length("invoice_ref") <= 200),
   "rank" text collate "C" not null constraint bsb_work_item_material_lines_rank_check check ("rank" ~ '^[0-9A-Za-z]*[1-9A-Za-z]$'),
   "created_at" timestamptz not null default now()
 );
@@ -290,15 +297,18 @@ begin
   end if;
   if v_id is null then
     select max(y."rank") into v_last from "better_supabase"."work_item_material_lines" y where y."work_item_id" = v_row."id";
-    insert into "better_supabase"."work_item_material_lines" ("tenant_id", "work_item_id", "variant_id", "quantity", "unit", "rank")
-    values (v_row."tenant_id", v_row."id", nullif(upsert_work_item_material_line.attrs ->> 'variantId', '')::uuid, nullif(upsert_work_item_material_line.attrs ->> 'quantity', '')::numeric, nullif(btrim(upsert_work_item_material_line.attrs ->> 'unit'), ''), coalesce(nullif(upsert_work_item_material_line.attrs ->> 'rank', ''), case
+    insert into "better_supabase"."work_item_material_lines" ("tenant_id", "work_item_id", "variant_id", "quantity", "unit", "description", "unit_amount", "unit_cost", "tax_rate_bps", "billable", "rank")
+    values (v_row."tenant_id", v_row."id", nullif(upsert_work_item_material_line.attrs ->> 'variantId', '')::uuid, nullif(upsert_work_item_material_line.attrs ->> 'quantity', '')::numeric, nullif(btrim(upsert_work_item_material_line.attrs ->> 'unit'), ''), nullif(btrim(upsert_work_item_material_line.attrs ->> 'description'), ''), nullif(upsert_work_item_material_line.attrs ->> 'unitAmount', '')::bigint, nullif(upsert_work_item_material_line.attrs ->> 'unitCost', '')::bigint, nullif(upsert_work_item_material_line.attrs ->> 'taxRateBps', '')::integer, coalesce(nullif(upsert_work_item_material_line.attrs ->> 'billable', '')::boolean, true), coalesce(nullif(upsert_work_item_material_line.attrs ->> 'rank', ''), case
     when v_last is null then 'V'
     when length(substring(v_last from '^z*')) = length(v_last) then v_last || 'V'
     else left(v_last, length(substring(v_last from '^z*'))) || substr('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', (strpos('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', substr(v_last, length(substring(v_last from '^z*')) + 1, 1)) - 1 + 62) / 2 + 1, 1)
   end))
     returning * into v_line;
   else
-    update "better_supabase"."work_item_material_lines" y set "variant_id" = coalesce(nullif(upsert_work_item_material_line.attrs ->> 'variantId', '')::uuid, "variant_id"), "quantity" = coalesce(nullif(upsert_work_item_material_line.attrs ->> 'quantity', '')::numeric, "quantity"), "unit" = case when upsert_work_item_material_line.attrs ? 'unit' then nullif(btrim(upsert_work_item_material_line.attrs ->> 'unit'), '') else "unit" end, "rank" = coalesce(nullif(upsert_work_item_material_line.attrs ->> 'rank', ''), "rank")
+    if exists (select 1 from "better_supabase"."work_item_material_lines" y where y."id" = v_id and y."work_item_id" = v_row."id" and y."invoiced_at" is not null) then
+      raise exception 'an invoiced material line can''t change' using errcode = '22023', hint = 'TASK_LINE_INVOICED';
+    end if;
+    update "better_supabase"."work_item_material_lines" y set "variant_id" = coalesce(nullif(upsert_work_item_material_line.attrs ->> 'variantId', '')::uuid, "variant_id"), "quantity" = coalesce(nullif(upsert_work_item_material_line.attrs ->> 'quantity', '')::numeric, "quantity"), "unit" = case when upsert_work_item_material_line.attrs ? 'unit' then nullif(btrim(upsert_work_item_material_line.attrs ->> 'unit'), '') else "unit" end, "description" = case when upsert_work_item_material_line.attrs ? 'description' then nullif(btrim(upsert_work_item_material_line.attrs ->> 'description'), '') else "description" end, "unit_amount" = case when upsert_work_item_material_line.attrs ? 'unitAmount' then nullif(upsert_work_item_material_line.attrs ->> 'unitAmount', '')::bigint else "unit_amount" end, "unit_cost" = case when upsert_work_item_material_line.attrs ? 'unitCost' then nullif(upsert_work_item_material_line.attrs ->> 'unitCost', '')::bigint else "unit_cost" end, "tax_rate_bps" = case when upsert_work_item_material_line.attrs ? 'taxRateBps' then nullif(upsert_work_item_material_line.attrs ->> 'taxRateBps', '')::integer else "tax_rate_bps" end, "billable" = case when upsert_work_item_material_line.attrs ? 'billable' then coalesce(nullif(upsert_work_item_material_line.attrs ->> 'billable', '')::boolean, true) else "billable" end, "rank" = coalesce(nullif(upsert_work_item_material_line.attrs ->> 'rank', ''), "rank")
     where y."id" = v_id and y."work_item_id" = v_row."id"
     returning * into v_line;
     if v_line."id" is null then
@@ -320,13 +330,81 @@ stable
 security definer
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'taskId', y."work_item_id", 'variantId', y."variant_id", 'quantity', y."quantity", 'unit', y."unit", 'rank', y."rank") order by y."rank", y."id"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', y."id", 'taskId', y."work_item_id", 'variantId', y."variant_id", 'description', y."description", 'quantity', y."quantity", 'unit', y."unit", 'unitAmount', y."unit_amount", 'unitCost', y."unit_cost", 'taxRateBps', y."tax_rate_bps", 'billable', y."billable", 'invoicedAt', y."invoiced_at", 'invoiceRef', y."invoice_ref", 'rank', y."rank") order by y."rank", y."id"), '[]'::jsonb)
   from "better_supabase"."work_items" x
   join "better_supabase"."work_item_material_lines" y on y."work_item_id" = x."id"
   where x."id" = list_work_item_materials.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.read'), false))
 $$;
 revoke execute on function "better_supabase"."list_work_item_materials"(uuid) from public, anon;
 grant execute on function "better_supabase"."list_work_item_materials"(uuid) to authenticated, service_role;
+
+-- Marks billable, uninvoiced material lines of a work item as invoiced, with
+-- an optional reference such as the invoice line id. Every line must qualify,
+-- or none is marked. Needs tasks.write.
+create or replace function "better_supabase"."mark_work_item_materials_invoiced"(task uuid, line_ids uuid[], invoice_ref text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."work_items";
+  v_ids uuid[];
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if mark_work_item_materials_invoiced.line_ids is null or cardinality(mark_work_item_materials_invoiced.line_ids) = 0 then
+    raise exception 'pass at least one material line' using errcode = '22023', hint = 'TASK_LINE_INVALID';
+  end if;
+  select * into v_row from "better_supabase"."work_items" x
+  where x."id" = mark_work_item_materials_invoiced.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.write'), false) or better_supabase.record_shared((x."tenant_id")::text, 'work_item', (x."id")::text, 'write')) and x."archived_at" is null;
+  if v_row."id" is null then
+    raise exception 'work item not found' using errcode = 'P0002', hint = 'TASK_NOT_FOUND';
+  end if;
+  with marked as (
+    update "better_supabase"."work_item_material_lines" y set "invoiced_at" = now(), "invoice_ref" = nullif(btrim(mark_work_item_materials_invoiced.invoice_ref), '')
+    where y."work_item_id" = v_row."id"
+      and y."id" = any (mark_work_item_materials_invoiced.line_ids)
+      and y."invoiced_at" is null
+      and y."billable"
+    returning y."id"
+  )
+  select coalesce(array_agg(marked."id" order by marked."id"), '{}') into v_ids from marked;
+  if cardinality(v_ids) <> (select count(distinct u) from unnest(mark_work_item_materials_invoiced.line_ids) u) then
+    raise exception 'each line must be a billable, uninvoiced material line of this work item' using errcode = '22023', hint = 'TASK_LINE_INVALID';
+  end if;
+  return to_jsonb(v_ids);
+end;
+$$;
+revoke execute on function "better_supabase"."mark_work_item_materials_invoiced"(uuid, uuid[], text) from public, anon;
+grant execute on function "better_supabase"."mark_work_item_materials_invoiced"(uuid, uuid[], text) to authenticated, service_role;
+
+-- The priced material lines of one work item, in cents: amount (quantity times
+-- unit amount), tax, cost and the billable amount not yet invoiced. Lines
+-- without a unit amount count only in lines. Needs tasks.read. It runs as the
+-- caller, so the tables' read policies apply as well.
+create or replace function "better_supabase"."work_item_material_totals"(task uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select jsonb_build_object(
+    'lines', count(y."id"),
+    'amount', coalesce(sum(round(y."quantity" * y."unit_amount")), 0)::bigint,
+    'tax', coalesce(sum(round(round(y."quantity" * y."unit_amount") * coalesce(y."tax_rate_bps", 0) / 10000.0)), 0)::bigint,
+    'cost', coalesce(sum(round(y."quantity" * y."unit_cost")), 0)::bigint,
+    'unbilledAmount', coalesce(sum(round(y."quantity" * y."unit_amount")) filter (where y."billable" and y."invoiced_at" is null), 0)::bigint
+  )
+  from "better_supabase"."work_items" x
+  left join "better_supabase"."work_item_material_lines" y on y."work_item_id" = x."id"
+  where x."id" = work_item_material_totals.task and ((auth.role() = 'service_role') or coalesce(better_supabase.can('tenant', x."tenant_id", 'tasks.read'), false))
+  having count(x."id") > 0
+$$;
+revoke execute on function "better_supabase"."work_item_material_totals"(uuid) from public, anon;
+grant execute on function "better_supabase"."work_item_material_totals"(uuid) to authenticated, service_role;
 
 alter table "better_supabase"."work_items" add column "milestone_id" uuid;
 alter table "better_supabase"."work_items" add column "duplicate_of" uuid;
@@ -4018,6 +4096,25 @@ set search_path = ''
 as $$ select "better_supabase"."list_work_item_materials"($1) $$;
 revoke execute on function "api"."list_work_item_materials"(uuid) from public, anon;
 grant execute on function "api"."list_work_item_materials"(uuid) to authenticated, service_role;
+
+create or replace function "api"."mark_work_item_materials_invoiced"(task uuid, line_ids uuid[], invoice_ref text default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."mark_work_item_materials_invoiced"($1, $2, $3) $$;
+revoke execute on function "api"."mark_work_item_materials_invoiced"(uuid, uuid[], text) from public, anon;
+grant execute on function "api"."mark_work_item_materials_invoiced"(uuid, uuid[], text) to authenticated, service_role;
+
+create or replace function "api"."work_item_material_totals"(task uuid)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."work_item_material_totals"($1) $$;
+revoke execute on function "api"."work_item_material_totals"(uuid) from public, anon;
+grant execute on function "api"."work_item_material_totals"(uuid) to authenticated, service_role;
 
 create or replace function "api"."work_item_claim"(task uuid)
 returns jsonb
