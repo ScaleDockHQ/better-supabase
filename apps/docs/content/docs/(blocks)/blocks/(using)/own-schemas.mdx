@@ -227,7 +227,8 @@ may be your own enum or domain.
   - `better_supabase.calendar_attendees`: `id`, `tenant_id`, `event_id`, `user_id`, `response`; typed: `role`, `response`
   - `better_supabase.calendar_event_alarms`: `id`, `tenant_id`, `event_id`, `offset_minutes`; typed: `method`
   - `better_supabase.calendar_default_alarms`, once mapped: `id`, `tenant_id`, `calendar_id`, `all_day`, `offset_minutes`; typed: `method`
-  - `better_supabase.calendar_working_hours`: `id`, `tenant_id`, `user_id`, `weekday`, `starts_at`, `ends_at`, `tz`
+  - `better_supabase.calendar_working_hours`: `id`, `tenant_id`, `weekday`, `starts_at`, `ends_at`, `tz`
+  - `better_supabase.calendar_default_hours`, once mapped: `id`, `tenant_id`, `kind`, `weekday`, `cycle_week`, `starts_at`, `ends_at`, `paid`, `label`, `tz`
   - `better_supabase.calendar_grants`, once mapped: `id`, `tenant_id`, `calendar_id`, `user_id`, `role`; typed: `role`
   - `better_supabase.calendar_event_rules`, once mapped: `event_id`; typed: `freq`, `by_day`, `by_month_day`, `by_month`, `by_set_pos`
   - `better_supabase.calendar_event_dates`, once mapped: `id`, `event_id`, `kind`, `starts_at`; typed: `kind`

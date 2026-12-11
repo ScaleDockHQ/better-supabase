@@ -60,6 +60,7 @@ import {
   updateSet,
 } from "./calendar-rows.ts";
 import { calendarSeeds } from "./calendar-seeds.ts";
+import { defaultHoursTable } from "./calendar-working-hours.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import { shareLinkRow } from "./share-links.ts";
 
@@ -344,7 +345,7 @@ ${addCheck({
 })}${eventColumns}${eventOverlap(ctx)}
 ${lockTable(events, { read: true })}
 ${renderPolicy(makePolicy({ table: events, name: `${ctx.tableName("events").name}_read`, command: "select", roles: ["authenticated"], using: features.access ? eventAccessCall(ctx, e("id"), "read", me) : ctx.scope.check(e("tenant"), read) }), { target: events })}
-${attendeesTable()}${alarmsTable(ctx)}${defaultAlarmsTable(ctx)}${workingHoursTable(ctx)}${grantsTable(ctx)}${recurrenceTables(ctx)}`
+${attendeesTable()}${alarmsTable(ctx)}${defaultAlarmsTable(ctx)}${workingHoursTable(ctx)}${defaultHoursTable(ctx)}${grantsTable(ctx)}${recurrenceTables(ctx)}`
     : "";
 
   const attendeeFunctions = attendeesSql(ctx, writesEvent, seesEvent);
@@ -954,7 +955,14 @@ export const CALENDAR: BlockSqlDefinition = {
   description:
     "Calendars, events with RFC 5545 recurrence (RRULE, EXDATE and per-occurrence overrides) and attendees, working hours, out-of-office and focus-time blocks, and a free/busy query that counts approved leave. Series expand in TypeScript with the reminders block's expandRule and in SQL for free/busy; a share link serves an iCal feed.",
   requires: ["memberships", "permissions", "recurrence"],
-  integrates: ["share-links", "reminders", "outbox", "leave", "organizations"],
+  integrates: [
+    "share-links",
+    "reminders",
+    "outbox",
+    "leave",
+    "organizations",
+    "employees",
+  ],
   target: "schema",
   modes: ["managed", "custom"],
   version: 1,

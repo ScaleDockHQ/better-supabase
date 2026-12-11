@@ -465,7 +465,8 @@ export interface BlockNameRegistry {
       readonly "attendees": "id" | "tenant" | "event" | "email" | "name" | "user" | "role" | "response" | "subjectType" | "subjectId" | "organizer" | "optional";
       readonly "alarms": "id" | "tenant" | "event" | "user" | "method" | "offsetMinutes" | "related" | "at" | "repeat" | "repeatMinutes" | "description" | "summary" | "createdAt";
       readonly "defaultAlarms": "id" | "tenant" | "calendar" | "allDay" | "method" | "offsetMinutes" | "anchor" | "createdAt";
-      readonly "workingHours": "id" | "tenant" | "user" | "weekday" | "startsAt" | "endsAt" | "tz";
+      readonly "workingHours": "id" | "tenant" | "user" | "employee" | "weekday" | "cycleWeek" | "startsAt" | "endsAt" | "tz";
+      readonly "defaultHours": "id" | "tenant" | "kind" | "weekday" | "cycleWeek" | "startsAt" | "endsAt" | "paid" | "label" | "tz";
       readonly "grants": "id" | "tenant" | "calendar" | "user" | "role" | "createdAt";
       readonly "rules": "id" | "tenant" | "event" | "rrule" | "freq" | "interval" | "count" | "until" | "byDay" | "byMonthDay" | "byMonth" | "bySetPos";
       readonly "recurrenceDates": "id" | "tenant" | "event" | "kind" | "at";

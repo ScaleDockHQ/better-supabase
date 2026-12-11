@@ -5922,6 +5922,7 @@
                 "type": "boolean",
                 "default": false
               },
+              "workingHours": {},
               "noOverlap": {
                 "type": "boolean",
                 "default": false

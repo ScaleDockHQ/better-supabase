@@ -2400,7 +2400,8 @@ export const PRESET_CATALOG: PresetCatalog = {
         "reminders",
         "outbox",
         "leave",
-        "organizations"
+        "organizations",
+        "employees"
       ],
       "manifest": "calendar",
       "scopes": [
