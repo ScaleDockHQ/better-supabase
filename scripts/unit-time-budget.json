@@ -2653,7 +2653,10 @@
       "tests/eve-world/tests/encryption.test.ts > run data on the Supabase World > keeps the canary out of every workflow table when a key is set": 11988,
       "tests/eve-world/tests/lifecycle.test.ts > a parked hook survives a restart > answers an approval on a second server process": 10526,
       "tests/eve-world/tests/lifecycle.test.ts > session idle timeout > ends the session after the configured idle time": 8453,
+      "tests/validation-declarative/src/doctor.test.ts > doctor on the declarative fixture > has no ownership or coverage finding on the committed app": 10379,
       "tests/validation-large-app/src/sync-check.test.ts > doctor on the installed fixture > reports only findings about the fixture's own schema and config": 28087,
+      "tests/validation-large-app/src/sync-check.test.ts > the committed module files > are what upgrade writes for the config and the provider snapshot": 11709,
+      "tests/validation-lienlink/src/doctor.test.ts > doctor on the lienlink fixture > reports nothing above info on the committed app": 8449,
       "tests/validation-presets/src/presets.test.ts > installing a named preset > everything applies as one migration": 11251
     }
   }
