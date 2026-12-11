@@ -1844,6 +1844,7 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "TASK_ITERATION_INVALID": "An iteration needs a name and ends on or after it starts.",
   "TASK_ITERATION_NOT_FOUND": "Iteration not found.",
   "TASK_LINE_INVALID": "Input must be an object.",
+  "TASK_LINE_INVOICED": "An invoiced material line can't change.",
   "TASK_LOCKED": "The item is locked; its dates can't change.",
   "TASK_MILESTONE_NOT_FOUND": "Milestone not found.",
   "TASK_NEEDS_UNSUPPORTED": "Needs takes the relations block.",
