@@ -205,30 +205,30 @@
   },
   "config": {
     "ts6": {
-      "types": 6818,
-      "instantiations": 26349,
+      "types": 7405,
+      "instantiations": 29863,
       "checkTime": 0.11
     },
     "ts7": {
-      "types": 6187,
-      "instantiations": 23174,
+      "types": 6626,
+      "instantiations": 26292,
       "checkTime": 0.021
     },
     "ts71": {
-      "types": 6184,
-      "instantiations": 23108,
+      "types": 6623,
+      "instantiations": 26226,
       "checkTime": 0.016
     }
   },
   "readSets": {
     "ts6": {
-      "types": 125715,
-      "instantiations": 212201,
+      "types": 141770,
+      "instantiations": 238168,
       "checkTime": 1.89
     },
     "ts7": {
       "types": 194998,
-      "instantiations": 278115,
+      "instantiations": 310407,
       "checkTime": 0.188
     },
     "ts71": {
