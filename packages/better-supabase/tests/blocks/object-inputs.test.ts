@@ -183,6 +183,8 @@ const POSITIONAL = new Set<string>([
   "financing/record-binding.ts:get",
   "leases/record-binding.ts:get",
   "rentals/record-binding.ts:get",
+  "stored-value/record-binding.ts:get",
+  "subscriptions/record-binding.ts:get",
   "ledger/record-binding.ts:get",
   "mail-sync/providers.ts:get",
   "mail-sync/providers.ts:post",

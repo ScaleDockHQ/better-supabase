@@ -730,6 +730,8 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1355](1355-dispatch-bookings-follow-work-orders-and-post-once.md)                   | Dispatch bookings drive the work order's status and a done work order posts once, with a journal for billable time                                                                         |
 | [1356](1356-rank-route-stops-by-sla-time-left.md)                                    | Route stops can be ranked by the time left on their SLA through a wrapper around any route optimizer                                                                                       |
 | [1357](1357-blocks-follow-the-scaledock-standards-by-default.md)                     | Blocks follow the ScaleDock standards by default; data conventions are ratcheted over the rendered SQL, and the remaining deviations are listed                                            |
+| [1360](1360-subscriptions-bill-a-tenants-customers-through-invoices.md)              | Subscriptions bill a tenant's own customers through the invoices block, with idempotent periods, day proration and a pro forma that rolls back                                             |
+| [1361](1361-stored-value-lots-with-a-liability.md)                                   | Stored value is lots on a ledger with a deferred revenue liability, spent earliest expiry first, with exact paid shares and gift card codes kept as hashes                                 |
 
 ## Archive
 

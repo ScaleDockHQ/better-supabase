@@ -2400,8 +2400,10 @@
               "sla",
               "sso",
               "state-machine",
+              "stored-value",
               "streams",
               "subjects",
+              "subscriptions",
               "tags",
               "tasks",
               "tax",
@@ -2602,8 +2604,10 @@
                   "sla",
                   "sso",
                   "state-machine",
+                  "stored-value",
                   "streams",
                   "subjects",
+                  "subscriptions",
                   "tags",
                   "tasks",
                   "tax",
@@ -3129,11 +3133,17 @@
             "state-machine": {
               "$ref": "#/$defs/blocks/state-machine"
             },
+            "stored-value": {
+              "$ref": "#/$defs/blocks/stored-value"
+            },
             "streams": {
               "$ref": "#/$defs/blocks/streams"
             },
             "subjects": {
               "$ref": "#/$defs/blocks/subjects"
+            },
+            "subscriptions": {
+              "$ref": "#/$defs/blocks/subscriptions"
             },
             "tags": {
               "$ref": "#/$defs/blocks/tags"
@@ -9035,6 +9045,22 @@
           }
         }
       },
+      "stored-value": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "giftCardValidDays": {
+                "type": "number",
+                "default": 0
+              }
+            }
+          }
+        }
+      },
       "streams": {
         "$ref": "#/$defs/moduleConfig",
         "type": "object",
@@ -9069,6 +9095,26 @@
             "properties": {
               "recordTeam": {},
               "reads": {}
+            }
+          }
+        }
+      },
+      "subscriptions": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "maxCatchUp": {
+                "type": "number",
+                "default": 24
+              },
+              "issue": {
+                "type": "boolean",
+                "default": true
+              }
             }
           }
         }

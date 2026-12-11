@@ -29,6 +29,8 @@
     "leases",
     "rentals",
     "financing",
+    "subscriptions",
+    "stored-value",
     "expenses",
     "donations",
     "commerce",

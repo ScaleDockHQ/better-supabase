@@ -162,6 +162,8 @@ export const BLOCK_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
   leases: at("/property/leases"),
   rentals: { planned: "Rental desk: rates, a calendar, check-out and check-in under /property/rentals." },
   financing: { planned: "Finance desk: quote, agreement schedule and payoff under /finance/financing." },
+  subscriptions: { planned: "Subscription desk: plans, a customer's subscriptions, billing runs and failed charges under /sales/subscriptions." },
+  "stored-value": { planned: "Stored value desk: wallets, lots, gift cards and the liability under /sales/stored-value." },
   expenses: at("/finance/expenses"),
   donations: at("/shop/donations"),
   dispatch: declared("dispatch"),

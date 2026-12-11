@@ -177,8 +177,10 @@ import type { signingKeysBlock } from "../../src/blocks/signing-keys/manifest.ts
 import type { slaBlock } from "../../src/blocks/sla/manifest.ts";
 import type { ssoBlock } from "../../src/blocks/sso/manifest.ts";
 import type { stateMachineBlock } from "../../src/blocks/state-machine/manifest.ts";
+import type { storedValueBlock } from "../../src/blocks/stored-value/manifest.ts";
 import type { streamsBlock } from "../../src/blocks/streams/manifest.ts";
 import type { subjectsBlock } from "../../src/blocks/subjects/manifest.ts";
+import type { subscriptionsBlock } from "../../src/blocks/subscriptions/manifest.ts";
 import type { supportBlock } from "../../src/blocks/support/manifest.ts";
 import type { tagsBlock } from "../../src/blocks/tags/manifest.ts";
 import type { tasksBlock } from "../../src/blocks/tasks/manifest.ts";
@@ -276,6 +278,8 @@ export type AllBlocks = {
   readonly leases: typeof leasesBlock;
   readonly financing: typeof financingBlock;
   readonly rentals: typeof rentalsBlock;
+  readonly subscriptions: typeof subscriptionsBlock;
+  readonly "stored-value": typeof storedValueBlock;
   readonly expenses: typeof expensesBlock;
   readonly donations: typeof donationsBlock;
   readonly dispatch: typeof dispatchBlock;

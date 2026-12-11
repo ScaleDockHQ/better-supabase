@@ -178,8 +178,10 @@ import { signingKeysBlock } from "./signing-keys/manifest.ts";
 import { slaBlock } from "./sla/manifest.ts";
 import { ssoBlock } from "./sso/manifest.ts";
 import { stateMachineBlock } from "./state-machine/manifest.ts";
+import { storedValueBlock } from "./stored-value/manifest.ts";
 import { streamsBlock } from "./streams/manifest.ts";
 import { subjectsBlock } from "./subjects/manifest.ts";
+import { subscriptionsBlock } from "./subscriptions/manifest.ts";
 import { supportBlock } from "./support/manifest.ts";
 import { tagsBlock } from "./tags/manifest.ts";
 import { tasksBlock } from "./tasks/manifest.ts";
@@ -273,6 +275,8 @@ export const BLOCK_MANIFESTS: readonly AnyBlock[] = [
   leasesBlock,
   financingBlock,
   rentalsBlock,
+  subscriptionsBlock,
+  storedValueBlock,
   expensesBlock,
   donationsBlock,
   dispatchBlock,
