@@ -68,7 +68,7 @@ begin
     ${fail("LEAVE_FORBIDDEN", "not allowed to read the leave calendar")}
   end if;
   if leave_calendar.starts is null or leave_calendar.ends is null or leave_calendar.ends < leave_calendar.starts or leave_calendar.ends - leave_calendar.starts > ${String(LEAVE_CALENDAR_DAYS)} then
-    ${fail("LEAVE_CALENDAR_RANGE", `the leave calendar needs a range of at most ${String(LEAVE_CALENDAR_DAYS)} days`, "22023")}
+    ${fail("LEAVE_CALENDAR_RANGE", "the leave calendar needs a range of at most 400 days", "22023")}
   end if;
   select coalesce(jsonb_agg(z.item order by z.starts_on, z.id), '[]'::jsonb) into v_rows
   from (

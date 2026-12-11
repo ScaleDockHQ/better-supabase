@@ -3812,6 +3812,10 @@
     "message": "this request is more than the available balance"
   },
   {
+    "code": "LEAVE_CALENDAR_RANGE",
+    "message": "the leave calendar needs a range of at most 400 days"
+  },
+  {
     "code": "LEAVE_EFFECTIVE_UNSUPPORTED",
     "message": "this leave balances table has no effective date column"
   },
