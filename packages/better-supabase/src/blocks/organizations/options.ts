@@ -34,6 +34,8 @@ export type OrganizationsSqlOptions = {
    * the remove-members key (`permissions.removeMember`).
    */
   readonly soleOwnedPermission?: string;
+  readonly transferOwnershipRoles?: readonly string[];
+  readonly transferOwnershipWithin?: string;
 };
 
 export const organizationsSqlOptions: BlockOptionsSchema<OrganizationsSqlOptions> =
@@ -52,6 +54,8 @@ export const organizationsSqlOptions: BlockOptionsSchema<OrganizationsSqlOptions
     slugMinLength: option.number({ default: 2 }),
     slugPattern: option.string(),
     soleOwnedPermission: option.string(),
+    transferOwnershipRoles: option.strings({ default: [] }),
+    transferOwnershipWithin: option.string(),
   });
 
 /**

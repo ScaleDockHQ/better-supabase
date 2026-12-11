@@ -4703,6 +4703,10 @@
     "message": "The new owner is suspended"
   },
   {
+    "code": "ORGANIZATION_NEW_OWNER_ROLE",
+    "message": "The new owner must hold a role that may receive ownership"
+  },
+  {
     "code": "ORGANIZATION_NOT_MEMBER",
     "message": "Not a member"
   },
@@ -4720,6 +4724,10 @@
   {
     "code": "ORGANIZATION_REASON_REQUIRED",
     "message": "A reason is required"
+  },
+  {
+    "code": "ORGANIZATION_REAUTHENTICATION_REQUIRED",
+    "message": "Sign in again to transfer ownership"
   },
   {
     "code": "ORGANIZATION_ROLE_CEILING",

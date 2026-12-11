@@ -50,7 +50,11 @@ import {
   soleOwnedSql,
 } from "./organizations-sole-owned.ts";
 import { memberSuspension } from "./organizations-suspension.ts";
-import { transferOwnershipForSql } from "./organizations-transfer.ts";
+import {
+  suspendedOwnerSql,
+  transferGuardsSql,
+  transferOwnershipForSql,
+} from "./organizations-transfer.ts";
 import {
   accessModel,
   OPERATIONS,
@@ -75,6 +79,8 @@ const NAMES: BlockSqlNames = {
     "slugMinLength",
     "slugPattern",
     "soleOwnedPermission",
+    "transferOwnershipRoles",
+    "transferOwnershipWithin",
   ],
   tables: {
     organizations: {
@@ -107,6 +113,7 @@ const NAMES: BlockSqlNames = {
     "before_organization_update",
     "after_organization_update",
     "after_member_change",
+    "before_ownership_transfer",
   ],
 };
 
@@ -683,13 +690,7 @@ function members(ctx: BlockSqlContext, n: OrganizationNames): string {
   const former = sqlString(ctx.text("formerOwnerRole", "admin"));
   const disabledAt = membershipDisabledAt(ctx);
 
-  const suspendedOwner =
-    disabledAt === undefined
-      ? ""
-      : `
-  if exists (select 1 from ${n.m} m where m.${n.tenant} = organization and m.${n.user} = new_owner and m.${disabledAt} is not null) then
-    ${fail("ORGANIZATION_MEMBER_SUSPENDED", "The new owner is suspended")}
-  end if;`;
+  const suspendedOwner = suspendedOwnerSql(n, disabledAt);
 
   const many = manyRoles(ctx.of("memberships"));
   const mr = many ? membershipRolesTable(ctx.of("memberships")) : "";
@@ -901,7 +902,7 @@ begin
   end if;
   if better_supabase.user_disabled(new_owner) then
     ${fail("ORGANIZATION_FORBIDDEN", "The new owner is disabled")}
-  end if;${suspendedOwner}
+  end if;${suspendedOwner}${transferGuardsSql(ctx, n)}
 ${
   many
     ? transferRoles
