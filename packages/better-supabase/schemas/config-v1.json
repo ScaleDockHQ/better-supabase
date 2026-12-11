@@ -5460,6 +5460,10 @@
                 "type": "string",
                 "default": "ai.output_tokens"
               },
+              "costMeter": {
+                "type": "string",
+                "default": "ai.cost_micro_usd"
+              },
               "tenant": {
                 "type": "boolean",
                 "default": true

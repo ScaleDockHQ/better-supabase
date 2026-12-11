@@ -85,5 +85,10 @@ alter table ${table} add constraint bsb_ai_chat_participants_check check (
     );
   }
 
+  // set_ai_run_cost takes the run as a fourth argument.
+  statements.push(
+    `drop function if exists ${ctx.fn("set_ai_run_cost")}(text, bigint, jsonb);`,
+  );
+
   return statements.join("\n");
 }

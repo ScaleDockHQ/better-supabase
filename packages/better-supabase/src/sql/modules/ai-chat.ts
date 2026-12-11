@@ -329,6 +329,7 @@ const NAMES: BlockSqlNames = {
     "meterUsage",
     "inputMeter",
     "outputMeter",
+    "costMeter",
     "tenant",
     "messages",
     "teamMembership",
@@ -1008,7 +1009,7 @@ function contract(): readonly BlockSqlContractFunction[] {
       "boolean",
     ),
     fn("request_ai_chat_stop", ["uuid"]),
-    fn("set_ai_run_cost", ["text", "bigint", "jsonb"], "boolean"),
+    fn("set_ai_run_cost", ["text", "bigint", "jsonb", "uuid"], "boolean"),
     fn("record_ai_tool_approval", ["uuid", "jsonb"]),
     fn("decide_ai_tool_approval", ["text", "boolean", "text"]),
     fn("consume_ai_tool_approval", ["text", "jsonb"]),
@@ -1086,7 +1087,7 @@ export const AI_CHAT: BlockSqlDefinition = {
     {
       from: 7,
       description:
-        'options.approvals: "block" files each waiting tool call as an approval request (subject type options.approvalSubject, default ai_tool_approval, subject id the approval id, action the tool name) under the tenant\'s approval rules, and set_ai_tool_policy keeps an ask rule per tool there. ai_tool_approvals gains request_id, the request it was filed as, and consumed_at: consume_ai_tool_approval uses an approved call once, against the fingerprint of the tool input, in either mode.',
+        'options.approvals: "block" files each waiting tool call as an approval request (subject type options.approvalSubject, default ai_tool_approval, subject id the approval id, action the tool name) under the tenant\'s approval rules, and set_ai_tool_policy keeps an ask rule per tool there. ai_tool_approvals gains request_id, the request it was filed as, and consumed_at: consume_ai_tool_approval uses an approved call once, against the fingerprint of the tool input, in either mode. ai_run_events and ai_run_handoffs record what a run did and its agent handoffs, and ai_runs gains parent_run_id, actor_kind, actor_id and agent_id (update_ai_run). ai_chats gains subject_type and subject_id for the record a chat is about (list_ai_chats_for_subject), and ai_chat_participants gains contact_id with the kind contact. set_ai_run_cost takes the run as a fourth argument (the upgrade drops the three-argument function) and, like release_ai_chat_stream, meters the cost on options.costMeter (ai.cost_micro_usd) once per run when the usage block is installed.',
       sql: (ctx) => aiChatUpgradeFrom7(ctx),
     },
     {

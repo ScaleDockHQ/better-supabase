@@ -14551,6 +14551,9 @@ export const PRESET_CATALOG: PresetCatalog = {
           "name": "AiChatsSnapshot"
         },
         {
+          "name": "AiChatSubject"
+        },
+        {
           "name": "AiChatTreeActions"
         },
         {

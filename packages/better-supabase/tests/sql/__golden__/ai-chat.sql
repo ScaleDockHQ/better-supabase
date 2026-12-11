@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@8 managed
--- @bsb-hash sha256:1c280db31b95ae54119420b0b8b28d962941b58afa1d6bc9889d016f27777259
+-- @bsb-hash sha256:59c0e0cf5f55ef203bda6b90114dcbf51dd845fe604f87e9ae3839873e06ac4f
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2282,38 +2282,50 @@ $$;
 revoke execute on function "better_supabase"."request_ai_chat_stop"(uuid) from public, anon;
 grant execute on function "better_supabase"."request_ai_chat_stop"(uuid) to authenticated, service_role;
 
--- Records the cost the gateway reported later for a generation id, and copies
--- the typed usage columns from the usage keys it carries.
-create or replace function "better_supabase"."set_ai_run_cost"(generation_id text, cost_micro_usd bigint, usage jsonb default null)
+-- Records the cost the gateway reported later, on the run run or else on the
+-- runs of the generation id, and copies the typed usage columns from the usage
+-- keys it carries.
+create or replace function "better_supabase"."set_ai_run_cost"(generation_id text, cost_micro_usd bigint, usage jsonb default null, run uuid default null)
 returns boolean
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
-  v_count integer;
+  v_run "better_supabase"."ai_runs";
+  v_found boolean := false;
 begin
   if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
     raise exception 'Only the server saves replies' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
   end if;
-  update "better_supabase"."ai_runs" x set
-    "cost_micro_usd" = set_ai_run_cost.cost_micro_usd,
-    "input_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'inputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'inputTokens')::numeric), 0)::bigint end, x."input_tokens"),
-    "output_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'outputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'outputTokens')::numeric), 0)::bigint end, x."output_tokens"),
-    "cache_read_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheReadTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheReadTokens')::numeric), 0)::bigint end, x."cache_read_tokens"),
-    "cache_write_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheWriteTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheWriteTokens')::numeric), 0)::bigint end, x."cache_write_tokens"),
-    "reasoning_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'reasoningTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'reasoningTokens')::numeric), 0)::bigint end, x."reasoning_tokens"),
-    "provider" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'provider') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider' end, x."provider"),
-    "response_model" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'responseModel') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel' end, x."response_model"),
-    "finish_reason" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'finishReason') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason' end, x."finish_reason"),
-    "usage" = x."usage" || coalesce(set_ai_run_cost.usage, '{}'::jsonb)
-  where x."provider_generation_id" = set_ai_run_cost.generation_id;
-  get diagnostics v_count = row_count;
-  return v_count > 0;
+  if set_ai_run_cost.cost_micro_usd < 0 then
+    raise exception 'A cost is not negative' using errcode = '22023', hint = 'AI_RUN_INVALID';
+  end if;
+  for v_run in
+    update "better_supabase"."ai_runs" x set
+      "cost_micro_usd" = set_ai_run_cost.cost_micro_usd,
+      "input_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'inputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'inputTokens')::numeric), 0)::bigint end, x."input_tokens"),
+      "output_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'outputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'outputTokens')::numeric), 0)::bigint end, x."output_tokens"),
+      "cache_read_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheReadTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheReadTokens')::numeric), 0)::bigint end, x."cache_read_tokens"),
+      "cache_write_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheWriteTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheWriteTokens')::numeric), 0)::bigint end, x."cache_write_tokens"),
+      "reasoning_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'reasoningTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'reasoningTokens')::numeric), 0)::bigint end, x."reasoning_tokens"),
+      "provider" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'provider') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider' end, x."provider"),
+      "response_model" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'responseModel') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel' end, x."response_model"),
+      "finish_reason" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'finishReason') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason' end, x."finish_reason"),
+      "usage" = x."usage" || coalesce(set_ai_run_cost.usage, '{}'::jsonb)
+    where case
+      when set_ai_run_cost.run is not null then x."id" = set_ai_run_cost.run
+      else x."provider_generation_id" = set_ai_run_cost.generation_id
+    end
+    returning x.*
+  loop
+    v_found := true;
+  end loop;
+  return v_found;
 end;
 $$;
-revoke execute on function "better_supabase"."set_ai_run_cost"(text, bigint, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."set_ai_run_cost"(text, bigint, jsonb) to service_role;
+revoke execute on function "better_supabase"."set_ai_run_cost"(text, bigint, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."set_ai_run_cost"(text, bigint, jsonb, uuid) to service_role;
 
 -- Records a tool call that waits for approval (the service role only).
 -- approval holds approval_id, tool, tool_call_id and optionally input,
@@ -4015,7 +4027,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@8 managed
--- @bsb-hash sha256:edc7de4eccfea106cf592f3936e3f1a19ee2d61aa8075da6dca9ba915f3610c8
+-- @bsb-hash sha256:9dcd18b01498d1577339ec7345bfe73b2c20c5f87c99d82a689a293368063eca
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6276,15 +6288,20 @@ begin
     "ended_at" = coalesce(x."ended_at", now())
   where x."chat_id" = release_ai_chat_stream.chat and x."stream_id" = release_ai_chat_stream.stream
   returning x."id", x."usage", x."owner_id" into v_run, v_usage, v_owner;
-  if v_run is not null and jsonb_typeof(v_usage) = 'object' then
+  if v_run is not null then
     select x."tenant_id" into v_tenant from "better_supabase"."ai_chats" x where x."id" = release_ai_chat_stream.chat;
+    if v_tenant is not null and jsonb_typeof(v_usage) = 'object' then
+      if jsonb_typeof(v_usage -> 'inputTokens') = 'number' and (v_usage -> 'inputTokens')::numeric > 0 then
+        perform "better_supabase"."record_usage"(v_tenant, 'ai.input_tokens', (v_usage -> 'inputTokens')::numeric, 'ai_run:' || v_run || ':' || 'inputTokens', 'ai-chat', jsonb_build_object('chatId', release_ai_chat_stream.chat, 'runId', v_run), v_owner);
+      end if;
+      if jsonb_typeof(v_usage -> 'outputTokens') = 'number' and (v_usage -> 'outputTokens')::numeric > 0 then
+        perform "better_supabase"."record_usage"(v_tenant, 'ai.output_tokens', (v_usage -> 'outputTokens')::numeric, 'ai_run:' || v_run || ':' || 'outputTokens', 'ai-chat', jsonb_build_object('chatId', release_ai_chat_stream.chat, 'runId', v_run), v_owner);
+      end if;
+    end if;
     if v_tenant is not null then
-    if jsonb_typeof(v_usage -> 'inputTokens') = 'number' and (v_usage -> 'inputTokens')::numeric > 0 then
-      perform "better_supabase"."record_usage"(v_tenant, 'ai.input_tokens', (v_usage -> 'inputTokens')::numeric, 'ai_run:' || v_run || ':' || 'inputTokens', 'ai-chat', jsonb_build_object('chatId', release_ai_chat_stream.chat, 'runId', v_run), v_owner);
-    end if;
-    if jsonb_typeof(v_usage -> 'outputTokens') = 'number' and (v_usage -> 'outputTokens')::numeric > 0 then
-      perform "better_supabase"."record_usage"(v_tenant, 'ai.output_tokens', (v_usage -> 'outputTokens')::numeric, 'ai_run:' || v_run || ':' || 'outputTokens', 'ai-chat', jsonb_build_object('chatId', release_ai_chat_stream.chat, 'runId', v_run), v_owner);
-    end if;
+      if coalesce(release_ai_chat_stream.cost_micro_usd, 0) > 0 then
+        perform "better_supabase"."record_usage"(v_tenant, 'ai.cost_micro_usd', coalesce(release_ai_chat_stream.cost_micro_usd, 0), 'ai_run:' || v_run || ':' || 'cost', 'ai-chat', jsonb_build_object('chatId', release_ai_chat_stream.chat, 'runId', v_run), v_owner);
+      end if;
     end if;
   end if;
   update "better_supabase"."ai_chats" x set "active_stream_id" = null, "active_run_id" = null, "updated_at" = now()
@@ -6331,38 +6348,57 @@ $$;
 revoke execute on function "better_supabase"."request_ai_chat_stop"(uuid) from public, anon;
 grant execute on function "better_supabase"."request_ai_chat_stop"(uuid) to authenticated, service_role;
 
--- Records the cost the gateway reported later for a generation id, and copies
--- the typed usage columns from the usage keys it carries.
-create or replace function "better_supabase"."set_ai_run_cost"(generation_id text, cost_micro_usd bigint, usage jsonb default null)
+-- Records the cost the gateway reported later, on the run run or else on the
+-- runs of the generation id, and copies the typed usage columns from the usage
+-- keys it carries. With the usage block it meters the cost once per run.
+create or replace function "better_supabase"."set_ai_run_cost"(generation_id text, cost_micro_usd bigint, usage jsonb default null, run uuid default null)
 returns boolean
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
-  v_count integer;
+  v_run "better_supabase"."ai_runs";
+  v_found boolean := false;
+  v_tenant uuid;
 begin
   if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
     raise exception 'Only the server saves replies' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
   end if;
-  update "better_supabase"."ai_runs" x set
-    "cost_micro_usd" = set_ai_run_cost.cost_micro_usd,
-    "input_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'inputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'inputTokens')::numeric), 0)::bigint end, x."input_tokens"),
-    "output_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'outputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'outputTokens')::numeric), 0)::bigint end, x."output_tokens"),
-    "cache_read_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheReadTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheReadTokens')::numeric), 0)::bigint end, x."cache_read_tokens"),
-    "cache_write_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheWriteTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheWriteTokens')::numeric), 0)::bigint end, x."cache_write_tokens"),
-    "reasoning_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'reasoningTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'reasoningTokens')::numeric), 0)::bigint end, x."reasoning_tokens"),
-    "provider" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'provider') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider' end, x."provider"),
-    "response_model" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'responseModel') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel' end, x."response_model"),
-    "finish_reason" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'finishReason') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason' end, x."finish_reason"),
-    "usage" = x."usage" || coalesce(set_ai_run_cost.usage, '{}'::jsonb)
-  where x."provider_generation_id" = set_ai_run_cost.generation_id;
-  get diagnostics v_count = row_count;
-  return v_count > 0;
+  if set_ai_run_cost.cost_micro_usd < 0 then
+    raise exception 'A cost is not negative' using errcode = '22023', hint = 'AI_RUN_INVALID';
+  end if;
+  for v_run in
+    update "better_supabase"."ai_runs" x set
+      "cost_micro_usd" = set_ai_run_cost.cost_micro_usd,
+      "input_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'inputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'inputTokens')::numeric), 0)::bigint end, x."input_tokens"),
+      "output_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'outputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'outputTokens')::numeric), 0)::bigint end, x."output_tokens"),
+      "cache_read_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheReadTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheReadTokens')::numeric), 0)::bigint end, x."cache_read_tokens"),
+      "cache_write_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheWriteTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheWriteTokens')::numeric), 0)::bigint end, x."cache_write_tokens"),
+      "reasoning_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'reasoningTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'reasoningTokens')::numeric), 0)::bigint end, x."reasoning_tokens"),
+      "provider" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'provider') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider' end, x."provider"),
+      "response_model" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'responseModel') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel' end, x."response_model"),
+      "finish_reason" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'finishReason') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason' end, x."finish_reason"),
+      "usage" = x."usage" || coalesce(set_ai_run_cost.usage, '{}'::jsonb)
+    where case
+      when set_ai_run_cost.run is not null then x."id" = set_ai_run_cost.run
+      else x."provider_generation_id" = set_ai_run_cost.generation_id
+    end
+    returning x.*
+  loop
+    v_found := true;
+    v_tenant := coalesce(v_run."tenant_id", (select c."tenant_id" from "better_supabase"."ai_chats" c where c."id" = v_run."chat_id"));
+    if v_tenant is not null then
+      if coalesce(set_ai_run_cost.cost_micro_usd, 0) > 0 then
+        perform "better_supabase"."record_usage"(v_tenant, 'ai.cost_micro_usd', coalesce(set_ai_run_cost.cost_micro_usd, 0), 'ai_run:' || v_run."id" || ':' || 'cost', 'ai-chat', jsonb_build_object('chatId', v_run."chat_id", 'runId', v_run."id"), v_run."owner_id");
+      end if;
+    end if;
+  end loop;
+  return v_found;
 end;
 $$;
-revoke execute on function "better_supabase"."set_ai_run_cost"(text, bigint, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."set_ai_run_cost"(text, bigint, jsonb) to service_role;
+revoke execute on function "better_supabase"."set_ai_run_cost"(text, bigint, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."set_ai_run_cost"(text, bigint, jsonb, uuid) to service_role;
 
 -- Records a tool call that waits for approval (the service role only).
 -- approval holds approval_id, tool, tool_call_id and optionally input,
@@ -7979,7 +8015,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@8 managed
--- @bsb-hash sha256:5f1319cdb4507fb7b084fcd150aa176fcdebd374a329a75da7375a973bf96422
+-- @bsb-hash sha256:2adcbd68f8027c19ba5f6eb76ff29d105d1005548466c7a92a6f76bf2640c303
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10265,38 +10301,50 @@ $$;
 revoke execute on function "app_private"."request_ai_chat_stop"(uuid) from public, anon;
 grant execute on function "app_private"."request_ai_chat_stop"(uuid) to authenticated, service_role;
 
--- Records the cost the gateway reported later for a generation id, and copies
--- the typed usage columns from the usage keys it carries.
-create or replace function "app_private"."set_ai_run_cost"(generation_id text, cost_micro_usd bigint, usage jsonb default null)
+-- Records the cost the gateway reported later, on the run run or else on the
+-- runs of the generation id, and copies the typed usage columns from the usage
+-- keys it carries.
+create or replace function "app_private"."set_ai_run_cost"(generation_id text, cost_micro_usd bigint, usage jsonb default null, run uuid default null)
 returns boolean
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
-  v_count integer;
+  v_run "app_private"."ai_runs";
+  v_found boolean := false;
 begin
   if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
     raise exception 'Only the server saves replies' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
   end if;
-  update "app_private"."ai_runs" x set
-    "cost_micro_usd" = set_ai_run_cost.cost_micro_usd,
-    "input_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'inputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'inputTokens')::numeric), 0)::bigint end, x."input_tokens"),
-    "output_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'outputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'outputTokens')::numeric), 0)::bigint end, x."output_tokens"),
-    "cache_read_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheReadTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheReadTokens')::numeric), 0)::bigint end, x."cache_read_tokens"),
-    "cache_write_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheWriteTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheWriteTokens')::numeric), 0)::bigint end, x."cache_write_tokens"),
-    "reasoning_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'reasoningTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'reasoningTokens')::numeric), 0)::bigint end, x."reasoning_tokens"),
-    "provider" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'provider') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider' end, x."provider"),
-    "response_model" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'responseModel') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel' end, x."response_model"),
-    "finish_reason" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'finishReason') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason' end, x."finish_reason"),
-    "usage" = x."usage" || coalesce(set_ai_run_cost.usage, '{}'::jsonb)
-  where x."provider_generation_id" = set_ai_run_cost.generation_id;
-  get diagnostics v_count = row_count;
-  return v_count > 0;
+  if set_ai_run_cost.cost_micro_usd < 0 then
+    raise exception 'A cost is not negative' using errcode = '22023', hint = 'AI_RUN_INVALID';
+  end if;
+  for v_run in
+    update "app_private"."ai_runs" x set
+      "cost_micro_usd" = set_ai_run_cost.cost_micro_usd,
+      "input_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'inputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'inputTokens')::numeric), 0)::bigint end, x."input_tokens"),
+      "output_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'outputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'outputTokens')::numeric), 0)::bigint end, x."output_tokens"),
+      "cache_read_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheReadTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheReadTokens')::numeric), 0)::bigint end, x."cache_read_tokens"),
+      "cache_write_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheWriteTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheWriteTokens')::numeric), 0)::bigint end, x."cache_write_tokens"),
+      "reasoning_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'reasoningTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'reasoningTokens')::numeric), 0)::bigint end, x."reasoning_tokens"),
+      "provider" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'provider') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider' end, x."provider"),
+      "response_model" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'responseModel') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel' end, x."response_model"),
+      "finish_reason" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'finishReason') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason' end, x."finish_reason"),
+      "usage" = x."usage" || coalesce(set_ai_run_cost.usage, '{}'::jsonb)
+    where case
+      when set_ai_run_cost.run is not null then x."id" = set_ai_run_cost.run
+      else x."provider_generation_id" = set_ai_run_cost.generation_id
+    end
+    returning x.*
+  loop
+    v_found := true;
+  end loop;
+  return v_found;
 end;
 $$;
-revoke execute on function "app_private"."set_ai_run_cost"(text, bigint, jsonb) from public, anon, authenticated;
-grant execute on function "app_private"."set_ai_run_cost"(text, bigint, jsonb) to service_role;
+revoke execute on function "app_private"."set_ai_run_cost"(text, bigint, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "app_private"."set_ai_run_cost"(text, bigint, jsonb, uuid) to service_role;
 
 -- Records a tool call that waits for approval (the service role only).
 -- approval holds approval_id, tool, tool_call_id and optionally input,
@@ -11998,7 +12046,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@8 managed
--- @bsb-hash sha256:c6d72287ed689c5606f635adfef634425d1c3a17bdd74616d05e316d378ea267
+-- @bsb-hash sha256:b16d6538629b03ac67f49e10ba250d8bfcf7c466fc7bdf389b97eb773bcea46f
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14279,38 +14327,50 @@ $$;
 revoke execute on function "better_supabase"."request_ai_chat_stop"(uuid) from public, anon;
 grant execute on function "better_supabase"."request_ai_chat_stop"(uuid) to authenticated, service_role;
 
--- Records the cost the gateway reported later for a generation id, and copies
--- the typed usage columns from the usage keys it carries.
-create or replace function "better_supabase"."set_ai_run_cost"(generation_id text, cost_micro_usd bigint, usage jsonb default null)
+-- Records the cost the gateway reported later, on the run run or else on the
+-- runs of the generation id, and copies the typed usage columns from the usage
+-- keys it carries.
+create or replace function "better_supabase"."set_ai_run_cost"(generation_id text, cost_micro_usd bigint, usage jsonb default null, run uuid default null)
 returns boolean
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
-  v_count integer;
+  v_run "better_supabase"."ai_runs";
+  v_found boolean := false;
 begin
   if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
     raise exception 'Only the server saves replies' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
   end if;
-  update "better_supabase"."ai_runs" x set
-    "cost_micro_usd" = set_ai_run_cost.cost_micro_usd,
-    "input_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'inputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'inputTokens')::numeric), 0)::bigint end, x."input_tokens"),
-    "output_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'outputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'outputTokens')::numeric), 0)::bigint end, x."output_tokens"),
-    "cache_read_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheReadTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheReadTokens')::numeric), 0)::bigint end, x."cache_read_tokens"),
-    "cache_write_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheWriteTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheWriteTokens')::numeric), 0)::bigint end, x."cache_write_tokens"),
-    "reasoning_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'reasoningTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'reasoningTokens')::numeric), 0)::bigint end, x."reasoning_tokens"),
-    "provider" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'provider') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider' end, x."provider"),
-    "response_model" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'responseModel') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel' end, x."response_model"),
-    "finish_reason" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'finishReason') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason' end, x."finish_reason"),
-    "usage" = x."usage" || coalesce(set_ai_run_cost.usage, '{}'::jsonb)
-  where x."provider_generation_id" = set_ai_run_cost.generation_id;
-  get diagnostics v_count = row_count;
-  return v_count > 0;
+  if set_ai_run_cost.cost_micro_usd < 0 then
+    raise exception 'A cost is not negative' using errcode = '22023', hint = 'AI_RUN_INVALID';
+  end if;
+  for v_run in
+    update "better_supabase"."ai_runs" x set
+      "cost_micro_usd" = set_ai_run_cost.cost_micro_usd,
+      "input_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'inputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'inputTokens')::numeric), 0)::bigint end, x."input_tokens"),
+      "output_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'outputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'outputTokens')::numeric), 0)::bigint end, x."output_tokens"),
+      "cache_read_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheReadTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheReadTokens')::numeric), 0)::bigint end, x."cache_read_tokens"),
+      "cache_write_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheWriteTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheWriteTokens')::numeric), 0)::bigint end, x."cache_write_tokens"),
+      "reasoning_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'reasoningTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'reasoningTokens')::numeric), 0)::bigint end, x."reasoning_tokens"),
+      "provider" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'provider') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider' end, x."provider"),
+      "response_model" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'responseModel') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel' end, x."response_model"),
+      "finish_reason" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'finishReason') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason' end, x."finish_reason"),
+      "usage" = x."usage" || coalesce(set_ai_run_cost.usage, '{}'::jsonb)
+    where case
+      when set_ai_run_cost.run is not null then x."id" = set_ai_run_cost.run
+      else x."provider_generation_id" = set_ai_run_cost.generation_id
+    end
+    returning x.*
+  loop
+    v_found := true;
+  end loop;
+  return v_found;
 end;
 $$;
-revoke execute on function "better_supabase"."set_ai_run_cost"(text, bigint, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."set_ai_run_cost"(text, bigint, jsonb) to service_role;
+revoke execute on function "better_supabase"."set_ai_run_cost"(text, bigint, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."set_ai_run_cost"(text, bigint, jsonb, uuid) to service_role;
 
 -- Records a tool call that waits for approval (the service role only).
 -- approval holds approval_id, tool, tool_call_id and optionally input,
@@ -16291,14 +16351,14 @@ as $$ select "better_supabase"."request_ai_chat_stop"($1) $$;
 revoke execute on function "api"."request_ai_chat_stop"(uuid) from public, anon;
 grant execute on function "api"."request_ai_chat_stop"(uuid) to authenticated, service_role;
 
-create or replace function "api"."set_ai_run_cost"(generation_id text, cost_micro_usd bigint, usage jsonb default null)
+create or replace function "api"."set_ai_run_cost"(generation_id text, cost_micro_usd bigint, usage jsonb default null, run uuid default null)
 returns boolean
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."set_ai_run_cost"($1, $2, $3) $$;
-revoke execute on function "api"."set_ai_run_cost"(text, bigint, jsonb) from public, anon, authenticated;
-grant execute on function "api"."set_ai_run_cost"(text, bigint, jsonb) to service_role;
+as $$ select "better_supabase"."set_ai_run_cost"($1, $2, $3, $4) $$;
+revoke execute on function "api"."set_ai_run_cost"(text, bigint, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "api"."set_ai_run_cost"(text, bigint, jsonb, uuid) to service_role;
 
 create or replace function "api"."record_ai_tool_approval"(chat uuid, approval jsonb)
 returns jsonb
@@ -16712,7 +16772,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@8 managed
--- @bsb-hash sha256:1ab526ca0e7bee682508277d98f764fec641ebc2e7c70be7a603aae4c3912132
+-- @bsb-hash sha256:500189f452bcfbfeb7d7e4b79f7fbf9a32903bc60ef5ca934599851dd3f9b418
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -18943,38 +19003,50 @@ $$;
 revoke execute on function "better_supabase"."request_ai_chat_stop"(uuid) from public, anon;
 grant execute on function "better_supabase"."request_ai_chat_stop"(uuid) to authenticated, service_role;
 
--- Records the cost the gateway reported later for a generation id, and copies
--- the typed usage columns from the usage keys it carries.
-create or replace function "better_supabase"."set_ai_run_cost"(generation_id text, cost_micro_usd bigint, usage jsonb default null)
+-- Records the cost the gateway reported later, on the run run or else on the
+-- runs of the generation id, and copies the typed usage columns from the usage
+-- keys it carries.
+create or replace function "better_supabase"."set_ai_run_cost"(generation_id text, cost_micro_usd bigint, usage jsonb default null, run uuid default null)
 returns boolean
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
-  v_count integer;
+  v_run "better_supabase"."ai_runs";
+  v_found boolean := false;
 begin
   if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
     raise exception 'Only the server saves replies' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
   end if;
-  update "better_supabase"."ai_runs" x set
-    "cost_micro_usd" = set_ai_run_cost.cost_micro_usd,
-    "input_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'inputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'inputTokens')::numeric), 0)::bigint end, x."input_tokens"),
-    "output_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'outputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'outputTokens')::numeric), 0)::bigint end, x."output_tokens"),
-    "cache_read_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheReadTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheReadTokens')::numeric), 0)::bigint end, x."cache_read_tokens"),
-    "cache_write_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheWriteTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheWriteTokens')::numeric), 0)::bigint end, x."cache_write_tokens"),
-    "reasoning_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'reasoningTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'reasoningTokens')::numeric), 0)::bigint end, x."reasoning_tokens"),
-    "provider" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'provider') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider' end, x."provider"),
-    "response_model" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'responseModel') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel' end, x."response_model"),
-    "finish_reason" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'finishReason') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason' end, x."finish_reason"),
-    "usage" = x."usage" || coalesce(set_ai_run_cost.usage, '{}'::jsonb)
-  where x."provider_generation_id" = set_ai_run_cost.generation_id;
-  get diagnostics v_count = row_count;
-  return v_count > 0;
+  if set_ai_run_cost.cost_micro_usd < 0 then
+    raise exception 'A cost is not negative' using errcode = '22023', hint = 'AI_RUN_INVALID';
+  end if;
+  for v_run in
+    update "better_supabase"."ai_runs" x set
+      "cost_micro_usd" = set_ai_run_cost.cost_micro_usd,
+      "input_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'inputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'inputTokens')::numeric), 0)::bigint end, x."input_tokens"),
+      "output_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'outputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'outputTokens')::numeric), 0)::bigint end, x."output_tokens"),
+      "cache_read_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheReadTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheReadTokens')::numeric), 0)::bigint end, x."cache_read_tokens"),
+      "cache_write_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheWriteTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheWriteTokens')::numeric), 0)::bigint end, x."cache_write_tokens"),
+      "reasoning_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'reasoningTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'reasoningTokens')::numeric), 0)::bigint end, x."reasoning_tokens"),
+      "provider" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'provider') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider' end, x."provider"),
+      "response_model" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'responseModel') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel' end, x."response_model"),
+      "finish_reason" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'finishReason') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason' end, x."finish_reason"),
+      "usage" = x."usage" || coalesce(set_ai_run_cost.usage, '{}'::jsonb)
+    where case
+      when set_ai_run_cost.run is not null then x."id" = set_ai_run_cost.run
+      else x."provider_generation_id" = set_ai_run_cost.generation_id
+    end
+    returning x.*
+  loop
+    v_found := true;
+  end loop;
+  return v_found;
 end;
 $$;
-revoke execute on function "better_supabase"."set_ai_run_cost"(text, bigint, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."set_ai_run_cost"(text, bigint, jsonb) to service_role;
+revoke execute on function "better_supabase"."set_ai_run_cost"(text, bigint, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."set_ai_run_cost"(text, bigint, jsonb, uuid) to service_role;
 
 -- Records a tool call that waits for approval (the service role only).
 -- approval holds approval_id, tool, tool_call_id and optionally input,
@@ -20674,7 +20746,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_047_ai_chat.sql
 -- better-supabase module: ai-chat
 -- @bsb-block ai-chat@8 managed
--- @bsb-hash sha256:7065667125a0c9e13bd0a6557e27ab3ae61e559801042c840449fee944745056
+-- @bsb-hash sha256:0c3c1ec3c164faa6397bf1b4d99bf91f50b470c5d431808558c52f671c52121e
 -- Chats, projects, participants and a message tree (or one linear list) in the canonical AI message format or the SDK's own parts, with runs (and the id of a durable engine's run), run steps for progress, a compare-and-set stream claim, harness sessions, tool approvals and policies, pending inputs, cited sources, feedback, hashed share links, a model catalog per plan, moderation events and private Realtime topics per chat and per user.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -22955,38 +23027,50 @@ $$;
 revoke execute on function "better_supabase"."request_ai_chat_stop"(uuid) from public, anon;
 grant execute on function "better_supabase"."request_ai_chat_stop"(uuid) to authenticated, service_role;
 
--- Records the cost the gateway reported later for a generation id, and copies
--- the typed usage columns from the usage keys it carries.
-create or replace function "better_supabase"."set_ai_run_cost"(generation_id text, cost_micro_usd bigint, usage jsonb default null)
+-- Records the cost the gateway reported later, on the run run or else on the
+-- runs of the generation id, and copies the typed usage columns from the usage
+-- keys it carries.
+create or replace function "better_supabase"."set_ai_run_cost"(generation_id text, cost_micro_usd bigint, usage jsonb default null, run uuid default null)
 returns boolean
 language plpgsql
 security definer
 set search_path = ''
 as $$
 declare
-  v_count integer;
+  v_run "better_supabase"."ai_runs";
+  v_found boolean := false;
 begin
   if not coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') then
     raise exception 'Only the server saves replies' using errcode = '42501', hint = 'AI_CHAT_FORBIDDEN';
   end if;
-  update "better_supabase"."ai_runs" x set
-    "cost_micro_usd" = set_ai_run_cost.cost_micro_usd,
-    "input_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'inputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'inputTokens')::numeric), 0)::bigint end, x."input_tokens"),
-    "output_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'outputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'outputTokens')::numeric), 0)::bigint end, x."output_tokens"),
-    "cache_read_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheReadTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheReadTokens')::numeric), 0)::bigint end, x."cache_read_tokens"),
-    "cache_write_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheWriteTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheWriteTokens')::numeric), 0)::bigint end, x."cache_write_tokens"),
-    "reasoning_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'reasoningTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'reasoningTokens')::numeric), 0)::bigint end, x."reasoning_tokens"),
-    "provider" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'provider') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider' end, x."provider"),
-    "response_model" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'responseModel') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel' end, x."response_model"),
-    "finish_reason" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'finishReason') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason' end, x."finish_reason"),
-    "usage" = x."usage" || coalesce(set_ai_run_cost.usage, '{}'::jsonb)
-  where x."provider_generation_id" = set_ai_run_cost.generation_id;
-  get diagnostics v_count = row_count;
-  return v_count > 0;
+  if set_ai_run_cost.cost_micro_usd < 0 then
+    raise exception 'A cost is not negative' using errcode = '22023', hint = 'AI_RUN_INVALID';
+  end if;
+  for v_run in
+    update "better_supabase"."ai_runs" x set
+      "cost_micro_usd" = set_ai_run_cost.cost_micro_usd,
+      "input_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'inputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'inputTokens')::numeric), 0)::bigint end, x."input_tokens"),
+      "output_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'outputTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'outputTokens')::numeric), 0)::bigint end, x."output_tokens"),
+      "cache_read_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheReadTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheReadTokens')::numeric), 0)::bigint end, x."cache_read_tokens"),
+      "cache_write_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'cacheWriteTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'cacheWriteTokens')::numeric), 0)::bigint end, x."cache_write_tokens"),
+      "reasoning_tokens" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'reasoningTokens') = 'number' then greatest(round((coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'reasoningTokens')::numeric), 0)::bigint end, x."reasoning_tokens"),
+      "provider" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'provider') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'provider' end, x."provider"),
+      "response_model" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'responseModel') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'responseModel' end, x."response_model"),
+      "finish_reason" = coalesce(case when jsonb_typeof(coalesce(set_ai_run_cost.usage, '{}'::jsonb) -> 'finishReason') = 'string' and length(coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason') between 1 and 200 then coalesce(set_ai_run_cost.usage, '{}'::jsonb) ->> 'finishReason' end, x."finish_reason"),
+      "usage" = x."usage" || coalesce(set_ai_run_cost.usage, '{}'::jsonb)
+    where case
+      when set_ai_run_cost.run is not null then x."id" = set_ai_run_cost.run
+      else x."provider_generation_id" = set_ai_run_cost.generation_id
+    end
+    returning x.*
+  loop
+    v_found := true;
+  end loop;
+  return v_found;
 end;
 $$;
-revoke execute on function "better_supabase"."set_ai_run_cost"(text, bigint, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."set_ai_run_cost"(text, bigint, jsonb) to service_role;
+revoke execute on function "better_supabase"."set_ai_run_cost"(text, bigint, jsonb, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."set_ai_run_cost"(text, bigint, jsonb, uuid) to service_role;
 
 -- Records a tool call that waits for approval (the service role only).
 -- approval holds approval_id, tool, tool_call_id and optionally input,

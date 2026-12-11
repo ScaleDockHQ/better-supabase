@@ -174,7 +174,7 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "AI_PROVIDER_KEY_UNRESOLVED": "Ai provider key unresolved.",
   "AI_RUN_EVENT_INVALID": "An event needs a lowercase kind and an object payload.",
   "AI_RUN_HANDOFF_INVALID": "A handoff needs a to_agent_id other than the agent handing over, and an object metadata.",
-  "AI_RUN_INVALID": "Fields must be an object.",
+  "AI_RUN_INVALID": "A cost is not negative.",
   "AI_RUN_NOT_FOUND": "Ai run not found.",
   "AI_RUN_STEP_INVALID": "A step needs a key, a status of running, done, error or skipped and an object detail.",
   "AI_SANDBOX_FORBIDDEN": "Ai sandbox forbidden.",

@@ -23,6 +23,8 @@ export type AiChatSqlOptions = {
   readonly meterUsage?: boolean;
   readonly inputMeter?: string;
   readonly outputMeter?: string;
+  /** The usage meter of a run's cost in micro-dollars. */
+  readonly costMeter?: string;
   /** `false` makes the tenant optional: chats and projects outside a tenant. */
   readonly tenant?: boolean;
   readonly messages?: AiChatMessageStorage;
@@ -57,6 +59,7 @@ export const aiChatSqlOptions: BlockOptionsSchema<AiChatSqlOptions> =
     meterUsage: option.boolean({ default: true }),
     inputMeter: option.string({ default: "ai.input_tokens" }),
     outputMeter: option.string({ default: "ai.output_tokens" }),
+    costMeter: option.string({ default: "ai.cost_micro_usd" }),
     tenant: option.boolean({ default: true }),
     messages: option.unknown<AiChatMessageStorage>({ client: true }),
     teamMembership: option.string(),

@@ -90,21 +90,21 @@ const rows = useAiChat({ limit: 50 });
 `better-supabase/postgres`, pass `sqlTransport(postgres.asUser(claims))` and
 `sqlTransport(postgres.admin)`.
 
-| Group          | Methods                                                                                                    |
-| -------------- | ---------------------------------------------------------------------------------------------------------- |
-| `chats`        | `create`, `get`, `list`, `update`, `remove`, `shareSummaries`, `purge` (expired temporary chats)           |
-| `projects`     | `create`, `update`, `list`, `remove`                                                                       |
-| `participants` | `add`, `remove`, `addParty`, `removeParty`, `list`                                                         |
-| `links`        | `create`, `rotate`, `revoke`, `get`                                                                        |
-| `messages`     | `appendUser`, `saveAssistant`, `path`, `siblings`, `switchBranch`                                          |
-| `runs`         | `claim`, `release`, `stop`, `setCost`, `get`, `list`, `usageByUser`, `attach`, `steps`, `pendingApprovals` |
-| `sandboxes`    | `register`, `touch`, `forChat`, `list`, `idle`, `finishStop`, `stopIdle`, `idleStopJob`                    |
-| `approvals`    | `request`, `decide`, `list`, `setPolicy`, `policies`                                                       |
-| `inputs`       | `open`, `answer`                                                                                           |
-| `feedback`     | `rate`                                                                                                     |
-| `shares`       | `create`, `revoke`, `list`, `get` (by token, for anyone who has it)                                        |
-| `models`       | `allowed` (what the tenant's plans allow), `upsert`                                                        |
-| `moderation`   | `record`, `list`                                                                                           |
+| Group          | Methods                                                                                                                                    |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `chats`        | `create`, `get`, `list`, `update`, `remove`, `shareSummaries`, `purge` (expired temporary chats)                                           |
+| `projects`     | `create`, `update`, `list`, `remove`                                                                                                       |
+| `participants` | `add`, `remove`, `addParty`, `removeParty`, `list`                                                                                         |
+| `links`        | `create`, `rotate`, `revoke`, `get`                                                                                                        |
+| `messages`     | `appendUser`, `saveAssistant`, `path`, `siblings`, `switchBranch`                                                                          |
+| `runs`         | `claim`, `release`, `stop`, `setCost`, `get`, `list`, `update`, `events`, `handoffs`, `usageByUser`, `attach`, `steps`, `pendingApprovals` |
+| `sandboxes`    | `register`, `touch`, `forChat`, `list`, `idle`, `finishStop`, `stopIdle`, `idleStopJob`                                                    |
+| `approvals`    | `request`, `decide`, `list`, `setPolicy`, `policies`                                                                                       |
+| `inputs`       | `open`, `answer`                                                                                                                           |
+| `feedback`     | `rate`                                                                                                                                     |
+| `shares`       | `create`, `revoke`, `list`, `get` (by token, for anyone who has it)                                                                        |
+| `models`       | `allowed` (what the tenant's plans allow), `upsert`                                                                                        |
+| `moderation`   | `record`, `list`                                                                                                                           |
 
 Every method returns a `Result`. Database errors are `DbError` values, never
 exceptions.
@@ -320,6 +320,24 @@ run, keyed by the run so a retried release counts nothing twice. With a
 already meters tokens itself (`meterTelemetry` or `usageEntries` from
 `better-supabase/ai-sdk`), set `meterUsage: false` so they are not counted
 twice.
+
+### Run cost
+
+The gateway often reports a generation's cost after the answer ends.
+`runs.setCost` writes it on the run (`runId`) or, without one, on the runs
+of the gateway's generation id (`generationId`), and copies the token
+columns from the usage it carries. With the usage block installed, it
+meters the cost in micro-dollars on `ai.cost_micro_usd` (the `costMeter`
+option), as `runs.release` does with a cost it is given. Both use one key
+per run, so the first recorded cost is the one metered: a later correction
+updates the run, not the meter. A negative cost fails with
+`AI_RUN_INVALID`, and only the service role writes a cost.
+
+```ts
+await db.aiChat.runs
+  .setCost({ runId, costMicroUsd: 1840, usage: { inputTokens: 1200 } })
+  .orThrow();
+```
 
 A run is `queued`, `running`, `cancel_requested`, `completed`, `failed` or
 `cancelled`. AI tasks and workflow runs use the same names, and

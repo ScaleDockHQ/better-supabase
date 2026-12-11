@@ -388,12 +388,20 @@ export interface AiChat<
     ): AsyncResult<
       { readonly streamId: string; readonly runId: string } | undefined
     >;
-    /** Writes the gateway's cost for a generation, once it is known. */
-    setCost(input: {
-      generationId: string;
-      costMicroUsd: number;
-      usage?: Readonly<Record<string, unknown>> | undefined;
-    }): AsyncResult<boolean>;
+    /**
+     * Writes the gateway's cost once it is known: on the run `runId`, or else
+     * on the runs of `generationId`. With the usage block installed it also
+     * meters the cost on `options.costMeter`, once per run.
+     */
+    setCost(
+      input: (
+        | { readonly generationId: string; readonly runId?: string }
+        | { readonly runId: string; readonly generationId?: string }
+      ) & {
+        readonly costMicroUsd: number;
+        readonly usage?: Readonly<Record<string, unknown>> | undefined;
+      },
+    ): AsyncResult<boolean>;
   };
   readonly approvals: {
     request(input: {
@@ -876,10 +884,15 @@ export function createAiChat<
 
           return streamId && runId ? { streamId, runId } : undefined;
         }),
-      setCost: ({ generationId, costMicroUsd, usage }) =>
+      setCost: ({ generationId, runId, costMicroUsd, usage }) =>
         service(
           "set_ai_run_cost",
-          { generation_id: generationId, cost_micro_usd: costMicroUsd, usage },
+          {
+            generation_id: generationId ?? null,
+            cost_micro_usd: costMicroUsd,
+            usage,
+            run: runId,
+          },
           isTrue,
         ),
     },
