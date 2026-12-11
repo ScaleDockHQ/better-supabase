@@ -174,8 +174,8 @@
   "upgrade": {
     "cold": {
       "seconds": 1.47,
-      "rendered": 76,
-      "written": 76
+      "rendered": 78,
+      "written": 78
     },
     "warm": {
       "seconds": 0.77,
