@@ -103,16 +103,22 @@ const NAMES: BlockSqlNames = {
   },
 };
 
+/** One `{ source, target }` entry of a kind's `types`. */
+interface KindTypePair {
+  /** Subject types allowed at the stored source end; undefined is any. */
+  readonly sourceTypes: readonly string[] | undefined;
+  /** Subject types allowed at the stored target end; undefined is any. */
+  readonly targetTypes: readonly string[] | undefined;
+}
+
 interface ResolvedKind {
   readonly name: string;
   readonly inverse: string | undefined;
   readonly acyclic: boolean;
   readonly single: boolean;
   readonly symmetric: boolean;
-  /** Subject types allowed at the stored source end; undefined is any. */
-  readonly sourceTypes: readonly string[] | undefined;
-  /** Subject types allowed at the stored target end; undefined is any. */
-  readonly targetTypes: readonly string[] | undefined;
+  /** The pairs of subject types `link` accepts; empty is any pair. */
+  readonly pairs: readonly KindTypePair[];
   /** The contributing block's check of a link's data. */
   readonly data: ((data: string) => string) | undefined;
 }
@@ -149,17 +155,12 @@ function typeList(
   return types;
 }
 
-/** `types` of a kind, checked. */
-function kindTypes(
-  where: string,
-  value: unknown,
-): Pick<ResolvedKind, "sourceTypes" | "targetTypes"> {
-  if (value === undefined) {
-    return { sourceTypes: undefined, targetTypes: undefined };
-  }
-
+/** One `{ source, target }` entry of a kind's `types`, checked. */
+function kindTypePair(where: string, value: unknown): KindTypePair {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new TypeError(`${where} must be an object with source and target`);
+    throw new TypeError(
+      `${where} must be an object with source and target, or a list of them`,
+    );
   }
 
   const entry = new Map<string, unknown>(Object.entries(value));
@@ -176,6 +177,37 @@ function kindTypes(
     sourceTypes: typeList(`${where}.source`, entry.get("source")),
     targetTypes: typeList(`${where}.target`, entry.get("target")),
   };
+}
+
+/**
+ * `types` of a kind, checked: one `{ source, target }` entry, or a non-empty
+ * list of them that each allow their own pair.
+ */
+function kindTypes(where: string, value: unknown): readonly KindTypePair[] {
+  if (value === undefined) {
+    return [];
+  }
+
+  if (!Array.isArray(value)) {
+    return [kindTypePair(where, value)];
+  }
+
+  if (value.length === 0) {
+    throw new TypeError(
+      `${where} must be an object with source and target, or a non-empty list of them`,
+    );
+  }
+
+  return value.map((raw: unknown, index) => {
+    const at = `${where}[${String(index)}]`;
+    const pair = kindTypePair(at, raw);
+
+    if (pair.sourceTypes === undefined && pair.targetTypes === undefined) {
+      throw new TypeError(`${at} must name source, target or both`);
+    }
+
+    return pair;
+  });
 }
 
 /**
@@ -271,7 +303,7 @@ function relationKinds(ctx: BlockSqlContext): readonly ResolvedKind[] {
       acyclic: entry.get("acyclic") === true,
       single: cardinality === "one",
       symmetric,
-      ...kindTypes(`${where}.${name}.types`, entry.get("types")),
+      pairs: kindTypes(`${where}.${name}.types`, entry.get("types")),
       data: checks.get(name),
     });
   }
@@ -281,7 +313,8 @@ function relationKinds(ctx: BlockSqlContext): readonly ResolvedKind[] {
 
 /**
  * The checks `link` runs on the stored ends of each kind that names its subject
- * types. A symmetric kind accepts either order.
+ * types. A symmetric kind accepts either order, and a list of pairs accepts any
+ * one of them.
  */
 function typeChecks(kinds: readonly ResolvedKind[]): string {
   const within = (
@@ -292,22 +325,33 @@ function typeChecks(kinds: readonly ResolvedKind[]): string {
       ? undefined
       : `${column} in (${types.map((type) => sqlString(type)).join(", ")})`;
 
-  const both = (source: string, target: string, kind: ResolvedKind): string =>
-    [within(source, kind.sourceTypes), within(target, kind.targetTypes)]
+  const both = (source: string, target: string, pair: KindTypePair): string =>
+    [within(source, pair.sourceTypes), within(target, pair.targetTypes)]
       .filter((part) => part !== undefined)
       .join(" and ");
 
+  const allowedBy = (kind: ResolvedKind, pair: KindTypePair): string => {
+    const forward = both("v_source_type", "v_target_type", pair);
+
+    return kind.symmetric
+      ? `(${forward}) or (${both("v_target_type", "v_source_type", pair)})`
+      : forward;
+  };
+
   return kinds
-    .filter(
-      (kind) =>
-        kind.sourceTypes !== undefined || kind.targetTypes !== undefined,
+    .filter((kind) =>
+      kind.pairs.some(
+        (pair) =>
+          pair.sourceTypes !== undefined || pair.targetTypes !== undefined,
+      ),
     )
     .map((kind) => {
-      const forward = both("v_source_type", "v_target_type", kind);
+      const parts = kind.pairs.map((pair) => allowedBy(kind, pair));
 
-      const allowed = kind.symmetric
-        ? `(${forward}) or (${both("v_target_type", "v_source_type", kind)})`
-        : forward;
+      const allowed =
+        parts.length === 1
+          ? parts.join("")
+          : parts.map((part) => `(${part})`).join(" or ");
 
       return `
   if v_kind = ${sqlString(kind.name)} and not (${allowed}) then
