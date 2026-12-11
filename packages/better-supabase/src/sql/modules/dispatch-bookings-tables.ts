@@ -41,6 +41,12 @@ export function bookingTables(ctx: BlockSqlContext): string {
 ${renderPolicy(makePolicy({ table, name: index(logical, "read"), command: "select", roles: ["authenticated"], using }), { target: table })}`;
   };
 
+  // post_work_order inserts on conflict on the work order; the app's table
+  // needs an index for it.
+  const postingKeyIndex = ctx.owns("postings")
+    ? ""
+    : `create unique index if not exists ${sqlIdent(`bsb_${ctx.tableName("postings").name}_${ctx.colName("postings", "workOrder")}_key`)} on ${postings} (${p("workOrder")});\n`;
+
   return `
 -- Bookings: one technician's visit to a work order. A work order can have
 -- several, one after another or side by side, and its status follows from
@@ -69,6 +75,7 @@ create table if not exists ${bookings} (
 );
 create index if not exists ${index("workOrderBookings", "order_idx")} on ${bookings} (${b("workOrder")}, ${b("startsAt")});
 create index if not exists ${index("workOrderBookings", "slot_idx")} on ${bookings} (${b("technician")}, ${b("startsAt")}) where ${b("status")} in ('scheduled', 'en_route', 'on_site');
+create index if not exists ${index("workOrderBookings", "technician_idx")} on ${bookings} (${b("technician")}) where ${b("technician")} is not null;
 create index if not exists ${index("workOrderBookings", "tenant_idx")} on ${bookings} (${b("tenant")}, ${b("startsAt")});
 ${lockModuleTable(ctx, "workOrderBookings", { read: true })}
 ${readPolicy("workOrderBookings", `${b("technician")} = (select auth.uid()) or ${readable(b("tenant"))}`)}
@@ -100,7 +107,7 @@ create table if not exists ${postings} (
   ${p("postedBy")} uuid,
   ${p("postedAt")} timestamptz not null default now()
 );
-create index if not exists ${index("postings", "tenant_idx")} on ${postings} (${p("tenant")}, ${p("postedAt")} desc);
+${postingKeyIndex}create index if not exists ${index("postings", "tenant_idx")} on ${postings} (${p("tenant")}, ${p("postedAt")} desc);
 ${lockModuleTable(ctx, "postings", { read: true })}
 ${readPolicy("postings", readable(p("tenant")))}
 `;

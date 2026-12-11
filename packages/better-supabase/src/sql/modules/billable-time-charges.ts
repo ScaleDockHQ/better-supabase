@@ -3,7 +3,7 @@ import type { BlockSqlContext } from "../context.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import { conflict, fail, SERVICE_CALLER, userGrant } from "../shared.ts";
-import { subjectInTenant } from "../subject-check-sql.ts";
+import { subjectTenant } from "../subject-check-sql.ts";
 import { lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import { projectType, taskType } from "./tasks.ts";
@@ -54,6 +54,12 @@ export function chargeTablesSql(ctx: BlockSqlContext): string {
 
   const index = (logical: string, suffix: string): string =>
     sqlIdent(`${ctx.tableName(logical).name}_${suffix}`);
+
+  // The charge triggers insert on conflict on the rule and trigger key; the
+  // app's table needs an index for it.
+  const chargeKeyIndex = ctx.owns("charges")
+    ? ""
+    : `create unique index if not exists ${sqlIdent(`bsb_${ctx.tableName("charges").name}_${ctx.colName("charges", "rule")}_${ctx.colName("charges", "triggerKey")}_key`)} on ${charges} (${c("rule")}, ${c("triggerKey")});\n`;
 
   return `
 -- What to bill and when: a fixed fee on a record's completion, a date or a
@@ -121,7 +127,7 @@ create table if not exists ${charges} (
   check ((${c("sourceType")} is null) = (${c("sourceId")} is null)),
   check (${c("status")} <> 'invoiced' or ${c("invoice")} is not null)
 );
-create index if not exists ${index("charges", "queue_idx")} on ${charges} (${c("tenant")}, ${c("status")}, ${c("subjectType")}, ${c("subjectId")});
+${chargeKeyIndex}create index if not exists ${index("charges", "queue_idx")} on ${charges} (${c("tenant")}, ${c("status")}, ${c("subjectType")}, ${c("subjectId")});
 create index if not exists ${index("charges", "invoice_idx")} on ${charges} (${c("invoice")}) where ${c("invoice")} is not null;
 ${lockModuleTable(ctx, "charges", { read: true })}
 drop policy if exists ${index("charges", "read")} on ${charges};
@@ -182,7 +188,7 @@ export function chargeFunctionsSql(ctx: BlockSqlContext): string {
     id: string,
     tenant: string,
     code: string,
-  ): string => `if ${type} is not null and not ${subjectInTenant(ctx, type, id, tenant)} then
+  ): string => `if ${type} is not null and not coalesce(${subjectTenant(ctx, type, id)} = (${tenant})::text and ${ctx.of("subjects").fn("can_subject")}(${type}, ${id}, 'read'), false) then
     ${fail(code, "the record is unknown or not in this organization", "22023")}
   end if;`;
 
@@ -658,8 +664,8 @@ begin
 end;
 $$;
 revoke execute on function ${fn("billing_charge_release")}() from public, anon, authenticated;
-drop trigger if exists bsb_billing_charge_release on ${invoices.table("invoices")};
-create trigger bsb_billing_charge_release
+drop trigger if exists ${ctx.trigger("billing_charge_release")} on ${invoices.table("invoices")};
+create trigger ${ctx.trigger("billing_charge_release")}
   after update of ${iv("status")} on ${invoices.table("invoices")}
   for each row when (new.${iv("status")} = 'void' and old.${iv("status")} <> 'void')
   execute function ${fn("billing_charge_release")}();

@@ -6,6 +6,7 @@ import type {
 
 import { fillTemplate } from "../../core/access-sql.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
+import { tryColumnType } from "../column-type.ts";
 import { createdOrUpdated } from "../event-verbs.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
@@ -109,14 +110,18 @@ export const employeesOf = (
     ? ctx.of("employees")
     : undefined;
 
+// The employee id is compared in the column's type, so the primary key serves it.
 const employeeWho = (
-  e: (column: string) => string,
+  employees: NonNullable<ReturnType<typeof employeesOf>>,
   requester: string,
   employee?: string,
-): string =>
-  employee === undefined
+): string => {
+  const e = (column: string): string => employees.col("employees", column);
+
+  return employee === undefined
     ? `me.${e("user")} = ${requester}`
-    : `(case when ${employee} is not null then me.${e("id")}::text = ${employee} else me.${e("user")} = ${requester} end)`;
+    : `(case when ${employee} is not null then me.${e("id")} = ${tryColumnType(employees.table("employees"), employees.colName("employees", "id"), employee)} else me.${e("user")} = ${requester} end)`;
+};
 
 /**
  * Whether employee `alias` can still decide: has a login, isn't offboarded and
@@ -159,7 +164,7 @@ export function managerOf(
 
   return `(select mgr.${e("user")} from ${table} me
       join ${table} mgr on mgr.${e("id")} = me.${e("manager")}
-      where me.${e("tenant")} = ${tenant} and ${employeeWho(e, requester, employee)}
+      where me.${e("tenant")} = ${tenant} and ${employeeWho(employees, requester, employee)}
         and ${employedNow(employees, "mgr")}
       limit 1)`;
 }
@@ -313,7 +318,7 @@ function chainMembers(
   return `(
           with recursive up(id) as (
             select me.${e("manager")} from ${table} me
-            where me.${e("tenant")} = ${tenant} and ${employeeWho(e, requester, employee)}
+            where me.${e("tenant")} = ${tenant} and ${employeeWho(employees, requester, employee)}
             union
             select boss.${e("manager")} from up join ${table} boss on boss.${e("id")} = up.id
           )

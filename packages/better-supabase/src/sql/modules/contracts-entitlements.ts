@@ -97,7 +97,7 @@ create table if not exists ${coverages} (
 );
 create unique index if not exists ${index("active_idx")} on ${coverages} (${v("tenant")}, ${v("contract")}, ${v("asset")}) nulls not distinct where ${v("status")} = 'active';
 create index if not exists ${index("asset_idx")} on ${coverages} (${v("tenant")}, ${v("asset")}) where ${v("asset")} is not null;
-create index if not exists ${index("contract_idx")} on ${coverages} (${v("tenant")}, ${v("contract")}) where ${v("contract")} is not null;
+create index if not exists ${index(ctx.naming.rename("contract_idx"))} on ${coverages} (${v("tenant")}, ${v("contract")}) where ${v("contract")} is not null;
 ${lockModuleTable(ctx, "coverages", { read: true })}
 drop policy if exists ${index("read")} on ${coverages};
 ${renderPolicy(makePolicy({ table: coverages, name: index("read"), command: "select", roles: ["authenticated"], using: ctx.scope.check(v("tenant"), read) }), { target: coverages })}
@@ -338,7 +338,7 @@ begin
     v_price := case when v_covered then 0 else entitlement_price.list_price end;
     v_reason := 'overridden to ' || entitlement_price.override || ' (' || coalesce(v_reason, 'no coverage') || ')';
     ${ctx.record({
-      type: "contract_coverage.overridden",
+      type: "contract_coverage.override_applied",
       payload: `jsonb_build_object('organizationId', entitlement_price.tenant, 'coverageId', v_ent -> 'coverageId', 'line', entitlement_price.line, 'override', entitlement_price.override)`,
       subject: "'coverages/' || coalesce(v_ent ->> 'coverageId', 'none')",
       tenant: "entitlement_price.tenant::text",

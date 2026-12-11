@@ -257,6 +257,7 @@ create table if not exists ${defaults} (
   unique (${df("tenant")}, ${df("sourceKind")}, ${df("sourceKey")}, ${df("dimension")})
 );${appUniqueIndex(ctx, "dimensionDefaults", ["tenant", "sourceKind", "sourceKey", "dimension"])}
 create index if not exists ${name("dimensionDefaults", "value_idx")} on ${defaults} (${df("value")});
+create index if not exists ${name("dimensionDefaults", "dimension_idx")} on ${defaults} (${df("dimension")});
 ${readPolicy("dimensionDefaults", df("tenant"))}
 
 create table if not exists ${rules} (
@@ -273,6 +274,8 @@ create table if not exists ${rules} (
   check ((${dr("mode")} = 'same_code') = (${dr("value")} is not null)),
   unique (${dr("tenant")}, ${dr("scopeKind")}, ${dr("scopeKey")}, ${dr("dimension")})
 );${appUniqueIndex(ctx, "dimensionRules", ["tenant", "scopeKind", "scopeKey", "dimension"])}
+create index if not exists ${name("dimensionRules", "dimension_idx")} on ${rules} (${dr("dimension")});
+create index if not exists ${name("dimensionRules", "value_idx")} on ${rules} (${dr("value")}) where ${dr("value")} is not null;
 ${readPolicy("dimensionRules", dr("tenant"))}
 
 create table if not exists ${blocks} (
@@ -285,6 +288,7 @@ create table if not exists ${blocks} (
   check (${db("valueA")} < ${db("valueB")}),
   unique (${db("tenant")}, ${db("valueA")}, ${db("valueB")})
 );${appUniqueIndex(ctx, "dimensionBlocks", ["tenant", "valueA", "valueB"])}
+create index if not exists ${name("dimensionBlocks", "value_a_idx")} on ${blocks} (${db("valueA")});
 create index if not exists ${name("dimensionBlocks", "value_b_idx")} on ${blocks} (${db("valueB")});
 ${readPolicy("dimensionBlocks", db("tenant"))}
 
@@ -305,6 +309,8 @@ create table if not exists ${allocations} (
   ${ar("updatedAt")} timestamptz not null default now(),
   unique (${ar("tenant")}, ${ar("name")})
 );${appUniqueIndex(ctx, "allocationRules", ["tenant", "name"])}
+create index if not exists ${name("allocationRules", "source_account_idx")} on ${allocations} (${ar("sourceAccount")});
+create index if not exists ${name("allocationRules", "dimension_idx")} on ${allocations} (${ar("dimension")});
 ${readPolicy("allocationRules", ar("tenant"))}
 
 create table if not exists ${targets} (
@@ -330,6 +336,7 @@ create table if not exists ${runs} (
   ${au("createdAt")} timestamptz not null default now(),
   unique (${au("rule")}, ${au("period")})
 );${appUniqueIndex(ctx, "allocationRuns", ["rule", "period"])}
+create index if not exists ${name("allocationRuns", "period_idx")} on ${runs} (${au("period")});
 create index if not exists ${name("allocationRuns", "entry_idx")} on ${runs} (${au("entry")}) where ${au("entry")} is not null;
 ${readPolicy("allocationRuns", au("tenant"))}
 ${saveHierarchy}

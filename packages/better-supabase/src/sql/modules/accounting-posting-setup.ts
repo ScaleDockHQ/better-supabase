@@ -73,6 +73,10 @@ create table if not exists ${setup} (
   ${u("updatedAt")} timestamptz not null default now(),
   primary key (${u("tenant")}, ${u("customerGroup")}, ${u("productGroup")})
 );${appUniqueIndex(ctx, "postingSetup", ["tenant", "customerGroup", "productGroup"])}
+create index if not exists ${name("postingSetup", "sales_account_idx")} on ${setup} (${u("salesAccount")}) where ${u("salesAccount")} is not null;
+create index if not exists ${name("postingSetup", "sales_discount_account_idx")} on ${setup} (${u("salesDiscountAccount")}) where ${u("salesDiscountAccount")} is not null;
+create index if not exists ${name("postingSetup", "cogs_account_idx")} on ${setup} (${u("cogsAccount")}) where ${u("cogsAccount")} is not null;
+create index if not exists ${name("postingSetup", "purchase_account_idx")} on ${setup} (${u("purchaseAccount")}) where ${u("purchaseAccount")} is not null;
 ${readPolicy("postingSetup", u("tenant"))}
 
 -- The combinations a line asked for that no setup row covered, so the setup
