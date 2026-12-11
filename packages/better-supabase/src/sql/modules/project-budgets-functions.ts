@@ -273,8 +273,11 @@ declare
   v_result jsonb;
 begin
   select * into v_row from ${budgets} x where x.${b("project")} = delete_project_budget.project_id;
-  if not found or not ${can(`v_row.${b("tenant")}`, manage)} then
+  if not found or not ${can(`v_row.${b("tenant")}`, read)} then
     ${budgetMissing}
+  end if;
+  if not ${can(`v_row.${b("tenant")}`, manage)} then
+    ${fail("PROJECT_BUDGET_FORBIDDEN", "not allowed to manage project budgets")}
   end if;
   v_result := ${budgetJson("v_row")};
   delete from ${budgets} x where x.${b("id")} = v_row.${b("id")};

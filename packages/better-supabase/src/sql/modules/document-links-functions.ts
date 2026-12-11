@@ -70,6 +70,13 @@ export function linkFunctions(
     "P0002",
   );
 
+  // A type outside blocks.document-links.on is a caller error, checked
+  // before the document lookup so it never reads as a missing document.
+  const knownType = (param: string): string =>
+    types.length === 0
+      ? "false"
+      : `(${param} in (${types.map((type) => sqlString(type.type)).join(", ")}))`;
+
   const typeError = invalid(
     "DOCUMENT_LINKS_TYPE_UNKNOWN",
     "this document type has no settings in blocks.document-links.on",
@@ -508,6 +515,9 @@ as $$
 declare
   v_header ${idType};
 begin
+  if not ${knownType("get_document_lines.doc_type")} then
+    ${typeError}
+  end if;
   v_header := ${fn("link_header_tenant")}(get_document_lines.doc_type, get_document_lines.doc_id);
   if v_header is distinct from get_document_lines.tenant or not ${can("get_document_lines.tenant", read)} then
     ${notFound}

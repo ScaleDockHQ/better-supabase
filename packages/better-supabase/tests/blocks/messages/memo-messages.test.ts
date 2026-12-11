@@ -30,7 +30,8 @@ function writtenKeys(): Set<string> {
 describe("BLOCK_MEMO_MESSAGES", () => {
   it("has a message for every memo key a module writes, and no other", () => {
     const written = [...writtenKeys()].filter(
-      (key) => !/^accounting\.(read|write|post|close|manage)$/.test(key),
+      (key) =>
+        !/^accounting\.(read|write|post|close|manage|consolidate)$/.test(key),
     );
 
     expect(written.toSorted()).toEqual(

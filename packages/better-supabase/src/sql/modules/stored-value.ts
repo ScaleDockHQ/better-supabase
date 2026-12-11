@@ -204,8 +204,8 @@ create table if not exists ${wallets} (
   check ((${w("kind")} = 'gift_card') = (${w("codeHash")} is not null)),
   check (${w("kind")} = 'pack' or ${w("unit")} ~ '^[A-Z]{3}$')
 );
-create unique index if not exists ${index("wallets", "party_uq")} on ${wallets} (${w("tenant")}, ${w("kind")}, ${w("unit")}, ${w("partyType")}, ${w("partyId")}) where ${w("kind")} <> 'gift_card';
-create unique index if not exists ${index("wallets", "code_uq")} on ${wallets} (${w("tenant")}, ${w("codeHash")}) where ${w("codeHash")} is not null;
+create unique index if not exists ${index("wallets", "party_key")} on ${wallets} (${w("tenant")}, ${w("kind")}, ${w("unit")}, ${w("partyType")}, ${w("partyId")}) where ${w("kind")} <> 'gift_card';
+create unique index if not exists ${index("wallets", "code_key")} on ${wallets} (${w("tenant")}, ${w("codeHash")}) where ${w("codeHash")} is not null;
 create index if not exists ${index("wallets", "party_idx")} on ${wallets} (${w("tenant")}, ${w("partyType")}, ${w("partyId")});
 ${lockTable(wallets, { read: true })}
 ${readPolicy("wallets", wallets, w("tenant"))}
@@ -273,8 +273,8 @@ create table if not exists ${movements} (
   foreign key (${m("tenant")}, ${m("lot")}) references ${lots} (${l("tenant")}, ${l("id")}) on delete cascade,
   foreign key (${m("restores")}) references ${movements} (${m("id")}) on delete restrict
 );
-create unique index if not exists ${index("movements", "request_uq")} on ${movements} (${m("tenant")}, ${m("kind")}, ${m("requestKey")}, ${m("slice")}) where ${m("requestKey")} is not null;
-create unique index if not exists ${index("movements", "restore_uq")} on ${movements} (${m("restores")}) where ${m("restores")} is not null;
+create unique index if not exists ${index("movements", "request_key")} on ${movements} (${m("tenant")}, ${m("kind")}, ${m("requestKey")}, ${m("slice")}) where ${m("requestKey")} is not null;
+create unique index if not exists ${index("movements", "restore_key")} on ${movements} (${m("restores")}) where ${m("restores")} is not null;
 create index if not exists ${index("movements", "wallet_idx")} on ${movements} (${m("wallet")}, ${m("createdAt")} desc);
 create index if not exists ${index("movements", "lot_idx")} on ${movements} (${m("lot")}) where ${m("lot")} is not null;
 ${lockTable(movements, { read: true })}

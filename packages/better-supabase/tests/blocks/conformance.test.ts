@@ -71,6 +71,9 @@ const NO_FIELDS: readonly string[] = [
   "billing",
   // Run records of the block's own bulk jobs.
   "bulk-actions",
+  // Recipients, suppressions and conversions are the block's delivery log;
+  // app data lives on the contact or subject a campaign reaches.
+  "campaigns",
   // A channel names a conversation; app data goes on its linked record or on messages.
   "channels",
   // Rules and alerts are fixed records; app data goes on the medication orders.
@@ -217,6 +220,9 @@ const NO_FIELDS: readonly string[] = [
   "subjects",
   // Tax codes, dated rates and returns are figures the block computes; a record keeps its own tax columns.
   "tax",
+  // Phone numbers and call records are the provider's log; app data lives
+  // on the contact or subject a call links to.
+  "telephony",
   // Sessions, movements, counts and deposits are fixed records; app data goes on the till.
   "tills",
   // Entries are written from the outbox by the activity sink; they record app events.

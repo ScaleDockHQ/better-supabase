@@ -1,8 +1,8 @@
 -- Attendance on the fixture's access contract: the member (…00a2) of Acme
--- (…0001) clocks in and out, can't clock in twice, and can't correct a record;
--- the admin (…00a1) corrects it.
+-- (…0001) clocks in and out now, can't pick the time, can't clock in twice
+-- and can't correct a record; the admin (…00a1) corrects it.
 begin;
-select plan(5);
+select plan(6);
 
 select set_config(
   'request.jwt.claims',
@@ -12,18 +12,32 @@ select set_config(
 
 set local role authenticated;
 
-select set_config('test.record', better_supabase.clock_in('00000000-0000-4000-8000-000000000001', null, '2026-12-14 08:00+00', 'web', null, null) ->> 'id', true);
+select throws_ok(
+  $$select better_supabase.clock_in('00000000-0000-4000-8000-000000000001', null, '2026-12-14 08:00+00', 'web', null, null)$$,
+  '42501',
+  null,
+  'a member can''t clock in at a time of their choosing'
+);
+
+select set_config('test.record', better_supabase.clock_in('00000000-0000-4000-8000-000000000001', null, null, 'web', null, null) ->> 'id', true);
 
 select throws_ok(
-  $$select better_supabase.clock_in('00000000-0000-4000-8000-000000000001', null, '2026-12-14 08:30+00', 'web', null, null)$$,
+  $$select better_supabase.clock_in('00000000-0000-4000-8000-000000000001', null, null, 'web', null, null)$$,
   null,
   null,
   'a second clock in is refused while one is open'
 );
-select is(
-  better_supabase.clock_out('00000000-0000-4000-8000-000000000001', null, '2026-12-14 16:30+00', 1800) ->> 'workedSeconds',
-  '25200',
-  'clocking out takes the break off'
+-- now() holds still inside the test's transaction, so the record is moved back
+-- a working day before the member clocks out at now().
+reset role;
+update better_supabase.attendance_records set clock_in_at = now() - interval '8 hours'
+  where id = current_setting('test.record')::uuid;
+set local role authenticated;
+
+select isnt(
+  better_supabase.clock_out('00000000-0000-4000-8000-000000000001', null, null, 0) ->> 'clockOut',
+  null,
+  'clocking out closes the open record'
 );
 select throws_ok(
   $$select better_supabase.correct_attendance(current_setting('test.record')::uuid, '2026-12-14 08:00+00', '2026-12-14 17:00+00', 0, 'late')$$,

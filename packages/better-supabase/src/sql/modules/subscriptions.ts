@@ -204,7 +204,7 @@ const NAMES: BlockSqlNames = {
         closeReason: "close_reason",
         inException: "in_exception",
         exceptionReason: "exception_reason",
-        exceptionSince: "exception_since",
+        exceptionSince: "exception_at",
         autopay: "autopay",
         customerRef: "customer_ref",
         paymentMethodRef: "payment_method_ref",

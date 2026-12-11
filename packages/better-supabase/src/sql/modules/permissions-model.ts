@@ -269,6 +269,7 @@ export const DEFAULT_ROLES: Readonly<Record<string, readonly string[]>> = {
     "public_holidays.read",
     "attendance.record",
     "sick_leave.report",
+    "project_budgets.read",
     "expenses.submit",
     "dispatch.read",
     "dispatch.work",

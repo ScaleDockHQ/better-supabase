@@ -10,7 +10,7 @@ select set_config(
 );
 set local role authenticated;
 
-select set_config('test.project', better_supabase.upsert_project(
+select set_config('test.project', better_supabase.upsert_work_project(
   '00000000-0000-4000-8000-000000000001', null, '{"key":"BUD","name":"Budgeted"}'::jsonb) ->> 'id', true);
 
 select is(

@@ -68,13 +68,14 @@ select is(
   'the owner removes a suppression'
 );
 
-reset role;
+-- Still the signed-in owner: only the service role claims batches.
 select throws_ok(
   $$select better_supabase.claim_campaign_batch(null, 10)$$,
   '42501',
   null,
   'claiming a batch is for the service role only'
 );
+reset role;
 
 select * from finish();
 rollback;

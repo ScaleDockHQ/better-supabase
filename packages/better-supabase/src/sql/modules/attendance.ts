@@ -63,8 +63,8 @@ const NAMES: BlockSqlNames = {
         id: "id",
         tenant: "tenant_id",
         userId: "user_id",
-        clockIn: "clock_in",
-        clockOut: "clock_out",
+        clockIn: "clock_in_at",
+        clockOut: "clock_out_at",
         breakSeconds: "break_seconds",
         source: "source",
         location: "location",
@@ -267,8 +267,12 @@ declare
   v_row ${records}%rowtype;
 begin
   select * into v_row from ${records} x where x.${a("id")} = correct_attendance.record_id for update;
-  if not found or not ${can(`v_row.${a("tenant")}`, manage)} then
+  if not found or not (${can(`v_row.${a("tenant")}`, read)} or ${can(`v_row.${a("tenant")}`, manage)}
+      or (v_row.${a("userId")} = (select auth.uid()) and ${can(`v_row.${a("tenant")}`, record)})) then
     ${missing}
+  end if;
+  if not ${can(`v_row.${a("tenant")}`, manage)} then
+    ${forbidden}
   end if;
   if nullif(trim(correct_attendance.reason), '') is null or correct_attendance.clock_in is null then
     ${invalid("ATTENDANCE_INVALID", "a correction has a clock-in time and a reason")}
