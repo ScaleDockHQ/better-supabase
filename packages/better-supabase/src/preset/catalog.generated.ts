@@ -34344,6 +34344,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "invoice.dunning_escalated",
           "invoice.dunning_paused",
           "invoice.collection_started",
+          "invoice.reminder_sent",
           "invoice.allocated",
           "invoice.unallocated",
           "invoice.discount_applied",

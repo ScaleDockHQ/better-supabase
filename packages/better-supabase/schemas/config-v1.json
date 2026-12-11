@@ -7290,6 +7290,10 @@
                 "type": "boolean",
                 "default": false
               },
+              "dunningEvidence": {
+                "type": "boolean",
+                "default": false
+              },
               "requireParty": {
                 "type": "boolean",
                 "default": false

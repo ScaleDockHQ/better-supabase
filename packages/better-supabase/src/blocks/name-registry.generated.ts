@@ -1362,7 +1362,7 @@ export interface BlockNameRegistry {
       readonly "dunningLevels": "id" | "tenant" | "level" | "daysAfterDue" | "templateKey" | "textKey" | "fee" | "final" | "createdAt" | "updatedAt";
       readonly "dunningRuns": "id" | "tenant" | "asOf" | "createdBy" | "createdAt";
       readonly "dunningRunItems": "id" | "tenant" | "run" | "party" | "invoice" | "level" | "textKey" | "templateKey" | "fee" | "balance" | "dueOn" | "createdAt";
-      readonly "dunningHistory": "id" | "tenant" | "invoice" | "run" | "kind" | "level" | "textKey" | "templateKey" | "fee" | "balance" | "note" | "createdAt";
+      readonly "dunningHistory": "id" | "tenant" | "invoice" | "run" | "kind" | "level" | "textKey" | "templateKey" | "fee" | "balance" | "note" | "createdAt" | "recipient" | "subject" | "providerMessageId" | "attachments" | "metadata" | "sentBy";
       readonly "allocations": "id" | "tenant" | "reference" | "party" | "invoice" | "source" | "amount" | "discount" | "payment" | "discountPayment" | "allocatedOn" | "unallocatedAt" | "createdBy" | "createdAt";
       readonly "openItems": "tenant" | "party" | "side" | "documentType" | "document" | "currency" | "dueOn" | "issuedOn" | "gross" | "balance";
       readonly "lineSources": "id" | "tenant" | "invoice" | "position" | "source" | "sourceId" | "sourceLine" | "orderLine" | "quantity" | "createdAt";

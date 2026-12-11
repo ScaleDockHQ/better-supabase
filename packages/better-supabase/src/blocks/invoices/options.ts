@@ -120,6 +120,15 @@ export type InvoicesSqlOptions = {
   readonly templates?: boolean;
   /** A live invoice still needs a customer when template rows are on. */
   readonly requireParty?: boolean;
+  /**
+   * `true` keeps evidence of each reminder on the dunning history: recipient,
+   * subject, provider message id, attachments, metadata (such as a workflow run
+   * id) and who sent it. `record_invoice_reminder` records a reminder the app
+   * sent itself, outside the dunning run, and can move the invoice to the level
+   * it stands for. Over your own history table, map the columns you keep.
+   * Default `false`.
+   */
+  readonly dunningEvidence?: boolean;
 };
 
 export const invoicesSqlOptions: BlockOptionsSchema<InvoicesSqlOptions> =
@@ -156,5 +165,6 @@ export const invoicesSqlOptions: BlockOptionsSchema<InvoicesSqlOptions> =
     discountMatrix: option.boolean({ default: false }),
     searchColumn: option.boolean({ default: false }),
     templates: option.boolean({ default: false }),
+    dunningEvidence: option.boolean({ default: false }),
     requireParty: option.boolean({ default: false }),
   });

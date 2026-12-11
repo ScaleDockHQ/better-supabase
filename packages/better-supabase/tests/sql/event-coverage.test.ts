@@ -67,6 +67,8 @@ const NOT_LITERAL = [
   "tasks: task.unblocked",
   "invoices: invoice.archived",
   "invoices: invoice.restored",
+  // Recorded only with blocks.invoices.options.dunningEvidence.
+  "invoices: invoice.reminder_sent",
   "passes: pass.credit_used",
   "passes: pass.credit_refunded",
   "expenses: expense_report.rejected",

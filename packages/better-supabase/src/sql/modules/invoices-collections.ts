@@ -19,6 +19,7 @@ import {
   userGrant,
 } from "../shared.ts";
 import {
+  dunningEvidence,
   dunningRunFunctions,
   dunningRunSql,
   hasHandOver,
@@ -68,6 +69,10 @@ export const COLLECTION_EVENTS: BlockSqlEvents<InvoicesEvents> = {
   "invoice.collection_started": {
     subject: "invoices",
     payload: [...INVOICE, "agencyPartyId", "balance", "level"],
+  },
+  "invoice.reminder_sent": {
+    subject: "invoices",
+    payload: [...INVOICE, "level", "balance", "historyId"],
   },
 };
 
@@ -750,6 +755,15 @@ export function collectionContract(
             args: ["uuid"],
             returns: "jsonb",
           },
+          ...(dunningEvidence(ctx)
+            ? [
+                {
+                  name: "record_invoice_reminder",
+                  args: ["uuid", "integer", "jsonb"],
+                  returns: "jsonb",
+                },
+              ]
+            : []),
         ]
       : []),
     ...(hasHandOver(ctx)
