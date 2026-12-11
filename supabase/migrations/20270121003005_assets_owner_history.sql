@@ -1,3 +1,8 @@
+-- assign_asset and release_asset take new trailing arguments with defaults; the old overloads would make a named call ambiguous, and the same migration creates the new ones.
+-- squawk-ignore-file ban-drop-function
+-- The two checks are on columns this migration adds, so every row is null and the scan is trivial.
+-- squawk-ignore-file constraint-missing-not-valid
+
 SET local check_function_bodies = off;
 
 DROP FUNCTION "api"."assign_asset"(uuid, text, text, text);
