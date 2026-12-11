@@ -63,8 +63,9 @@ select ok(
   'an OAuth client keeps a scope that is not interactive-only'
 );
 
--- An agent acting for the owner.
-select pg_temp.as_claims('{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","scope":"organization.transfer_ownership","act":{"sub":"agent-1","kind":"agent"}}');
+-- An agent acting for the owner. Agents are read-only unless read_only is
+-- false, so the claim says so and the interactive-only refusal is what fires.
+select pg_temp.as_claims('{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","scope":"organization.transfer_ownership","act":{"sub":"agent-1","kind":"agent","read_only":false}}');
 select throws_ok(
   $$select better_supabase.transfer_ownership('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-0000000000a2')$$,
   '42501',
@@ -90,8 +91,9 @@ select lives_ok(
   'an OAuth client mints a key within its scopes'
 );
 
--- An agent with the same scopes.
-select pg_temp.as_claims('{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","scope":"api_keys.own","act":{"sub":"agent-1","kind":"agent"}}');
+-- An agent with the same scopes, allowed to write (agents are read-only by
+-- default), so the scope check is what refuses it.
+select pg_temp.as_claims('{"sub":"00000000-0000-4000-8000-0000000000a1","role":"authenticated","scope":"api_keys.own","act":{"sub":"agent-1","kind":"agent","read_only":false}}');
 select throws_ok(
   $$select better_supabase.create_api_key('k', '0123456789abcde3', repeat('b', 64), '00000000-0000-4000-8000-000000000001', true, array['*'])$$,
   '42501',

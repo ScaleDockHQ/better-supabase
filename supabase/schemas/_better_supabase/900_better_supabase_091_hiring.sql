@@ -1,6 +1,6 @@
 -- better-supabase module: hiring
 -- @bsb-block hiring@2 managed
--- @bsb-hash sha256:9f4e4c6ee3e5cd34f5acf9450a6a705c0ff4ed0fb772045769443671630f79e6
+-- @bsb-hash sha256:fc0f469dfe0e4a9770f9c869f3519b0d9c6958665ed3d95ee3ba53e88d056005
 -- Jobs and applications on a pipeline per job, candidates from config.recordTypes, scorecards per stage, interviews, and hire, reject and withdraw events for the app to act on.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -600,6 +600,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."interviews" as restr
 -- don't start with it.
 create index "application_scorecards_tenant_idx" on "better_supabase"."application_scorecards" ("tenant_id");
 create index "interviews_tenant_idx" on "better_supabase"."interviews" ("tenant_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."job_openings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."applications"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.job_openings deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"job_opening","event_prefix":"job_opening"}');

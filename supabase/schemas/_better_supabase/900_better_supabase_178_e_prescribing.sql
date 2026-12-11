@@ -1,6 +1,6 @@
 -- better-supabase module: e-prescribing
 -- @bsb-block e-prescribing@1 managed
--- @bsb-hash sha256:2d92c906e1f623821ca1175e5b41a7a8949f097f7d2fde91bb0ab0fc54e9d5ac
+-- @bsb-hash sha256:a373dbbe4b59d68752bcee40eb499f94516db5d43e66c6aae0923703abc965a7
 -- Prescriptions over medication orders with the states draft, signed, sent, dispensed and cancelled, a signature only the prescriber can give, and delivery through a PrescriptionGateway port that carries a FHIR R4 MedicationRequest.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -40,7 +40,7 @@ create table "better_supabase"."prescriptions" (
   constraint bsb_prescriptions_check2 check ("status" not in ('sent', 'dispensed') or ("sent_at" is not null and "gateway" is not null)),
   constraint bsb_prescriptions_check3 check ("status" <> 'dispensed' or "dispensed_at" is not null),
   constraint bsb_prescriptions_check4 check ("status" <> 'cancelled' or "cancelled_at" is not null),
-  foreign key ("tenant_id", "order_id") references "better_supabase"."medication_orders" ("tenant_id", "id")
+  foreign key ("tenant_id", "order_id") references "better_supabase"."medication_orders" ("tenant_id", "id") on delete no action
 );
 create unique index "prescriptions_live_order_key" on "better_supabase"."prescriptions" ("tenant_id", "order_id") where "status" <> 'cancelled';
 create index "prescriptions_order_idx" on "better_supabase"."prescriptions" ("tenant_id", "order_id");
@@ -404,7 +404,7 @@ grant execute on function "better_supabase"."get_prescription"(uuid) to authenti
 
 -- The organization's prescriptions, newest first (ADR 0749). filters is {
 -- orderId, subjectType, subjectId, status, prescriberId (each a value or a list
--- of them), sort, direction, facet, count, limit, after, offset, paged, total,
+-- of them), sort, direction, facet, count, limit, after, paged, total,
 -- totalCap }. Needs e_prescribing.read.
 create or replace function "better_supabase"."list_prescriptions"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -417,7 +417,6 @@ as $$
 declare
   v_filters jsonb := coalesce(list_prescriptions.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -440,8 +439,8 @@ begin
   ) then
     raise exception 'status is draft, signed, sent, dispensed or cancelled' using errcode = '22023', hint = 'E_PRESCRIBING_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'E_PRESCRIBING_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'E_PRESCRIBING_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status') then
@@ -505,7 +504,7 @@ begin
         and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -528,7 +527,7 @@ begin
         and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -551,7 +550,7 @@ begin
         and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -574,7 +573,7 @@ begin
         and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'signedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -597,7 +596,7 @@ begin
         and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
         and (v_after is null or (coalesce(x."signed_at", '-infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."signed_at", '-infinity'::timestamptz) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'signedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -620,7 +619,7 @@ begin
         and (not (v_filters -> 'prescriberId' is not null and jsonb_typeof(v_filters -> 'prescriberId') <> 'null' and not (jsonb_typeof(v_filters -> 'prescriberId') = 'array' and jsonb_array_length(v_filters -> 'prescriberId') = 0)) or x."prescriber_id" = any((case when jsonb_typeof(v_filters -> 'prescriberId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'prescriberId')) else array[v_filters ->> 'prescriberId'] end)::uuid[]))
         and (v_after is null or (coalesce(x."signed_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."signed_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."signed_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."signed_at", '-infinity'::timestamptz) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -666,6 +665,10 @@ create policy bsb_tenant_scope_update on "better_supabase"."prescriptions" as re
 create policy bsb_tenant_scope_delete on "better_supabase"."prescriptions" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."prescriptions"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.prescriptions deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"prescription","event_prefix":"prescription"}');

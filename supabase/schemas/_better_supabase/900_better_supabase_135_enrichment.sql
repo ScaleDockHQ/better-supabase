@@ -1,6 +1,6 @@
 -- better-supabase module: enrichment
 -- @bsb-block enrichment@1 managed
--- @bsb-hash sha256:3fe84f6ac97e025595d897dfcfdbc99ee13ea46660b2d869e00e019efd5585ba
+-- @bsb-hash sha256:1aa8227a10fba5f49f629ce7817f70c6f01b9babbcd5ef28b6ea9e4a773f316f
 -- Company and person data from an enrichment provider, such as a company's industry and size or a person's title: one result per provider, the empty columns a match fills, and a list of the records due for a cron.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -148,8 +148,10 @@ begin
         where c."id" = v_company."id";
       end if;
     else
-      v_phone := nullif(trim(v_data ->> 'phone'), '');
-      if v_person."phone" is null and length(v_phone) <= 50 then
+      -- Stored in E.164 like every other write; a number that is still not
+      -- E.164 after normalizing (a local one without its country) is left out.
+      v_phone := nullif(regexp_replace(regexp_replace(trim(v_data ->> 'phone'), '[[:space:]().-]', '', 'g'), '^00', '+'), '');
+      if v_person."phone" is null and v_phone ~ '^\+[1-9][0-9]{1,14}$' then
         v_filled := v_filled || 'phone'::text;
       else
         v_phone := null;

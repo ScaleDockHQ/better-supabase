@@ -1,6 +1,6 @@
 -- better-supabase module: connectors
 -- @bsb-block connectors@1 managed
--- @bsb-hash sha256:077eefa74fa9c4cdf7b4f91f1bd6e911ecddbecf4fc1947f5acc1ba50d83cf9c
+-- @bsb-hash sha256:99765bd8e13f55262b5ed23a86e82eaec1dd34cc6676b0c2d99de75765ce6646
 -- MCP servers per tenant with no, per-user OAuth or header auth; per-user grants that hold only a credential_ref; MCP sessions per chat; and tool list fingerprints that hold a changed list until an admin approves it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -470,6 +470,9 @@ as $$
 declare
   v_server "better_supabase"."connector_servers"%rowtype;
 begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not (select better_supabase.caller_is_principal()) then
+    raise exception 'Only the user may decide this, not an agent or client acting for them' using errcode = '42501', hint = 'ACTOR_APPROVAL_FORBIDDEN';
+  end if;
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
@@ -557,6 +560,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."connector_grants" as
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "connector_grants_tenant_idx" on "better_supabase"."connector_grants" ("tenant_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."connector_servers"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.connector_servers deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"connector_server","event_prefix":"connector_server"}');

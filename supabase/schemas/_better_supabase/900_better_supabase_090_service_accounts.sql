@@ -1,6 +1,6 @@
 -- better-supabase module: service-accounts
 -- @bsb-block service-accounts@1 managed
--- @bsb-hash sha256:2a8e05d98c4b7c5a56008ef9dd300a3f2b0b9df62c51a2d8908b524072dca538
+-- @bsb-hash sha256:2237341ff9ad2ddfdd3b3812607aa2b0156b5123cef7f0c8ba1d61101727dfcd
 -- Non-human tenant members backed by auth.users rows that can't sign in, with roles through memberships. Organization-owned workflow versions and service webhook endpoints run as the tenant's default principal.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -65,6 +65,9 @@ begin
   ) then
     raise exception 'The user is not a service principal: create it with createServiceAccounts().create' using errcode = '22023', hint = 'SERVICE_PRINCIPAL_USER';
   end if;
+  if register_service_principal.role = 'owner' then
+    raise exception 'A service principal cannot hold the owner role' using errcode = '22023', hint = 'SERVICE_PRINCIPAL_OWNER';
+  end if;
   if not ((select r."id" from "better_supabase"."roles" r where (r."id"::text = (register_service_principal.role)::text or r."key" = (register_service_principal.role)::text) order by (r."id"::text = (register_service_principal.role)::text) desc limit 1) is not null) then
     raise exception 'Unknown role %', register_service_principal.role using errcode = '22023', hint = 'ORGANIZATION_ROLE_UNKNOWN';
   end if;
@@ -120,6 +123,9 @@ begin
     and coalesce(better_supabase.can_assign_as(set_service_principal_role.created_by, v_row."tenant_id", set_service_principal_role.role), false)
   ) then
     raise exception 'You may not manage service principals with this role' using errcode = '42501', hint = 'SERVICE_PRINCIPAL_FORBIDDEN';
+  end if;
+  if set_service_principal_role.role = 'owner' then
+    raise exception 'A service principal cannot hold the owner role' using errcode = '22023', hint = 'SERVICE_PRINCIPAL_OWNER';
   end if;
   if not ((select r."id" from "better_supabase"."roles" r where (r."id"::text = (set_service_principal_role.role)::text or r."key" = (set_service_principal_role.role)::text) order by (r."id"::text = (set_service_principal_role.role)::text) desc limit 1) is not null) then
     raise exception 'Unknown role %', set_service_principal_role.role using errcode = '22023', hint = 'ORGANIZATION_ROLE_UNKNOWN';
@@ -222,7 +228,7 @@ $$;
 revoke execute on function "better_supabase"."service_principals_list"(uuid) from public, anon;
 grant execute on function "better_supabase"."service_principals_list"(uuid) to authenticated, service_role;
 
--- The tenant's principals the caller may read, as a keyset page, by name (ADR 1077). filters is { role, isDefault, disabled (each a value or a list), search, sort (name, createdAt), direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- The tenant's principals the caller may read, as a keyset page, by name (ADR 1077). filters is { role, isDefault, disabled (each a value or a list), search, sort (name, createdAt), direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_service_principals"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -236,7 +242,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -251,8 +256,8 @@ declare
   v_result jsonb;
 begin
   
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'SERVICE_PRINCIPAL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'SERVICE_PRINCIPAL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('role', 'isDefault', 'disabled') then
@@ -316,7 +321,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -341,7 +346,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -366,7 +371,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -391,7 +396,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -416,7 +421,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -441,7 +446,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;

@@ -1,6 +1,6 @@
 -- better-supabase module: ai-files
--- @bsb-block ai-files@3 managed
--- @bsb-hash sha256:f7368ebf6298dce60ba89983eb1f15379ab28951d200b45799a5b1623f70c5d0
+-- @bsb-block ai-files@4 managed
+-- @bsb-hash sha256:849b96c8d44802f1e3d20f318eaecc046bf818f149e3cf6b36ad27f6432a32e8
 -- Files and documents for AI chats: a private bucket whose policies only accept an upload a reserved record expects, provider file references with expiry, versioned documents with suggested edits, and a purge that hands back the objects to remove.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -23,6 +23,9 @@ create table "better_supabase"."ai_files" (
   "sha256" text constraint bsb_ai_files_sha256_check check ("sha256" ~ '^[0-9a-f]{64}$'),
   "status" text not null default 'pending' constraint bsb_ai_files_status_check check ("status" in ('pending', 'ready', 'failed')),
   "source" text not null default 'upload' constraint bsb_ai_files_source_check check ("source" in ('upload', 'generated', 'provider')),
+  "ai_generated" boolean not null default false,
+  "digital_source_type" text constraint bsb_ai_files_digital_source_type_check check ("digital_source_type" ~ '^http://cv\.iptc\.org/newscodes/digitalsourcetype/[A-Za-z]+$'),
+  "c2pa_status" text constraint bsb_ai_files_c2pa_status_check check ("c2pa_status" in ('absent', 'invalid', 'valid', 'trusted')),
   "created_at" timestamptz not null default now(),
   "uploaded_at" timestamptz,
   "expires_at" timestamptz
@@ -187,7 +190,7 @@ begin
   insert into "better_supabase"."ai_files" ("tenant_id", "owner_id", "chat_id", "project_id", "bucket", "filename", "media_type", "byte_size")
   values (reserve_ai_file.tenant, auth.uid(), reserve_ai_file.chat_id, reserve_ai_file.project_id, 'ai-files', reserve_ai_file.filename, lower(reserve_ai_file.media_type), reserve_ai_file.byte_size)
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'bucket', v_row."bucket", 'path', v_row."path", 'media_type', v_row."media_type", 'filename', v_row."filename", 'byte_size', v_row."byte_size", 'sha256', v_row."sha256", 'status', v_row."status", 'source', v_row."source", 'created_at', v_row."created_at", 'uploaded_at', v_row."uploaded_at", 'expires_at', v_row."expires_at");
+  return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'bucket', v_row."bucket", 'path', v_row."path", 'media_type', v_row."media_type", 'filename', v_row."filename", 'byte_size', v_row."byte_size", 'sha256', v_row."sha256", 'status', v_row."status", 'source', v_row."source", 'ai_generated', v_row."ai_generated", 'digital_source_type', v_row."digital_source_type", 'c2pa_status', v_row."c2pa_status", 'created_at', v_row."created_at", 'uploaded_at', v_row."uploaded_at", 'expires_at', v_row."expires_at");
 end;
 $$;
 revoke execute on function "better_supabase"."reserve_ai_file"(uuid, text, text, bigint, uuid, uuid) from public, anon;
@@ -212,7 +215,7 @@ begin
     raise exception 'file % not found', file_id using errcode = 'P0002', hint = 'AI_FILE_NOT_FOUND';
   end if;
   if v_row."status" <> 'pending' then
-    return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'bucket', v_row."bucket", 'path', v_row."path", 'media_type', v_row."media_type", 'filename', v_row."filename", 'byte_size', v_row."byte_size", 'sha256', v_row."sha256", 'status', v_row."status", 'source', v_row."source", 'created_at', v_row."created_at", 'uploaded_at', v_row."uploaded_at", 'expires_at', v_row."expires_at");
+    return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'bucket', v_row."bucket", 'path', v_row."path", 'media_type', v_row."media_type", 'filename', v_row."filename", 'byte_size', v_row."byte_size", 'sha256', v_row."sha256", 'status', v_row."status", 'source', v_row."source", 'ai_generated', v_row."ai_generated", 'digital_source_type', v_row."digital_source_type", 'c2pa_status', v_row."c2pa_status", 'created_at', v_row."created_at", 'uploaded_at', v_row."uploaded_at", 'expires_at', v_row."expires_at");
   end if;
   select (o.metadata ->> 'size')::bigint into v_size
   from storage.objects o where o.bucket_id = v_row."bucket" and o.name = v_row."path";
@@ -226,7 +229,7 @@ begin
     "sha256" = coalesce(lower(confirm_ai_file.sha256), x."sha256")
   where x."id" = v_row."id"
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'bucket', v_row."bucket", 'path', v_row."path", 'media_type', v_row."media_type", 'filename', v_row."filename", 'byte_size', v_row."byte_size", 'sha256', v_row."sha256", 'status', v_row."status", 'source', v_row."source", 'created_at', v_row."created_at", 'uploaded_at', v_row."uploaded_at", 'expires_at', v_row."expires_at");
+  return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'bucket', v_row."bucket", 'path', v_row."path", 'media_type', v_row."media_type", 'filename', v_row."filename", 'byte_size', v_row."byte_size", 'sha256', v_row."sha256", 'status', v_row."status", 'source', v_row."source", 'ai_generated', v_row."ai_generated", 'digital_source_type', v_row."digital_source_type", 'c2pa_status', v_row."c2pa_status", 'created_at', v_row."created_at", 'uploaded_at', v_row."uploaded_at", 'expires_at', v_row."expires_at");
 end;
 $$;
 revoke execute on function "better_supabase"."confirm_ai_file"(uuid, text) from public, anon;
@@ -240,7 +243,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'bucket', x."bucket", 'path', x."path", 'media_type', x."media_type", 'filename', x."filename", 'byte_size', x."byte_size", 'sha256', x."sha256", 'status', x."status", 'source', x."source", 'created_at', x."created_at", 'uploaded_at', x."uploaded_at", 'expires_at', x."expires_at") from "better_supabase"."ai_files" x where x."id" = get_ai_file.file_id
+  select jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'bucket', x."bucket", 'path', x."path", 'media_type', x."media_type", 'filename', x."filename", 'byte_size', x."byte_size", 'sha256', x."sha256", 'status', x."status", 'source', x."source", 'ai_generated', x."ai_generated", 'digital_source_type', x."digital_source_type", 'c2pa_status', x."c2pa_status", 'created_at', x."created_at", 'uploaded_at', x."uploaded_at", 'expires_at', x."expires_at") from "better_supabase"."ai_files" x where x."id" = get_ai_file.file_id
 $$;
 revoke execute on function "better_supabase"."get_ai_file"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_ai_file"(uuid) to authenticated, service_role;
@@ -252,7 +255,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'bucket', x."bucket", 'path', x."path", 'media_type', x."media_type", 'filename', x."filename", 'byte_size', x."byte_size", 'sha256', x."sha256", 'status', x."status", 'source', x."source", 'created_at', x."created_at", 'uploaded_at', x."uploaded_at", 'expires_at', x."expires_at") from "better_supabase"."ai_files" x
+  select jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'bucket', x."bucket", 'path', x."path", 'media_type', x."media_type", 'filename', x."filename", 'byte_size', x."byte_size", 'sha256', x."sha256", 'status', x."status", 'source', x."source", 'ai_generated', x."ai_generated", 'digital_source_type', x."digital_source_type", 'c2pa_status', x."c2pa_status", 'created_at', x."created_at", 'uploaded_at', x."uploaded_at", 'expires_at', x."expires_at") from "better_supabase"."ai_files" x
   where x."bucket" = get_ai_file_by_path.bucket and x."path" = get_ai_file_by_path.path
 $$;
 revoke execute on function "better_supabase"."get_ai_file_by_path"(text, text) from public, anon;
@@ -266,7 +269,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'bucket', x."bucket", 'path', x."path", 'media_type', x."media_type", 'filename', x."filename", 'byte_size', x."byte_size", 'sha256', x."sha256", 'status', x."status", 'source', x."source", 'created_at', x."created_at", 'uploaded_at', x."uploaded_at", 'expires_at', x."expires_at") order by x."created_at"), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'bucket', x."bucket", 'path', x."path", 'media_type', x."media_type", 'filename', x."filename", 'byte_size', x."byte_size", 'sha256', x."sha256", 'status', x."status", 'source', x."source", 'ai_generated', x."ai_generated", 'digital_source_type', x."digital_source_type", 'c2pa_status', x."c2pa_status", 'created_at', x."created_at", 'uploaded_at', x."uploaded_at", 'expires_at', x."expires_at") order by x."created_at"), '[]'::jsonb)
   from "better_supabase"."ai_files" x where x."chat_id" = list_ai_files.chat_id
 $$;
 revoke execute on function "better_supabase"."list_ai_files"(uuid) from public, anon;
@@ -275,7 +278,7 @@ grant execute on function "better_supabase"."list_ai_files"(uuid) to authenticat
 -- The files of a tenant the caller can read as a keyset page (ADR 1077),
 -- oldest first. filters is { chatId (one uuid), status, source, mediaType (a
 -- value or a list), search (filename), sort (createdAt, filename, size),
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_ai_files"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -290,7 +293,6 @@ declare
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_chat text := nullif(case when jsonb_typeof(v_filters -> 'chatId') = 'array' then v_filters #>> '{chatId,0}' else v_filters ->> 'chatId' end, '');
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -307,8 +309,8 @@ begin
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'chatId') = 'array' then v_filters -> 'chatId' when jsonb_typeof(v_filters -> 'chatId') in ('string', 'number') then jsonb_build_array(v_filters -> 'chatId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'chatId is a uuid' using errcode = '22023', hint = 'AI_FILE_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'AI_FILE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'AI_FILE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'source', 'mediaType') then
@@ -361,7 +363,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'bucket', x."bucket", 'path', x."path", 'media_type', x."media_type", 'filename', x."filename", 'byte_size', x."byte_size", 'sha256', x."sha256", 'status', x."status", 'source', x."source", 'created_at', x."created_at", 'uploaded_at', x."uploaded_at", 'expires_at', x."expires_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'bucket', x."bucket", 'path', x."path", 'media_type', x."media_type", 'filename', x."filename", 'byte_size', x."byte_size", 'sha256', x."sha256", 'status', x."status", 'source', x."source", 'ai_generated', x."ai_generated", 'digital_source_type', x."digital_source_type", 'c2pa_status', x."c2pa_status", 'created_at', x."created_at", 'uploaded_at', x."uploaded_at", 'expires_at', x."expires_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
@@ -372,7 +374,7 @@ begin
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -384,7 +386,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'bucket', x."bucket", 'path', x."path", 'media_type', x."media_type", 'filename', x."filename", 'byte_size', x."byte_size", 'sha256', x."sha256", 'status', x."status", 'source', x."source", 'created_at', x."created_at", 'uploaded_at', x."uploaded_at", 'expires_at', x."expires_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'bucket', x."bucket", 'path', x."path", 'media_type', x."media_type", 'filename', x."filename", 'byte_size', x."byte_size", 'sha256', x."sha256", 'status', x."status", 'source', x."source", 'ai_generated', x."ai_generated", 'digital_source_type', x."digital_source_type", 'c2pa_status', x."c2pa_status", 'created_at', x."created_at", 'uploaded_at', x."uploaded_at", 'expires_at', x."expires_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
@@ -395,7 +397,7 @@ begin
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'asc') = 'asc' then
@@ -407,7 +409,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'bucket', x."bucket", 'path', x."path", 'media_type', x."media_type", 'filename', x."filename", 'byte_size', x."byte_size", 'sha256', x."sha256", 'status', x."status", 'source', x."source", 'created_at', x."created_at", 'uploaded_at', x."uploaded_at", 'expires_at', x."expires_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'bucket', x."bucket", 'path', x."path", 'media_type', x."media_type", 'filename', x."filename", 'byte_size', x."byte_size", 'sha256', x."sha256", 'status', x."status", 'source', x."source", 'ai_generated', x."ai_generated", 'digital_source_type', x."digital_source_type", 'c2pa_status', x."c2pa_status", 'created_at', x."created_at", 'uploaded_at', x."uploaded_at", 'expires_at', x."expires_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
@@ -418,7 +420,7 @@ begin
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'asc') = 'desc' then
@@ -430,7 +432,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'bucket', x."bucket", 'path', x."path", 'media_type', x."media_type", 'filename', x."filename", 'byte_size', x."byte_size", 'sha256', x."sha256", 'status', x."status", 'source', x."source", 'created_at', x."created_at", 'uploaded_at', x."uploaded_at", 'expires_at', x."expires_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'bucket', x."bucket", 'path', x."path", 'media_type', x."media_type", 'filename', x."filename", 'byte_size', x."byte_size", 'sha256', x."sha256", 'status', x."status", 'source', x."source", 'ai_generated', x."ai_generated", 'digital_source_type', x."digital_source_type", 'c2pa_status', x."c2pa_status", 'created_at', x."created_at", 'uploaded_at', x."uploaded_at", 'expires_at', x."expires_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
@@ -441,7 +443,7 @@ begin
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'filename' and coalesce(v_dir, 'asc') = 'asc' then
@@ -453,7 +455,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'bucket', x."bucket", 'path', x."path", 'media_type', x."media_type", 'filename', x."filename", 'byte_size', x."byte_size", 'sha256', x."sha256", 'status', x."status", 'source', x."source", 'created_at', x."created_at", 'uploaded_at', x."uploaded_at", 'expires_at', x."expires_at") as j, jsonb_build_array((lower(x."filename"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'bucket', x."bucket", 'path', x."path", 'media_type', x."media_type", 'filename', x."filename", 'byte_size', x."byte_size", 'sha256', x."sha256", 'status', x."status", 'source', x."source", 'ai_generated', x."ai_generated", 'digital_source_type', x."digital_source_type", 'c2pa_status', x."c2pa_status", 'created_at', x."created_at", 'uploaded_at', x."uploaded_at", 'expires_at', x."expires_at") as j, jsonb_build_array((lower(x."filename"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
@@ -464,7 +466,7 @@ begin
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (lower(x."filename"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."filename") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'filename' and coalesce(v_dir, 'asc') = 'desc' then
@@ -476,7 +478,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'bucket', x."bucket", 'path', x."path", 'media_type', x."media_type", 'filename', x."filename", 'byte_size', x."byte_size", 'sha256', x."sha256", 'status', x."status", 'source', x."source", 'created_at', x."created_at", 'uploaded_at', x."uploaded_at", 'expires_at', x."expires_at") as j, jsonb_build_array((lower(x."filename"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'bucket', x."bucket", 'path', x."path", 'media_type', x."media_type", 'filename', x."filename", 'byte_size', x."byte_size", 'sha256', x."sha256", 'status', x."status", 'source', x."source", 'ai_generated', x."ai_generated", 'digital_source_type', x."digital_source_type", 'c2pa_status', x."c2pa_status", 'created_at', x."created_at", 'uploaded_at', x."uploaded_at", 'expires_at', x."expires_at") as j, jsonb_build_array((lower(x."filename"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
@@ -487,7 +489,7 @@ begin
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (lower(x."filename") <= (v_after ->> 0)::text and ((lower(x."filename") < (v_after ->> 0)::text) or (lower(x."filename") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."filename") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'size' and coalesce(v_dir, 'desc') = 'asc' then
@@ -499,7 +501,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'bucket', x."bucket", 'path', x."path", 'media_type', x."media_type", 'filename', x."filename", 'byte_size', x."byte_size", 'sha256', x."sha256", 'status', x."status", 'source', x."source", 'created_at', x."created_at", 'uploaded_at', x."uploaded_at", 'expires_at', x."expires_at") as j, jsonb_build_array((x."byte_size")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'bucket', x."bucket", 'path', x."path", 'media_type', x."media_type", 'filename', x."filename", 'byte_size', x."byte_size", 'sha256', x."sha256", 'status', x."status", 'source', x."source", 'ai_generated', x."ai_generated", 'digital_source_type', x."digital_source_type", 'c2pa_status', x."c2pa_status", 'created_at', x."created_at", 'uploaded_at', x."uploaded_at", 'expires_at', x."expires_at") as j, jsonb_build_array((x."byte_size")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
@@ -510,7 +512,7 @@ begin
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (x."byte_size", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."byte_size" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'size' and coalesce(v_dir, 'desc') = 'desc' then
@@ -522,7 +524,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'bucket', x."bucket", 'path', x."path", 'media_type', x."media_type", 'filename', x."filename", 'byte_size', x."byte_size", 'sha256', x."sha256", 'status', x."status", 'source', x."source", 'created_at', x."created_at", 'uploaded_at', x."uploaded_at", 'expires_at', x."expires_at") as j, jsonb_build_array((x."byte_size")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organization_id', x."tenant_id", 'owner_id', x."owner_id", 'chat_id', x."chat_id", 'project_id', x."project_id", 'bucket', x."bucket", 'path', x."path", 'media_type', x."media_type", 'filename', x."filename", 'byte_size', x."byte_size", 'sha256', x."sha256", 'status', x."status", 'source', x."source", 'ai_generated', x."ai_generated", 'digital_source_type', x."digital_source_type", 'c2pa_status', x."c2pa_status", 'created_at', x."created_at", 'uploaded_at', x."uploaded_at", 'expires_at', x."expires_at") as j, jsonb_build_array((x."byte_size")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."ai_files" x
       where x."tenant_id" = page_ai_files.tenant
@@ -533,7 +535,7 @@ begin
         and (v_search is null or x."filename" ilike v_search)
         and (v_after is null or (x."byte_size" <= (v_after ->> 0)::bigint and ((x."byte_size" < (v_after ->> 0)::bigint) or (x."byte_size" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
       order by x."byte_size" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -605,14 +607,40 @@ as $$
 declare
   v_row "better_supabase"."ai_files"%rowtype;
 begin
-  insert into "better_supabase"."ai_files" ("tenant_id", "owner_id", "chat_id", "bucket", "filename", "media_type", "byte_size", "status", "source", "sha256", "uploaded_at")
-  values (store_ai_file.tenant, store_ai_file.owner, store_ai_file.chat_id, 'ai-files', store_ai_file.filename, lower(store_ai_file.media_type), store_ai_file.byte_size, 'ready', coalesce(store_ai_file.source, 'generated'), lower(store_ai_file.sha256), now())
+  insert into "better_supabase"."ai_files" ("tenant_id", "owner_id", "chat_id", "bucket", "filename", "media_type", "byte_size", "status", "source", "sha256", "ai_generated", "digital_source_type", "uploaded_at")
+  values (store_ai_file.tenant, store_ai_file.owner, store_ai_file.chat_id, 'ai-files', store_ai_file.filename, lower(store_ai_file.media_type), store_ai_file.byte_size, 'ready', coalesce(store_ai_file.source, 'generated'), lower(store_ai_file.sha256), coalesce(store_ai_file.source, 'generated') = 'generated', case when coalesce(store_ai_file.source, 'generated') = 'generated' then 'http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia' end, now())
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'bucket', v_row."bucket", 'path', v_row."path", 'media_type', v_row."media_type", 'filename', v_row."filename", 'byte_size', v_row."byte_size", 'sha256', v_row."sha256", 'status', v_row."status", 'source', v_row."source", 'created_at', v_row."created_at", 'uploaded_at', v_row."uploaded_at", 'expires_at', v_row."expires_at");
+  return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'bucket', v_row."bucket", 'path', v_row."path", 'media_type', v_row."media_type", 'filename', v_row."filename", 'byte_size', v_row."byte_size", 'sha256', v_row."sha256", 'status', v_row."status", 'source', v_row."source", 'ai_generated', v_row."ai_generated", 'digital_source_type', v_row."digital_source_type", 'c2pa_status', v_row."c2pa_status", 'created_at', v_row."created_at", 'uploaded_at', v_row."uploaded_at", 'expires_at', v_row."expires_at");
 end;
 $$;
 revoke execute on function "better_supabase"."store_ai_file"(uuid, uuid, text, text, bigint, uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."store_ai_file"(uuid, uuid, text, text, bigint, uuid, text, text) to service_role;
+
+-- Records where a file came from (service role): whether a model made it, its
+-- IPTC digital source type, and what reading its C2PA manifest found (absent,
+-- valid or invalid; null keeps the last reading). Returns the file, or null.
+create or replace function "better_supabase"."set_ai_file_provenance"(file_id uuid, ai_generated boolean, digital_source_type text default null, c2pa_status text default null)
+returns jsonb
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_row "better_supabase"."ai_files"%rowtype;
+begin
+  update "better_supabase"."ai_files" x set
+    "ai_generated" = coalesce(set_ai_file_provenance.ai_generated, false),
+    "digital_source_type" = set_ai_file_provenance.digital_source_type,
+    "c2pa_status" = coalesce(set_ai_file_provenance.c2pa_status, x."c2pa_status")
+  where x."id" = set_ai_file_provenance.file_id
+  returning * into v_row;
+  if not found then
+    return null;
+  end if;
+  return jsonb_build_object('id', v_row."id", 'organization_id', v_row."tenant_id", 'owner_id', v_row."owner_id", 'chat_id', v_row."chat_id", 'project_id', v_row."project_id", 'bucket', v_row."bucket", 'path', v_row."path", 'media_type', v_row."media_type", 'filename', v_row."filename", 'byte_size', v_row."byte_size", 'sha256', v_row."sha256", 'status', v_row."status", 'source', v_row."source", 'ai_generated', v_row."ai_generated", 'digital_source_type', v_row."digital_source_type", 'c2pa_status', v_row."c2pa_status", 'created_at', v_row."created_at", 'uploaded_at', v_row."uploaded_at", 'expires_at', v_row."expires_at");
+end;
+$$;
+revoke execute on function "better_supabase"."set_ai_file_provenance"(uuid, boolean, text, text) from public, anon, authenticated;
+grant execute on function "better_supabase"."set_ai_file_provenance"(uuid, boolean, text, text) to service_role;
 
 create or replace function "better_supabase"."set_ai_provider_file"(file_id uuid, provider text, reference text, expires_at timestamptz default null)
 returns boolean
@@ -992,6 +1020,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."ai_documents" as res
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."ai_documents"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.ai_documents deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"ai_document","event_prefix":"ai_document"}');
 
@@ -1077,6 +1109,15 @@ set search_path = ''
 as $$ select "better_supabase"."store_ai_file"($1, $2, $3, $4, $5, $6, $7, $8) $$;
 revoke execute on function "api"."store_ai_file"(uuid, uuid, text, text, bigint, uuid, text, text) from public, anon, authenticated;
 grant execute on function "api"."store_ai_file"(uuid, uuid, text, text, bigint, uuid, text, text) to service_role;
+
+create or replace function "api"."set_ai_file_provenance"(file_id uuid, ai_generated boolean, digital_source_type text default null, c2pa_status text default null)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."set_ai_file_provenance"($1, $2, $3, $4) $$;
+revoke execute on function "api"."set_ai_file_provenance"(uuid, boolean, text, text) from public, anon, authenticated;
+grant execute on function "api"."set_ai_file_provenance"(uuid, boolean, text, text) to service_role;
 
 create or replace function "api"."set_ai_provider_file"(file_id uuid, provider text, reference text, expires_at timestamptz default null)
 returns boolean

@@ -1,6 +1,6 @@
 -- better-supabase module: settings
 -- @bsb-block settings@1 managed
--- @bsb-hash sha256:e1d37b5e54218407aad3458b456ae59daefb5740d0c89537f2c1cfd3a842153c
+-- @bsb-hash sha256:0f37d1807062afa238ecd0f5e8eb5316c01234ef0624e6b76b241d4264746266
 -- Per-user, per-organization and platform-wide settings as key-value jsonb rows. Users read and write their own; organization settings check settings.read and settings.update; platform settings check a platform permission per key. Keys with a JSON Schema in options.schemas get a pg_jsonschema check.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -355,6 +355,16 @@ create policy bsb_tenant_scope_delete on "better_supabase"."organization_setting
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update'))))
   );
+
+create trigger bsb_updated_at before update on "better_supabase"."user_settings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."organization_settings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."platform_settings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- blocks.settings.api: entry points for the Data API.
 create schema if not exists "api";

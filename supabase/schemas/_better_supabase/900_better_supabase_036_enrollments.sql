@@ -1,6 +1,6 @@
 -- better-supabase module: enrollments
 -- @bsb-block enrollments@1 managed
--- @bsb-hash sha256:483142383e16b84d26f08ce4b257c4e4bedbadb5f457bec57349c4bcca09cdc9
+-- @bsb-hash sha256:9f707a0fbd07884afa679b18a5d0d848f658becbad148ae9e0922810bac6b2df
 -- Programs of steps per organization, and enrollments of a party, a member or any subject in them with step progress and completion. Onboarding checklists run on it.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -52,6 +52,7 @@ create table "better_supabase"."enrollments" (
   unique nulls not distinct ("tenant_id", "program", "subject_type", "subject_id")
 );
 create index "enrollments_program_idx" on "better_supabase"."enrollments" ("tenant_id", "program", "status");
+create index "enrollments_updated_idx" on "better_supabase"."enrollments" ("tenant_id", "updated_at" desc, "id" desc);
 create index "enrollments_subject_idx" on "better_supabase"."enrollments" ("tenant_id", "subject_type", "subject_id");
 create index "enrollments_user_idx" on "better_supabase"."enrollments" ("user_id");
 
@@ -892,8 +893,10 @@ revoke execute on function "better_supabase"."enrollment"(uuid, text, text, text
 grant execute on function "better_supabase"."enrollment"(uuid, text, text, text) to authenticated, service_role;
 
 -- The organization's enrollments, most recently changed first. Without
--- enrollments.read a member sees only their own.
-create or replace function "better_supabase"."list_enrollments"(tenant uuid, program text default null, subject_type text default null, subject_id text default null, status text default null, page_size integer default null, before timestamptz default null)
+-- enrollments.read a member sees only their own. before and before_id (the
+-- last row's updatedAt and id) page back.
+
+create or replace function "better_supabase"."list_enrollments"(tenant uuid, program text default null, subject_type text default null, subject_id text default null, status text default null, page_size integer default null, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -910,7 +913,7 @@ begin
     raise exception 'status must be active, completed or cancelled' using errcode = '22023', hint = 'ENROLLMENTS_INVALID';
   end if;
   return coalesce((
-    select jsonb_agg("better_supabase"."enrollment_json"(y."id") order by y."updated_at" desc, y."id")
+    select jsonb_agg("better_supabase"."enrollment_json"(y."id") order by y."updated_at" desc, y."id" desc)
     from (
       select x."id", x."updated_at" from "better_supabase"."enrollments" x
       where x."tenant_id" = list_enrollments.tenant
@@ -919,15 +922,15 @@ begin
         and (list_enrollments.subject_type is null or x."subject_type" = list_enrollments.subject_type)
         and (list_enrollments.subject_id is null or x."subject_id" = list_enrollments.subject_id)
         and (list_enrollments.status is null or x."status" = list_enrollments.status)
-        and (list_enrollments.before is null or x."updated_at" < list_enrollments.before)
-      order by x."updated_at" desc, x."id"
+        and (list_enrollments.before is null or (x."updated_at", x."id") < (list_enrollments.before, coalesce(list_enrollments.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
+      order by x."updated_at" desc, x."id" desc
       limit least(greatest(coalesce(list_enrollments.page_size, 50), 1), 200)
     ) y
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."list_enrollments"(uuid, text, text, text, text, integer, timestamptz) from public, anon;
-grant execute on function "better_supabase"."list_enrollments"(uuid, text, text, text, text, integer, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_enrollments"(uuid, text, text, text, text, integer, timestamptz, uuid) from public, anon;
+grant execute on function "better_supabase"."list_enrollments"(uuid, text, text, text, text, integer, timestamptz, uuid) to authenticated, service_role;
 
 -- One enrollment as listed: enrollments.read, or the enrolled user for their own.
 create or replace function "better_supabase"."get_enrollment"(enrollment_id uuid)
@@ -954,7 +957,7 @@ grant execute on function "better_supabase"."get_enrollment"(uuid) to authentica
 -- The organization's enrollments as a keyset page, most recently changed first
 -- (ADR 0749, 0779). Without enrollments.read a member sees only their own.
 -- filters is { program, status, subjectType, subjectId (each a value or a list of
--- them), search (program key, subject id), sort, direction, facet, count, limit, after, offset, paged, total,
+-- them), search (program key, subject id), sort, direction, facet, count, limit, after, paged, total,
 -- totalCap }.
 create or replace function "better_supabase"."page_enrollments"(tenant uuid, filters jsonb default '{}')
 returns jsonb
@@ -970,7 +973,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -987,8 +989,8 @@ begin
   if not v_read and auth.uid() is null then
     raise exception 'not allowed to read enrollments' using errcode = '42501', hint = 'ENROLLMENTS_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'ENROLLMENTS_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'ENROLLMENTS_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'program') then
@@ -1055,7 +1057,7 @@ begin
         and (v_search is null or x."program" ilike v_search or x."subject_id" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -1079,7 +1081,7 @@ begin
         and (v_search is null or x."program" ilike v_search or x."subject_id" ilike v_search)
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1103,7 +1105,7 @@ begin
         and (v_search is null or x."program" ilike v_search or x."subject_id" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1127,7 +1129,7 @@ begin
         and (v_search is null or x."program" ilike v_search or x."subject_id" ilike v_search)
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'enrolledAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1151,7 +1153,7 @@ begin
         and (v_search is null or x."program" ilike v_search or x."subject_id" ilike v_search)
         and (v_after is null or (x."enrolled_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."enrolled_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'enrolledAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1175,7 +1177,7 @@ begin
         and (v_search is null or x."program" ilike v_search or x."subject_id" ilike v_search)
         and (v_after is null or (x."enrolled_at" <= (v_after ->> 0)::timestamptz and ((x."enrolled_at" < (v_after ->> 0)::timestamptz) or (x."enrolled_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."enrolled_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1560,6 +1562,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."enrollment_steps" as
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
+create trigger bsb_updated_at before update on "better_supabase"."enrollment_programs"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."enrollments"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.enrollment_programs deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"enrollment_program","event_prefix":"enrollment_program","archive_column":"archived_at"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.enrollments deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"enrollment","event_prefix":"enrollment"}');
@@ -1633,15 +1642,15 @@ as $$ select "better_supabase"."enrollment"($1, $2, $3, $4) $$;
 revoke execute on function "api"."enrollment"(uuid, text, text, text) from public, anon;
 grant execute on function "api"."enrollment"(uuid, text, text, text) to authenticated, service_role;
 
-create or replace function "api"."list_enrollments"(tenant uuid, program text default null, subject_type text default null, subject_id text default null, status text default null, page_size integer default null, before timestamptz default null)
+create or replace function "api"."list_enrollments"(tenant uuid, program text default null, subject_type text default null, subject_id text default null, status text default null, page_size integer default null, before timestamptz default null, before_id uuid default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."list_enrollments"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."list_enrollments"(uuid, text, text, text, text, integer, timestamptz) from public, anon;
-grant execute on function "api"."list_enrollments"(uuid, text, text, text, text, integer, timestamptz) to authenticated, service_role;
+as $$ select "better_supabase"."list_enrollments"($1, $2, $3, $4, $5, $6, $7, $8) $$;
+revoke execute on function "api"."list_enrollments"(uuid, text, text, text, text, integer, timestamptz, uuid) from public, anon;
+grant execute on function "api"."list_enrollments"(uuid, text, text, text, text, integer, timestamptz, uuid) to authenticated, service_role;
 
 create or replace function "api"."get_enrollment"(enrollment_id uuid)
 returns jsonb

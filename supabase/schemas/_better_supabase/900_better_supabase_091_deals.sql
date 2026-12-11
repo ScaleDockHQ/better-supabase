@@ -1,6 +1,6 @@
 -- better-supabase module: deals
 -- @bsb-block deals@1 managed
--- @bsb-hash sha256:81866ef0006d9a3305cc989e45e99e5ee198bc41c635c6df8b1c8f014a2a06f5
+-- @bsb-hash sha256:9bfb1a197c7be8b9e6ae32de032ef459c42fda17b564984556c27d8632b739cc
 -- Deals on pipelines: amounts in minor units, a company and contacts, a deal team, line items, forecast calls with attainment, close-date slips, a next step, locking and batched edits with per-change rejections.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1202,7 +1202,7 @@ grant execute on function "better_supabase"."list_deals_for_subject"(uuid, text,
 -- fields ({ <field key>: value or list }, with the custom-fields block),
 -- search (name, identifier), sort (createdAt, closeOn, amount, name, field,
 -- fieldNumber; the last two order by the custom field sortField),
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_deals"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -1216,7 +1216,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1240,8 +1239,8 @@ begin
       raise exception 'sortField is the key of a field of deal that is neither sensitive nor encrypted' using errcode = '22023', hint = 'DEAL_INVALID';
     end if;
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DEAL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DEAL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('outcome', 'stageId', 'ownerId', 'priority', 'motion', 'forecast') then
@@ -1328,7 +1327,7 @@ begin
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -1360,7 +1359,7 @@ begin
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1392,7 +1391,7 @@ begin
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1424,7 +1423,7 @@ begin
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'closeOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1456,7 +1455,7 @@ begin
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (x."expected_close_on", x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by x."expected_close_on" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'closeOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1488,7 +1487,7 @@ begin
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (x."expected_close_on" <= (v_after ->> 0)::date and ((x."expected_close_on" < (v_after ->> 0)::date) or (x."expected_close_on" = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by x."expected_close_on" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'amount' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1520,7 +1519,7 @@ begin
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (x."amount", x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by x."amount" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'amount' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1552,7 +1551,7 @@ begin
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (x."amount" <= (v_after ->> 0)::bigint and ((x."amount" < (v_after ->> 0)::bigint) or (x."amount" = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
       order by x."amount" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1584,7 +1583,7 @@ begin
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1616,7 +1615,7 @@ begin
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'field' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1648,7 +1647,7 @@ begin
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (coalesce(lower("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort)), ''), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by coalesce(lower("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort)), '') asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'field' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1680,7 +1679,7 @@ begin
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (coalesce(lower("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort)), '') <= (v_after ->> 0)::text and ((coalesce(lower("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort)), '') < (v_after ->> 0)::text) or (coalesce(lower("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort)), '') = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(lower("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort)), '') desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'fieldNumber' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1712,7 +1711,7 @@ begin
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (coalesce(case when "better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort) ~ '^-?[0-9]+(\.[0-9]+)?$' then ("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort))::numeric end, '-Infinity'::numeric), x."id") > ((v_after ->> 0)::numeric, (v_after ->> 1)::uuid))
       order by coalesce(case when "better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort) ~ '^-?[0-9]+(\.[0-9]+)?$' then ("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort))::numeric end, '-Infinity'::numeric) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'fieldNumber' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1744,7 +1743,7 @@ begin
         and (jsonb_typeof(v_filters -> 'fields') is distinct from 'object' or x."id" = any(array(select (case when s ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then s::uuid end) from "better_supabase"."field_filter_subjects"(page_deals.tenant, 'deal', v_filters -> 'fields') s)))
         and (v_after is null or (coalesce(case when "better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort) ~ '^-?[0-9]+(\.[0-9]+)?$' then ("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort))::numeric end, '-Infinity'::numeric) <= (v_after ->> 0)::numeric and ((coalesce(case when "better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort) ~ '^-?[0-9]+(\.[0-9]+)?$' then ("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort))::numeric end, '-Infinity'::numeric) < (v_after ->> 0)::numeric) or (coalesce(case when "better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort) ~ '^-?[0-9]+(\.[0-9]+)?$' then ("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort))::numeric end, '-Infinity'::numeric) = (v_after ->> 0)::numeric and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(case when "better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort) ~ '^-?[0-9]+(\.[0-9]+)?$' then ("better_supabase"."field_sort_value"(x."tenant_id", 'deal', (x."id")::text, v_field_sort))::numeric end, '-Infinity'::numeric) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1952,6 +1951,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."deal_lines" as restr
 create index "deal_contacts_tenant_idx" on "better_supabase"."deal_contacts" ("tenant_id");
 create index "deal_members_tenant_idx" on "better_supabase"."deal_members" ("tenant_id");
 create index "deal_lines_tenant_idx" on "better_supabase"."deal_lines" ("tenant_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."deals"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 create trigger "bsb_search_deal_index"
   after insert or delete on "better_supabase"."deals"
   for each row execute function "better_supabase"."search_index_row"('deal', 'id');

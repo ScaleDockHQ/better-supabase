@@ -3,10 +3,12 @@
 begin;
 select plan(3);
 
+-- Vector search now names the embedding model, so a model text argument
+-- follows priority_order.
 select has_function(
   'better_supabase', 'knowledge_search',
-  array['uuid', 'extensions.vector', 'text', 'jsonb', 'integer', 'jsonb', 'uuid[]', 'boolean'],
-  'knowledge_search takes priority_order'
+  array['uuid', 'extensions.vector', 'text', 'jsonb', 'integer', 'jsonb', 'uuid[]', 'boolean', 'text'],
+  'knowledge_search takes priority_order and the embedding model'
 );
 select hasnt_function(
   'better_supabase', 'knowledge_search',

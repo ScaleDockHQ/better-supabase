@@ -1,6 +1,6 @@
 -- better-supabase module: sessions
 -- @bsb-block sessions@1 managed
--- @bsb-hash sha256:5656b33774730d82b132a98de6df80a932499e661c4558145de5b192576b550e
+-- @bsb-hash sha256:41ca095ef754e94d9f6fa9facbcab06b2206cd042c8a93eb2e57bb6bb94fdf54
 -- session_active() for restrictive policies: false once the caller's session was signed out or expired, or the user was banned or deleted, so revoked access tokens stop working before they expire. options.policies writes the policy on every table.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -64,6 +64,37 @@ $$;
 revoke execute on function better_supabase.session_active() from public, anon;
 grant execute on function better_supabase.session_active() to authenticated;
 
+-- session_active(), and the session signed in less than max_age ago, for
+-- reauthentication limits such as NIST SP 800-63B (12 hours at AAL3, 24 hours
+-- at AAL2). A refresh keeps the session's sign-in time, so only signing in
+-- again resets it. Tokens without a session pass, as in session_active().
+--   using ((select better_supabase.session_active(interval '12 hours')))
+create or replace function better_supabase.session_active(max_age interval)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  session text := auth.jwt() ->> 'session_id';
+begin
+  if not better_supabase.session_active() then
+    return false;
+  end if;
+  if auth.jwt() -> 'act' is not null or session is null or session_active.max_age is null then
+    return true;
+  end if;
+  return exists (
+    select 1 from auth.sessions s
+    where s.id = session::uuid and s.created_at > now() - session_active.max_age
+  );
+end;
+$$;
+
+revoke execute on function better_supabase.session_active(interval) from public, anon;
+grant execute on function better_supabase.session_active(interval) to authenticated;
+
 -- Why session_active() is false: user_banned while the caller's user is banned,
 -- else session_not_found. The bootstrap wrappers return it as end_reason.
 create or replace function better_supabase.session_end_reason()
@@ -105,7 +136,9 @@ revoke execute on function better_supabase.last_sign_ins(uuid[]) from public, an
 grant execute on function better_supabase.last_sign_ins(uuid[]) to service_role;
 
 -- Deletes every session and refresh token of a user and returns how many
--- sessions went. Only the service role calls this, over SQL or the Data API.
+-- sessions went. It moves the user's
+-- authorization version, so an open tab hears it on authz:<uid> and signs out. Only the service role calls this, over
+-- SQL or the Data API.
 create or replace function better_supabase.end_sessions(p_user uuid)
 returns int
 language plpgsql
@@ -121,12 +154,40 @@ begin
   )
   select count(*)::int into ended from gone;
   delete from auth.refresh_tokens t where t.user_id = end_sessions.p_user::text;
+  perform better_supabase.bump_authz_versions(array[end_sessions.p_user]);
   return ended;
 end;
 $$;
 
 revoke execute on function better_supabase.end_sessions(uuid) from public, anon, authenticated;
 grant execute on function better_supabase.end_sessions(uuid) to service_role;
+
+-- Ends one session, such as the one an OpenID Connect back-channel logout or
+-- a CAEP session-revoked event names: its refresh tokens go with it, and
+-- session_active() turns false for its access tokens. It moves the user's
+-- authorization version, so an open tab hears it on authz:<uid> and signs out.
+-- Returns whether it existed. Only the service role calls this.
+create or replace function better_supabase.end_session(p_session uuid)
+returns boolean
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_user uuid;
+begin
+  delete from auth.sessions s where s.id = end_session.p_session returning s.user_id into v_user;
+  if v_user is null then
+    return false;
+  end if;
+  perform better_supabase.bump_authz_versions(array[v_user]);
+  return true;
+end;
+$$;
+
+revoke execute on function better_supabase.end_session(uuid) from public, anon, authenticated;
+grant execute on function better_supabase.end_session(uuid) to service_role;
 
 -- The caller's own unexpired sessions, most recently active first, with the
 -- one behind the current token marked.
@@ -375,6 +436,13 @@ create policy bsb_authz_versions_receive on realtime.messages
   for select to authenticated
   using (realtime.messages.extension = 'broadcast' and (select realtime.topic()) = 'authz:' || (select auth.uid())::text);
 
+-- A new membership, a removal or a role change changes the member's claims,
+-- so their version moves.
+
+create trigger bsb_membership_authz_version
+  after insert or delete or update of "role" on "public"."memberships"
+  for each row execute function better_supabase.bump_authz_version('user_id');
+
 create or replace function better_supabase.bump_inserted_role_members()
 returns trigger
 language plpgsql
@@ -548,6 +616,7 @@ begin
     and jsonb_typeof(v_claims -> 'memberships') = 'array'
     and coalesce(v_claims ->> 'permissions_truncated', 'false') <> 'true'
     and coalesce(v_claims ->> 'team_ids_truncated', 'false') <> 'true'
+    and coalesce(v_claims ->> 'memberships_truncated', 'false') <> 'true'
     and (v_claims ->> 'authz_ver')::bigint = better_supabase.authz_version(v_user)
   then
     return 'reuse';
@@ -670,6 +739,15 @@ set search_path = ''
 as $$ select "better_supabase"."end_sessions"($1) $$;
 revoke execute on function "api"."end_sessions"(uuid) from public, anon, authenticated;
 grant execute on function "api"."end_sessions"(uuid) to service_role;
+
+create or replace function "api"."end_session"(p_session uuid)
+returns boolean
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."end_session"($1) $$;
+revoke execute on function "api"."end_session"(uuid) from public, anon, authenticated;
+grant execute on function "api"."end_session"(uuid) to service_role;
 
 create or replace function "api"."list_my_sessions"()
 returns jsonb

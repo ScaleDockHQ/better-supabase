@@ -1,21 +1,22 @@
 -- better-supabase module: ai-guardrails
--- @bsb-block ai-guardrails@1 managed
--- @bsb-hash sha256:7a033d942c09b6a76da8f15b268132bf2b3a219bbe36b185467cfcb3c373f45c
--- Input and output policies per agent (prompt-injection heuristics, PII redaction, topic deny lists, a tool depth limit) and a decision log; a blocked check records guardrail.blocked. Only the service role reads and writes them.
+-- @bsb-block ai-guardrails@2 managed
+-- @bsb-hash sha256:bd650ca650fae351becbc490c74ee74fe86d7efb64e0fad53f2cb81a8994ebbf
+-- Policies per agent for the input, output, tool_input, tool_output and retrieval stages (prompt-injection heuristics, PII redaction, topic deny lists, a tool depth limit) and a decision log of allow, flag, redact and block outcomes kept 180 days by default; a blocked check records guardrail.blocked. Only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
--- Input and output policies per agent, and the log of what the checks decided.
--- A policy row holds the config the TypeScript check reads (injection
--- heuristics, PII handling, deny topics, the deepest tool chain); tenant is
--- null for a policy that applies to every tenant. The log keeps a hash of the
--- checked content, never the content. Only the service role reads and writes
--- these tables.
+-- Policies per agent and stage, and the log of what the checks decided. The
+-- stages are input, output, tool_input, tool_output and retrieval. A policy row
+-- holds the config the TypeScript check reads (injection heuristics, PII
+-- handling, deny topics, the deepest tool chain); tenant is null for a policy
+-- that applies to every tenant. The log keeps the outcome (allow, flag, redact
+-- or block), the policy that decided it and a hash of the checked content,
+-- never the content. Only the service role reads and writes these tables.
 create table "better_supabase"."guardrail_policies" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid,
   "agent" text not null constraint bsb_guardrail_policies_agent_check check ("agent" ~ '^(\*|[a-z0-9][a-z0-9_.:/-]{0,127})$'),
-  "stage" text not null constraint bsb_guardrail_policies_stage_check check ("stage" in ('input', 'output')),
+  "stage" text not null constraint bsb_guardrail_policies_stage_check check ("stage" in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')),
   "config" jsonb not null default '{}'::jsonb constraint bsb_guardrail_policies_config_check check (jsonb_typeof("config") = 'object'),
   "enabled" boolean not null default true,
   "updated_at" timestamptz not null default now()
@@ -29,8 +30,9 @@ create table "better_supabase"."guardrail_decisions" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid,
   "agent" text not null,
-  "stage" text not null constraint bsb_guardrail_decisions_stage_check check ("stage" in ('input', 'output')),
-  "decision" text not null constraint bsb_guardrail_decisions_decision_check check ("decision" in ('allow', 'redact', 'block')),
+  "stage" text not null constraint bsb_guardrail_decisions_stage_check check ("stage" in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')),
+  "decision" text not null constraint bsb_guardrail_decisions_decision_check check ("decision" in ('allow', 'flag', 'redact', 'block')),
+  "policy_id" uuid references "better_supabase"."guardrail_policies" ("id") on delete set null,
   "reasons" jsonb not null default '[]'::jsonb constraint bsb_guardrail_decisions_reasons_check check (jsonb_typeof("reasons") = 'array'),
   "chat_id" text,
   "content_hash" text,
@@ -38,6 +40,7 @@ create table "better_supabase"."guardrail_decisions" (
 );
 create index "guardrail_decisions_agent_idx" on "better_supabase"."guardrail_decisions" ("agent", "created_at" desc);
 create index "guardrail_decisions_tenant_idx" on "better_supabase"."guardrail_decisions" ("tenant_id", "created_at" desc, "id" desc);
+create index "guardrail_decisions_policy_idx" on "better_supabase"."guardrail_decisions" ("policy_id");
 alter table "better_supabase"."guardrail_decisions" enable row level security;
 revoke all on "better_supabase"."guardrail_decisions" from public, anon, authenticated;
 grant all on "better_supabase"."guardrail_decisions" to service_role;
@@ -70,7 +73,11 @@ grant execute on function "better_supabase"."set_guardrail_policy"(text, text, j
 
 -- The policy that applies to an agent at a stage: the tenant's own for the
 -- agent, then the tenant's for *, then the system's for the agent, then the
--- system's for *. Null when none is enabled.
+-- system's for *. Null when none is enabled. At each of those steps a policy
+-- saved for the stage wins over the fallback stage: tool_output and retrieval
+-- fall back to the input policy, because they carry untrusted text into the
+-- context as the user's message does, and tool_input falls back to the output
+-- policy, because the model wrote it.
 create or replace function "better_supabase"."get_guardrail_policy"(agent text, stage text, tenant uuid default null)
 returns jsonb
 language plpgsql
@@ -83,10 +90,17 @@ declare
   v_row "better_supabase"."guardrail_policies"%rowtype;
 begin
   select x.* into v_row from "better_supabase"."guardrail_policies" x
-  where x."stage" = get_guardrail_policy.stage
+  where x."stage" in (
+      get_guardrail_policy.stage,
+      case get_guardrail_policy.stage
+        when 'tool_output' then 'input'
+        when 'retrieval' then 'input'
+        when 'tool_input' then 'output'
+      end
+    )
     and x."agent" in (get_guardrail_policy.agent, '*')
     and (x."tenant_id" is null or x."tenant_id" = get_guardrail_policy.tenant)
-  order by (x."tenant_id" is null), (x."agent" = '*')
+  order by (x."tenant_id" is null), (x."agent" = '*'), (x."stage" <> get_guardrail_policy.stage)
   limit 1;
   if not found or not v_row."enabled" then
     return null;
@@ -97,9 +111,11 @@ $$;
 revoke execute on function "better_supabase"."get_guardrail_policy"(text, text, uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."get_guardrail_policy"(text, text, uuid) to service_role;
 
--- Logs one decision (allow, redact or block) with the reasons and a hash of
--- the content, and records guardrail.blocked for a block.
-create or replace function "better_supabase"."record_guardrail_decision"(agent text, stage text, decision text, reasons jsonb default '[]'::jsonb, tenant uuid default null, chat text default null, content_hash text default null)
+-- Logs one decision (allow, flag, redact or block) with the reasons, the
+-- policy that decided it (null for a policy passed inline) and a hash of the
+-- content, and records guardrail.blocked for a block.
+
+create or replace function "better_supabase"."record_guardrail_decision"(agent text, stage text, decision text, reasons jsonb default '[]'::jsonb, tenant uuid default null, chat text default null, content_hash text default null, policy uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -109,8 +125,8 @@ as $$
 declare
   v_row "better_supabase"."guardrail_decisions"%rowtype;
 begin
-  insert into "better_supabase"."guardrail_decisions" ("tenant_id", "agent", "stage", "decision", "reasons", "chat_id", "content_hash")
-  values (record_guardrail_decision.tenant, record_guardrail_decision.agent, record_guardrail_decision.stage, record_guardrail_decision.decision, coalesce(record_guardrail_decision.reasons, '[]'::jsonb), record_guardrail_decision.chat, record_guardrail_decision.content_hash)
+  insert into "better_supabase"."guardrail_decisions" ("tenant_id", "agent", "stage", "decision", "policy_id", "reasons", "chat_id", "content_hash")
+  values (record_guardrail_decision.tenant, record_guardrail_decision.agent, record_guardrail_decision.stage, record_guardrail_decision.decision, record_guardrail_decision.policy, coalesce(record_guardrail_decision.reasons, '[]'::jsonb), record_guardrail_decision.chat, record_guardrail_decision.content_hash)
   returning * into v_row;
   if v_row."decision" = 'block' then
     perform "better_supabase".emit_event('guardrail.blocked', jsonb_build_object('organizationId', v_row."tenant_id"::text, 'decisionId', v_row."id", 'agent', v_row."agent", 'stage', v_row."stage", 'reasons', v_row."reasons"), 'guardrail-decisions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/ai-guardrails');
@@ -124,11 +140,11 @@ begin
     metadata => jsonb_build_object('organizationId', v_row."tenant_id"::text, 'decisionId', v_row."id", 'agent', v_row."agent", 'stage', v_row."stage", 'reasons', v_row."reasons")
   );
   end if;
-  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'agent', v_row."agent", 'stage', v_row."stage", 'decision', v_row."decision", 'reasons', v_row."reasons", 'chat_id', v_row."chat_id", 'content_hash', v_row."content_hash", 'created_at', v_row."created_at");
+  return jsonb_build_object('id', v_row."id", 'tenant_id', v_row."tenant_id", 'agent', v_row."agent", 'stage', v_row."stage", 'decision', v_row."decision", 'policy_id', v_row."policy_id", 'reasons', v_row."reasons", 'chat_id', v_row."chat_id", 'content_hash', v_row."content_hash", 'created_at', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."record_guardrail_decision"(text, text, text, jsonb, uuid, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."record_guardrail_decision"(text, text, text, jsonb, uuid, text, text) to service_role;
+revoke execute on function "better_supabase"."record_guardrail_decision"(text, text, text, jsonb, uuid, text, text, uuid) from public, anon, authenticated;
+grant execute on function "better_supabase"."record_guardrail_decision"(text, text, text, jsonb, uuid, text, text, uuid) to service_role;
 
 -- One page of the policies a tenant has saved (the system's when tenant is
 -- null), ordered by agent and stage, optionally for one agent. after_agent and
@@ -182,7 +198,7 @@ as $$
 #variable_conflict use_column
 begin
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'tenant_id', q."tenant_id", 'agent', q."agent", 'stage', q."stage", 'decision', q."decision", 'reasons', q."reasons", 'chat_id', q."chat_id", 'content_hash', q."content_hash", 'created_at', q."created_at") order by q."created_at" desc), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', q."id", 'tenant_id', q."tenant_id", 'agent', q."agent", 'stage', q."stage", 'decision', q."decision", 'policy_id', q."policy_id", 'reasons', q."reasons", 'chat_id', q."chat_id", 'content_hash', q."content_hash", 'created_at', q."created_at") order by q."created_at" desc), '[]'::jsonb)
     from (
       select x.* from "better_supabase"."guardrail_decisions" x
       where (list_guardrail_decisions.agent is null or x."agent" = list_guardrail_decisions.agent)
@@ -200,7 +216,7 @@ grant execute on function "better_supabase"."list_guardrail_decisions"(text, tex
 -- The policies a tenant has saved (the system's when tenant is null) as a
 -- keyset page (ADR 1077), by agent and stage. filters is { agent, stage,
 -- enabled (a value or a list), search (agent), sort (agent, updatedAt),
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_guardrail_policies"(tenant uuid default null, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -214,7 +230,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -228,11 +243,11 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage' when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage') else '[]'::jsonb end) s where s not in ('input', 'output')) then
-    raise exception 'stage is one of input, output' using errcode = '22023', hint = 'GUARDRAIL_INVALID';
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage' when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage') else '[]'::jsonb end) s where s not in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')) then
+    raise exception 'stage is one of input, output, tool_input, tool_output, retrieval' using errcode = '22023', hint = 'GUARDRAIL_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'GUARDRAIL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'GUARDRAIL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('stage', 'enabled') then
@@ -293,7 +308,7 @@ begin
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."agent", x."stage", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."agent" asc, x."stage" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -315,7 +330,7 @@ begin
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."agent" <= (v_after ->> 0)::text and ((x."agent" < (v_after ->> 0)::text) or (x."agent" = (v_after ->> 0)::text and x."stage" > (v_after ->> 1)::text) or (x."agent" = (v_after ->> 0)::text and x."stage" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."agent" desc, x."stage" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'agent' and coalesce(v_dir, 'asc') = 'asc' then
@@ -337,7 +352,7 @@ begin
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."agent", x."stage", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by x."agent" asc, x."stage" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'agent' and coalesce(v_dir, 'asc') = 'desc' then
@@ -359,7 +374,7 @@ begin
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."agent" <= (v_after ->> 0)::text and ((x."agent" < (v_after ->> 0)::text) or (x."agent" = (v_after ->> 0)::text and x."stage" > (v_after ->> 1)::text) or (x."agent" = (v_after ->> 0)::text and x."stage" = (v_after ->> 1)::text and x."id" > (v_after ->> 2)::uuid))))
       order by x."agent" desc, x."stage" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -381,7 +396,7 @@ begin
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."updated_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."updated_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'updatedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -403,7 +418,7 @@ begin
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."updated_at" <= (v_after ->> 0)::timestamptz and ((x."updated_at" < (v_after ->> 0)::timestamptz) or (x."updated_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."updated_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -432,7 +447,7 @@ grant execute on function "better_supabase"."page_guardrail_policies"(uuid, json
 -- The decision log as a keyset page (ADR 1077), newest first. A tenant reads
 -- its own decisions; null reads every tenant's. filters is { agent, decision,
 -- stage (a value or a list), search (agent), sort (createdAt, agent),
--- direction, facet, count, limit, after, offset, paged, total, totalCap }.
+-- direction, facet, count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_guardrail_decisions"(tenant uuid default null, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -446,7 +461,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -460,14 +474,14 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage' when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage') else '[]'::jsonb end) s where s not in ('input', 'output')) then
-    raise exception 'stage is one of input, output' using errcode = '22023', hint = 'GUARDRAIL_INVALID';
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'stage') = 'array' then v_filters -> 'stage' when jsonb_typeof(v_filters -> 'stage') in ('string', 'number') then jsonb_build_array(v_filters -> 'stage') else '[]'::jsonb end) s where s not in ('input', 'output', 'tool_input', 'tool_output', 'retrieval')) then
+    raise exception 'stage is one of input, output, tool_input, tool_output, retrieval' using errcode = '22023', hint = 'GUARDRAIL_INVALID';
   end if;
-  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'decision') = 'array' then v_filters -> 'decision' when jsonb_typeof(v_filters -> 'decision') in ('string', 'number') then jsonb_build_array(v_filters -> 'decision') else '[]'::jsonb end) s where s not in ('allow', 'redact', 'block')) then
-    raise exception 'decision is one of allow, redact, block' using errcode = '22023', hint = 'GUARDRAIL_INVALID';
+  if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'decision') = 'array' then v_filters -> 'decision' when jsonb_typeof(v_filters -> 'decision') in ('string', 'number') then jsonb_build_array(v_filters -> 'decision') else '[]'::jsonb end) s where s not in ('allow', 'flag', 'redact', 'block')) then
+    raise exception 'decision is one of allow, flag, redact, block' using errcode = '22023', hint = 'GUARDRAIL_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'GUARDRAIL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'GUARDRAIL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('decision', 'stage') then
@@ -518,7 +532,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'agent', x."agent", 'stage', x."stage", 'decision', x."decision", 'reasons', x."reasons", 'chat_id', x."chat_id", 'content_hash', x."content_hash", 'created_at', x."created_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'agent', x."agent", 'stage', x."stage", 'decision', x."decision", 'policy_id', x."policy_id", 'reasons', x."reasons", 'chat_id', x."chat_id", 'content_hash', x."content_hash", 'created_at', x."created_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
@@ -528,7 +542,7 @@ begin
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -540,7 +554,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'agent', x."agent", 'stage', x."stage", 'decision', x."decision", 'reasons', x."reasons", 'chat_id', x."chat_id", 'content_hash', x."content_hash", 'created_at', x."created_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'agent', x."agent", 'stage', x."stage", 'decision', x."decision", 'policy_id', x."policy_id", 'reasons', x."reasons", 'chat_id', x."chat_id", 'content_hash', x."content_hash", 'created_at', x."created_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
@@ -550,7 +564,7 @@ begin
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -562,7 +576,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'agent', x."agent", 'stage', x."stage", 'decision', x."decision", 'reasons', x."reasons", 'chat_id', x."chat_id", 'content_hash', x."content_hash", 'created_at', x."created_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'agent', x."agent", 'stage', x."stage", 'decision', x."decision", 'policy_id', x."policy_id", 'reasons', x."reasons", 'chat_id', x."chat_id", 'content_hash', x."content_hash", 'created_at', x."created_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
@@ -572,7 +586,7 @@ begin
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -584,7 +598,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'agent', x."agent", 'stage', x."stage", 'decision', x."decision", 'reasons', x."reasons", 'chat_id', x."chat_id", 'content_hash', x."content_hash", 'created_at', x."created_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'agent', x."agent", 'stage', x."stage", 'decision', x."decision", 'policy_id', x."policy_id", 'reasons', x."reasons", 'chat_id', x."chat_id", 'content_hash', x."content_hash", 'created_at', x."created_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
@@ -594,7 +608,7 @@ begin
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'agent' and coalesce(v_dir, 'asc') = 'asc' then
@@ -606,7 +620,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'agent', x."agent", 'stage', x."stage", 'decision', x."decision", 'reasons', x."reasons", 'chat_id', x."chat_id", 'content_hash', x."content_hash", 'created_at', x."created_at") as j, jsonb_build_array((x."agent")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'agent', x."agent", 'stage', x."stage", 'decision', x."decision", 'policy_id', x."policy_id", 'reasons', x."reasons", 'chat_id', x."chat_id", 'content_hash', x."content_hash", 'created_at', x."created_at") as j, jsonb_build_array((x."agent")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
@@ -616,7 +630,7 @@ begin
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."agent", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."agent" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'agent' and coalesce(v_dir, 'asc') = 'desc' then
@@ -628,7 +642,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'agent', x."agent", 'stage', x."stage", 'decision', x."decision", 'reasons', x."reasons", 'chat_id', x."chat_id", 'content_hash', x."content_hash", 'created_at', x."created_at") as j, jsonb_build_array((x."agent")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'tenant_id', x."tenant_id", 'agent', x."agent", 'stage', x."stage", 'decision', x."decision", 'policy_id', x."policy_id", 'reasons', x."reasons", 'chat_id', x."chat_id", 'content_hash', x."content_hash", 'created_at', x."created_at") as j, jsonb_build_array((x."agent")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."guardrail_decisions" x
       where (page_guardrail_decisions.tenant is null or x."tenant_id" = page_guardrail_decisions.tenant)
@@ -638,7 +652,7 @@ begin
         and (v_search is null or x."agent" ilike v_search)
         and (v_after is null or (x."agent" <= (v_after ->> 0)::text and ((x."agent" < (v_after ->> 0)::text) or (x."agent" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."agent" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -677,7 +691,7 @@ $$;
 revoke execute on function "better_supabase"."get_guardrail_policy_by_id"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."get_guardrail_policy_by_id"(uuid) to service_role;
 
--- Deletes decisions older than the retention (90 days) and returns how many.
+-- Deletes decisions older than the retention (180 days) and returns how many.
 create or replace function "better_supabase"."purge_guardrail_decisions"()
 returns integer
 language plpgsql
@@ -687,13 +701,17 @@ as $$
 declare
   v_count integer;
 begin
-  delete from "better_supabase"."guardrail_decisions" x where x."created_at" < now() - interval '90 days';
+  delete from "better_supabase"."guardrail_decisions" x where x."created_at" < now() - interval '180 days';
   get diagnostics v_count = row_count;
   return v_count;
 end;
 $$;
 revoke execute on function "better_supabase"."purge_guardrail_decisions"() from public, anon, authenticated;
 grant execute on function "better_supabase"."purge_guardrail_decisions"() to service_role;
+
+create trigger bsb_updated_at before update on "better_supabase"."guardrail_policies"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- blocks.ai-guardrails.api: entry points for the Data API.
 create schema if not exists "api";
@@ -718,14 +736,14 @@ as $$ select "better_supabase"."get_guardrail_policy"($1, $2, $3) $$;
 revoke execute on function "api"."get_guardrail_policy"(text, text, uuid) from public, anon, authenticated;
 grant execute on function "api"."get_guardrail_policy"(text, text, uuid) to service_role;
 
-create or replace function "api"."record_guardrail_decision"(agent text, stage text, decision text, reasons jsonb default '[]'::jsonb, tenant uuid default null, chat text default null, content_hash text default null)
+create or replace function "api"."record_guardrail_decision"(agent text, stage text, decision text, reasons jsonb default '[]'::jsonb, tenant uuid default null, chat text default null, content_hash text default null, policy uuid default null)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."record_guardrail_decision"($1, $2, $3, $4, $5, $6, $7) $$;
-revoke execute on function "api"."record_guardrail_decision"(text, text, text, jsonb, uuid, text, text) from public, anon, authenticated;
-grant execute on function "api"."record_guardrail_decision"(text, text, text, jsonb, uuid, text, text) to service_role;
+as $$ select "better_supabase"."record_guardrail_decision"($1, $2, $3, $4, $5, $6, $7, $8) $$;
+revoke execute on function "api"."record_guardrail_decision"(text, text, text, jsonb, uuid, text, text, uuid) from public, anon, authenticated;
+grant execute on function "api"."record_guardrail_decision"(text, text, text, jsonb, uuid, text, text, uuid) to service_role;
 
 create or replace function "api"."list_guardrail_policies"(tenant uuid default null, agent text default null, after_agent text default null, after_stage text default null, max_rows integer default 50)
 returns jsonb

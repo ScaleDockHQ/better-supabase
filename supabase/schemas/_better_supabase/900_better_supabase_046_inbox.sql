@@ -1,6 +1,6 @@
 -- better-supabase module: inbox
--- @bsb-block inbox@11 managed
--- @bsb-hash sha256:646a44daed0f8b36f48a263977b63a8c5833212a4f0ec216eedc08bd8a749489
+-- @bsb-block inbox@12 managed
+-- @bsb-hash sha256:0ce1134f6b49c06131898ce230484c5d76a1b67a52d728b978b0fbc8e3706da2
 -- Conversations with contacts across the in-app widget and chat channels, on the messaging core: inboxes, members and teams, contacts who are people of the contacts block, messages and internal notes with scanned files, mentions, assignment, bot hand-off, read state, delivery status, stored webhook events, message templates, scheduled replies and reply drafts, including ai drafts staff review. Staff read with inbox.read; contacts read their own conversations without the notes; Realtime pings carry ids only.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -255,7 +255,8 @@ grant select on "better_supabase"."scheduled_inbox_messages" to authenticated;
 grant all on "better_supabase"."scheduled_inbox_messages" to service_role;
 create policy bsb_scheduled_inbox_messages_author_read on "better_supabase"."scheduled_inbox_messages"
   for select to authenticated
-  using ("author_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))));
+  using ("author_id" = (select auth.uid()) and "tenant_id" = any(array(select better_supabase.tenant_ids_with('inbox.reply'))));alter table "better_supabase"."inbox_message_templates" add constraint "bsb_inbox_message_templates_language"
+  check ("language" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$');
 
 -- Reply drafts. A user draft belongs to its author, one open draft per
 -- conversation; an ai draft has no author and every staff member who can
@@ -1569,7 +1570,7 @@ grant execute on function "better_supabase"."list_inbox_conversations"(uuid, jso
 -- sla (ok, due, breached, met: the first response state, with slaMinutes the
 -- target, 60 by default), tagId (conversations tagged with any of the tags,
 -- through the tags block), sort (lastMessageAt, createdAt), direction, facet
--- (status, inboxId, priority, sla), count, limit, after, offset, paged, total,
+-- (status, inboxId, priority, sla), count, limit, after, paged, total,
 -- totalCap }.
 create or replace function "better_supabase"."page_inbox_conversations"(tenant uuid default null, filters jsonb default '{}'::jsonb)
 returns jsonb
@@ -1586,7 +1587,6 @@ declare
   v_sla_minutes integer;
   v_tags uuid[];
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1625,8 +1625,8 @@ begin
   if v_assignee is not null and v_assignee not in ('me', 'unassigned') and v_assignee !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
     raise exception 'assignee is me, unassigned or an id' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'INBOX_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'inboxId', 'priority', 'sla') then
@@ -1714,7 +1714,7 @@ begin
         and (v_tags is null or "better_supabase"."inbox_conversation_tagged"(x."id", v_tags))
         and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -1744,7 +1744,7 @@ begin
         and (v_tags is null or "better_supabase"."inbox_conversation_tagged"(x."id", v_tags))
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastMessageAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1774,7 +1774,7 @@ begin
         and (v_tags is null or "better_supabase"."inbox_conversation_tagged"(x."id", v_tags))
         and (v_after is null or (x."last_message_at" >= (v_after ->> 0)::timestamptz and ((x."last_message_at" > (v_after ->> 0)::timestamptz) or (x."last_message_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."last_message_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastMessageAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1804,7 +1804,7 @@ begin
         and (v_tags is null or "better_supabase"."inbox_conversation_tagged"(x."id", v_tags))
         and (v_after is null or (x."last_message_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."last_message_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1834,7 +1834,7 @@ begin
         and (v_tags is null or "better_supabase"."inbox_conversation_tagged"(x."id", v_tags))
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1864,7 +1864,7 @@ begin
         and (v_tags is null or "better_supabase"."inbox_conversation_tagged"(x."id", v_tags))
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1913,7 +1913,7 @@ grant execute on function "better_supabase"."get_conversation"(uuid) to authenti
 -- { channel (in_app, email, whatsapp, slack, sms), botMode (bot, human, paused), archived
 -- (true lists only the archived ones; archived inboxes are hidden by default),
 -- search (name and address), sort (name, createdAt), direction, facet (channel,
--- botMode), count, limit, after, offset, paged, total, totalCap }.
+-- botMode), count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_inboxes"(tenant uuid, filters jsonb default '{}'::jsonb)
 returns jsonb
 language plpgsql
@@ -1926,7 +1926,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1943,8 +1942,8 @@ begin
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'channel') = 'array' then v_filters -> 'channel' when jsonb_typeof(v_filters -> 'channel') in ('string', 'number') then jsonb_build_array(v_filters -> 'channel') else '[]'::jsonb end) s where s not in ('in_app', 'email', 'whatsapp', 'slack', 'sms')) or exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'botMode') = 'array' then v_filters -> 'botMode' when jsonb_typeof(v_filters -> 'botMode') in ('string', 'number') then jsonb_build_array(v_filters -> 'botMode') else '[]'::jsonb end) s where s not in ('bot', 'human', 'paused')) then
     raise exception 'channel and botMode name a channel and a bot mode' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'INBOX_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('channel', 'botMode') then
@@ -2005,7 +2004,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -2027,7 +2026,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2049,7 +2048,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2071,7 +2070,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2093,7 +2092,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2115,7 +2114,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."channel_address" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2164,7 +2163,7 @@ grant execute on function "better_supabase"."get_inbox"(uuid) to authenticated, 
 -- The message templates of a tenant as a keyset page (ADR 1077), by name.
 -- filters is { channel, language, inboxId (each a value or a list), search
 -- (name and body), sort (name, createdAt), direction, facet (channel,
--- language), count, limit, after, offset, paged, total, totalCap }.
+-- language), count, limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_message_templates"(tenant uuid, filters jsonb default '{}'::jsonb)
 returns jsonb
 language plpgsql
@@ -2177,7 +2176,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -2194,8 +2192,8 @@ begin
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'inboxId') = 'array' then v_filters -> 'inboxId' when jsonb_typeof(v_filters -> 'inboxId') in ('string', 'number') then jsonb_build_array(v_filters -> 'inboxId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'inboxId is a uuid' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'INBOX_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'INBOX_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('channel', 'language') then
@@ -2256,7 +2254,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -2278,7 +2276,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2300,7 +2298,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2322,7 +2320,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2344,7 +2342,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2366,7 +2364,7 @@ begin
         and (v_search is null or x."name" ilike v_search or x."body" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2432,10 +2430,12 @@ $$;
 revoke execute on function "better_supabase"."inbox_conversation_tagged"(uuid, uuid[]) from public, anon;
 grant execute on function "better_supabase"."inbox_conversation_tagged"(uuid, uuid[]) to authenticated, service_role;
 
--- A page of messages, oldest first: the newest sent before the given instant,
--- or with after the oldest sent after it. Staff also get notes and each
+-- A page of messages, oldest first: the newest before the cursor before and
+-- before_id (the first message's sentAt and id), or with after and after_id
+-- (the last message's) the oldest after it. Staff also get notes and each
 -- outbound message's delivery.
-create or replace function "better_supabase"."list_inbox_messages"(conversation uuid, before timestamptz default null, max integer default 50, after timestamptz default null)
+
+create or replace function "better_supabase"."list_inbox_messages"(conversation uuid, before timestamptz default null, before_id uuid default null, max integer default 50, after timestamptz default null, after_id uuid default null)
 returns jsonb
 language plpgsql
 stable
@@ -2450,8 +2450,8 @@ begin
     select m."id" from "better_supabase"."messages" m
     where m."conversation_id" = list_inbox_messages.conversation
       and m."sent_at" is not null
-      and (list_inbox_messages.before is null or m."sent_at" < list_inbox_messages.before)
-      and (list_inbox_messages.after is null or m."sent_at" > list_inbox_messages.after)
+      and (list_inbox_messages.before is null or (m."sent_at", m."id") < (list_inbox_messages.before, coalesce(list_inbox_messages.before_id, '00000000-0000-0000-0000-000000000000'::uuid)))
+      and (list_inbox_messages.after is null or (m."sent_at", m."id") > (list_inbox_messages.after, coalesce(list_inbox_messages.after_id, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)))
       and (m."kind" = 'message' or "better_supabase"."inbox_note_readable"(list_inbox_messages.conversation))
     order by
       case when list_inbox_messages.after is null then m."sent_at" end desc,
@@ -2461,8 +2461,8 @@ begin
   ));
 end;
 $$;
-revoke execute on function "better_supabase"."list_inbox_messages"(uuid, timestamptz, integer, timestamptz) from public, anon;
-grant execute on function "better_supabase"."list_inbox_messages"(uuid, timestamptz, integer, timestamptz) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_inbox_messages"(uuid, timestamptz, uuid, integer, timestamptz, uuid) from public, anon;
+grant execute on function "better_supabase"."list_inbox_messages"(uuid, timestamptz, uuid, integer, timestamptz, uuid) to authenticated, service_role;
 
 -- One message as list_inbox_messages returns it, for a Realtime ping.
 create or replace function "better_supabase"."get_inbox_message"(message uuid)
@@ -3715,15 +3715,15 @@ as $$ select "better_supabase"."inbox_conversation_tagged"($1, $2) $$;
 revoke execute on function "api"."inbox_conversation_tagged"(uuid, uuid[]) from public, anon;
 grant execute on function "api"."inbox_conversation_tagged"(uuid, uuid[]) to authenticated, service_role;
 
-create or replace function "api"."list_inbox_messages"(conversation uuid, before timestamptz default null, max integer default 50, after timestamptz default null)
+create or replace function "api"."list_inbox_messages"(conversation uuid, before timestamptz default null, before_id uuid default null, max integer default 50, after timestamptz default null, after_id uuid default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."list_inbox_messages"($1, $2, $3, $4) $$;
-revoke execute on function "api"."list_inbox_messages"(uuid, timestamptz, integer, timestamptz) from public, anon;
-grant execute on function "api"."list_inbox_messages"(uuid, timestamptz, integer, timestamptz) to authenticated, service_role;
+as $$ select "better_supabase"."list_inbox_messages"($1, $2, $3, $4, $5, $6) $$;
+revoke execute on function "api"."list_inbox_messages"(uuid, timestamptz, uuid, integer, timestamptz, uuid) from public, anon;
+grant execute on function "api"."list_inbox_messages"(uuid, timestamptz, uuid, integer, timestamptz, uuid) to authenticated, service_role;
 
 create or replace function "api"."get_inbox_message"(message uuid)
 returns jsonb

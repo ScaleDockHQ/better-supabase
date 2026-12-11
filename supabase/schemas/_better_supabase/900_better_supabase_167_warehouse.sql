@@ -1,6 +1,6 @@
 -- better-supabase module: warehouse
--- @bsb-block warehouse@1 managed
--- @bsb-hash sha256:c039fe4e30ed706faa60cc18d9f5c8206f648d8e01803b4859ed1b621d2615ca
+-- @bsb-block warehouse@2 managed
+-- @bsb-hash sha256:99a157410deb8b2a38f2b2e2b9688347020f51b446ff55f89bacc53af282a76e
 -- Warehouse work over inventory: pick waves and pick lists made from stock allocations, picking tasks as work items, confirmed bins, lots and serials, and cycle count plans that hold large variances for review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -102,7 +102,8 @@ create policy bsb_pick_lines_read on "better_supabase"."pick_lines"
 
 -- A cycle count schedule: every_days days a count of the location opens, of
 -- all its stock or of variant_ids only. A posted count whose variance stays
--- under variance_limit_pct of what the books held posts without a review.
+-- under variance_limit_bps (basis points, 10000 is 100 percent) of what the
+-- books held posts without a review.
 create table "better_supabase"."count_plans" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
@@ -110,7 +111,7 @@ create table "better_supabase"."count_plans" (
   "location_id" uuid not null references "better_supabase"."inventory_locations" ("id") on delete cascade,
   "every_days" integer not null constraint bsb_count_plans_every_days_check check ("every_days" >= 1 and "every_days" <= 3660),
   "variant_ids" uuid[],
-  "variance_limit_pct" numeric(6, 2) not null default 5 constraint bsb_count_plans_variance_limit_pct_check check ("variance_limit_pct" >= 0),
+  "variance_limit_bps" integer not null default 500 constraint bsb_count_plans_variance_limit_bps_check check ("variance_limit_bps" >= 0 and "variance_limit_bps" <= 999900),
   "next_run_on" date not null default current_date,
   "last_run_at" timestamptz,
   "last_count_id" uuid,
@@ -698,8 +699,8 @@ grant execute on function "better_supabase"."get_pick_list"(uuid) to authenticat
 -- Pick lists of an organization, newest first. filters is { waveId, status,
 -- documentType, documentId (each a value or a list of them), mine: true, search
 -- (the document id or type), sort,
--- direction, facet, count, limit, after, offset, paged, total, totalCap } (ADR
--- 0749). Readers see all of them; everyone else sees the lists assigned to them.
+-- direction, facet, count, limit, after, paged, total, totalCap } (ADR 0749,
+-- 1340). Readers see all of them; everyone else sees the lists assigned to them.
 create or replace function "better_supabase"."list_pick_lists"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -713,7 +714,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -728,8 +728,8 @@ declare
   v_result jsonb;
   v_all boolean := (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_pick_lists.tenant is not null and coalesce(better_supabase.can('tenant', list_pick_lists.tenant, 'warehouse.read'), false)));
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'documentType') then
@@ -796,7 +796,7 @@ begin
         and (v_search is null or x."document_id" ilike v_search or x."document_type" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -820,7 +820,7 @@ begin
         and (v_search is null or x."document_id" ilike v_search or x."document_type" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -844,7 +844,7 @@ begin
         and (v_search is null or x."document_id" ilike v_search or x."document_type" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -868,7 +868,7 @@ begin
         and (v_search is null or x."document_id" ilike v_search or x."document_type" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'pickedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -892,7 +892,7 @@ begin
         and (v_search is null or x."document_id" ilike v_search or x."document_type" ilike v_search)
         and (v_after is null or (coalesce(x."picked_at", '-infinity'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."picked_at", '-infinity'::timestamptz) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'pickedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -916,7 +916,7 @@ begin
         and (v_search is null or x."document_id" ilike v_search or x."document_type" ilike v_search)
         and (v_after is null or (coalesce(x."picked_at", '-infinity'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce(x."picked_at", '-infinity'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce(x."picked_at", '-infinity'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."picked_at", '-infinity'::timestamptz) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -988,7 +988,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1005,8 +1004,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (page_pick_waves.tenant is not null and coalesce(better_supabase.can('tenant', page_pick_waves.tenant, 'warehouse.read'), false))) then
     raise exception 'not allowed to read pick waves' using errcode = '42501', hint = 'WAREHOUSE_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'locationId') then
@@ -1067,7 +1066,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -1091,7 +1090,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1115,7 +1114,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1139,7 +1138,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1163,7 +1162,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1187,7 +1186,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1246,7 +1245,8 @@ grant execute on function "better_supabase"."get_pick_wave"(uuid) to authenticat
 
 
 -- Creates a cycle count plan. input is { name, locationId, everyDays,
--- variantIds, varianceLimitPct, startsOn }. variantIds limits the count to
+-- variantIds, varianceLimitBps, startsOn }. varianceLimitBps is in basis
+-- points (10000 is 100 percent). variantIds limits the count to
 -- those variants; without it the whole location is counted. Needs
 -- warehouse.manage.
 create or replace function "better_supabase"."create_count_plan"(tenant uuid, input jsonb)
@@ -1262,7 +1262,7 @@ declare
   v_location uuid;
   v_every integer;
   v_variants uuid[];
-  v_limit numeric := 5;
+  v_limit integer := 500;
   v_starts date;
 begin
   if not (better_supabase.actor_may_write()) then
@@ -1279,14 +1279,14 @@ begin
     v_location := (create_count_plan.input ->> 'locationId')::uuid;
     v_every := (create_count_plan.input ->> 'everyDays')::integer;
     v_starts := coalesce((create_count_plan.input ->> 'startsOn')::date, current_date);
-    if create_count_plan.input ? 'varianceLimitPct' then
-      v_limit := (create_count_plan.input ->> 'varianceLimitPct')::numeric;
+    if create_count_plan.input ? 'varianceLimitBps' then
+      v_limit := (create_count_plan.input ->> 'varianceLimitBps')::integer;
     end if;
     if jsonb_typeof(create_count_plan.input -> 'variantIds') = 'array' then
       v_variants := array(select jsonb_array_elements_text(create_count_plan.input -> 'variantIds'))::uuid[];
     end if;
   exception when invalid_text_representation or datetime_field_overflow or numeric_value_out_of_range then
-    raise exception 'locationId and variantIds are uuids, everyDays is a whole number, startsOn is a date and varianceLimitPct is a number' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+    raise exception 'locationId and variantIds are uuids, everyDays is a whole number, startsOn is a date and varianceLimitBps is a whole number' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
   end;
   if coalesce(length(v_name), 0) not between 1 and 200 then
     raise exception 'a plan needs a name of 1 to 200 characters' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
@@ -1294,13 +1294,13 @@ begin
   if v_every is null or v_every not between 1 and 3660 then
     raise exception 'everyDays is between 1 and 3660' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
   end if;
-  if v_limit is null or v_limit < 0 or v_limit > 9999 then
-    raise exception 'varianceLimitPct is between 0 and 9999' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  if v_limit is null or v_limit < 0 or v_limit > 999900 then
+    raise exception 'varianceLimitBps is between 0 and 999900' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
   end if;
   if not exists (select 1 from "better_supabase"."inventory_locations" x where x."id" = v_location and x."tenant_id" = create_count_plan.tenant) then
     raise exception 'no such location in this organization' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
   end if;
-  insert into "better_supabase"."count_plans" ("tenant_id", "name", "location_id", "every_days", "variant_ids", "variance_limit_pct", "next_run_on")
+  insert into "better_supabase"."count_plans" ("tenant_id", "name", "location_id", "every_days", "variant_ids", "variance_limit_bps", "next_run_on")
   values (create_count_plan.tenant, v_name, v_location, v_every, v_variants, v_limit, v_starts)
   returning * into v_row;
   perform "better_supabase".emit_event('count_plan.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'locationId', v_row."location_id"), 'count-plans/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/warehouse');
@@ -1314,7 +1314,7 @@ begin
     tenant => (v_row."tenant_id")::uuid,
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'locationId', v_row."location_id")
   );
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'locationId', v_row."location_id", 'everyDays', v_row."every_days", 'variantIds', to_jsonb(coalesce(v_row."variant_ids", '{}'::uuid[])), 'varianceLimitPct', v_row."variance_limit_pct"::text, 'nextRunOn', v_row."next_run_on", 'lastRunAt', v_row."last_run_at", 'lastCountId', v_row."last_count_id", 'active', v_row."active", 'createdAt', v_row."created_at");
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'locationId', v_row."location_id", 'everyDays', v_row."every_days", 'variantIds', to_jsonb(coalesce(v_row."variant_ids", '{}'::uuid[])), 'varianceLimitBps', v_row."variance_limit_bps", 'nextRunOn', v_row."next_run_on", 'lastRunAt', v_row."last_run_at", 'lastCountId', v_row."last_count_id", 'active', v_row."active", 'createdAt', v_row."created_at");
 end;
 $$;
 revoke execute on function "better_supabase"."create_count_plan"(uuid, jsonb) from public, anon;
@@ -1334,7 +1334,7 @@ begin
     raise exception 'not allowed to read count plans' using errcode = '42501', hint = 'WAREHOUSE_FORBIDDEN';
   end if;
   return coalesce((
-    select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'locationId', x."location_id", 'everyDays', x."every_days", 'variantIds', to_jsonb(coalesce(x."variant_ids", '{}'::uuid[])), 'varianceLimitPct', x."variance_limit_pct"::text, 'nextRunOn', x."next_run_on", 'lastRunAt', x."last_run_at", 'lastCountId', x."last_count_id", 'active', x."active", 'createdAt', x."created_at") order by x."next_run_on", x."id")
+    select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'locationId', x."location_id", 'everyDays', x."every_days", 'variantIds', to_jsonb(coalesce(x."variant_ids", '{}'::uuid[])), 'varianceLimitBps', x."variance_limit_bps", 'nextRunOn', x."next_run_on", 'lastRunAt', x."last_run_at", 'lastCountId', x."last_count_id", 'active', x."active", 'createdAt', x."created_at") order by x."next_run_on", x."id")
     from "better_supabase"."count_plans" x where x."tenant_id" = list_count_plans.tenant
   ), '[]'::jsonb);
 end;
@@ -1359,7 +1359,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1376,8 +1375,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (page_count_plans.tenant is not null and coalesce(better_supabase.can('tenant', page_count_plans.tenant, 'warehouse.read'), false))) then
     raise exception 'not allowed to read count plans' using errcode = '42501', hint = 'WAREHOUSE_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('active') then
@@ -1426,7 +1425,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'locationId', x."location_id", 'everyDays', x."every_days", 'variantIds', to_jsonb(coalesce(x."variant_ids", '{}'::uuid[])), 'varianceLimitPct', x."variance_limit_pct"::text, 'nextRunOn', x."next_run_on", 'lastRunAt', x."last_run_at", 'lastCountId', x."last_count_id", 'active', x."active", 'createdAt', x."created_at") as j, jsonb_build_array((coalesce(x."next_run_on", 'infinity'::date))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'locationId', x."location_id", 'everyDays', x."every_days", 'variantIds', to_jsonb(coalesce(x."variant_ids", '{}'::uuid[])), 'varianceLimitBps', x."variance_limit_bps", 'nextRunOn', x."next_run_on", 'lastRunAt', x."last_run_at", 'lastCountId', x."last_count_id", 'active', x."active", 'createdAt', x."created_at") as j, jsonb_build_array((coalesce(x."next_run_on", 'infinity'::date))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."count_plans" x
       where x."tenant_id" = page_count_plans.tenant
@@ -1435,7 +1434,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (coalesce(x."next_run_on", 'infinity'::date), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."next_run_on", 'infinity'::date) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -1447,7 +1446,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'locationId', x."location_id", 'everyDays', x."every_days", 'variantIds', to_jsonb(coalesce(x."variant_ids", '{}'::uuid[])), 'varianceLimitPct', x."variance_limit_pct"::text, 'nextRunOn', x."next_run_on", 'lastRunAt', x."last_run_at", 'lastCountId', x."last_count_id", 'active', x."active", 'createdAt', x."created_at") as j, jsonb_build_array((coalesce(x."next_run_on", 'infinity'::date))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'locationId', x."location_id", 'everyDays', x."every_days", 'variantIds', to_jsonb(coalesce(x."variant_ids", '{}'::uuid[])), 'varianceLimitBps', x."variance_limit_bps", 'nextRunOn', x."next_run_on", 'lastRunAt', x."last_run_at", 'lastCountId', x."last_count_id", 'active', x."active", 'createdAt', x."created_at") as j, jsonb_build_array((coalesce(x."next_run_on", 'infinity'::date))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."count_plans" x
       where x."tenant_id" = page_count_plans.tenant
@@ -1456,7 +1455,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (coalesce(x."next_run_on", 'infinity'::date) <= (v_after ->> 0)::date and ((coalesce(x."next_run_on", 'infinity'::date) < (v_after ->> 0)::date) or (coalesce(x."next_run_on", 'infinity'::date) = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."next_run_on", 'infinity'::date) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'nextRunOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1468,7 +1467,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'locationId', x."location_id", 'everyDays', x."every_days", 'variantIds', to_jsonb(coalesce(x."variant_ids", '{}'::uuid[])), 'varianceLimitPct', x."variance_limit_pct"::text, 'nextRunOn', x."next_run_on", 'lastRunAt', x."last_run_at", 'lastCountId', x."last_count_id", 'active', x."active", 'createdAt', x."created_at") as j, jsonb_build_array((coalesce(x."next_run_on", 'infinity'::date))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'locationId', x."location_id", 'everyDays', x."every_days", 'variantIds', to_jsonb(coalesce(x."variant_ids", '{}'::uuid[])), 'varianceLimitBps', x."variance_limit_bps", 'nextRunOn', x."next_run_on", 'lastRunAt', x."last_run_at", 'lastCountId', x."last_count_id", 'active', x."active", 'createdAt', x."created_at") as j, jsonb_build_array((coalesce(x."next_run_on", 'infinity'::date))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."count_plans" x
       where x."tenant_id" = page_count_plans.tenant
@@ -1477,7 +1476,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (coalesce(x."next_run_on", 'infinity'::date), x."id") > ((v_after ->> 0)::date, (v_after ->> 1)::uuid))
       order by coalesce(x."next_run_on", 'infinity'::date) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'nextRunOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1489,7 +1488,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'locationId', x."location_id", 'everyDays', x."every_days", 'variantIds', to_jsonb(coalesce(x."variant_ids", '{}'::uuid[])), 'varianceLimitPct', x."variance_limit_pct"::text, 'nextRunOn', x."next_run_on", 'lastRunAt', x."last_run_at", 'lastCountId', x."last_count_id", 'active', x."active", 'createdAt', x."created_at") as j, jsonb_build_array((coalesce(x."next_run_on", 'infinity'::date))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'locationId', x."location_id", 'everyDays', x."every_days", 'variantIds', to_jsonb(coalesce(x."variant_ids", '{}'::uuid[])), 'varianceLimitBps', x."variance_limit_bps", 'nextRunOn', x."next_run_on", 'lastRunAt', x."last_run_at", 'lastCountId', x."last_count_id", 'active', x."active", 'createdAt', x."created_at") as j, jsonb_build_array((coalesce(x."next_run_on", 'infinity'::date))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."count_plans" x
       where x."tenant_id" = page_count_plans.tenant
@@ -1498,7 +1497,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (coalesce(x."next_run_on", 'infinity'::date) <= (v_after ->> 0)::date and ((coalesce(x."next_run_on", 'infinity'::date) < (v_after ->> 0)::date) or (coalesce(x."next_run_on", 'infinity'::date) = (v_after ->> 0)::date and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."next_run_on", 'infinity'::date) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1510,7 +1509,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'locationId', x."location_id", 'everyDays', x."every_days", 'variantIds', to_jsonb(coalesce(x."variant_ids", '{}'::uuid[])), 'varianceLimitPct', x."variance_limit_pct"::text, 'nextRunOn', x."next_run_on", 'lastRunAt', x."last_run_at", 'lastCountId', x."last_count_id", 'active', x."active", 'createdAt', x."created_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'locationId', x."location_id", 'everyDays', x."every_days", 'variantIds', to_jsonb(coalesce(x."variant_ids", '{}'::uuid[])), 'varianceLimitBps', x."variance_limit_bps", 'nextRunOn', x."next_run_on", 'lastRunAt', x."last_run_at", 'lastCountId', x."last_count_id", 'active', x."active", 'createdAt', x."created_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."count_plans" x
       where x."tenant_id" = page_count_plans.tenant
@@ -1519,7 +1518,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1531,7 +1530,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'locationId', x."location_id", 'everyDays', x."every_days", 'variantIds', to_jsonb(coalesce(x."variant_ids", '{}'::uuid[])), 'varianceLimitPct', x."variance_limit_pct"::text, 'nextRunOn', x."next_run_on", 'lastRunAt', x."last_run_at", 'lastCountId', x."last_count_id", 'active', x."active", 'createdAt', x."created_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'locationId', x."location_id", 'everyDays', x."every_days", 'variantIds', to_jsonb(coalesce(x."variant_ids", '{}'::uuid[])), 'varianceLimitBps', x."variance_limit_bps", 'nextRunOn', x."next_run_on", 'lastRunAt', x."last_run_at", 'lastCountId', x."last_count_id", 'active', x."active", 'createdAt', x."created_at") as j, jsonb_build_array((lower(x."name"))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."count_plans" x
       where x."tenant_id" = page_count_plans.tenant
@@ -1540,7 +1539,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1578,7 +1577,7 @@ declare
   v_tenant uuid;
   v_row jsonb;
 begin
-  select x."tenant_id", jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'locationId', x."location_id", 'everyDays', x."every_days", 'variantIds', to_jsonb(coalesce(x."variant_ids", '{}'::uuid[])), 'varianceLimitPct', x."variance_limit_pct"::text, 'nextRunOn', x."next_run_on", 'lastRunAt', x."last_run_at", 'lastCountId', x."last_count_id", 'active', x."active", 'createdAt', x."created_at")
+  select x."tenant_id", jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'name', x."name", 'locationId', x."location_id", 'everyDays', x."every_days", 'variantIds', to_jsonb(coalesce(x."variant_ids", '{}'::uuid[])), 'varianceLimitBps', x."variance_limit_bps", 'nextRunOn', x."next_run_on", 'lastRunAt', x."last_run_at", 'lastCountId', x."last_count_id", 'active', x."active", 'createdAt', x."created_at")
     into v_tenant, v_row
     from "better_supabase"."count_plans" x
     where x."id" = get_count_plan.plan_id;
@@ -1639,7 +1638,7 @@ begin
     tenant => (v_row."tenant_id")::uuid,
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'name', v_row."name", 'locationId', v_row."location_id", 'countId', v_count)
   );
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'locationId', v_row."location_id", 'everyDays', v_row."every_days", 'variantIds', to_jsonb(coalesce(v_row."variant_ids", '{}'::uuid[])), 'varianceLimitPct', v_row."variance_limit_pct"::text, 'nextRunOn', v_row."next_run_on", 'lastRunAt', v_row."last_run_at", 'lastCountId', v_row."last_count_id", 'active', v_row."active", 'createdAt', v_row."created_at") || jsonb_build_object('countId', v_count);
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'name', v_row."name", 'locationId', v_row."location_id", 'everyDays', v_row."every_days", 'variantIds', to_jsonb(coalesce(v_row."variant_ids", '{}'::uuid[])), 'varianceLimitBps', v_row."variance_limit_bps", 'nextRunOn', v_row."next_run_on", 'lastRunAt', v_row."last_run_at", 'lastCountId', v_row."last_count_id", 'active', v_row."active", 'createdAt', v_row."created_at") || jsonb_build_object('countId', v_count);
 end;
 $$;
 revoke execute on function "better_supabase"."count_plan_run"(uuid) from public, anon, authenticated;
@@ -1706,8 +1705,8 @@ $$;
 revoke execute on function "better_supabase"."run_due_count_plans"(uuid) from public, anon;
 grant execute on function "better_supabase"."run_due_count_plans"(uuid) to authenticated, service_role;
 
--- The variance of a count as a percent of what the books held, per counted
--- line, against the limit of the plan that opened it (5 percent
+-- The variance of a count in basis points of what the books held, per counted
+-- line, against the limit of the plan that opened it (500 basis points
 -- without one). Needs warehouse.read.
 create or replace function "better_supabase"."get_cycle_count_variance"(count_id uuid)
 returns jsonb
@@ -1720,7 +1719,7 @@ as $$
 declare
   v_tenant uuid;
   v_plan uuid;
-  v_limit numeric := 5;
+  v_limit integer := 500;
   v_lines jsonb;
   v_max numeric;
 begin
@@ -1731,21 +1730,21 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_tenant, 'warehouse.read'), false)) then
     raise exception 'no such stock count' using errcode = 'P0002', hint = 'WAREHOUSE_COUNT_NOT_FOUND';
   end if;
-  select p."id", p."variance_limit_pct" into v_plan, v_limit
+  select p."id", p."variance_limit_bps" into v_plan, v_limit
   from "better_supabase"."count_plans" p where p."last_count_id" = get_cycle_count_variance.count_id;
-  v_limit := coalesce(v_limit, 5);
+  v_limit := coalesce(v_limit, 500);
   select coalesce(jsonb_agg(jsonb_build_object('lineId', y.id, 'variantId', y.variant, 'expected', y.expected::text, 'counted', y.counted::text,
-      'variance', (y.counted - y.expected)::text, 'variancePct', round(y.pct, 2)::text) order by y.pct desc, y.id), '[]'::jsonb),
-    max(y.pct)
+      'variance', (y.counted - y.expected)::text, 'varianceBps', round(least(y.bps, 2147483647))::integer) order by y.bps desc, y.id), '[]'::jsonb),
+    max(y.bps)
   into v_lines, v_max
   from (
     select z."id" as id, z."variant_id" as variant, z."expected" as expected, z."counted" as counted,
-      abs(z."counted" - z."expected") / greatest(z."expected", 1) * 100 as pct
+      abs(z."counted" - z."expected") / greatest(z."expected", 1) * 10000 as bps
     from "better_supabase"."stock_count_lines" z
     where z."count_id" = get_cycle_count_variance.count_id and z."counted" is not null
   ) y;
-  return jsonb_build_object('countId', get_cycle_count_variance.count_id, 'planId', v_plan, 'limitPct', v_limit::text,
-    'maxVariancePct', round(coalesce(v_max, 0), 2)::text, 'overLimit', coalesce(v_max, 0) > v_limit, 'lines', v_lines);
+  return jsonb_build_object('countId', get_cycle_count_variance.count_id, 'planId', v_plan, 'limitBps', v_limit,
+    'maxVarianceBps', round(least(coalesce(v_max, 0), 2147483647))::integer, 'overLimit', coalesce(v_max, 0) > v_limit, 'lines', v_lines);
 end;
 $$;
 revoke execute on function "better_supabase"."get_cycle_count_variance"(uuid) from public, anon;
@@ -1781,7 +1780,7 @@ begin
   if v_over and not coalesce(post_cycle_count.approve, false) then
     raise exception 'a line is off by more than the plan allows, review the count and post it with approve' using errcode = '55000', hint = 'WAREHOUSE_VARIANCE_OVER_LIMIT';
   end if;
-  return "better_supabase"."post_stock_count"(post_cycle_count.count_id) || jsonb_build_object('approved', v_over, 'maxVariancePct', v_variance -> 'maxVariancePct');
+  return "better_supabase"."post_stock_count"(post_cycle_count.count_id) || jsonb_build_object('approved', v_over, 'maxVarianceBps', v_variance -> 'maxVarianceBps');
 end;
 $$;
 revoke execute on function "better_supabase"."post_cycle_count"(uuid, boolean) from public, anon;
@@ -1942,7 +1941,6 @@ as $$
 declare
   v_filters jsonb := coalesce(list_putaway_rules.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 1000), 1), 1000);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1959,8 +1957,8 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (list_putaway_rules.tenant is not null and coalesce(better_supabase.can('tenant', list_putaway_rules.tenant, 'warehouse.read'), false))) then
     raise exception 'not allowed to read putaway rules' using errcode = '42501', hint = 'WAREHOUSE_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'WAREHOUSE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('active') then
@@ -2020,7 +2018,7 @@ begin
         and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
         and (v_after is null or (x."priority", x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."priority" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -2043,7 +2041,7 @@ begin
         and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
         and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and x."id" > (v_after ->> 1)::uuid))))
       order by x."priority" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'priority' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2066,7 +2064,7 @@ begin
         and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
         and (v_after is null or (x."priority", x."id") > ((v_after ->> 0)::integer, (v_after ->> 1)::uuid))
       order by x."priority" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'priority' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2089,7 +2087,7 @@ begin
         and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
         and (v_after is null or (x."priority" <= (v_after ->> 0)::integer and ((x."priority" < (v_after ->> 0)::integer) or (x."priority" = (v_after ->> 0)::integer and x."id" > (v_after ->> 1)::uuid))))
       order by x."priority" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2112,7 +2110,7 @@ begin
         and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2135,7 +2133,7 @@ begin
         and (not (v_filters -> 'active' is not null and jsonb_typeof(v_filters -> 'active') <> 'null' and not (jsonb_typeof(v_filters -> 'active') = 'array' and jsonb_array_length(v_filters -> 'active') = 0)) or x."active"::text = any((case when jsonb_typeof(v_filters -> 'active') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'active')) else array[v_filters ->> 'active'] end)::text[]))
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -2763,6 +2761,13 @@ create policy bsb_tenant_scope_update on "better_supabase"."variant_sizes" as re
 create policy bsb_tenant_scope_delete on "better_supabase"."variant_sizes" as restrictive
   for delete to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "better_supabase"."bin_slots"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."variant_sizes"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.pick_lists deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"pick_list","event_prefix":"pick_list"}');

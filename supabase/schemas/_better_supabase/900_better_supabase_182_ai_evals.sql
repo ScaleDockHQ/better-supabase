@@ -1,6 +1,6 @@
 -- better-supabase module: ai-evals
--- @bsb-block ai-evals@1 managed
--- @bsb-hash sha256:d51ab168b0ab786cf8125e1c9ad1cee35266995a4f8ee0c7df215a19865dfdbf
+-- @bsb-block ai-evals@2 managed
+-- @bsb-hash sha256:1904bec20fa5b185e656a6569aae80842711c65c73de112bcc569d80956191ed
 -- Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs; only the service role reads and writes them.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -45,7 +45,9 @@ create table "better_supabase"."eval_runs" (
   "prompt_name" text not null,
   "prompt_version" integer not null constraint bsb_eval_runs_prompt_version_check check ("prompt_version" >= 1),
   "model" text not null,
+  "config" jsonb not null default '{}'::jsonb constraint bsb_eval_runs_config_check check (jsonb_typeof("config") = 'object'),
   "scorers" jsonb not null default '[]'::jsonb constraint bsb_eval_runs_scorers_check check (jsonb_typeof("scorers") = 'array'),
+  "scorer_hash" text,
   "status" text not null default 'running' constraint bsb_eval_runs_status_check check ("status" in ('running', 'completed', 'failed', 'cancelled')),
   "summary" jsonb,
   "created_at" timestamptz not null default now(),
@@ -165,7 +167,7 @@ grant execute on function "better_supabase"."list_eval_datasets"(uuid, text, int
 -- A tenant's datasets (the system's when tenant is null) as a keyset page (ADR
 -- 1077), by name, each with its item count, run count and latest run. filters
 -- is { id (a uuid or a list), search (name), sort (name, createdAt,
--- lastRunAt), direction, facet, count, limit, after, offset, paged, total,
+-- lastRunAt), direction, facet, count, limit, after, paged, total,
 -- totalCap }. It runs as invoker: only the service role calls it.
 create or replace function "better_supabase"."page_eval_datasets"(tenant uuid default null, filters jsonb default '{}')
 returns jsonb
@@ -180,7 +182,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -197,8 +198,8 @@ begin
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'id') = 'array' then v_filters -> 'id' when jsonb_typeof(v_filters -> 'id') in ('string', 'number') then jsonb_build_array(v_filters -> 'id') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'id is a uuid' using errcode = '22023', hint = 'AI_EVAL_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'AI_EVAL_INVALID';
   end if;
   if v_count then
     select count(*) into v_total from (
@@ -237,7 +238,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -261,7 +262,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -285,7 +286,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."name", x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."name" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -309,7 +310,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."name" <= (v_after ->> 0)::text and ((x."name" < (v_after ->> 0)::text) or (x."name" = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by x."name" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -333,7 +334,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -357,7 +358,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastRunAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -381,7 +382,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (coalesce((select max(y."created_at") from "better_supabase"."eval_runs" y where y."dataset_id" = x."id"), 'epoch'::timestamptz), x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce((select max(y."created_at") from "better_supabase"."eval_runs" y where y."dataset_id" = x."id"), 'epoch'::timestamptz) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'lastRunAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -405,7 +406,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (coalesce((select max(y."created_at") from "better_supabase"."eval_runs" y where y."dataset_id" = x."id"), 'epoch'::timestamptz) <= (v_after ->> 0)::timestamptz and ((coalesce((select max(y."created_at") from "better_supabase"."eval_runs" y where y."dataset_id" = x."id"), 'epoch'::timestamptz) < (v_after ->> 0)::timestamptz) or (coalesce((select max(y."created_at") from "better_supabase"."eval_runs" y where y."dataset_id" = x."id"), 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce((select max(y."created_at") from "better_supabase"."eval_runs" y where y."dataset_id" = x."id"), 'epoch'::timestamptz) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -432,7 +433,7 @@ grant execute on function "better_supabase"."page_eval_datasets"(uuid, jsonb) to
 -- A tenant's runs (the system's when tenant is null) as a keyset page (ADR
 -- 1077), newest first. filters is { datasetId (a uuid or a list), status,
 -- model, promptName (a value or a list), search (prompt name, model), sort
--- (createdAt, finishedAt), direction, facet, count, limit, after, offset,
+-- (createdAt, finishedAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }.
 create or replace function "better_supabase"."page_eval_runs"(tenant uuid default null, filters jsonb default '{}')
 returns jsonb
@@ -447,7 +448,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -464,8 +464,8 @@ begin
   if exists (select 1 from jsonb_array_elements_text(case when jsonb_typeof(v_filters -> 'datasetId') = 'array' then v_filters -> 'datasetId' when jsonb_typeof(v_filters -> 'datasetId') in ('string', 'number') then jsonb_build_array(v_filters -> 'datasetId') else '[]'::jsonb end) s where s !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') then
     raise exception 'datasetId is a uuid' using errcode = '22023', hint = 'AI_EVAL_INVALID';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'AI_EVAL_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'model', 'promptName') then
@@ -518,7 +518,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'scorers', x."scorers", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -529,7 +529,7 @@ begin
         and (v_search is null or x."prompt_name" ilike v_search or x."model" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -541,7 +541,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'scorers', x."scorers", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -552,7 +552,7 @@ begin
         and (v_search is null or x."prompt_name" ilike v_search or x."model" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -564,7 +564,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'scorers', x."scorers", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -575,7 +575,7 @@ begin
         and (v_search is null or x."prompt_name" ilike v_search or x."model" ilike v_search)
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -587,7 +587,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'scorers', x."scorers", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -598,7 +598,7 @@ begin
         and (v_search is null or x."prompt_name" ilike v_search or x."model" ilike v_search)
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'finishedAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -610,7 +610,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'scorers', x."scorers", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((coalesce(x."finished_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((coalesce(x."finished_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -621,7 +621,7 @@ begin
         and (v_search is null or x."prompt_name" ilike v_search or x."model" ilike v_search)
         and (v_after is null or (coalesce(x."finished_at", 'epoch'::timestamptz) >= (v_after ->> 0)::timestamptz and ((coalesce(x."finished_at", 'epoch'::timestamptz) > (v_after ->> 0)::timestamptz) or (coalesce(x."finished_at", 'epoch'::timestamptz) = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by coalesce(x."finished_at", 'epoch'::timestamptz) asc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'finishedAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -633,7 +633,7 @@ begin
     (array_agg(p.k order by p.n) filter (where p.n = v_limit))[1]
   into v_items, v_more, v_next
   from (
-    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'scorers', x."scorers", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((coalesce(x."finished_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
+    select row_number() over () as n, jsonb_build_object('id', x."id", 'dataset_id', x."dataset_id", 'tenant_id', x."tenant_id", 'prompt_name', x."prompt_name", 'prompt_version', x."prompt_version", 'model', x."model", 'config', x."config", 'scorers', x."scorers", 'scorer_hash', x."scorer_hash", 'status', x."status", 'summary', x."summary", 'created_at', x."created_at", 'finished_at', x."finished_at") as j, jsonb_build_array((coalesce(x."finished_at", 'epoch'::timestamptz))::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."eval_runs" x
       where coalesce(x."tenant_id"::text, '') = coalesce(page_eval_runs.tenant::text, '')
@@ -644,7 +644,7 @@ begin
         and (v_search is null or x."prompt_name" ilike v_search or x."model" ilike v_search)
         and (v_after is null or (coalesce(x."finished_at", 'epoch'::timestamptz), x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by coalesce(x."finished_at", 'epoch'::timestamptz) desc, x."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -789,9 +789,14 @@ $$;
 revoke execute on function "better_supabase"."list_eval_items"(uuid, uuid, uuid, integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."list_eval_items"(uuid, uuid, uuid, integer) to service_role;
 
--- Starts a run of a dataset against one prompt version and model. scorers
--- describes the scorers the run uses (name and kind) and is kept with it.
-create or replace function "better_supabase"."create_eval_run"(dataset uuid, prompt_name text, prompt_version integer, model text, scorers jsonb default '[]'::jsonb)
+-- Starts a run of a dataset against one prompt version and model. config
+-- holds what else decides the output (provider, temperature, topP,
+-- maxOutputTokens, seed), so a compare can tell runs apart. scorers describes
+-- the scorers the run uses and is kept with it, with a hash compare checks. An
+-- llm_judge scorer needs a judgeModel other than the model under test, since a
+-- model never grades itself.
+
+create or replace function "better_supabase"."create_eval_run"(dataset uuid, prompt_name text, prompt_version integer, model text, scorers jsonb default '[]'::jsonb, config jsonb default '{}'::jsonb)
 returns jsonb
 language plpgsql
 security definer
@@ -801,19 +806,36 @@ as $$
 declare
   v_dataset "better_supabase"."eval_datasets"%rowtype;
   v_row "better_supabase"."eval_runs"%rowtype;
+  v_scorers jsonb := coalesce(create_eval_run.scorers, '[]'::jsonb);
+  v_config jsonb := coalesce(create_eval_run.config, '{}'::jsonb);
 begin
   select x.* into v_dataset from "better_supabase"."eval_datasets" x where x."id" = create_eval_run.dataset;
   if not found then
     raise exception 'No eval dataset %', create_eval_run.dataset using errcode = 'P0002', hint = 'AI_EVAL_DATASET_NOT_FOUND';
   end if;
-  insert into "better_supabase"."eval_runs" ("dataset_id", "tenant_id", "prompt_name", "prompt_version", "model", "scorers")
-  values (create_eval_run.dataset, v_dataset."tenant_id", create_eval_run.prompt_name, create_eval_run.prompt_version, create_eval_run.model, coalesce(create_eval_run.scorers, '[]'::jsonb))
+  if jsonb_typeof(v_scorers) <> 'array' or jsonb_typeof(v_config) <> 'object' then
+    raise exception 'scorers must be a JSON array and config a JSON object' using errcode = '22023', hint = 'AI_EVAL_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_scorers) e
+    where e.value ->> 'kind' = 'llm_judge' and coalesce(e.value ->> 'judgeModel', '') = ''
+  ) then
+    raise exception 'An llm_judge scorer needs a judgeModel' using errcode = '22023', hint = 'AI_EVAL_JUDGE_INVALID';
+  end if;
+  if exists (
+    select 1 from jsonb_array_elements(v_scorers) e
+    where e.value ->> 'kind' = 'llm_judge' and e.value ->> 'judgeModel' = create_eval_run.model
+  ) then
+    raise exception 'The judge model % is the model under test', create_eval_run.model using errcode = '22023', hint = 'AI_EVAL_JUDGE_INVALID';
+  end if;
+  insert into "better_supabase"."eval_runs" ("dataset_id", "tenant_id", "prompt_name", "prompt_version", "model", "config", "scorers", "scorer_hash")
+  values (create_eval_run.dataset, v_dataset."tenant_id", create_eval_run.prompt_name, create_eval_run.prompt_version, create_eval_run.model, v_config, v_scorers, encode(extensions.digest(v_scorers::text, 'sha256'), 'hex'))
   returning * into v_row;
-  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'scorers', v_row."scorers", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
+  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
 end;
 $$;
-revoke execute on function "better_supabase"."create_eval_run"(uuid, text, integer, text, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."create_eval_run"(uuid, text, integer, text, jsonb) to service_role;
+revoke execute on function "better_supabase"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb) from public, anon, authenticated;
+grant execute on function "better_supabase"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb) to service_role;
 
 -- Stores the output and scores of one item in a running run, replacing an
 -- earlier result so a retried job is safe. scores maps a scorer name to
@@ -912,7 +934,7 @@ begin
       raise exception 'No eval run %', finish_eval_run.run using errcode = 'P0002', hint = 'AI_EVAL_RUN_NOT_FOUND';
     end if;
   end if;
-  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'scorers', v_row."scorers", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
+  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
 end;
 $$;
 revoke execute on function "better_supabase"."finish_eval_run"(uuid, text) from public, anon, authenticated;
@@ -933,7 +955,7 @@ begin
   if not found then
     return null;
   end if;
-  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'scorers', v_row."scorers", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
+  return jsonb_build_object('id', v_row."id", 'dataset_id', v_row."dataset_id", 'tenant_id', v_row."tenant_id", 'prompt_name', v_row."prompt_name", 'prompt_version', v_row."prompt_version", 'model', v_row."model", 'config', v_row."config", 'scorers', v_row."scorers", 'scorer_hash', v_row."scorer_hash", 'status', v_row."status", 'summary', v_row."summary", 'created_at', v_row."created_at", 'finished_at', v_row."finished_at");
 end;
 $$;
 revoke execute on function "better_supabase"."get_eval_run"(uuid) from public, anon, authenticated;
@@ -950,7 +972,7 @@ as $$
 #variable_conflict use_column
 begin
   return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'dataset_id', p."dataset_id", 'tenant_id', p."tenant_id", 'prompt_name', p."prompt_name", 'prompt_version', p."prompt_version", 'model', p."model", 'scorers', p."scorers", 'status', p."status", 'summary', p."summary", 'created_at', p."created_at", 'finished_at', p."finished_at") order by p."created_at" desc), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('id', p."id", 'dataset_id', p."dataset_id", 'tenant_id', p."tenant_id", 'prompt_name', p."prompt_name", 'prompt_version', p."prompt_version", 'model', p."model", 'config', p."config", 'scorers', p."scorers", 'scorer_hash', p."scorer_hash", 'status', p."status", 'summary', p."summary", 'created_at', p."created_at", 'finished_at', p."finished_at") order by p."created_at" desc), '[]'::jsonb)
     from (
       select x.* from "better_supabase"."eval_runs" x where x."dataset_id" = list_eval_runs.dataset
       order by x."created_at" desc limit least(greatest(coalesce(list_eval_runs.max_rows, 100), 1), 1000)
@@ -990,8 +1012,13 @@ grant execute on function "better_supabase"."list_eval_results"(uuid, boolean, u
 -- Compares two runs of the same dataset. An item regressed when the base run
 -- passed it and the candidate did not, or, with score_drop, when its average
 -- score fell by more than that. It improved on the reverse. Items only one run
--- has a result for count as missing.
-create or replace function "better_supabase"."compare_eval_runs"(base uuid, candidate uuid, score_drop numeric default null)
+-- has a result for count as missing. Runs compare only under the same sampling
+-- (temperature, topP, maxOutputTokens, seed) and the same scorers: a
+-- difference is refused unless allow_mismatch is true, and mismatches names
+-- each one either way. The model and provider may differ, since that is what
+-- a compare usually tests.
+
+create or replace function "better_supabase"."compare_eval_runs"(base uuid, candidate uuid, score_drop numeric default null, allow_mismatch boolean default false)
 returns jsonb
 language plpgsql
 stable
@@ -1004,6 +1031,7 @@ declare
   v_candidate "better_supabase"."eval_runs"%rowtype;
   v_base_summary jsonb;
   v_candidate_summary jsonb;
+  v_mismatches jsonb;
 begin
   select x.* into v_base from "better_supabase"."eval_runs" x where x."id" = compare_eval_runs.base;
   if not found then
@@ -1015,6 +1043,18 @@ begin
   end if;
   if v_base."dataset_id" <> v_candidate."dataset_id" then
     raise exception 'Runs belong to different datasets' using errcode = '22023', hint = 'AI_EVAL_RUN_MISMATCH';
+  end if;
+  select coalesce(jsonb_agg(k.key order by k.key), '[]'::jsonb) into v_mismatches
+  from (
+    select c.key from unnest(array['temperature', 'topP', 'maxOutputTokens', 'seed']) as c(key)
+    where v_base."config" -> c.key is distinct from v_candidate."config" -> c.key
+    union all
+    select 'scorers'
+    where coalesce(v_base."scorer_hash", encode(extensions.digest(v_base."scorers"::text, 'sha256'), 'hex'))
+      is distinct from coalesce(v_candidate."scorer_hash", encode(extensions.digest(v_candidate."scorers"::text, 'sha256'), 'hex'))
+  ) k;
+  if jsonb_array_length(v_mismatches) > 0 and not coalesce(compare_eval_runs.allow_mismatch, false) then
+    raise exception 'The runs differ in %; pass allow_mismatch to compare them anyway', v_mismatches::text using errcode = '22023', hint = 'AI_EVAL_RUN_MISMATCH';
   end if;
   v_base_summary := "better_supabase"."eval_run_summary"(compare_eval_runs.base);
   v_candidate_summary := "better_supabase"."eval_run_summary"(compare_eval_runs.candidate);
@@ -1039,6 +1079,7 @@ begin
     select jsonb_build_object(
       'base', v_base_summary,
       'candidate', v_candidate_summary,
+      'mismatches', v_mismatches,
       'pass_rate_delta', round(coalesce((v_candidate_summary ->> 'passRate')::numeric, 0) - coalesce((v_base_summary ->> 'passRate')::numeric, 0), 4),
       'regressions', coalesce(jsonb_agg(jsonb_build_object('item_id', t.item, 'base_score', t.base_score, 'candidate_score', t.candidate_score, 'base_output', t.base_output, 'candidate_output', t.candidate_output) order by t.item) filter (where t.kind = 'regression'), '[]'::jsonb),
       'improvements', coalesce(jsonb_agg(jsonb_build_object('item_id', t.item, 'base_score', t.base_score, 'candidate_score', t.candidate_score) order by t.item) filter (where t.kind = 'improvement'), '[]'::jsonb),
@@ -1049,8 +1090,8 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."compare_eval_runs"(uuid, uuid, numeric) from public, anon, authenticated;
-grant execute on function "better_supabase"."compare_eval_runs"(uuid, uuid, numeric) to service_role;
+revoke execute on function "better_supabase"."compare_eval_runs"(uuid, uuid, numeric, boolean) from public, anon, authenticated;
+grant execute on function "better_supabase"."compare_eval_runs"(uuid, uuid, numeric, boolean) to service_role;
 
 -- blocks.ai-evals.api: entry points for the Data API.
 create schema if not exists "api";
@@ -1133,14 +1174,14 @@ as $$ select "better_supabase"."list_eval_items"($1, $2, $3, $4) $$;
 revoke execute on function "api"."list_eval_items"(uuid, uuid, uuid, integer) from public, anon, authenticated;
 grant execute on function "api"."list_eval_items"(uuid, uuid, uuid, integer) to service_role;
 
-create or replace function "api"."create_eval_run"(dataset uuid, prompt_name text, prompt_version integer, model text, scorers jsonb default '[]'::jsonb)
+create or replace function "api"."create_eval_run"(dataset uuid, prompt_name text, prompt_version integer, model text, scorers jsonb default '[]'::jsonb, config jsonb default '{}'::jsonb)
 returns jsonb
 language sql
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."create_eval_run"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."create_eval_run"(uuid, text, integer, text, jsonb) from public, anon, authenticated;
-grant execute on function "api"."create_eval_run"(uuid, text, integer, text, jsonb) to service_role;
+as $$ select "better_supabase"."create_eval_run"($1, $2, $3, $4, $5, $6) $$;
+revoke execute on function "api"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb) from public, anon, authenticated;
+grant execute on function "api"."create_eval_run"(uuid, text, integer, text, jsonb, jsonb) to service_role;
 
 create or replace function "api"."record_eval_result"(run uuid, item uuid, output text default null, scores jsonb default '{}'::jsonb, error text default null, latency_ms integer default null)
 returns jsonb
@@ -1200,12 +1241,12 @@ as $$ select "better_supabase"."list_eval_results"($1, $2, $3, $4) $$;
 revoke execute on function "api"."list_eval_results"(uuid, boolean, uuid, integer) from public, anon, authenticated;
 grant execute on function "api"."list_eval_results"(uuid, boolean, uuid, integer) to service_role;
 
-create or replace function "api"."compare_eval_runs"(base uuid, candidate uuid, score_drop numeric default null)
+create or replace function "api"."compare_eval_runs"(base uuid, candidate uuid, score_drop numeric default null, allow_mismatch boolean default false)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."compare_eval_runs"($1, $2, $3) $$;
-revoke execute on function "api"."compare_eval_runs"(uuid, uuid, numeric) from public, anon, authenticated;
-grant execute on function "api"."compare_eval_runs"(uuid, uuid, numeric) to service_role;
+as $$ select "better_supabase"."compare_eval_runs"($1, $2, $3, $4) $$;
+revoke execute on function "api"."compare_eval_runs"(uuid, uuid, numeric, boolean) from public, anon, authenticated;
+grant execute on function "api"."compare_eval_runs"(uuid, uuid, numeric, boolean) to service_role;

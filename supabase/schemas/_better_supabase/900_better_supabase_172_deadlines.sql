@@ -1,6 +1,6 @@
 -- better-supabase module: deadlines
 -- @bsb-block deadlines@2 managed
--- @bsb-hash sha256:86c760458a661360ba7c9aded717954a4ee4f1e828140c6f861798af319c0a48
+-- @bsb-hash sha256:c038b179267a11ccb59667bea30c42f4d602a64b9981314e5910cff851d96938
 -- Platform-owned rule sets per jurisdiction and kind, versioned and approved once with a content hash: ordered groups of rules with conditions, exceptions, a deadline grammar, a counting block with holidays and opaque meta. Each group yields a subject's deadline from its facts: due on a date (one per month for a periodic rule), unknown with the facts still missing, pending, undated, or not covered, not applicable, not required or barred; recomputed when facts arrive and satisfied by a recorded action.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1882,7 +1882,7 @@ grant execute on function "better_supabase"."list_deadlines"(uuid, jsonb) to aut
 -- Security invoker, as list_deadlines is. filters is { subjectType, subjectId,
 -- groupKey, period, state, result, provisional (each a value or a list of
 -- them), dueBefore (a date), search (kind, jurisdiction, subject id, group), sort, direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function "better_supabase"."page_deadlines"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -1897,7 +1897,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -1922,8 +1921,8 @@ begin
   exception when others then
     raise exception 'dueBefore must be a date' using errcode = '22023', hint = 'DEADLINE_INVALID';
   end;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'DEADLINE_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'DEADLINE_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('state', 'result', 'groupKey') then
@@ -1999,7 +1998,7 @@ begin
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
         and (v_after is null or (coalesce(z."due_on", 'infinity'::date), z."created_at", z."id") > ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by coalesce(z."due_on", 'infinity'::date) asc, z."created_at" asc, z."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) z
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -2026,7 +2025,7 @@ begin
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
         and (v_after is null or (coalesce(z."due_on", 'infinity'::date) <= (v_after ->> 0)::date and ((coalesce(z."due_on", 'infinity'::date) < (v_after ->> 0)::date) or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" > (v_after ->> 1)::timestamptz) or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" = (v_after ->> 1)::timestamptz and z."id" > (v_after ->> 2)::uuid))))
       order by coalesce(z."due_on", 'infinity'::date) desc, z."created_at" asc, z."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) z
   ) p;
   elsif v_sort = 'dueOn' and coalesce(v_dir, 'asc') = 'asc' then
@@ -2053,7 +2052,7 @@ begin
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
         and (v_after is null or (coalesce(z."due_on", 'infinity'::date), z."created_at", z."id") > ((v_after ->> 0)::date, (v_after ->> 1)::timestamptz, (v_after ->> 2)::uuid))
       order by coalesce(z."due_on", 'infinity'::date) asc, z."created_at" asc, z."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) z
   ) p;
   elsif v_sort = 'dueOn' and coalesce(v_dir, 'asc') = 'desc' then
@@ -2080,7 +2079,7 @@ begin
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
         and (v_after is null or (coalesce(z."due_on", 'infinity'::date) <= (v_after ->> 0)::date and ((coalesce(z."due_on", 'infinity'::date) < (v_after ->> 0)::date) or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" > (v_after ->> 1)::timestamptz) or (coalesce(z."due_on", 'infinity'::date) = (v_after ->> 0)::date and z."created_at" = (v_after ->> 1)::timestamptz and z."id" > (v_after ->> 2)::uuid))))
       order by coalesce(z."due_on", 'infinity'::date) desc, z."created_at" asc, z."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) z
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -2107,7 +2106,7 @@ begin
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
         and (v_after is null or (z."created_at" >= (v_after ->> 0)::timestamptz and ((z."created_at" > (v_after ->> 0)::timestamptz) or (z."created_at" = (v_after ->> 0)::timestamptz and z."id" < (v_after ->> 1)::uuid))))
       order by z."created_at" asc, z."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) z
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -2134,7 +2133,7 @@ begin
         and (v_search is null or z."kind" ilike v_search or z."jurisdiction" ilike v_search or z."subject_id" ilike v_search or z."group_key" ilike v_search)
         and (v_after is null or (z."created_at", z."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by z."created_at" desc, z."id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) z
   ) p;
   end if;

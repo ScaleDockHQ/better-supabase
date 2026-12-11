@@ -1,6 +1,6 @@
 -- better-supabase module: assignment
 -- @bsb-block assignment@1 managed
--- @bsb-hash sha256:ca53d8b4c96c303fc9f047b9a6d9bc81dea5d594ffbe8b96b364785708e1a688
+-- @bsb-hash sha256:7847d12c3d758a25e62994cb28a8057dc5634a0afc505b6ac533ed0b70d5be32
 -- Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -537,6 +537,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."assignments" as rest
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "assignment_queue_members_tenant_idx" on "better_supabase"."assignment_queue_members" ("tenant_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."assignment_queues"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.assignment_queues deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"assignment_queue","event_prefix":"assignment_queue"}');

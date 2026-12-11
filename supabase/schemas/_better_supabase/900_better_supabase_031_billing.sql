@@ -1,6 +1,6 @@
 -- better-supabase module: billing
 -- @bsb-block billing@6 managed
--- @bsb-hash sha256:d4a4fa514fed06905207de58023b0a8087bb0abdbe29096cd6081e3965ee9fa8
+-- @bsb-hash sha256:f5ed8fd4cb5c3702c7c77ee85c486a82c7ad7f5b6eda598d80091b50f271c088
 -- Each tenant's Stripe customer, seat counts (options.seatRoles) and the active subscription item from the Stripe Sync Engine, for createBilling(): checkout, the customer portal, seat sync and Stripe webhook handling.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -518,8 +518,10 @@ $$;
 
 -- Every tenant's newest subscription, for platform staff: [{ tenant,
 -- customer, subscription }], newest first, of one status when given, and
--- created before before_created (Stripe's epoch seconds) for the next page.
-create or replace function "better_supabase"."billing_all_subscriptions"(for_status text default null, max_rows integer default 100, before_created bigint default null)
+-- after the cursor before_created (Stripe's epoch seconds) and before_id (the
+-- last row's Stripe id) for the next page. Stripe ids break ties on a second.
+
+create or replace function "better_supabase"."billing_all_subscriptions"(for_status text default null, max_rows integer default 100, before_created bigint default null, before_id text default null)
 returns jsonb
 language plpgsql
 stable
@@ -536,10 +538,10 @@ begin
     return '[]'::jsonb;
   end if;
   execute $q$
-    select coalesce(jsonb_agg(jsonb_build_object('tenant', p.tenant, 'customer', p.customer, 'subscription', p.subscription) order by p.created desc nulls last), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('tenant', p.tenant, 'customer', p.customer, 'subscription', p.subscription) order by p.created desc nulls last, p.id desc), '[]'::jsonb)
     from (
       select * from (
-        select distinct on (b."tenant_id") b."tenant_id"::text as tenant, b."stripe_customer_id" as customer, s.created,
+        select distinct on (b."tenant_id") b."tenant_id"::text as tenant, b."stripe_customer_id" as customer, s.created, s.id,
           (s._raw_data || (to_jsonb(s.*) - '_raw_data')) || jsonb_build_object('items', coalesce((
       select jsonb_agg(r.item order by i.created nulls last)
       from stripe.subscription_items i
@@ -549,20 +551,22 @@ begin
         from "better_supabase"."billing_customers" b
         join stripe.subscriptions s on s.customer = b."stripe_customer_id"
         where ($1::text is null or s.status = $1)
-          and ($3::bigint is null or s.created < $3)
-        order by b."tenant_id", s.created desc nulls last
+        order by b."tenant_id", s.created desc nulls last, s.id desc
       ) r
-      order by r.created desc nulls last
+      where ($3::bigint is null or (r.created, r.id) < ($3, coalesce($4, '')))
+      order by r.created desc nulls last, r.id desc
       limit greatest(1, least(coalesce($2, 100), 500))
     ) p
-  $q$ into found using for_status, max_rows, before_created;
+  $q$ into found using for_status, max_rows, before_created, before_id;
   return coalesce(found, '[]'::jsonb);
 end;
 $$;
 
 -- Every tenant's invoices, for platform staff: [{ tenant, customer, invoice }],
--- newest first, of one status when given, created before before_created.
-create or replace function "better_supabase"."billing_all_invoices"(for_status text default null, max_rows integer default 100, before_created bigint default null)
+-- newest first, of one status when given, after the cursor before_created and
+-- before_id (the last row's Stripe id).
+
+create or replace function "better_supabase"."billing_all_invoices"(for_status text default null, max_rows integer default 100, before_created bigint default null, before_id text default null)
 returns jsonb
 language plpgsql
 stable
@@ -579,17 +583,17 @@ begin
     return '[]'::jsonb;
   end if;
   execute $q$
-    select coalesce(jsonb_agg(jsonb_build_object('tenant', p.tenant, 'customer', p.customer, 'invoice', p.invoice) order by p.created desc nulls last), '[]'::jsonb)
+    select coalesce(jsonb_agg(jsonb_build_object('tenant', p.tenant, 'customer', p.customer, 'invoice', p.invoice) order by p.created desc nulls last, p.id desc), '[]'::jsonb)
     from (
-      select b."tenant_id"::text as tenant, b."stripe_customer_id" as customer, x.created, (x._raw_data || (to_jsonb(x.*) - '_raw_data')) as invoice
+      select b."tenant_id"::text as tenant, b."stripe_customer_id" as customer, x.created, x.id, (x._raw_data || (to_jsonb(x.*) - '_raw_data')) as invoice
       from "better_supabase"."billing_customers" b
       join stripe.invoices x on x.customer = b."stripe_customer_id"
       where ($1::text is null or x.status = $1)
-        and ($3::bigint is null or x.created < $3)
-      order by x.created desc nulls last
+        and ($3::bigint is null or (x.created, x.id) < ($3, coalesce($4, '')))
+      order by x.created desc nulls last, x.id desc
       limit greatest(1, least(coalesce($2, 100), 500))
     ) p
-  $q$ into found using for_status, max_rows, before_created;
+  $q$ into found using for_status, max_rows, before_created, before_id;
   return coalesce(found, '[]'::jsonb);
 end;
 $$;
@@ -636,11 +640,11 @@ revoke execute on function "better_supabase"."billing_subscription_item"(uuid, t
 revoke execute on function "better_supabase"."billing_status"(uuid) from public, anon;
 revoke execute on function "better_supabase"."billing_subscription"(uuid) from public, anon;
 revoke execute on function "better_supabase"."billing_tenant_subscription"(uuid) from public, anon, authenticated, service_role;
-revoke execute on function "better_supabase"."billing_all_subscriptions"(text, integer, bigint) from public, anon;
-revoke execute on function "better_supabase"."billing_all_invoices"(text, integer, bigint) from public, anon;
-grant execute on function "better_supabase"."billing_all_invoices"(text, integer, bigint) to authenticated, service_role;
+revoke execute on function "better_supabase"."billing_all_subscriptions"(text, integer, bigint, text) from public, anon;
+revoke execute on function "better_supabase"."billing_all_invoices"(text, integer, bigint, text) from public, anon;
+grant execute on function "better_supabase"."billing_all_invoices"(text, integer, bigint, text) to authenticated, service_role;
 grant execute on function "better_supabase"."billing_subscription"(uuid) to authenticated, service_role;
-grant execute on function "better_supabase"."billing_all_subscriptions"(text, integer, bigint) to authenticated, service_role;
+grant execute on function "better_supabase"."billing_all_subscriptions"(text, integer, bigint, text) to authenticated, service_role;
 grant execute on function "better_supabase"."billing_customer"(uuid) to authenticated, service_role;
 grant execute on function "better_supabase"."billing_account"(uuid) to authenticated, service_role;
 grant execute on function "better_supabase"."link_billing_account"(uuid, text) to service_role;
@@ -983,15 +987,15 @@ as $$ select "better_supabase"."billing_tax_ids"($1) $$;
 revoke execute on function "api"."billing_tax_ids"(uuid) from public, anon;
 grant execute on function "api"."billing_tax_ids"(uuid) to authenticated, service_role;
 
-create or replace function "api"."billing_all_invoices"(for_status text default null, max_rows integer default 100, before_created bigint default null)
+create or replace function "api"."billing_all_invoices"(for_status text default null, max_rows integer default 100, before_created bigint default null, before_id text default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."billing_all_invoices"($1, $2, $3) $$;
-revoke execute on function "api"."billing_all_invoices"(text, integer, bigint) from public, anon;
-grant execute on function "api"."billing_all_invoices"(text, integer, bigint) to authenticated, service_role;
+as $$ select "better_supabase"."billing_all_invoices"($1, $2, $3, $4) $$;
+revoke execute on function "api"."billing_all_invoices"(text, integer, bigint, text) from public, anon;
+grant execute on function "api"."billing_all_invoices"(text, integer, bigint, text) to authenticated, service_role;
 
 create or replace function "api"."billing_subscription"(tenant uuid)
 returns jsonb
@@ -1003,15 +1007,15 @@ as $$ select "better_supabase"."billing_subscription"($1) $$;
 revoke execute on function "api"."billing_subscription"(uuid) from public, anon;
 grant execute on function "api"."billing_subscription"(uuid) to authenticated, service_role;
 
-create or replace function "api"."billing_all_subscriptions"(for_status text default null, max_rows integer default 100, before_created bigint default null)
+create or replace function "api"."billing_all_subscriptions"(for_status text default null, max_rows integer default 100, before_created bigint default null, before_id text default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
-as $$ select "better_supabase"."billing_all_subscriptions"($1, $2, $3) $$;
-revoke execute on function "api"."billing_all_subscriptions"(text, integer, bigint) from public, anon;
-grant execute on function "api"."billing_all_subscriptions"(text, integer, bigint) to authenticated, service_role;
+as $$ select "better_supabase"."billing_all_subscriptions"($1, $2, $3, $4) $$;
+revoke execute on function "api"."billing_all_subscriptions"(text, integer, bigint, text) from public, anon;
+grant execute on function "api"."billing_all_subscriptions"(text, integer, bigint, text) to authenticated, service_role;
 
 create or replace function "api"."billing_customer"(tenant uuid)
 returns text

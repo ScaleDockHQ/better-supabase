@@ -6,7 +6,7 @@ select plan(7);
 create extension if not exists pg_trgm with schema extensions;
 create table public.scale_items (id uuid primary key default gen_random_uuid(), tenant_id uuid not null, title text not null, status text not null default 'open', created_at timestamptz not null default now(), idempotency_key text);
 -- @bsb-tag list begin
--- Keyset page of public.scale_items: filters is { search, status, limit, after, offset, paged, total, totalCap }; row security decides the rows.
+-- Keyset page of public.scale_items: filters is { search, status, limit, after, paged, total, totalCap }; row security decides the rows.
 create or replace function "public"."list_scale_items"(tenant uuid default null, filters jsonb default '{}'::jsonb)
 returns jsonb
 language plpgsql
@@ -20,7 +20,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -32,8 +31,8 @@ begin
   if jsonb_typeof(v_filters) <> 'object' then
     raise exception 'filters must be an object' using errcode = '22023';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023';
   end if;
   if v_after is not null and (jsonb_typeof(v_after) <> 'array' or jsonb_array_length(v_after) <> 2) then
     raise exception 'after is the nextCursor of the previous page' using errcode = '22023';
@@ -51,7 +50,7 @@ begin
         and (v_search is null or x."title" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   if not v_paged then
@@ -106,7 +105,7 @@ select public.list_scale_items('00000000-0000-4000-8000-000000000001', jsonb_bui
 select is((:'p2'::jsonb -> 'items' -> 0 ->> 'title'), 'Item 11', 'second page by keyset starts after the cursor');
 select is(jsonb_array_length(public.list_scale_items('00000000-0000-4000-8000-000000000001', '{"status":"done","limit":100}')), 33, 'filter');
 select is(jsonb_array_length(public.list_scale_items(null, '{"search":"Item 1","limit":100}')), 12, 'search');
-select is((public.list_scale_items(null, '{"limit":5,"offset":95}') -> 0 ->> 'title'), 'Item 96', 'offset');
+select throws_ok($$select public.list_scale_items(null, '{"limit":5,"offset":95}')$$, '22023', null, 'offset paging is refused; pages continue by keyset');
 reset role;
 select is((select count(*)::int from pg_policies where tablename='scale_items'), 4, 'policies');
 select * from finish();

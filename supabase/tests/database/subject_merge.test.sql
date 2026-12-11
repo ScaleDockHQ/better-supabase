@@ -29,10 +29,11 @@ insert into better_supabase.taggings (tenant_id, tag_id, subject_type, subject_i
   ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-00000000d001', 'company', '00000000-0000-4000-8000-00000000c002'),
   ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-00000000d002', 'company', '00000000-0000-4000-8000-00000000c002');
 
+-- A reaction is one RGI emoji or a known :shortcode:, so the rows use emoji.
 insert into better_supabase.reactions (tenant_id, subject_type, subject_id, actor, emoji) values
-  ('00000000-0000-4000-8000-000000000001', 'company', '00000000-0000-4000-8000-00000000c001', 'a1', 'thumbsup'),
-  ('00000000-0000-4000-8000-000000000001', 'company', '00000000-0000-4000-8000-00000000c002', 'a1', 'thumbsup'),
-  ('00000000-0000-4000-8000-000000000001', 'company', '00000000-0000-4000-8000-00000000c002', 'a1', 'eyes');
+  ('00000000-0000-4000-8000-000000000001', 'company', '00000000-0000-4000-8000-00000000c001', 'a1', '👍'),
+  ('00000000-0000-4000-8000-000000000001', 'company', '00000000-0000-4000-8000-00000000c002', 'a1', '👍'),
+  ('00000000-0000-4000-8000-000000000001', 'company', '00000000-0000-4000-8000-00000000c002', 'a1', '👀');
 
 -- relates is symmetric: the smaller end is stored first.
 insert into better_supabase.relations (tenant_id, kind, source_type, source_id, target_type, target_id) values
@@ -105,8 +106,8 @@ select results_eq(
   'tags move, and a tag both had stays once'
 );
 select results_eq(
-  $$select emoji from better_supabase.reactions where subject_id = '00000000-0000-4000-8000-00000000c001' order by emoji$$,
-  $$values ('eyes'::text), ('thumbsup'::text)$$,
+  $$select emoji from better_supabase.reactions where subject_id = '00000000-0000-4000-8000-00000000c001' order by emoji collate "C"$$,
+  $$values ('👀'::text), ('👍'::text)$$,
   'reactions move, and a reaction both had stays once'
 );
 select is(

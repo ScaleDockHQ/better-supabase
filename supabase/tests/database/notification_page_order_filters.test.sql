@@ -35,7 +35,8 @@ select is(pg_temp.summaries(better_supabase.notification_page(order_by => 'type'
 select is(pg_temp.summaries(better_supabase.notification_page(order_by => 'type_desc')), 'One,Four,Three,Two', 'type_desc reverses the type only');
 select is(pg_temp.summaries(better_supabase.notification_page(order_by => 'subject')), 'Two,One,Four,Three', 'subject sorts by the lowercased label');
 select is(pg_temp.summaries(better_supabase.notification_page(order_by => 'status')), 'Four,Two,One,Three', 'status sorts unread, read, then resolved');
-select is(pg_temp.summaries(better_supabase.notification_page(order_by => 'status', max_items => 2, skip => 2)), 'One,Three', 'another order pages with skip');
+-- Offset paging is gone (skip was removed), so another order only takes the first max_items.
+select is(pg_temp.summaries(better_supabase.notification_page(order_by => 'status', max_items => 2)), 'Four,Two', 'another order takes the first max_items');
 select is(pg_temp.summaries(better_supabase.notification_page(exclude_types => array['approval.requested'])), 'Four,One', 'exclude_types leaves those types out');
 select is(pg_temp.summaries(better_supabase.notification_page(subject_ids => array['t1', 'a2'])), 'Three,One', 'subject_ids keeps those subjects');
 select is(
@@ -45,7 +46,8 @@ select is(pg_temp.summaries(better_supabase.notification_page(any_of => '[]')), 
 select is(pg_temp.summaries(better_supabase.notification_page(search => 'zelda quarry')), 'One', 'search matches the actor name');
 select is((better_supabase.notification_page(max_items => 900) ->> 'limit')::int, 500, 'the page reports the limit it applied');
 select throws_ok($$ select better_supabase.notification_page(order_by => 'sideways') $$, '22023', null, 'an unknown order is rejected');
-select throws_ok($$ select better_supabase.notification_page(order_by => 'oldest', before => now()) $$, '22023', null, 'before pages only the newest order');
+-- Keyset paging takes an instant for newest and oldest; another order continues from the last item.
+select throws_ok($$ select better_supabase.notification_page(order_by => 'type', before => now()) $$, '22023', null, 'before alone pages only the newest and oldest orders');
 select throws_ok($$ select better_supabase.notification_page(any_of => '{"read": true}') $$, '22023', null, 'any_of is an array');
 
 select * from finish();
