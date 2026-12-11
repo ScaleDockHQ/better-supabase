@@ -12,6 +12,7 @@ import type {
 } from "../../commerce/tax.ts";
 import type { BlockFields, FieldsOf } from "../../core/block-fields.ts";
 import type { BlockHooks } from "../../core/block-hooks.ts";
+import type { OperationHooks } from "../../core/block-operations.ts";
 import type { DbError } from "../../core/errors.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { Result } from "../../core/result.ts";
@@ -35,10 +36,13 @@ import type { OrderKitchen } from "./kitchen.ts";
 
 import { money } from "../../commerce/money.ts";
 import { paymentProviderOf } from "../../commerce/payments.ts";
-import { detailArg } from "../../commerce/stock-detail.ts";
 import { taxProviderOf } from "../../commerce/tax.ts";
 import { blockFields, getFields } from "../../core/block-fields.ts";
 import { withBlockHooks } from "../../core/block-hooks.ts";
+import {
+  additionalDataOf,
+  startOperation,
+} from "../../core/block-operations.ts";
 import { dbError } from "../../core/errors.ts";
 import { AsyncResult, err, ok } from "../../core/result.ts";
 import { orderVariants } from "../sales-variants.ts";
@@ -64,6 +68,7 @@ import {
   transactionToJson,
 } from "./codecs.ts";
 import { orderDocuments } from "./documents.ts";
+import { orderFulfillments } from "./fulfillments.ts";
 import { orderHelpers } from "./helpers.ts";
 import { orderKitchen } from "./kitchen.ts";
 
@@ -92,6 +97,22 @@ export interface OrdersOptions<
   readonly capture?: "automatic" | "manual";
   /** `withBlockHooks` hooks around any orders method. */
   readonly hooks?: NoInfer<BlockHooks<Orders<FieldsOf<S>>>>;
+  /**
+   * Named hooks inside `checkout` (`cartPriced`, `orderPlaced`,
+   * `paymentCreated`), each with an optional compensation (ADR 1382). A hook
+   * that returns a `DbError` rolls the checkout back: the order it placed is
+   * cancelled and its stock released.
+   */
+  readonly operationHooks?: OperationHooks<CheckoutOperationHooks<FieldsOf<S>>>;
+  /**
+   * Checks `additionalData` of `checkout`, the extra values the caller passes
+   * to the operation hooks. Without a schema the data reaches the hooks as
+   * given.
+   */
+  readonly additionalData?: StandardSchemaV1<
+    unknown,
+    Readonly<Record<string, unknown>>
+  >;
   /**
    * Receives the errors `after` hooks throw and failed tax calls. Default:
    * `console`.
@@ -127,7 +148,30 @@ export interface CartDetails {
   readonly billingAddress?: Address;
 }
 
+/**
+ * The data each `checkout` hook receives, by hook name. A handler sees a copy:
+ * it can refuse the checkout, never change what was committed.
+ */
+export interface CheckoutOperationHooks<
+  F extends object = Record<never, never>,
+> {
+  /** After the cart is priced and passes the checks; nothing is stored yet. */
+  readonly cartPriced: { readonly cart: PricedCart };
+  /** After the order is placed and its stock reserved. */
+  readonly orderPlaced: { readonly order: Order<F> };
+  /** After the payment is created and stored on the order. */
+  readonly paymentCreated: {
+    readonly order: Order<F>;
+    readonly payment: Payment;
+  };
+}
+
 export interface CheckoutInput<F extends object = Record<never, never>> {
+  /**
+   * Extra values for the operation hooks, such as a gift note. Checked by the
+   * `additionalData` option.
+   */
+  readonly additionalData?: Readonly<Record<string, unknown>>;
   /** Reserve stock at this location instead of the one with the most. */
   readonly locationId?: string;
   /** The payment provider's customer id. */
@@ -570,6 +614,25 @@ export function createOrders<
         return checked;
       }
 
+      const extra = await additionalDataOf(
+        options.additionalData,
+        input.additionalData,
+      );
+
+      if (!extra.ok) {
+        return extra;
+      }
+
+      const operation = startOperation<CheckoutOperationHooks<FieldsOf<S>>>(
+        options.operationHooks,
+        {
+          block: "orders",
+          operation: "checkout",
+          logger,
+          ...(extra.data === undefined ? {} : { additionalData: extra.data }),
+        },
+      );
+
       const priced = await call("price_cart", { cart: cartId }, pricedCartOf);
 
       if (!priced.ok) {
@@ -577,6 +640,12 @@ export function createOrders<
       }
 
       const cart = priced.data;
+
+      const pricedHook = await operation.hook("cartPriced", { cart });
+
+      if (!pricedHook.ok) {
+        return pricedHook;
+      }
 
       if (cart.status === "open") {
         if (cart.lines.length === 0) {
@@ -635,6 +704,18 @@ export function createOrders<
       }
 
       const order = placed.data;
+
+      if (order.status === "pending_payment") {
+        operation.compensate("placeOrder", () =>
+          cancelOrder({ orderId: order.id, reason: "checkout rolled back" }),
+        );
+      }
+
+      const placedHook = await operation.hook("orderPlaced", { order });
+
+      if (!placedHook.ok) {
+        return placedHook;
+      }
 
       if (order.status !== "pending_payment") {
         return ok({ order, payment: null });
@@ -698,9 +779,18 @@ export function createOrders<
 
       const current = await loadOrder(order.id);
 
-      return current.ok
+      if (!current.ok) {
+        return current;
+      }
+
+      const paymentHook = await operation.hook("paymentCreated", {
+        order: current.data,
+        payment: created.data,
+      });
+
+      return paymentHook.ok
         ? ok({ order: current.data, payment: created.data })
-        : current;
+        : paymentHook;
     });
 
   const capture: Orders<F>["capture"] = (orderId) =>
@@ -1139,71 +1229,7 @@ export function createOrders<
     expireOrders,
     getOrder: (orderId) =>
       parsed(call("get_order", { order_id: orderId }, orderOf)),
-    createFulfillment: ({ orderId, input = {} }) =>
-      call(
-        "create_fulfillment",
-        {
-          order_id: orderId,
-          lines: input.lines
-            ? input.lines.map((line) => ({
-                lineId: line.lineId,
-                quantity: line.quantity,
-                ...(line.detail ? { detail: detailArg(line.detail) } : {}),
-              }))
-            : null,
-          location: input.locationId ?? null,
-          carrier: input.carrier ?? null,
-          tracking_number: input.trackingNumber ?? null,
-          tracking_url: input.trackingUrl ?? null,
-        },
-        (value) => ({
-          id: textOf(recordOf(value, "create_fulfillment")["id"]),
-        }),
-      ),
-    shipFulfillment: ({ fulfillmentId, tracking = {} }) =>
-      call(
-        "ship_fulfillment",
-        {
-          fulfillment: fulfillmentId,
-          carrier: tracking.carrier ?? null,
-          tracking_number: tracking.trackingNumber ?? null,
-          tracking_url: tracking.trackingUrl ?? null,
-        },
-        isTrue,
-      ),
-    deliverFulfillment: (fulfillmentId) =>
-      call("deliver_fulfillment", { fulfillment: fulfillmentId }, isTrue),
-    cancelFulfillment: (fulfillmentId) =>
-      call("cancel_fulfillment", { fulfillment: fulfillmentId }, isTrue),
-    requestReturn: ({ orderId, lines, reason }) =>
-      call(
-        "request_return",
-        {
-          order_id: orderId,
-          lines: lines.map((line) => ({
-            lineId: line.lineId,
-            quantity: line.quantity,
-          })),
-          reason: reason ?? null,
-        },
-        (value) => {
-          const row = recordOf(value, "request_return");
-
-          return { id: textOf(row["id"]), quantity: Number(row["quantity"]) };
-        },
-      ),
-    receiveReturn: ({ returnId, ...receive }) =>
-      call(
-        "receive_return",
-        {
-          return_id: returnId,
-          restock: receive.restock ?? true,
-          location: receive.locationId ?? null,
-        },
-        isTrue,
-      ),
-    rejectReturn: (returnId) =>
-      call("reject_return", { return_id: returnId }, isTrue),
+    ...orderFulfillments(call),
     refund,
     invoice: (orderId) =>
       parsed(call("get_order", { order_id: orderId }, orderOf)).andThen(
