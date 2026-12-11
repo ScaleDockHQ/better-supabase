@@ -707,6 +707,10 @@
     "security-definer-functions": 126,
     "row-triggers": 12
   },
+  "time-rules": {
+    "security-definer-functions": 60,
+    "row-triggers": 6
+  },
   "trash": {
     "security-definer-functions": 66
   },

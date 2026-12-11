@@ -10714,6 +10714,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "time-entries",
         "leave",
         "shifts",
+        "time-rules",
         "employees",
         "outbox",
         "audit"
@@ -13433,6 +13434,78 @@ export const PRESET_CATALOG: PresetCatalog = {
           "read": "sick_leave.read",
           "report": "sick_leave.report",
           "manage": "sick_leave.manage"
+        }
+      }
+    },
+    {
+      "name": "time-rules",
+      "title": "Time rules",
+      "category": "people",
+      "requires": [
+        "memberships",
+        "permissions",
+        "time-entries"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "public-holidays"
+      ],
+      "manifest": "time-rules",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "time_rule_profile": {
+            "table": "profiles",
+            "singular": "time_rule_profile"
+          },
+          "time_rule_run": {
+            "table": "runs",
+            "singular": "time_rule_run"
+          }
+        },
+        "tables": {
+          "profiles": {
+            "name": "time_rule_profiles",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "name": "name",
+              "defaultType": "default_type",
+              "breakAfterMinutes": "break_after_minutes",
+              "breakMinutes": "break_minutes",
+              "timeZone": "time_zone",
+              "country": "country",
+              "region": "region",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "runs": {
+            "name": "time_rule_runs",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "profile": "profile_id",
+              "userId": "user_id",
+              "fromDate": "from_date",
+              "toDate": "to_date",
+              "status": "status",
+              "minutes": "minutes",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "reversedBy": "reversed_by",
+              "reversedAt": "reversed_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "time_rules.read",
+          "manage": "time_rules.manage",
+          "run": "time_rules.run"
         }
       }
     },
@@ -20098,6 +20171,129 @@ export const PRESET_CATALOG: PresetCatalog = {
           "search": [
             "title"
           ]
+        }
+      }
+    },
+    {
+      "name": "time-rules",
+      "sql": [
+        "time-rules"
+      ],
+      "category": "people",
+      "client": {
+        "export": "timeRulesBlock",
+        "subpath": "better-supabase/blocks/time-rules"
+      },
+      "consumes": {},
+      "provides": [],
+      "entitySchemas": {
+        "time_rule_profile": {
+          "input": {
+            "title": "TimeRuleProfileInput",
+            "fields": {
+              "name": {
+                "kind": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "defaultType": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "breakAfterMinutes": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 1
+              },
+              "breakMinutes": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 1
+              },
+              "timeZone": {
+                "kind": "string",
+                "optional": true,
+                "maxLength": 100
+              },
+              "country": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 2,
+                "maxLength": 2
+              },
+              "region": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 1,
+                "maxLength": 6
+              },
+              "rules": {
+                "kind": "json",
+                "array": true,
+                "optional": true,
+                "description": "The profile's rules in order: `{ name, hourType, component, multiplierBps, conditions }`. Replaces the ones it had."
+              },
+              "fields": {
+                "kind": "json",
+                "optional": true,
+                "description": "The extra columns to set."
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "TimeRuleProfileInput",
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "defaultType": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60
+                },
+                "breakAfterMinutes": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "breakMinutes": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "timeZone": {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                "country": {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 2
+                },
+                "region": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 6
+                },
+                "rules": {
+                  "type": "array",
+                  "items": {},
+                  "description": "The profile's rules in order: `{ name, hourType, component, multiplierBps, conditions }`. Replaces the ones it had."
+                },
+                "fields": {
+                  "description": "The extra columns to set."
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "export": "timeRuleProfileInputSchema"
+          }
         }
       }
     },

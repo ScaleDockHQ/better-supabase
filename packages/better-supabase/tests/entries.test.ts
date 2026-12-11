@@ -68,6 +68,7 @@ const PURE_BARRELS = [
   "blocks/billable-time",
   "blocks/leases",
   "blocks/financing",
+  "blocks/time-rules",
   "blocks/public-holidays",
   "blocks/attendance",
   "blocks/sick-leave",

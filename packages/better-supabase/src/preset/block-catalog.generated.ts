@@ -4800,6 +4800,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "time-entries",
         "leave",
         "shifts",
+        "time-rules",
         "employees",
         "outbox",
         "audit"
@@ -5795,6 +5796,35 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "subpath": "better-supabase/blocks/sick-leave",
       "react": null,
       "docs": "/docs/blocks/sick-leave"
+    },
+    {
+      "name": "time-rules",
+      "title": "Time rules",
+      "category": "People",
+      "description": "Profiles of ordered rules that turn logged hours into hour types and wage components by weekday, time band, public holiday and weekly total, with a break rule, a dry run that shows which rule claimed each stretch and how it differs from the last run, reversal by run, and totals that feed payroll export.",
+      "requires": [
+        "memberships",
+        "permissions",
+        "time-entries"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "public-holidays"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "time_rule_profile.deleted",
+        "time_rule_profile.updated",
+        "time_rule_run.applied",
+        "time_rule_run.reversed"
+      ],
+      "subpath": "better-supabase/blocks/time-rules",
+      "react": null,
+      "docs": "/docs/blocks/time-rules"
     },
     {
       "name": "project-budgets",
@@ -8076,6 +8106,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "public-holidays",
         "attendance",
         "sick-leave",
+        "time-rules",
         "project-budgets"
       ]
     }

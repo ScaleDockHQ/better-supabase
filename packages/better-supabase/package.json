@@ -1619,6 +1619,11 @@
       "types": "./dist/blocks/financing/index.d.ts",
       "default": "./dist/blocks/financing/index.js"
     },
+    "./blocks/time-rules": {
+      "@better-supabase/source": "./src/blocks/time-rules/index.ts",
+      "types": "./dist/blocks/time-rules/index.d.ts",
+      "default": "./dist/blocks/time-rules/index.js"
+    },
     "./blocks/public-holidays": {
       "@better-supabase/source": "./src/blocks/public-holidays/index.ts",
       "types": "./dist/blocks/public-holidays/index.d.ts",
@@ -2908,6 +2913,10 @@
       "./blocks/financing": {
         "types": "./dist/blocks/financing/index.d.ts",
         "default": "./dist/blocks/financing/index.js"
+      },
+      "./blocks/time-rules": {
+        "types": "./dist/blocks/time-rules/index.d.ts",
+        "default": "./dist/blocks/time-rules/index.js"
       },
       "./blocks/public-holidays": {
         "types": "./dist/blocks/public-holidays/index.d.ts",

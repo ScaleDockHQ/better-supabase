@@ -188,6 +188,8 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
     "activate_lease create_lease get_lease list_lease_charges list_leases post_due_rent record_rent_payment renew_lease terminate_lease",
   financing:
     "activate_financing_agreement complete_financing_agreement create_financing_agreement get_financing_agreement list_financing_agreements list_financing_installments post_due_installments quote_financing quote_financing_payoff record_financing_payment settle_financing_agreement terminate_financing_agreement",
+  "time-rules":
+    "delete_time_rule_profile get_time_rule_profile get_time_rule_run list_time_rule_profiles list_time_rule_runs reverse_time_rule_run save_time_rule_profile time_rule_totals unravel_time",
   "public-holidays":
     "delete_public_holiday list_holiday_calendars list_public_holidays public_holiday_on save_holiday_calendar seed_public_holidays upsert_public_holiday",
   attendance:

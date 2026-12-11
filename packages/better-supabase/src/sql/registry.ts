@@ -188,6 +188,7 @@ import { TEAMS } from "./modules/teams.ts";
 import { TEMPLATES } from "./modules/templates.ts";
 import { TILLS } from "./modules/tills.ts";
 import { TIME_ENTRIES } from "./modules/time-entries.ts";
+import { TIME_RULES } from "./modules/time-rules.ts";
 import { ACTIVITY } from "./modules/timeline.ts";
 import { TRASH } from "./modules/trash.ts";
 import { UPDATED_AT } from "./modules/updated-at.ts";
@@ -495,6 +496,7 @@ export const SQL_MODULES: Readonly<Record<string, BlockSql>> =
       built(PUBLIC_HOLIDAYS),
       built(ATTENDANCE),
       built(SICK_LEAVE),
+      built(TIME_RULES),
       built(PROJECT_BUDGETS),
     ].map((module) => [module.name, module]),
   );

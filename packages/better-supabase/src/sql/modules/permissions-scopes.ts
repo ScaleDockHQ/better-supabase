@@ -382,6 +382,7 @@ export const MODULE_PERMISSION_SCOPES: {
   tax: { read: "tenant", manage: "tenant" },
   rentals: { read: "tenant", manage: "tenant" },
   financing: { read: "tenant", manage: "tenant" },
+  "time-rules": { read: "tenant", manage: "tenant", run: "tenant" },
   "public-holidays": { read: "tenant", manage: "tenant" },
   attendance: { read: "tenant", record: "tenant", manage: "tenant" },
   "sick-leave": { read: "tenant", report: "tenant", manage: "tenant" },

@@ -2656,6 +2656,22 @@ export interface BlockNameRegistry {
     };
     readonly primary: "time_entry";
   };
+  readonly "time-rules": {
+    readonly tables: {
+      readonly "profiles": "id" | "tenant" | "name" | "defaultType" | "breakAfterMinutes" | "breakMinutes" | "timeZone" | "country" | "region" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "rules": "id" | "tenant" | "profile" | "position" | "name" | "hourType" | "component" | "multiplierBps" | "conditions";
+      readonly "runs": "id" | "tenant" | "profile" | "userId" | "fromDate" | "toDate" | "status" | "minutes" | "createdBy" | "createdAt" | "reversedBy" | "reversedAt";
+      readonly "lines": "id" | "tenant" | "run" | "userId" | "entry" | "on" | "startsAt" | "endsAt" | "minutes" | "rule" | "ruleName" | "hourType" | "component" | "multiplierBps";
+    };
+    readonly functions: "delete_time_rule_profile" | "get_time_rule_profile" | "get_time_rule_run" | "list_time_rule_profiles" | "list_time_rule_runs" | "reverse_time_rule_run" | "save_time_rule_profile" | "time_rule_totals" | "time_rules_evaluate" | "unravel_time";
+    readonly actions: "read" | "manage" | "run";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "time_rule_profile": "id" | "tenant_id" | "name" | "default_type" | "break_after_minutes" | "break_minutes" | "time_zone" | "country" | "region" | "created_by" | "created_at" | "updated_at";
+      readonly "time_rule_run": "id" | "tenant_id" | "profile_id" | "user_id" | "from_date" | "to_date" | "status" | "minutes" | "created_by" | "created_at" | "reversed_by" | "reversed_at";
+    };
+    readonly primary: never;
+  };
   readonly "timeline": {
     readonly tables: {
       readonly "activity": "id" | "tenant" | "event" | "type" | "actor" | "subjectType" | "subjectId" | "summary" | "data" | "occurredAt";

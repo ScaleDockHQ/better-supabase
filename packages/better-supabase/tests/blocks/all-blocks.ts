@@ -191,6 +191,7 @@ import type { teamsBlock } from "../../src/blocks/teams/manifest.ts";
 import type { templatesBlock } from "../../src/blocks/templates/manifest.ts";
 import type { tillsBlock } from "../../src/blocks/tills/manifest.ts";
 import type { timeEntriesBlock } from "../../src/blocks/time-entries/manifest.ts";
+import type { timeRulesBlock } from "../../src/blocks/time-rules/manifest.ts";
 import type { timelineBlock } from "../../src/blocks/timeline/manifest.ts";
 import type { trashBlock } from "../../src/blocks/trash/manifest.ts";
 import type { undoBlock } from "../../src/blocks/undo/manifest.ts";
@@ -279,6 +280,7 @@ export type AllBlocks = {
   readonly "billable-time": typeof billableTimeBlock;
   readonly leases: typeof leasesBlock;
   readonly financing: typeof financingBlock;
+  readonly "time-rules": typeof timeRulesBlock;
   readonly "public-holidays": typeof publicHolidaysBlock;
   readonly attendance: typeof attendanceBlock;
   readonly "sick-leave": typeof sickLeaveBlock;

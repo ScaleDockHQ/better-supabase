@@ -2413,6 +2413,7 @@
               "templates",
               "tills",
               "time-entries",
+              "time-rules",
               "timeline",
               "trash",
               "updated-at",
@@ -2619,6 +2620,7 @@
                   "templates",
                   "tills",
                   "time-entries",
+                  "time-rules",
                   "timeline",
                   "trash",
                   "updated-at",
@@ -3175,6 +3177,9 @@
             },
             "time-entries": {
               "$ref": "#/$defs/blocks/time-entries"
+            },
+            "time-rules": {
+              "$ref": "#/$defs/blocks/time-rules"
             },
             "timeline": {
               "$ref": "#/$defs/blocks/timeline"
@@ -9322,6 +9327,17 @@
                 }
               }
             }
+          }
+        }
+      },
+      "time-rules": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
           }
         }
       },
