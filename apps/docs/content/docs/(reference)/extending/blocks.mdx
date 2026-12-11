@@ -223,6 +223,66 @@ const blocks = createBlocks(
 For a block you build yourself, `withBlockHooks(block, hooks)` from
 `better-supabase/blocks` does the same.
 
+### Operation hooks with compensation
+
+`hooks` wraps one method. A multi-step operation, such as `orders.checkout`
+(price the cart, place the order and reserve stock, create the payment),
+instead exposes named points inside the operation. Pass handlers as
+`operationHooks`, keyed by hook name; a handler is a function, or
+`{ run, compensate }`.
+
+```ts
+import {
+  createOrders,
+  defineOperationHooks,
+  type CheckoutOperationHooks,
+} from "better-supabase/blocks/orders";
+import { dbError } from "better-supabase";
+
+const orders = createOrders({
+  transport,
+  additionalData: v.object({ giftNote: v.optional(v.string()) }),
+  operationHooks: defineOperationHooks<
+    CheckoutOperationHooks,
+    Record<string, unknown>
+  >({
+    orderPlaced: {
+      async run({ order }, { additionalData }) {
+        const reserved = await warehouse.hold(
+          order.id,
+          additionalData["giftNote"],
+        );
+        if (!reserved) return dbError("conflict", "The warehouse is closed");
+      },
+      compensate: ({ order }) => warehouse.release(order.id),
+    },
+  }),
+});
+
+await orders.checkout({
+  cartId,
+  input: { additionalData: { giftNote: "Hi" } },
+});
+```
+
+`checkout` has the hooks `cartPriced` (before anything is stored),
+`orderPlaced` (after the order exists and its stock is reserved) and
+`paymentCreated` (after the payment is stored). Each handler gets a copy of
+the data of its step and the call's `additionalData`, which the block's
+`additionalData` schema checks. A handler cannot change what the block
+committed. It can return a `DbError` (or throw), and then the operation rolls
+back: every compensation registered so far runs in reverse order, the block's
+own first (checkout cancels the order it placed and releases its stock), and
+the caller gets the handler's error. A failed handler's own `compensate` does
+not run. A compensation that throws is logged and the rest still run.
+
+Run each step as a Workflow SDK step when the compensations must survive a
+restart. `defineOperationHooks` fills in `apiVersion: 1`, and
+`testOperationHooks` from `better-supabase/testing` checks a hook set. A block
+you build yourself starts an operation with `startOperation` from
+`better-supabase/blocks`, calls `operation.compensate(step, undo)` after each
+committed step and `operation.hook(name, data)` at each named point.
+
 ### Hooks in SQL
 
 A hook in TypeScript runs only for calls through the block. For a rule

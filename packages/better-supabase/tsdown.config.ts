@@ -96,6 +96,7 @@ const entries = [
   "blocks/signing-keys/index",
   "blocks/oauth-server/index",
   "blocks/domains/index",
+  "blocks/duplicates/index",
   "blocks/automations/index",
   "blocks/field-encryption/index",
   "blocks/impersonation/index",

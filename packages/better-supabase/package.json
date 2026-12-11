@@ -955,6 +955,11 @@
       "types": "./dist/blocks/domains/index.d.ts",
       "default": "./dist/blocks/domains/index.js"
     },
+    "./blocks/duplicates": {
+      "@better-supabase/source": "./src/blocks/duplicates/index.ts",
+      "types": "./dist/blocks/duplicates/index.d.ts",
+      "default": "./dist/blocks/duplicates/index.js"
+    },
     "./blocks/automations": {
       "@better-supabase/source": "./src/blocks/automations/index.ts",
       "types": "./dist/blocks/automations/index.d.ts",
@@ -1658,6 +1663,7 @@
       "@better-supabase/source": "./src/blocks/sync/index.ts",
       "types": "./dist/blocks/sync/index.d.ts",
       "default": "./dist/blocks/sync/index.js"
+    },
     "./blocks/time-rules": {
       "@better-supabase/source": "./src/blocks/time-rules/index.ts",
       "types": "./dist/blocks/time-rules/index.d.ts",
@@ -1697,6 +1703,7 @@
       "@better-supabase/source": "./src/blocks/subscriptions/index.ts",
       "types": "./dist/blocks/subscriptions/index.d.ts",
       "default": "./dist/blocks/subscriptions/index.js"
+    },
     "./blocks/row-scopes": {
       "@better-supabase/source": "./src/blocks/row-scopes/index.ts",
       "types": "./dist/blocks/row-scopes/index.d.ts",
@@ -2435,6 +2442,10 @@
         "types": "./dist/blocks/domains/index.d.ts",
         "default": "./dist/blocks/domains/index.js"
       },
+      "./blocks/duplicates": {
+        "types": "./dist/blocks/duplicates/index.d.ts",
+        "default": "./dist/blocks/duplicates/index.js"
+      },
       "./blocks/automations": {
         "types": "./dist/blocks/automations/index.d.ts",
         "default": "./dist/blocks/automations/index.js"
@@ -2998,6 +3009,7 @@
       "./blocks/sync": {
         "types": "./dist/blocks/sync/index.d.ts",
         "default": "./dist/blocks/sync/index.js"
+      },
       "./blocks/time-rules": {
         "types": "./dist/blocks/time-rules/index.d.ts",
         "default": "./dist/blocks/time-rules/index.js"
@@ -3029,6 +3041,7 @@
       "./blocks/subscriptions": {
         "types": "./dist/blocks/subscriptions/index.d.ts",
         "default": "./dist/blocks/subscriptions/index.js"
+      },
       "./blocks/row-scopes": {
         "types": "./dist/blocks/row-scopes/index.d.ts",
         "default": "./dist/blocks/row-scopes/index.js"

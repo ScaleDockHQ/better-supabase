@@ -742,6 +742,9 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1377](1377-forms-grow-into-surveys.md)                                              | Forms grow into surveys with scale and matrix questions, time limits and per-question results, not a second engine                                                                         |
 | [1385](1385-guard-columns-by-permission-with-a-masked-view.md)                       | Columns are guarded by permission with a masked read view and a write trigger, and a provider's views and field writes replace ours                                                        |
 | [1386](1386-scope-rows-by-link-value-inside-a-tenant.md)                             | Row scopes narrow a tenant's rows by link value, owner or linked record with one restrictive policy per record type                                                                        |
+| [1380](1380-duplicate-detection-and-merge.md)                                        | Duplicate detection and merge is a block over subject types: match keys queue candidate pairs, and a merge moves every reference to the survivor and leaves a redirect                     |
+| [1381](1381-translatable-columns.md)                                                 | Translatable columns store one text per locale in jsonb, read through a locale fallback chain, with a localized view column and search over every locale                                   |
+| [1382](1382-operation-hooks-with-compensation.md)                                    | Multi-step block operations expose named, typed hooks with compensation; a hook can only refuse, which rolls the operation back                                                            |
 
 ## Archive
 

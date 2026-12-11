@@ -314,6 +314,9 @@ const SUBJECT_EVENTS = [
   "campaign_recipient.complained",
   "campaign_recipient.unsubscribed",
   "campaign_conversion.recorded",
+  "duplicate_candidate.rejected",
+  "duplicate_merge.created",
+  "subject.merged",
 ] as const satisfies readonly SubjectEventType<AllBlockEvents>[];
 
 /**

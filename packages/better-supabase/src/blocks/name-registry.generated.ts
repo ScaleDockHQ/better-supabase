@@ -1033,6 +1033,20 @@ export interface BlockNameRegistry {
     readonly entities: {};
     readonly primary: never;
   };
+  readonly "duplicates": {
+    readonly tables: {
+      readonly "candidates": "id" | "tenant" | "subjectType" | "recordA" | "recordB" | "reasons" | "status" | "decidedBy" | "decidedAt" | "createdAt";
+      readonly "merges": "id" | "tenant" | "subjectType" | "survivor" | "merged" | "snapshot" | "mergedBy" | "mergedAt";
+    };
+    readonly functions: "dismiss_duplicate" | "list_duplicate_candidates" | "list_duplicate_merges" | "merge_duplicate_candidate" | "merge_duplicates" | "resolve_merged_record" | "scan_duplicates";
+    readonly actions: "read" | "manage" | "merge";
+    readonly hooks: "before_duplicate_merge_create" | "after_duplicate_merge_create";
+    readonly entities: {
+      readonly "duplicate_candidate": "id" | "tenant_id" | "subject_type" | "record_a" | "record_b" | "reasons" | "status" | "decided_by" | "decided_at" | "created_at";
+      readonly "duplicate_merge": "id" | "tenant_id" | "subject_type" | "survivor_id" | "merged_id" | "snapshot" | "merged_by" | "merged_at";
+    };
+    readonly primary: "duplicate_candidate";
+  };
   readonly "e-prescribing": {
     readonly tables: {
       readonly "prescriptions": "id" | "tenant" | "order" | "subjectType" | "subjectId" | "prescriber" | "prescriberName" | "status" | "snapshot" | "signedBy" | "signedAt" | "gateway" | "gatewayReference" | "sentAt" | "deliveryError" | "dispensedAt" | "cancelledAt" | "cancelReason" | "createdAt" | "updatedAt";

@@ -51,6 +51,7 @@ const PURE_BARRELS = [
   "blocks/signing-keys",
   "blocks/oauth-server",
   "blocks/domains",
+  "blocks/duplicates",
   "blocks/automations",
   "blocks/field-encryption",
   "blocks/impersonation",

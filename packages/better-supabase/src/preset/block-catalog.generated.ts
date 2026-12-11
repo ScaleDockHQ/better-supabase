@@ -4320,6 +4320,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "accounting_budget.updated",
         "accounting_entry.posted",
         "accounting_entry.reversed",
+        "accounting_interentity.posted",
         "accounting_period.closed",
         "accounting_period.locked",
         "accounting_period.reopened",
@@ -4799,6 +4800,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "time-entries",
         "leave",
         "shifts",
+        "time-rules",
         "employees",
         "outbox",
         "audit"
@@ -6014,6 +6016,216 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "subpath": "better-supabase/blocks/telephony",
       "react": null,
       "docs": "/docs/blocks/telephony"
+    },
+    {
+      "name": "field-access",
+      "title": "Field access",
+      "category": "Identity & access",
+      "description": "Columns of a record type that only callers with a permission read or write: a masked read view with the caller's decisions per field, and a trigger that refuses a write to a guarded column.",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects"
+      ],
+      "integrates": [],
+      "modes": [
+        "managed"
+      ],
+      "events": [],
+      "subpath": "better-supabase/blocks/field-access",
+      "react": null,
+      "docs": "/docs/blocks/field-access"
+    },
+    {
+      "name": "row-scopes",
+      "title": "Row scopes",
+      "category": "Identity & access",
+      "description": "Limits what a user sees inside a tenant by a link value (a branch, a legal entity), by ownership or through a linked record, with a restrictive policy on each scoped record type.",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "data-lifecycle"
+      ],
+      "modes": [
+        "managed"
+      ],
+      "events": [
+        "row_scope.created",
+        "row_scope.deleted",
+        "row_scope.updated"
+      ],
+      "subpath": "better-supabase/blocks/row-scopes",
+      "react": null,
+      "docs": "/docs/blocks/row-scopes"
+    },
+    {
+      "name": "public-holidays",
+      "title": "Public holidays",
+      "category": "People",
+      "description": "Public holiday calendars per country and region, seeded from built-in days for 2026 to 2030 and edited by hand, with a lookup that attendance, sick leave and time rules use to tell a holiday from a working day.",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "holiday_calendar.created",
+        "holiday_calendar.seeded"
+      ],
+      "subpath": "better-supabase/blocks/public-holidays",
+      "react": null,
+      "docs": "/docs/blocks/public-holidays"
+    },
+    {
+      "name": "attendance",
+      "title": "Attendance",
+      "category": "People",
+      "description": "Clock in and clock out records per person with breaks, one open record at a time, corrections with a reason, and daily hours per person that mark public holidays.",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "public-holidays"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "attendance.clocked_in",
+        "attendance.clocked_out",
+        "attendance.corrected"
+      ],
+      "subpath": "better-supabase/blocks/attendance",
+      "react": null,
+      "docs": "/docs/blocks/attendance"
+    },
+    {
+      "name": "sick-leave",
+      "title": "Sick leave",
+      "category": "People",
+      "description": "Sick leave cases per person with a partial-sickness share, an expected return, a history of changes and the working days a case covers net of public holidays. No diagnosis is stored.",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "public-holidays"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "sick_leave.recovered",
+        "sick_leave.reported",
+        "sick_leave.updated"
+      ],
+      "subpath": "better-supabase/blocks/sick-leave",
+      "react": null,
+      "docs": "/docs/blocks/sick-leave"
+    },
+    {
+      "name": "time-rules",
+      "title": "Time rules",
+      "category": "People",
+      "description": "Profiles of ordered rules that turn logged hours into hour types and wage components by weekday, time band, public holiday and weekly total, with a break rule, a dry run that shows which rule claimed each stretch and how it differs from the last run, reversal by run, and totals that feed payroll export.",
+      "requires": [
+        "memberships",
+        "permissions",
+        "time-entries"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "public-holidays"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "time_rule_profile.deleted",
+        "time_rule_profile.updated",
+        "time_rule_run.applied",
+        "time_rule_run.reversed"
+      ],
+      "subpath": "better-supabase/blocks/time-rules",
+      "react": null,
+      "docs": "/docs/blocks/time-rules"
+    },
+    {
+      "name": "project-budgets",
+      "title": "Project budgets",
+      "category": "Billing & commerce",
+      "description": "Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.",
+      "requires": [
+        "memberships",
+        "permissions",
+        "tasks",
+        "time-entries",
+        "billable-time"
+      ],
+      "integrates": [
+        "outbox",
+        "audit"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "project_budget.created",
+        "project_budget.deleted",
+        "project_budget.updated"
+      ],
+      "subpath": "better-supabase/blocks/project-budgets",
+      "react": null,
+      "docs": "/docs/blocks/project-budgets"
+    },
+    {
+      "name": "duplicates",
+      "title": "Duplicates",
+      "category": "Database primitives",
+      "description": "Duplicate detection and merge across record types: matching rules per type on normalized email, phone, identifier and name, a queue of candidate pairs, and a merge that moves every reference to the survivor, keeps an audit record and leaves a redirect from the merged id.",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "subjects",
+        "outbox",
+        "audit"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "duplicate_candidate.rejected",
+        "duplicate_merge.created",
+        "subject.merged"
+      ],
+      "subpath": "better-supabase/blocks/duplicates",
+      "react": null,
+      "docs": "/docs/blocks/duplicates"
     }
   ],
   "presets": [
@@ -8269,7 +8481,9 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "document-links",
         "print-formats",
         "reports",
-        "sync"
+        "sync",
+        "campaigns",
+        "telephony"
       ]
     }
   ]

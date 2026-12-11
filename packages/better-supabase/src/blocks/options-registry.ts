@@ -360,6 +360,7 @@ export interface BlockOptionsRegistry {
   readonly dispatch: DispatchSqlOptions;
   readonly documents: DocumentsSqlOptions;
   readonly domains: DomainsSqlOptions;
+  readonly duplicates: Record<never, never>;
   readonly donations: None;
   readonly drive: DriveSqlOptions;
   readonly "drive-files": None;
@@ -576,6 +577,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   dispatch: dispatchSqlOptions,
   documents: documentsSqlOptions,
   domains: domainsSqlOptions,
+  duplicates: NO_OPTIONS,
   donations: NO_OPTIONS,
   drive: driveSqlOptions,
   grants: grantsSqlOptions,

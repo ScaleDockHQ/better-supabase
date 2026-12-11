@@ -16,11 +16,10 @@ Generated from the `entities` of every block manifest. `Emits` lists the methods
 | ai            | 12     | 18       | 7        | 5           | 1             | 5         |
 | automation    | 11     | 11       | 3        | 2           | 1             | 5         |
 | collaboration | 13     | 21       | 7        | 5           | 8             | 1         |
-| commerce      | 37     | 105      | 34       | 11          | 35            | 25        |
-| commerce      | 33     | 97       | 31       | 9           | 32            | 25        |
+| commerce      | 38     | 108      | 34       | 11          | 35            | 28        |
 | content       | 10     | 18       | 7        | 2           | 7             | 2         |
 | crm           | 16     | 22       | 13       | 5           | 3             | 1         |
-| database      | 13     | 13       | 0        | 2           | 5             | 6         |
+| database      | 14     | 15       | 0        | 2           | 6             | 7         |
 | developer     | 9      | 11       | 6        | 0           | 5             | 0         |
 | growth        | 5      | 5        | 3        | 1           | 1             | 0         |
 | identity      | 11     | 17       | 4        | 0           | 6             | 7         |
@@ -252,6 +251,8 @@ Generated from the `entities` of every block manifest. `Emits` lists the methods
 | sequences                 | crm           | sequence_enrollment        | state-machine | -                                        | -                      | enrolledAt                                       | status                                                | -                                       | -        | -       | -         | -                | -          |
 | telephony                 | crm           | call                       | editable      | create                                   | -                      | startedAt, durationSeconds                       | status, direction                                     | fromNumber, toNumber, summary           | -        | -       | -         | gap              | -          |
 | telephony                 | crm           | phone_number               | editable      | create, update, delete                   | -                      | -                                                | -                                                     | -                                       | -        | -       | -         | gap              | -          |
+| duplicates                | database      | duplicate_candidate        | state-machine | update                                   | -                      | -                                                | -                                                     | -                                       | -        | -       | -         | -                | -          |
+| duplicates                | database      | duplicate_merge            | read-only     | -                                        | -                      | -                                                | -                                                     | -                                       | -        | -       | -         | -                | -          |
 | field-encryption          | database      | field_key                  | state-machine | -                                        | -                      | -                                                | -                                                     | -                                       | -        | -       | -         | -                | -          |
 | field-history             | database      | field_history              | append-only   | -                                        | create                 | -                                                | -                                                     | -                                       | -        | -       | -         | -                | -          |
 | imports                   | database      | import                     | state-machine | -                                        | create                 | createdAt                                        | source, status                                        | -                                       | -        | -       | -         | -                | -          |

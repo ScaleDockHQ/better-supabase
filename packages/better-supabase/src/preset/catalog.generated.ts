@@ -8809,6 +8809,14 @@ export const PRESET_CATALOG: PresetCatalog = {
           "accounting_budget": {
             "table": "budgets",
             "singular": "accounting_budget"
+          },
+          "accounting_entity": {
+            "table": "entities",
+            "singular": "accounting_entity"
+          },
+          "accounting_interentity": {
+            "table": "interentityLinks",
+            "singular": "accounting_interentity"
           }
         },
         "tables": {
@@ -8914,6 +8922,33 @@ export const PRESET_CATALOG: PresetCatalog = {
               "createdAt": "created_at",
               "updatedAt": "updated_at"
             }
+          },
+          "entities": {
+            "name": "accounting_entities",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "code": "code",
+              "name": "name",
+              "currency": "currency",
+              "legalEntity": "legal_entity_id",
+              "createdAt": "created_at"
+            }
+          },
+          "interentityLinks": {
+            "name": "accounting_interentity_links",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "fromEntity": "from_entity",
+              "toEntity": "to_entity",
+              "fromEntry": "from_entry_id",
+              "toEntry": "to_entry_id",
+              "amount": "amount",
+              "currency": "currency",
+              "createdBy": "created_by",
+              "createdAt": "created_at"
+            }
           }
         },
         "keys": {
@@ -8921,7 +8956,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "write": "accounting.write",
           "post": "accounting.post",
           "close": "accounting.close",
-          "manage": "accounting.manage"
+          "manage": "accounting.manage",
+          "consolidate": "accounting.consolidate"
         }
       }
     },
@@ -10678,6 +10714,7 @@ export const PRESET_CATALOG: PresetCatalog = {
         "time-entries",
         "leave",
         "shifts",
+        "time-rules",
         "employees",
         "outbox",
         "audit"
@@ -14163,6 +14200,402 @@ export const PRESET_CATALOG: PresetCatalog = {
           "manage": "telephony.manage"
         }
       }
+    },
+    {
+      "name": "field-access",
+      "title": "Field access",
+      "category": "identity",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects"
+      ],
+      "integrates": [],
+      "manifest": "field-access",
+      "scopes": [
+        "tenant"
+      ]
+    },
+    {
+      "name": "row-scopes",
+      "title": "Row scopes",
+      "category": "identity",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "data-lifecycle"
+      ],
+      "manifest": "row-scopes",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "row_scope": {
+            "table": "scopes",
+            "singular": "row_scope",
+            "primary": true
+          }
+        },
+        "tables": {
+          "scopes": {
+            "name": "row_scopes",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "user": "user_id",
+              "kind": "kind",
+              "value": "value_id",
+              "appliesTo": "applies_to",
+              "isDefault": "is_default",
+              "createdBy": "created_by",
+              "createdAt": "created_at"
+            }
+          }
+        },
+        "keys": {
+          "manage": "row_scopes.manage"
+        }
+      }
+    },
+    {
+      "name": "public-holidays",
+      "title": "Public holidays",
+      "category": "people",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit"
+      ],
+      "manifest": "public-holidays",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "holiday_calendar": {
+            "table": "calendars",
+            "singular": "holiday_calendar"
+          }
+        },
+        "tables": {
+          "calendars": {
+            "name": "holiday_calendars",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "country": "country",
+              "region": "region",
+              "name": "name",
+              "createdAt": "created_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "public_holidays.read",
+          "manage": "public_holidays.manage"
+        }
+      }
+    },
+    {
+      "name": "attendance",
+      "title": "Attendance",
+      "category": "people",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "public-holidays"
+      ],
+      "manifest": "attendance",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "attendance_record": {
+            "table": "records",
+            "singular": "attendance_record"
+          }
+        },
+        "tables": {
+          "records": {
+            "name": "attendance_records",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "userId": "user_id",
+              "clockIn": "clock_in",
+              "clockOut": "clock_out",
+              "breakSeconds": "break_seconds",
+              "source": "source",
+              "location": "location",
+              "note": "note",
+              "correctedAt": "corrected_at",
+              "correctedBy": "corrected_by",
+              "correctionReason": "correction_reason",
+              "createdBy": "created_by",
+              "createdAt": "created_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "attendance.read",
+          "record": "attendance.record",
+          "manage": "attendance.manage"
+        }
+      }
+    },
+    {
+      "name": "sick-leave",
+      "title": "Sick leave",
+      "category": "people",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "public-holidays"
+      ],
+      "manifest": "sick-leave",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "sick_leave_case": {
+            "table": "cases",
+            "singular": "sick_leave_case"
+          }
+        },
+        "tables": {
+          "cases": {
+            "name": "sick_leave_cases",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "userId": "user_id",
+              "startedOn": "started_on",
+              "expectedReturnOn": "expected_return_on",
+              "returnedOn": "returned_on",
+              "status": "status",
+              "percent": "percent",
+              "note": "note",
+              "reportedBy": "reported_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "sick_leave.read",
+          "report": "sick_leave.report",
+          "manage": "sick_leave.manage"
+        }
+      }
+    },
+    {
+      "name": "time-rules",
+      "title": "Time rules",
+      "category": "people",
+      "requires": [
+        "memberships",
+        "permissions",
+        "time-entries"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "public-holidays"
+      ],
+      "manifest": "time-rules",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "time_rule_profile": {
+            "table": "profiles",
+            "singular": "time_rule_profile"
+          },
+          "time_rule_run": {
+            "table": "runs",
+            "singular": "time_rule_run"
+          }
+        },
+        "tables": {
+          "profiles": {
+            "name": "time_rule_profiles",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "name": "name",
+              "defaultType": "default_type",
+              "breakAfterMinutes": "break_after_minutes",
+              "breakMinutes": "break_minutes",
+              "timeZone": "time_zone",
+              "country": "country",
+              "region": "region",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "runs": {
+            "name": "time_rule_runs",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "profile": "profile_id",
+              "userId": "user_id",
+              "fromDate": "from_date",
+              "toDate": "to_date",
+              "status": "status",
+              "minutes": "minutes",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "reversedBy": "reversed_by",
+              "reversedAt": "reversed_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "time_rules.read",
+          "manage": "time_rules.manage",
+          "run": "time_rules.run"
+        }
+      }
+    },
+    {
+      "name": "project-budgets",
+      "title": "Project budgets",
+      "category": "commerce",
+      "requires": [
+        "memberships",
+        "permissions",
+        "tasks",
+        "time-entries",
+        "billable-time"
+      ],
+      "integrates": [
+        "outbox",
+        "audit"
+      ],
+      "manifest": "project-budgets",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "project_budget": {
+            "table": "budgets",
+            "singular": "project_budget"
+          }
+        },
+        "tables": {
+          "budgets": {
+            "name": "project_budgets",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "project": "project_id",
+              "name": "name",
+              "currency": "currency",
+              "hoursBudget": "hours_budget",
+              "amountBudget": "amount_budget",
+              "warnBps": "warn_bps",
+              "stopBps": "stop_bps",
+              "mode": "mode",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "project_budgets.read",
+          "manage": "project_budgets.manage"
+        }
+      }
+    },
+    {
+      "name": "duplicates",
+      "title": "Duplicates",
+      "category": "database",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "subjects",
+        "outbox",
+        "audit"
+      ],
+      "manifest": "duplicates",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "duplicate_candidate": {
+            "table": "candidates",
+            "singular": "duplicate_candidate",
+            "primary": true
+          },
+          "duplicate_merge": {
+            "table": "merges",
+            "singular": "duplicate_merge"
+          }
+        },
+        "tables": {
+          "candidates": {
+            "name": "duplicate_candidates",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "subjectType": "subject_type",
+              "recordA": "record_a",
+              "recordB": "record_b",
+              "reasons": "reasons",
+              "status": "status",
+              "decidedBy": "decided_by",
+              "decidedAt": "decided_at",
+              "createdAt": "created_at"
+            }
+          },
+          "merges": {
+            "name": "duplicate_merges",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "subjectType": "subject_type",
+              "survivor": "survivor_id",
+              "merged": "merged_id",
+              "snapshot": "snapshot",
+              "mergedBy": "merged_by",
+              "mergedAt": "merged_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "duplicates.read",
+          "manage": "duplicates.manage",
+          "merge": "duplicates.merge"
+        }
+      }
     }
   ],
   "manifests": [
@@ -15208,7 +15641,8 @@ export const PRESET_CATALOG: PresetCatalog = {
           "accounting_period.unlocked",
           "fiscal_year.closed",
           "accounting_budget.created",
-          "accounting_budget.updated"
+          "accounting_budget.updated",
+          "accounting_interentity.posted"
         ]
       },
       "schedules": [
@@ -18982,6 +19416,19 @@ export const PRESET_CATALOG: PresetCatalog = {
       }
     },
     {
+      "name": "duplicates",
+      "sql": [
+        "duplicates"
+      ],
+      "category": "database",
+      "client": {
+        "export": "duplicatesBlock",
+        "subpath": "better-supabase/blocks/duplicates"
+      },
+      "consumes": {},
+      "provides": []
+    },
+    {
       "name": "reviews",
       "sql": [
         "reviews"
@@ -20777,6 +21224,533 @@ export const PRESET_CATALOG: PresetCatalog = {
       }
     },
     {
+      "name": "time-rules",
+      "sql": [
+        "time-rules"
+      ],
+      "category": "people",
+      "client": {
+        "export": "timeRulesBlock",
+        "subpath": "better-supabase/blocks/time-rules"
+      },
+      "consumes": {},
+      "provides": [],
+      "entitySchemas": {
+        "time_rule_profile": {
+          "input": {
+            "title": "TimeRuleProfileInput",
+            "fields": {
+              "name": {
+                "kind": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "defaultType": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "breakAfterMinutes": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 1
+              },
+              "breakMinutes": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 1
+              },
+              "timeZone": {
+                "kind": "string",
+                "optional": true,
+                "maxLength": 100
+              },
+              "country": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 2,
+                "maxLength": 2
+              },
+              "region": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 1,
+                "maxLength": 6
+              },
+              "rules": {
+                "kind": "json",
+                "array": true,
+                "optional": true,
+                "description": "The profile's rules in order: `{ name, hourType, component, multiplierBps, conditions }`. Replaces the ones it had."
+              },
+              "fields": {
+                "kind": "json",
+                "optional": true,
+                "description": "The extra columns to set."
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "TimeRuleProfileInput",
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "defaultType": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60
+                },
+                "breakAfterMinutes": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "breakMinutes": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "timeZone": {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                "country": {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 2
+                },
+                "region": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 6
+                },
+                "rules": {
+                  "type": "array",
+                  "items": {},
+                  "description": "The profile's rules in order: `{ name, hourType, component, multiplierBps, conditions }`. Replaces the ones it had."
+                },
+                "fields": {
+                  "description": "The extra columns to set."
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "export": "timeRuleProfileInputSchema"
+          }
+        }
+      }
+    },
+    {
+      "name": "public-holidays",
+      "sql": [
+        "public-holidays"
+      ],
+      "category": "people",
+      "client": {
+        "export": "publicHolidaysBlock",
+        "subpath": "better-supabase/blocks/public-holidays"
+      },
+      "consumes": {},
+      "provides": [],
+      "entitySchemas": {
+        "holiday_calendar": {
+          "input": {
+            "title": "HolidayCalendarInput",
+            "fields": {
+              "country": {
+                "kind": "string",
+                "minLength": 2,
+                "maxLength": 2
+              },
+              "region": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 1,
+                "maxLength": 6
+              },
+              "name": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "fields": {
+                "kind": "json",
+                "optional": true,
+                "description": "The extra columns to set."
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "HolidayCalendarInput",
+              "type": "object",
+              "properties": {
+                "country": {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 2
+                },
+                "region": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 6
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "fields": {
+                  "description": "The extra columns to set."
+                }
+              },
+              "required": [
+                "country"
+              ],
+              "additionalProperties": false
+            },
+            "export": "holidayCalendarInputSchema"
+          }
+        }
+      }
+    },
+    {
+      "name": "attendance",
+      "sql": [
+        "attendance"
+      ],
+      "category": "people",
+      "client": {
+        "export": "attendanceBlock",
+        "subpath": "better-supabase/blocks/attendance"
+      },
+      "consumes": {},
+      "provides": [],
+      "entitySchemas": {
+        "attendance_record": {
+          "input": {
+            "title": "ClockInInput",
+            "fields": {
+              "userId": {
+                "kind": "uuid",
+                "optional": true
+              },
+              "at": {
+                "kind": "instant",
+                "optional": true
+              },
+              "source": {
+                "kind": "enum",
+                "values": [
+                  "web",
+                  "mobile",
+                  "kiosk",
+                  "manual"
+                ],
+                "optional": true
+              },
+              "location": {
+                "kind": "string",
+                "optional": true,
+                "maxLength": 200
+              },
+              "note": {
+                "kind": "string",
+                "optional": true,
+                "maxLength": 2000
+              },
+              "fields": {
+                "kind": "json",
+                "optional": true,
+                "description": "The extra columns to set."
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "ClockInInput",
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "web",
+                    "mobile",
+                    "kiosk",
+                    "manual"
+                  ]
+                },
+                "location": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "note": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "fields": {
+                  "description": "The extra columns to set."
+                }
+              },
+              "additionalProperties": false
+            },
+            "export": "clockInInputSchema"
+          }
+        }
+      }
+    },
+    {
+      "name": "sick-leave",
+      "sql": [
+        "sick-leave"
+      ],
+      "category": "people",
+      "client": {
+        "export": "sickLeaveBlock",
+        "subpath": "better-supabase/blocks/sick-leave"
+      },
+      "consumes": {},
+      "provides": [],
+      "entitySchemas": {
+        "sick_leave_case": {
+          "input": {
+            "title": "ReportSickInput",
+            "fields": {
+              "userId": {
+                "kind": "uuid",
+                "optional": true
+              },
+              "startedOn": {
+                "kind": "plainDate",
+                "optional": true
+              },
+              "expectedReturnOn": {
+                "kind": "plainDate",
+                "optional": true
+              },
+              "percent": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 1,
+                "maximum": 100
+              },
+              "note": {
+                "kind": "string",
+                "optional": true,
+                "maxLength": 500
+              },
+              "fields": {
+                "kind": "json",
+                "optional": true,
+                "description": "The extra columns to set."
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "ReportSickInput",
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "startedOn": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "expectedReturnOn": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "percent": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100
+                },
+                "note": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "fields": {
+                  "description": "The extra columns to set."
+                }
+              },
+              "additionalProperties": false
+            },
+            "export": "reportSickInputSchema"
+          }
+        }
+      }
+    },
+    {
+      "name": "project-budgets",
+      "sql": [
+        "project-budgets"
+      ],
+      "category": "commerce",
+      "client": {
+        "export": "projectBudgetsBlock",
+        "subpath": "better-supabase/blocks/project-budgets"
+      },
+      "consumes": {},
+      "provides": [],
+      "entitySchemas": {
+        "project_budget": {
+          "input": {
+            "title": "ProjectBudgetInput",
+            "fields": {
+              "projectId": {
+                "kind": "uuid"
+              },
+              "name": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "currency": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 3,
+                "maxLength": 3
+              },
+              "hours": {
+                "kind": "number",
+                "optional": true,
+                "minimum": 0
+              },
+              "amount": {
+                "kind": "custom",
+                "optional": true
+              },
+              "warnBps": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 1,
+                "maximum": 100000
+              },
+              "stopBps": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 1,
+                "maximum": 100000
+              },
+              "mode": {
+                "kind": "enum",
+                "values": [
+                  "ignore",
+                  "warn",
+                  "stop"
+                ],
+                "optional": true
+              },
+              "lines": {
+                "kind": "json",
+                "array": true,
+                "optional": true,
+                "description": "The budget's lines: `{ kind, label, taskId or userId, hours, amount }`. Replaces the ones it had."
+              },
+              "fields": {
+                "kind": "json",
+                "optional": true,
+                "description": "The extra columns to set."
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "ProjectBudgetInput",
+              "type": "object",
+              "properties": {
+                "projectId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "currency": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 3
+                },
+                "hours": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "amount": {
+                  "title": "Money",
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "The amount in minor units."
+                    },
+                    "currency": {
+                      "type": "string",
+                      "minLength": 3,
+                      "maxLength": 3
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency"
+                  ],
+                  "additionalProperties": false
+                },
+                "warnBps": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000
+                },
+                "stopBps": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100000
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "ignore",
+                    "warn",
+                    "stop"
+                  ]
+                },
+                "lines": {
+                  "type": "array",
+                  "items": {},
+                  "description": "The budget's lines: `{ kind, label, taskId or userId, hours, amount }`. Replaces the ones it had."
+                },
+                "fields": {
+                  "description": "The extra columns to set."
+                }
+              },
+              "required": [
+                "projectId"
+              ],
+              "additionalProperties": false
+            },
+            "export": "projectBudgetInputSchema"
+          }
+        }
+      }
+    },
+    {
       "name": "rentals",
       "sql": [
         "rentals"
@@ -21901,6 +22875,37 @@ export const PRESET_CATALOG: PresetCatalog = {
       },
       "consumes": {},
       "provides": []
+    },
+    {
+      "name": "field-access",
+      "sql": [
+        "field-access"
+      ],
+      "category": "identity",
+      "client": {
+        "export": "fieldAccessBlock",
+        "subpath": "better-supabase/blocks/field-access"
+      },
+      "consumes": {},
+      "provides": []
+    },
+    {
+      "name": "row-scopes",
+      "sql": [
+        "row-scopes"
+      ],
+      "category": "identity",
+      "client": {
+        "export": "rowScopesBlock",
+        "subpath": "better-supabase/blocks/row-scopes"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityPermissions": {
+        "row_scope": {
+          "manage": "row-scopes.manage"
+        }
+      }
     },
     {
       "name": "expenses",
