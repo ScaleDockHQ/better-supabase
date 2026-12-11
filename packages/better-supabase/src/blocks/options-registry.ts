@@ -121,8 +121,10 @@ import type { SigningKeysSqlOptions } from "./signing-keys/options.ts";
 import type { SlaSqlOptions } from "./sla/options.ts";
 import type { SsoSqlOptions } from "./sso/options.ts";
 import type { StateMachineSqlOptions } from "./state-machine/options.ts";
+import type { StoredValueSqlOptions } from "./stored-value/options.ts";
 import type { StreamsSqlOptions } from "./streams/options.ts";
 import type { SubjectsSqlOptions } from "./subjects/options.ts";
+import type { SubscriptionsSqlOptions } from "./subscriptions/options.ts";
 import type { TagsSqlOptions } from "./tags/options.ts";
 import type { TasksSqlOptions } from "./tasks/options.ts";
 import type { TeamsSqlOptions } from "./teams/options.ts";
@@ -265,8 +267,10 @@ import { signingKeysSqlOptions } from "./signing-keys/options.ts";
 import { slaSqlOptions } from "./sla/options.ts";
 import { ssoSqlOptions } from "./sso/options.ts";
 import { stateMachineSqlOptions } from "./state-machine/options.ts";
+import { storedValueSqlOptions } from "./stored-value/options.ts";
 import { streamsSqlOptions } from "./streams/options.ts";
 import { subjectsSqlOptions } from "./subjects/options.ts";
+import { subscriptionsSqlOptions } from "./subscriptions/options.ts";
 import { tagsSqlOptions } from "./tags/options.ts";
 import { tasksSqlOptions } from "./tasks/options.ts";
 import { teamsSqlOptions } from "./teams/options.ts";
@@ -395,6 +399,8 @@ export interface BlockOptionsRegistry {
   readonly "lead-scoring": LeadScoringSqlOptions;
   readonly leases: LeasesSqlOptions;
   readonly rentals: RentalsSqlOptions;
+  readonly subscriptions: SubscriptionsSqlOptions;
+  readonly "stored-value": StoredValueSqlOptions;
   readonly leave: LeaveSqlOptions;
   readonly ledger: None;
   readonly "legal-entities": LegalEntitiesSqlOptions;
@@ -581,6 +587,8 @@ export const BLOCK_OPTION_SCHEMAS: {
   "lead-scoring": leadScoringSqlOptions,
   leases: leasesSqlOptions,
   rentals: rentalsSqlOptions,
+  subscriptions: subscriptionsSqlOptions,
+  "stored-value": storedValueSqlOptions,
   leave: leaveSqlOptions,
   ledger: NO_OPTIONS,
   identities: identitiesSqlOptions,

@@ -6083,6 +6083,30 @@
     "message": "another organization uses this slug"
   },
   {
+    "code": "STORED_VALUE_INSUFFICIENT",
+    "message": "the wallet holds less than the quantity asked for"
+  },
+  {
+    "code": "STORED_VALUE_NOT_EMPTY",
+    "message": "the wallet still holds value"
+  },
+  {
+    "code": "STORED_VALUE_NOT_FOUND",
+    "message": "no such wallet you can use"
+  },
+  {
+    "code": "STORED_VALUE_NOT_REFUNDABLE",
+    "message": "value that was granted free cannot be refunded"
+  },
+  {
+    "code": "STORED_VALUE_NOT_RESTORABLE",
+    "message": "only a consume movement can be restored"
+  },
+  {
+    "code": "STORED_VALUE_WALLET_CLOSED",
+    "message": "the wallet is closed"
+  },
+  {
     "code": "STREAM_CLOSED"
   },
   {
@@ -6123,6 +6147,26 @@
   },
   {
     "code": "SUBJECT_REFS_TOO_MANY"
+  },
+  {
+    "code": "SUBSCRIPTION_NOT_FOUND",
+    "message": "no such subscription you can read"
+  },
+  {
+    "code": "SUBSCRIPTION_PERIOD_NOT_FOUND",
+    "message": "no such subscription period"
+  },
+  {
+    "code": "SUBSCRIPTION_PLAN_NOT_FOUND",
+    "message": "no such subscription plan"
+  },
+  {
+    "code": "SUBSCRIPTION_TERMINATING",
+    "message": "a subscription with a dated termination takes no price or line change; cancel the termination first"
+  },
+  {
+    "code": "SUBSCRIPTION_UNBILLED",
+    "message": "the subscription has periods to invoice; run the billing first or force the close"
   },
   {
     "code": "TABLE_APPEND_ONLY"

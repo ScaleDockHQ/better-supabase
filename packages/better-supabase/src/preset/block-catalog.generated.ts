@@ -5715,6 +5715,81 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "subpath": "better-supabase/blocks/financing",
       "react": null,
       "docs": "/docs/blocks/financing"
+    },
+    {
+      "name": "subscriptions",
+      "title": "Subscriptions",
+      "category": "Billing & commerce",
+      "description": "Subscriptions for a tenant's own customers: plans billed every N weeks, months or years, one invoice per period through the invoices block, saved methods and mandates charged through the payments provider with retries, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception with dunning hooks, and MRR and retention.",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects",
+        "state-machine",
+        "invoices"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "state-machine"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "subscription.activated",
+        "subscription.changed",
+        "subscription.charge_failed",
+        "subscription.charged",
+        "subscription.closed",
+        "subscription.created",
+        "subscription.end_scheduled",
+        "subscription.exception_cleared",
+        "subscription.invoiced",
+        "subscription.paused",
+        "subscription.renewed",
+        "subscription.resumed",
+        "subscription.upsold",
+        "subscription_plan.created",
+        "subscription_plan.updated"
+      ],
+      "subpath": "better-supabase/blocks/subscriptions",
+      "react": null,
+      "docs": "/docs/blocks/subscriptions"
+    },
+    {
+      "name": "stored-value",
+      "title": "Stored value",
+      "category": "Billing & commerce",
+      "description": "Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry that are spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects",
+        "ledger"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "accounting"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "value_movement.consumed",
+        "value_movement.expired",
+        "value_movement.issued",
+        "value_movement.refunded",
+        "value_movement.restored",
+        "value_wallet.closed",
+        "value_wallet.opened"
+      ],
+      "subpath": "better-supabase/blocks/stored-value",
+      "react": null,
+      "docs": "/docs/blocks/stored-value"
     }
   ],
   "presets": [
@@ -7963,7 +8038,9 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "rls-guard",
         "record-shares",
         "rentals",
-        "financing"
+        "financing",
+        "subscriptions",
+        "stored-value"
       ]
     }
   ]

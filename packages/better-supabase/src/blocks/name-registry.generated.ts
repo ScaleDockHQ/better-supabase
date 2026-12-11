@@ -2452,6 +2452,22 @@ export interface BlockNameRegistry {
     readonly entities: {};
     readonly primary: never;
   };
+  readonly "stored-value": {
+    readonly tables: {
+      readonly "wallets": "id" | "tenant" | "partyType" | "partyId" | "kind" | "unit" | "name" | "status" | "codeHash" | "codeHint" | "metadata" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "lots": "id" | "tenant" | "wallet" | "quantity" | "remaining" | "paid" | "fundingCurrency" | "released" | "refunded" | "expiresAt" | "status" | "source" | "referenceType" | "referenceId" | "note" | "createdBy" | "createdAt";
+      readonly "movements": "id" | "tenant" | "wallet" | "lot" | "kind" | "quantity" | "revenueAmount" | "refundAmount" | "currency" | "balanceAfter" | "referenceType" | "referenceId" | "restores" | "requestKey" | "slice" | "note" | "ledgerTransaction" | "actor" | "createdAt";
+    };
+    readonly functions: "close_value_wallet" | "consume_stored_value" | "expire_stored_value" | "find_gift_card" | "get_value_wallet" | "issue_stored_value" | "list_value_lots" | "list_value_movements" | "list_value_wallets" | "refund_stored_value" | "restore_stored_value" | "stored_value_liability" | "value_balances" | "value_lot_remove" | "value_wallet_for";
+    readonly actions: "read" | "manage" | "redeem";
+    readonly hooks: "before_stored_value_issue" | "after_stored_value_issue" | "before_stored_value_consume" | "after_stored_value_consume" | "after_stored_value_expire";
+    readonly entities: {
+      readonly "value_wallet": "id" | "tenant_id" | "party_type" | "party_id" | "kind" | "unit" | "name" | "status" | "code_hash" | "code_hint" | "metadata" | "created_by" | "created_at" | "updated_at";
+      readonly "value_lot": "id" | "tenant_id" | "wallet_id" | "quantity" | "remaining" | "paid" | "funding_currency" | "released" | "refunded" | "expires_at" | "status" | "source" | "reference_type" | "reference_id" | "note" | "created_by" | "created_at";
+      readonly "value_movement": "id" | "tenant_id" | "wallet_id" | "lot_id" | "kind" | "quantity" | "revenue_amount" | "refund_amount" | "currency" | "balance_after" | "reference_type" | "reference_id" | "restores_id" | "request_key" | "slice" | "note" | "ledger_transaction_id" | "actor_id" | "created_at";
+    };
+    readonly primary: "value_wallet";
+  };
   readonly "streams": {
     readonly tables: {
       readonly "streams": "id" | "tenant" | "owner" | "kind" | "wake" | "createdAt" | "closedAt" | "cancelRequestedAt" | "expiresAt";
@@ -2473,6 +2489,25 @@ export interface BlockNameRegistry {
     readonly hooks: never;
     readonly entities: {};
     readonly primary: never;
+  };
+  readonly "subscriptions": {
+    readonly tables: {
+      readonly "plans": "id" | "tenant" | "code" | "name" | "description" | "currency" | "price" | "intervalUnit" | "intervalCount" | "billingMode" | "alignToPeriodStart" | "graceDays" | "closeAfterDays" | "termsDays" | "active" | "metadata" | "createdAt" | "updatedAt";
+      readonly "planPrices": "tenant" | "plan" | "pricelist" | "currency" | "price" | "updatedAt";
+      readonly "subscriptions": "id" | "tenant" | "plan" | "partyType" | "partyId" | "partyRole" | "title" | "status" | "currency" | "pricelist" | "billingMode" | "intervalUnit" | "intervalCount" | "alignToPeriodStart" | "startDate" | "anchorDate" | "periodNo" | "resumeFrom" | "nextInvoiceDate" | "endDate" | "pausedAt" | "resumesOn" | "closedAt" | "closeReason" | "inException" | "exceptionReason" | "exceptionSince" | "autopay" | "customerRef" | "paymentMethodRef" | "mandateRef" | "metadata" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "lines": "id" | "tenant" | "subscription" | "kind" | "description" | "quantity" | "unitPrice" | "startsOn" | "endsOn" | "createdAt";
+      readonly "periods": "id" | "tenant" | "subscription" | "periodNo" | "periodStart" | "periodEnd" | "nominalDays" | "invoice" | "recurringAmount" | "amount" | "currency" | "invoicedOn" | "chargeStatus" | "attempts" | "nextAttemptAt" | "paymentRef" | "failureReason" | "paidAt" | "createdAt";
+      readonly "events": "id" | "tenant" | "subscription" | "type" | "data" | "actor" | "occurredAt";
+      readonly "changes": "id" | "tenant" | "subscription" | "kind" | "effectiveOn" | "status" | "payload" | "amount" | "invoice" | "billedPeriod" | "createdBy" | "createdAt" | "appliedAt";
+    };
+    readonly functions: "activate_subscription" | "cancel_subscription_termination" | "change_subscription" | "clear_subscription_exception" | "close_overdue_subscriptions" | "close_subscription" | "create_subscription" | "get_subscription" | "list_subscription_changes" | "list_subscription_charges_due" | "list_subscription_events" | "list_subscription_lines" | "list_subscription_periods" | "list_subscription_plans" | "list_subscriptions" | "pause_subscription" | "preview_subscription_schedule" | "record_subscription_charge" | "renew_subscription" | "resume_subscription" | "run_subscription_billing" | "save_subscription_plan" | "set_subscription_payment" | "set_subscription_plan_price" | "subscription_anchor" | "subscription_apply_change" | "subscription_bill_all" | "subscription_boundary" | "subscription_invoice" | "subscription_metrics" | "subscription_period_lines" | "subscription_refresh" | "subscription_window" | "terminate_subscription" | "upsell_subscription";
+    readonly actions: "read" | "manage" | "collect";
+    readonly hooks: "before_subscription_create" | "after_subscription_create" | "before_subscription_close" | "after_subscription_close" | "before_subscription_bill" | "after_subscription_bill" | "before_subscription_charge" | "after_subscription_charge" | "after_subscription_charge_failed";
+    readonly entities: {
+      readonly "subscription": "id" | "tenant_id" | "plan_id" | "party_type" | "party_id" | "party_role" | "title" | "status" | "currency" | "pricelist" | "billing_mode" | "interval_unit" | "interval_count" | "align_to_period_start" | "start_date" | "anchor_date" | "period_no" | "resume_from" | "next_invoice_date" | "end_date" | "paused_at" | "resumes_on" | "closed_at" | "close_reason" | "in_exception" | "exception_reason" | "exception_since" | "autopay" | "customer_ref" | "payment_method_ref" | "mandate_ref" | "metadata" | "created_by" | "created_at" | "updated_at";
+      readonly "subscription_plan": "id" | "tenant_id" | "code" | "name" | "description" | "currency" | "price" | "interval_unit" | "interval_count" | "billing_mode" | "align_to_period_start" | "grace_days" | "close_after_days" | "terms_days" | "active" | "metadata" | "created_at" | "updated_at";
+    };
+    readonly primary: "subscription";
   };
   readonly "tags": {
     readonly tables: {

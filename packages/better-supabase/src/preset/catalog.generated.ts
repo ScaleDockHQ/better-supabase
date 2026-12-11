@@ -13255,6 +13255,247 @@ export const PRESET_CATALOG: PresetCatalog = {
           "manage": "financing.manage"
         }
       }
+    },
+    {
+      "name": "subscriptions",
+      "title": "Subscriptions",
+      "category": "commerce",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects",
+        "state-machine",
+        "invoices"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "state-machine"
+      ],
+      "manifest": "subscriptions",
+      "scopes": [
+        "tenant"
+      ],
+      "contributes": [
+        "state-machine"
+      ],
+      "entities": {
+        "specs": {
+          "subscription": {
+            "table": "subscriptions",
+            "singular": "subscription",
+            "primary": true,
+            "subject": {
+              "title": "title",
+              "permissions": {
+                "read": "read",
+                "write": "manage"
+              },
+              "search": {
+                "title": "title",
+                "body": []
+              }
+            }
+          },
+          "subscription_plan": {
+            "table": "plans",
+            "singular": "subscription_plan"
+          }
+        },
+        "tables": {
+          "subscriptions": {
+            "name": "subscriptions",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "plan": "plan_id",
+              "partyType": "party_type",
+              "partyId": "party_id",
+              "partyRole": "party_role",
+              "title": "title",
+              "status": "status",
+              "currency": "currency",
+              "pricelist": "pricelist",
+              "billingMode": "billing_mode",
+              "intervalUnit": "interval_unit",
+              "intervalCount": "interval_count",
+              "alignToPeriodStart": "align_to_period_start",
+              "startDate": "start_date",
+              "anchorDate": "anchor_date",
+              "periodNo": "period_no",
+              "resumeFrom": "resume_from",
+              "nextInvoiceDate": "next_invoice_date",
+              "endDate": "end_date",
+              "pausedAt": "paused_at",
+              "resumesOn": "resumes_on",
+              "closedAt": "closed_at",
+              "closeReason": "close_reason",
+              "inException": "in_exception",
+              "exceptionReason": "exception_reason",
+              "exceptionSince": "exception_since",
+              "autopay": "autopay",
+              "customerRef": "customer_ref",
+              "paymentMethodRef": "payment_method_ref",
+              "mandateRef": "mandate_ref",
+              "metadata": "metadata",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "plans": {
+            "name": "subscription_plans",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "code": "code",
+              "name": "name",
+              "description": "description",
+              "currency": "currency",
+              "price": "price",
+              "intervalUnit": "interval_unit",
+              "intervalCount": "interval_count",
+              "billingMode": "billing_mode",
+              "alignToPeriodStart": "align_to_period_start",
+              "graceDays": "grace_days",
+              "closeAfterDays": "close_after_days",
+              "termsDays": "terms_days",
+              "active": "active",
+              "metadata": "metadata",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "subscriptions.read",
+          "manage": "subscriptions.manage",
+          "collect": "subscriptions.collect"
+        }
+      }
+    },
+    {
+      "name": "stored-value",
+      "title": "Stored value",
+      "category": "commerce",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects",
+        "ledger"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "accounting"
+      ],
+      "manifest": "stored-value",
+      "scopes": [
+        "tenant"
+      ],
+      "contributes": [
+        "accounting"
+      ],
+      "entities": {
+        "specs": {
+          "value_wallet": {
+            "table": "wallets",
+            "singular": "value_wallet",
+            "primary": true,
+            "subject": {
+              "title": "name",
+              "permissions": {
+                "read": "read",
+                "write": "manage"
+              },
+              "search": {
+                "title": "name",
+                "body": []
+              }
+            }
+          },
+          "value_lot": {
+            "table": "lots",
+            "singular": "value_lot"
+          },
+          "value_movement": {
+            "table": "movements",
+            "singular": "value_movement"
+          }
+        },
+        "tables": {
+          "wallets": {
+            "name": "value_wallets",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "partyType": "party_type",
+              "partyId": "party_id",
+              "kind": "kind",
+              "unit": "unit",
+              "name": "name",
+              "status": "status",
+              "codeHash": "code_hash",
+              "codeHint": "code_hint",
+              "metadata": "metadata",
+              "createdBy": "created_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          },
+          "lots": {
+            "name": "value_lots",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "wallet": "wallet_id",
+              "quantity": "quantity",
+              "remaining": "remaining",
+              "paid": "paid",
+              "fundingCurrency": "funding_currency",
+              "released": "released",
+              "refunded": "refunded",
+              "expiresAt": "expires_at",
+              "status": "status",
+              "source": "source",
+              "referenceType": "reference_type",
+              "referenceId": "reference_id",
+              "note": "note",
+              "createdBy": "created_by",
+              "createdAt": "created_at"
+            }
+          },
+          "movements": {
+            "name": "value_movements",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "wallet": "wallet_id",
+              "lot": "lot_id",
+              "kind": "kind",
+              "quantity": "quantity",
+              "revenueAmount": "revenue_amount",
+              "refundAmount": "refund_amount",
+              "currency": "currency",
+              "balanceAfter": "balance_after",
+              "referenceType": "reference_type",
+              "referenceId": "reference_id",
+              "restores": "restores_id",
+              "requestKey": "request_key",
+              "slice": "slice",
+              "note": "note",
+              "ledgerTransaction": "ledger_transaction_id",
+              "actor": "actor_id",
+              "createdAt": "created_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "stored_value.read",
+          "manage": "stored_value.manage",
+          "redeem": "stored_value.redeem"
+        }
+      }
     }
   ],
   "manifests": [
@@ -20412,6 +20653,558 @@ export const PRESET_CATALOG: PresetCatalog = {
           ],
           "search": [
             "title"
+          ]
+        }
+      }
+    },
+    {
+      "name": "subscriptions",
+      "sql": [
+        "subscriptions"
+      ],
+      "category": "commerce",
+      "client": {
+        "export": "subscriptionsBlock",
+        "subpath": "better-supabase/blocks/subscriptions"
+      },
+      "consumes": {},
+      "provides": [],
+      "entitySchemas": {
+        "subscription": {
+          "input": {
+            "title": "SubscriptionInput",
+            "fields": {
+              "planId": {
+                "kind": "uuid",
+                "description": "The plan to subscribe to."
+              },
+              "party": {
+                "kind": "json",
+                "description": "The customer: `{ type, id }`."
+              },
+              "partyRole": {
+                "kind": "enum",
+                "values": [
+                  "company",
+                  "contact"
+                ],
+                "optional": true
+              },
+              "title": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "startDate": {
+                "kind": "plainDate",
+                "optional": true
+              },
+              "endDate": {
+                "kind": "plainDate",
+                "optional": true
+              },
+              "currency": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 3,
+                "maxLength": 3
+              },
+              "pricelist": {
+                "kind": "string",
+                "optional": true,
+                "maxLength": 100
+              },
+              "quantity": {
+                "kind": "number",
+                "optional": true,
+                "minimum": 0
+              },
+              "addons": {
+                "kind": "json",
+                "array": true,
+                "optional": true
+              },
+              "autopay": {
+                "kind": "boolean",
+                "optional": true
+              },
+              "customerRef": {
+                "kind": "string",
+                "optional": true,
+                "maxLength": 200
+              },
+              "paymentMethodRef": {
+                "kind": "string",
+                "optional": true,
+                "maxLength": 200
+              },
+              "mandateRef": {
+                "kind": "string",
+                "optional": true,
+                "maxLength": 200
+              },
+              "metadata": {
+                "kind": "json",
+                "optional": true
+              },
+              "fields": {
+                "kind": "json",
+                "optional": true,
+                "description": "The extra columns to set."
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "SubscriptionInput",
+              "type": "object",
+              "properties": {
+                "planId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "The plan to subscribe to."
+                },
+                "party": {
+                  "description": "The customer: `{ type, id }`."
+                },
+                "partyRole": {
+                  "type": "string",
+                  "enum": [
+                    "company",
+                    "contact"
+                  ]
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "startDate": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "endDate": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "currency": {
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 3
+                },
+                "pricelist": {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                "quantity": {
+                  "type": "number",
+                  "minimum": 0
+                },
+                "addons": {
+                  "type": "array",
+                  "items": {}
+                },
+                "autopay": {
+                  "type": "boolean"
+                },
+                "customerRef": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "paymentMethodRef": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "mandateRef": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "metadata": {},
+                "fields": {
+                  "description": "The extra columns to set."
+                }
+              },
+              "required": [
+                "planId",
+                "party"
+              ],
+              "additionalProperties": false
+            },
+            "export": "subscriptionInputSchema"
+          }
+        },
+        "subscription_plan": {
+          "input": {
+            "title": "SubscriptionPlanInput",
+            "fields": {
+              "id": {
+                "kind": "uuid",
+                "optional": true
+              },
+              "code": {
+                "kind": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "name": {
+                "kind": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "description": {
+                "kind": "string",
+                "optional": true,
+                "maxLength": 2000
+              },
+              "price": {
+                "kind": "custom"
+              },
+              "intervalUnit": {
+                "kind": "enum",
+                "values": [
+                  "week",
+                  "month",
+                  "year"
+                ],
+                "optional": true
+              },
+              "intervalCount": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 1
+              },
+              "billingMode": {
+                "kind": "enum",
+                "values": [
+                  "prepaid",
+                  "postpaid"
+                ],
+                "optional": true
+              },
+              "alignToPeriodStart": {
+                "kind": "boolean",
+                "optional": true
+              },
+              "graceDays": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 0
+              },
+              "closeAfterDays": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 0
+              },
+              "termsDays": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 0
+              },
+              "active": {
+                "kind": "boolean",
+                "optional": true
+              },
+              "metadata": {
+                "kind": "json",
+                "optional": true
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "SubscriptionPlanInput",
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "code": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "description": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "price": {
+                  "title": "Money",
+                  "type": "object",
+                  "properties": {
+                    "amount": {
+                      "type": "string",
+                      "pattern": "^-?\\d+$",
+                      "description": "The amount in minor units."
+                    },
+                    "currency": {
+                      "type": "string",
+                      "minLength": 3,
+                      "maxLength": 3
+                    }
+                  },
+                  "required": [
+                    "amount",
+                    "currency"
+                  ],
+                  "additionalProperties": false
+                },
+                "intervalUnit": {
+                  "type": "string",
+                  "enum": [
+                    "week",
+                    "month",
+                    "year"
+                  ]
+                },
+                "intervalCount": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "billingMode": {
+                  "type": "string",
+                  "enum": [
+                    "prepaid",
+                    "postpaid"
+                  ]
+                },
+                "alignToPeriodStart": {
+                  "type": "boolean"
+                },
+                "graceDays": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "closeAfterDays": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "termsDays": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "active": {
+                  "type": "boolean"
+                },
+                "metadata": {}
+              },
+              "required": [
+                "code",
+                "name",
+                "price"
+              ],
+              "additionalProperties": false
+            },
+            "export": "subscriptionPlanInputSchema"
+          }
+        }
+      },
+      "record": [],
+      "entityLists": {
+        "subscription": {
+          "sorts": [
+            "createdAt",
+            "nextInvoiceDate"
+          ],
+          "facets": [
+            "status",
+            "planId",
+            "inException"
+          ],
+          "filters": [
+            "status",
+            "planId",
+            "partyType",
+            "partyId",
+            "inException"
+          ],
+          "search": [
+            "title"
+          ]
+        }
+      }
+    },
+    {
+      "name": "stored-value",
+      "sql": [
+        "stored-value"
+      ],
+      "category": "commerce",
+      "client": {
+        "export": "storedValueBlock",
+        "subpath": "better-supabase/blocks/stored-value"
+      },
+      "consumes": {},
+      "provides": [],
+      "entitySchemas": {
+        "value_wallet": {
+          "input": {
+            "title": "ValueIssueInput",
+            "fields": {
+              "walletId": {
+                "kind": "uuid",
+                "optional": true
+              },
+              "party": {
+                "kind": "json",
+                "optional": true,
+                "description": "The owner: `{ type, id }`."
+              },
+              "kind": {
+                "kind": "enum",
+                "values": [
+                  "credit",
+                  "pack",
+                  "gift_card"
+                ],
+                "optional": true
+              },
+              "unit": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 1,
+                "maxLength": 41
+              },
+              "quantity": {
+                "kind": "bigint",
+                "description": "Above zero, in minor units for money."
+              },
+              "expiresAt": {
+                "kind": "instant",
+                "optional": true
+              },
+              "paid": {
+                "kind": "json",
+                "optional": true
+              },
+              "source": {
+                "kind": "enum",
+                "values": [
+                  "purchase",
+                  "grant",
+                  "adjustment",
+                  "migration"
+                ],
+                "optional": true
+              },
+              "reference": {
+                "kind": "json",
+                "optional": true
+              },
+              "requestKey": {
+                "kind": "string",
+                "optional": true,
+                "maxLength": 200
+              },
+              "note": {
+                "kind": "string",
+                "optional": true,
+                "maxLength": 2000
+              },
+              "name": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "metadata": {
+                "kind": "json",
+                "optional": true
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "ValueIssueInput",
+              "type": "object",
+              "properties": {
+                "walletId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "party": {
+                  "description": "The owner: `{ type, id }`."
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "credit",
+                    "pack",
+                    "gift_card"
+                  ]
+                },
+                "unit": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 41
+                },
+                "quantity": {
+                  "type": "string",
+                  "pattern": "^-?\\d+$",
+                  "description": "Above zero, in minor units for money."
+                },
+                "expiresAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "paid": {},
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "purchase",
+                    "grant",
+                    "adjustment",
+                    "migration"
+                  ]
+                },
+                "reference": {},
+                "requestKey": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "note": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "metadata": {}
+              },
+              "required": [
+                "quantity"
+              ],
+              "additionalProperties": false
+            },
+            "export": "valueIssueInputSchema"
+          }
+        }
+      },
+      "record": [],
+      "entityLists": {
+        "value_wallet": {
+          "sorts": [
+            "createdAt"
+          ],
+          "facets": [
+            "kind",
+            "unit",
+            "status"
+          ],
+          "filters": [
+            "kind",
+            "unit",
+            "status",
+            "partyType",
+            "partyId"
+          ],
+          "search": [
+            "name"
           ]
         }
       }

@@ -174,8 +174,10 @@ import { SIGNING_KEYS } from "./modules/signing-keys.ts";
 import { SLA } from "./modules/sla.ts";
 import { SSO } from "./modules/sso.ts";
 import { STATE_MACHINE } from "./modules/state-machine.ts";
+import { STORED_VALUE } from "./modules/stored-value.ts";
 import { STREAMS } from "./modules/streams.ts";
 import { SUBJECTS } from "./modules/subjects.ts";
+import { SUBSCRIPTIONS } from "./modules/subscriptions.ts";
 import { SUPPORT_SESSIONS } from "./modules/support.ts";
 import { TAGS } from "./modules/tags.ts";
 import { WORK_ITEMS } from "./modules/tasks.ts";
@@ -488,6 +490,8 @@ export const SQL_MODULES: Readonly<Record<string, BlockSql>> =
       built(RECORD_SHARES),
       built(RENTALS),
       built(FINANCING),
+      built(SUBSCRIPTIONS),
+      built(STORED_VALUE),
     ].map((module) => [module.name, module]),
   );
 

@@ -834,12 +834,24 @@ may be your own enum or domain.
   - `better_supabase.status_history`: `id`, `tenant_id`, `subject_type`, `subject_id`, `from_status`, `to_status`, `actor_id`, `reason`, `created_at`; typed: `from_status`, `to_status`
   - `better_supabase.status_stages`: `id`, `tenant_id`, `subject_type`, `subject_id`, `label`, `outcome`, `display`, `cleared_at`, `created_at`; typed: `label`
   - `better_supabase.subject_lifecycles`: `id`, `tenant_id`, `subject_type`, `subject_id`, `version`, `flags`, `paused_at`, `pause_expires_at`, `pause_reason`, `paused_by`, `created_at`, `updated_at`
+- `stored-value`
+  - `better_supabase.value_wallets`: `id`, `tenant_id`, `party_type`, `party_id`, `kind`, `unit`, `name`, `status`, `code_hash`, `code_hint`, `metadata`, `created_by`, `created_at`, `updated_at`
+  - `better_supabase.value_lots`: `id`, `tenant_id`, `wallet_id`, `quantity`, `remaining`, `paid`, `funding_currency`, `released`, `refunded`, `expires_at`, `status`, `source`, `reference_type`, `reference_id`, `note`, `created_by`, `created_at`
+  - `better_supabase.value_movements`: `id`, `tenant_id`, `wallet_id`, `lot_id`, `kind`, `quantity`, `revenue_amount`, `refund_amount`, `currency`, `balance_after`, `reference_type`, `reference_id`, `restores_id`, `request_key`, `slice`, `note`, `ledger_transaction_id`, `actor_id`, `created_at`
 - `streams`
   - `better_supabase.streams`: `id`, `tenant_id`, `owner_id`, `closed_at`, `cancel_requested_at`, `expires_at`
   - `better_supabase.stream_chunks`: `stream_id`, `idx`, `data`
   - `better_supabase.stream_entries`: `key`, `value`, `expires_at`
 - `subjects`
   - `better_supabase.subject_members`: `id`, `tenant_id`, `subject_type`, `subject_id`, `user_id`, `team_id`, `role`, `starts_on`, `ends_on`, `emergency`, `reason`, `created_by`, `created_at`
+- `subscriptions`
+  - `better_supabase.subscription_plans`: `id`, `tenant_id`, `code`, `name`, `description`, `currency`, `price`, `interval_unit`, `interval_count`, `billing_mode`, `align_to_period_start`, `grace_days`, `close_after_days`, `terms_days`, `active`, `metadata`, `created_at`, `updated_at`
+  - `better_supabase.subscription_plan_prices`: `tenant_id`, `plan_id`, `pricelist`, `currency`, `price`, `updated_at`
+  - `better_supabase.subscriptions`: `id`, `tenant_id`, `plan_id`, `party_type`, `party_id`, `party_role`, `title`, `status`, `currency`, `pricelist`, `billing_mode`, `interval_unit`, `interval_count`, `align_to_period_start`, `start_date`, `anchor_date`, `period_no`, `resume_from`, `next_invoice_date`, `end_date`, `paused_at`, `resumes_on`, `closed_at`, `close_reason`, `in_exception`, `exception_reason`, `exception_since`, `autopay`, `customer_ref`, `payment_method_ref`, `mandate_ref`, `metadata`, `created_by`, `created_at`, `updated_at`
+  - `better_supabase.subscription_lines`: `id`, `tenant_id`, `subscription_id`, `kind`, `description`, `quantity`, `unit_price`, `starts_on`, `ends_on`, `created_at`
+  - `better_supabase.subscription_periods`: `id`, `tenant_id`, `subscription_id`, `period_no`, `period_start`, `period_end`, `nominal_days`, `invoice_id`, `recurring_amount`, `amount`, `currency`, `invoiced_on`, `charge_status`, `attempts`, `next_attempt_at`, `payment_ref`, `failure_reason`, `paid_at`, `created_at`
+  - `better_supabase.subscription_events`: `id`, `tenant_id`, `subscription_id`, `type`, `data`, `actor_id`, `occurred_at`
+  - `better_supabase.subscription_changes`: `id`, `tenant_id`, `subscription_id`, `kind`, `effective_on`, `status`, `payload`, `amount`, `invoice_id`, `billed_period_id`, `created_by`, `created_at`, `applied_at`
 - `tags`
   - `better_supabase.tags`: `id`, `tenant_id`, `kind`, `name`, `slug`, `color`, `description`, `created_at`, `updated_at`; typed: `kind`
   - `better_supabase.taggings`: `tenant_id`, `tag_id`, `subject_type`, `subject_id`, `created_at`; typed: `subject_type`

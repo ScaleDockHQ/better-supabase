@@ -1048,6 +1048,9 @@ export default defineConfig({
     "rentals",
     // Loans, hire purchase and leases with schedules on the ledger.
     "financing",
+    // Plans billed every period to the organization's own customers.
+    "subscriptions",
+    "stored-value",
     "expenses",
     "donations",
     // Product reviews with pre-moderation, public replies and a rating summary.

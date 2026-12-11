@@ -736,5 +736,14 @@
   "workflows": {
     "security-definer-functions": 30,
     "row-triggers": 12
+  },
+  "stored-value": {
+    "security-definer-functions": 93,
+    "row-triggers": 6
+  },
+  "subscriptions": {
+    "security-definer-functions": 192,
+    "row-triggers": 30,
+    "fractional-number-column": 2
   }
 }
