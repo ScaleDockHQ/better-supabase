@@ -1451,6 +1451,7 @@ export const PRESET_CATALOG: PresetCatalog = {
       "integrates": [
         "ai-chat",
         "ai-files",
+        "drive",
         "queue",
         "subjects",
         "teams"
@@ -1491,7 +1492,8 @@ export const PRESET_CATALOG: PresetCatalog = {
               "subjectType": "subject_type",
               "subjectId": "subject_id",
               "createdAt": "created_at",
-              "updatedAt": "updated_at"
+              "updatedAt": "updated_at",
+              "driveNode": "drive_node_id"
             }
           }
         },
@@ -34069,6 +34071,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "purchase_order.placed",
           "purchase_order.received",
           "purchase_order.cancelled",
+          "purchase_order.closed",
           "purchase_order.line_cancelled",
           "purchase_requisition.created",
           "purchase_requisition.approved",
@@ -34378,6 +34381,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "invoice.dunning_escalated",
           "invoice.dunning_paused",
           "invoice.collection_started",
+          "invoice.reminder_sent",
           "invoice.allocated",
           "invoice.unallocated",
           "invoice.discount_applied",

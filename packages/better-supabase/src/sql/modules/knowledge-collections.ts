@@ -75,12 +75,32 @@ export function collectionSearched(
   return `exists (select 1 from ${ctx.table("collections")} kc where kc.${ctx.col("collections", "id")} = ${collection} and ${ctx.is("collections", "visibility", asText(ctx, "collections", `kc.${ctx.col("collections", "visibility")}`), ["disabled"], true)})`;
 }
 
-/** The priority of a document's collection, 0 without one. */
+/**
+ * `options.priorityDirection`: `"desc"` (the default) ranks a collection with a
+ * higher priority first, `"asc"` one with a lower priority first, as a
+ * `retrieval_priority` where 1 comes before 100 does.
+ */
+export function priorityDirection(ctx: BlockSqlContext): "asc" | "desc" {
+  const raw = ctx.option("priorityDirection") ?? "desc";
+
+  if (raw !== "asc" && raw !== "desc") {
+    throw new TypeError(
+      'blocks.knowledge.options.priorityDirection must be "asc" or "desc"',
+    );
+  }
+
+  return raw;
+}
+
+/**
+ * The priority of a document's collection. A document without one ranks last: 0
+ * by default, the highest integer with `priorityDirection: "asc"`.
+ */
 export function collectionPriority(
   ctx: BlockSqlContext,
   collection: string,
 ): string {
-  return `coalesce((select kc.${ctx.col("collections", "priority")} from ${ctx.table("collections")} kc where kc.${ctx.col("collections", "id")} = ${collection}), 0)`;
+  return `coalesce((select kc.${ctx.col("collections", "priority")} from ${ctx.table("collections")} kc where kc.${ctx.col("collections", "id")} = ${collection}), ${priorityDirection(ctx) === "asc" ? "2147483647" : "0"})`;
 }
 
 /**
@@ -136,7 +156,11 @@ export function knowledgeCollectionsSql(ctx: BlockSqlContext): string {
   } as const;
 
   const priorityKeys = [
-    { expr: `x.${k("priority")}`, dir: "desc", type: "integer" },
+    {
+      expr: `x.${k("priority")}`,
+      dir: priorityDirection(ctx),
+      type: "integer",
+    },
     { expr: `lower(x.${k("name")})`, dir: "asc", type: "text" },
     collectionIdKey,
   ] as const;
@@ -312,7 +336,7 @@ $$;
 ${userGrant(`${fn("delete_knowledge_collection")}(uuid)`)}
 
 -- The collections the caller can read in a tenant, system ones included,
--- highest priority first.
+-- ${priorityDirection(ctx) === "asc" ? "lowest" : "highest"} priority first.
 create or replace function ${fn("list_knowledge_collections")}(tenant ${id})
 returns jsonb
 language sql
@@ -320,14 +344,14 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(${json("x")} order by x.${k("priority")} desc, x.${k("name")}), '[]')
+  select coalesce(jsonb_agg(${json("x")} order by x.${k("priority")} ${priorityDirection(ctx)}, x.${k("name")}), '[]')
   from ${collections} x
   where x.${k("tenant")} = list_knowledge_collections.tenant or x.${k("tenant")} is null
 $$;
 ${userGrant(`${fn("list_knowledge_collections")}(${id})`)}
 
 -- The collections the caller can read in a tenant as a keyset page (ADR 1077),
--- system ones included, highest priority first. filters is { visibility (a
+-- system ones included, ${priorityDirection(ctx) === "asc" ? "lowest" : "highest"} priority first. filters is { visibility (a
 -- value or a list), search (name, description), sort (priority, name,
 -- createdAt), direction, facet, count, limit, after, offset, paged, total,
 -- totalCap }.

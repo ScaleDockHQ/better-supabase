@@ -1206,6 +1206,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "integrates": [
         "ai-chat",
         "ai-files",
+        "drive",
         "queue",
         "subjects",
         "teams"

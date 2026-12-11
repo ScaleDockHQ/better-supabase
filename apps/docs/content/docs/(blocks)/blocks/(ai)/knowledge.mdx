@@ -280,6 +280,44 @@ An adopted `knowledge_collections` table may declare `visibility` as an
 enum: the module writes and compares it through the column's type, and
 `blocks.knowledge.values.collections.visibility` maps its labels.
 
+### Priority direction, chunk ids and drive nodes
+
+Three SQL options, off by default, fit tables an app already has:
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  {
+    block: "knowledge",
+    options: {
+      priorityDirection: "asc",
+      chunkIds: "uuid",
+      driveNodes: true,
+    },
+    columns: {
+      collections: { priority: "retrieval_priority" },
+      chunks: { id: "id", document: "file_id", index: "position" },
+      documents: { driveNode: "file_node_id" },
+    },
+  },
+],
+```
+
+- `priorityDirection: "asc"` ranks a collection with a lower priority first, for
+  a priority where 1 comes before 100. Search, `list_knowledge_collections` and
+  the collections page follow it, and a document without a collection ranks
+  last. The default `"desc"` ranks a higher priority first.
+- `chunkIds: "uuid"` gives each chunk a uuid in the chunks table's `id` column,
+  and search returns it as `chunkId`. The block adds the column, with a unique
+  index, to its own chunks table; over yours, map `columns.chunks.id`. The
+  default `"key"` joins the document id and idx with `#`.
+- `driveNodes: true` lets a document name the drive node it was made from, in
+  the `driveNode` column (`drive_node_id` on the block's own table).
+  `documents.create` and `ingest.text` take `driveNodeId`
+  (`drive_node_id` in `create_knowledge_document`), and the document returns it. With the
+  [drive](/docs/blocks/drive) block installed, the node must be one of the
+  tenant's (`KNOWLEDGE_DRIVE_NODE_NOT_FOUND`); the caller's access to the node
+  stays the app's to check.
+
 ## Record knowledge
 
 With the [`subjects`](/docs/blocks/subjects) block installed, a document can
