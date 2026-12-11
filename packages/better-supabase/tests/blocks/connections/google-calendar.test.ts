@@ -169,3 +169,153 @@ describe("googleCalendarSource", () => {
     expect(denied.ok ? undefined : denied.error.kind).toBe("unauthorized");
   });
 });
+
+describe("googleCalendarEvent edge cases", () => {
+  it("skips values that are not events", () => {
+    expect(googleCalendarEvent(null)).toBeUndefined();
+    expect(googleCalendarEvent({ summary: "no id" })).toBeUndefined();
+  });
+
+  it("treats an event without times as cancelled", () => {
+    expect(
+      googleCalendarEvent({ id: "x", start: { date: "2026-12-01" } }),
+    ).toEqual({ id: "x", cancelled: true });
+    expect(googleCalendarEvent({ id: "y", start: "soon", end: {} })).toEqual({
+      id: "y",
+      cancelled: true,
+    });
+  });
+
+  it("reads defaults, tentative, transparent and dated exceptions", () => {
+    const change = googleCalendarEvent({
+      id: "z",
+      status: "tentative",
+      transparency: "transparent",
+      start: { date: "2026-12-01" },
+      end: { date: "2026-12-02" },
+      recurrence: [
+        "RRULE:FREQ=DAILY",
+        "EXDATE;VALUE=DATE:20261203,bad",
+        "EXDATE:20261205T090000Z",
+        42,
+      ],
+    });
+
+    expect(change?.cancelled).toBe(false);
+
+    if (change?.cancelled !== false) {
+      throw new Error("expected an event");
+    }
+
+    expect(change.event).toMatchObject({
+      title: "Untitled",
+      description: null,
+      location: null,
+      status: "tentative",
+      transparency: "transparent",
+      allDay: true,
+      tz: "UTC",
+      rrule: "FREQ=DAILY",
+    });
+    expect(change.event?.exdates?.map(String)).toEqual([
+      "2026-12-03T00:00:00Z",
+      "2026-12-05T09:00:00Z",
+    ]);
+  });
+
+  it("reads an event without a recurrence list", () => {
+    const change = googleCalendarEvent({
+      id: "w",
+      start: { dateTime: "2026-12-01T09:00:00Z" },
+      end: { dateTime: "2026-12-01T10:00:00Z" },
+    });
+
+    if (change?.cancelled !== false) {
+      throw new Error("expected an event");
+    }
+
+    expect(change.event).toMatchObject({ rrule: null, exdates: [] });
+  });
+});
+
+describe("googleCalendarSource failures", () => {
+  it("reports a network failure and an abort", async () => {
+    const failing = googleCalendarSource({
+      token: () => "at",
+      fetch: () => Promise.reject(new Error("offline")),
+    });
+
+    const network = await failing.listChanges({ resource: "primary" });
+
+    expect(network.ok ? undefined : network.error).toMatchObject({
+      kind: "network",
+      message: "offline",
+    });
+
+    const controller = new AbortController();
+
+    controller.abort();
+
+    const aborting = googleCalendarSource({
+      token: () => "at",
+      // A fetch that rejects with a value that is not an Error.
+      fetch: () => Promise.reject(Symbol.for("stopped")),
+    });
+
+    const aborted = await aborting.listChanges({
+      resource: "primary",
+      signal: controller.signal,
+    });
+
+    expect(aborted.ok ? undefined : aborted.error).toMatchObject({
+      kind: "aborted",
+      message: "Symbol(stopped)",
+    });
+  });
+
+  it("names the status when Google sends no message, and refuses an empty body", async () => {
+    const google = fakeFetch([
+      [500, "oops"],
+      [200, "not a list"],
+      [200, { items: "nope" }],
+    ]);
+
+    const source = googleCalendarSource({
+      token: () => "at",
+      fetch: google.fetch,
+      baseUrl: "https://calendar.example.test/v3",
+      pageSize: 0,
+    });
+
+    const failed = await source.listChanges({ resource: "primary" });
+
+    expect(failed.ok ? undefined : failed.error.message).toBe(
+      "Google Calendar answered 500",
+    );
+
+    const empty = await source.listChanges({ resource: "primary" });
+
+    expect(empty.ok ? undefined : empty.error.kind).toBe("unexpected");
+
+    expect(await source.listChanges({ resource: "primary" }).orThrow()).toEqual(
+      { items: [] },
+    );
+    expect(google.requests[0]?.url.host).toBe("calendar.example.test");
+    expect(google.requests[0]?.url.searchParams.get("maxResults")).toBe("1");
+  });
+
+  it("drops items that are not events", async () => {
+    const google = fakeFetch([
+      [200, { items: [null, { id: "a", status: "cancelled" }] }],
+    ]);
+
+    const source = googleCalendarSource({
+      token: () => "at",
+      fetch: google.fetch,
+    });
+
+    expect(await source.listChanges({ resource: "primary" }).orThrow()).toEqual(
+      { items: [{ id: "a", cancelled: true }] },
+    );
+  });
+});

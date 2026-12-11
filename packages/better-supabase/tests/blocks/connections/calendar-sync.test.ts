@@ -485,3 +485,241 @@ describe("syncCalendar", () => {
     expect(cal.calls).toEqual([]);
   });
 });
+
+describe("syncCalendar edge cases", () => {
+  it("passes the lease, force and signal through and skips an empty page", async () => {
+    const fake = fakeConnections({ cursor: "c1" });
+    const cal = fakeCalendar();
+    const claims: unknown[] = [];
+    const signals: unknown[] = [];
+    const controller = new AbortController();
+
+    const report = await syncCalendar({
+      ...options(fake, cal, {
+        apiVersion: 1,
+        listChanges: (input) => {
+          signals.push(input.signal);
+
+          return AsyncResult.ok({ items: [], nextCursor: "c2" });
+        },
+      }),
+      connections: {
+        ...fake.connections,
+        claimSync: (input) => {
+          claims.push(input);
+
+          return fake.connections.claimSync(input);
+        },
+      },
+      leaseSeconds: 30,
+      force: true,
+      signal: controller.signal,
+    }).orThrow();
+
+    expect(report).toMatchObject({ status: "synced", pages: 1, created: 0 });
+    expect(claims).toEqual([
+      {
+        connectionId: "k1",
+        resource: "primary",
+        targetType: "calendar",
+        targetId: "cal",
+        leaseSeconds: 30,
+        force: true,
+      },
+    ]);
+    expect(signals).toEqual([controller.signal]);
+    expect(fake.state.cursor).toBe("c2");
+  });
+
+  it("handles events without etags, gone local copies and unknown series", async () => {
+    const fake = fakeConnections({ cursor: "c1" });
+    const cal = fakeCalendar();
+
+    fake.mappings.set("old", {
+      externalId: "old",
+      subjectType: "calendar_event",
+      subjectId: "missing",
+      etag: "1",
+      lastSeenAt: T0,
+      removedAt: undefined,
+    });
+
+    const report = await syncCalendar(
+      options(
+        fake,
+        cal,
+        fakeSource([
+          {
+            items: [
+              {
+                id: "fresh",
+                cancelled: false,
+                event: {
+                  title: "fresh v1",
+                  startsAt: T0,
+                  endsAt: T0.add({ hours: 1 }),
+                  allDay: false,
+                  tz: "UTC",
+                  status: "confirmed",
+                },
+              },
+              { id: "old", etag: "2", cancelled: true },
+              { id: "never", cancelled: true },
+              {
+                id: "orphan_1",
+                etag: "1",
+                cancelled: true,
+                seriesId: "unknown",
+                originalStart: T0,
+              },
+            ],
+            nextCursor: "c2",
+          },
+        ]),
+      ),
+    ).orThrow();
+
+    expect(report).toMatchObject({ created: 1, deleted: 1, skipped: 1 });
+    expect(cal.calls).toEqual(["create l1 fresh v1", "purge missing"]);
+    expect(fake.mappings.get("fresh")?.etag).toBeUndefined();
+    expect(fake.mappings.get("never")?.removedAt).toBeDefined();
+  });
+
+  it("stops on a purge or upsert error that is not not_found", async () => {
+    for (const target of ["purge", "upsert"] as const) {
+      const fake = fakeConnections({ cursor: "c1" });
+      const cal = fakeCalendar();
+
+      fake.mappings.set("a", {
+        externalId: "a",
+        subjectType: "calendar_event",
+        subjectId: "l9",
+        etag: "1",
+        lastSeenAt: T0,
+        removedAt: undefined,
+      });
+
+      const failing: CalendarSyncTarget = {
+        ...cal.calendar,
+        [target]: () => AsyncResult.err(dbError("timeout", `${target} down`)),
+      };
+
+      const result = await syncCalendar({
+        ...options(
+          fake,
+          cal,
+          fakeSource([
+            {
+              items: [
+                target === "purge"
+                  ? { id: "a", etag: "2", cancelled: true }
+                  : event("a", "2"),
+              ],
+            },
+          ]),
+        ),
+        calendar: failing,
+      });
+
+      expect(result.ok ? undefined : result.error.message).toBe(
+        `${target} down`,
+      );
+      expect(fake.state.lastError).toBe(`${target} down`);
+    }
+  });
+
+  it("records a thrown failure as unexpected", async () => {
+    const failures: readonly (readonly [
+      () => ReturnType<CalendarSyncTarget["upsert"]>,
+      string,
+    ])[] = [
+      [
+        () => {
+          throw new Error("boom");
+        },
+        "boom",
+      ],
+      [
+        () =>
+          // SAFETY: a result whose promise rejects with a value that is not an
+          // Error, which the sync must still record.
+          Promise.reject(Symbol.for("plain")) as unknown as ReturnType<
+            CalendarSyncTarget["upsert"]
+          >,
+        "Symbol(plain)",
+      ],
+    ];
+
+    for (const [upsert, message] of failures) {
+      const fake = fakeConnections({ cursor: "c1" });
+      const cal = fakeCalendar();
+
+      const result = await syncCalendar({
+        ...options(
+          fake,
+          cal,
+          fakeSource([{ items: [event("a", "1")], nextCursor: "c2" }]),
+        ),
+        calendar: { ...cal.calendar, upsert },
+      });
+
+      expect(result.ok ? undefined : result.error).toMatchObject({
+        kind: "unexpected",
+        message,
+      });
+    }
+  });
+
+  it("returns the failure of recording a failed run", async () => {
+    const fake = fakeConnections({ cursor: "c1" });
+    const cal = fakeCalendar();
+
+    const result = await syncCalendar({
+      ...options(fake, cal, fakeSource(["down"])),
+      connections: {
+        ...fake.connections,
+        failSync: () => AsyncResult.err(dbError("timeout", "db down")),
+      },
+    });
+
+    expect(result.ok ? undefined : result.error.message).toBe("db down");
+  });
+
+  it("sweeps nothing on a first full run and marks stale rows without a local copy", async () => {
+    const first = fakeConnections({});
+    const cal = fakeCalendar();
+
+    const firstReport = await syncCalendar({
+      ...options(first, cal, fakeSource([{ items: [], nextCursor: "c1" }])),
+      connections: {
+        ...first.connections,
+        claimSync: (input) =>
+          first.connections
+            .claimSync(input)
+            .map((sync) =>
+              sync === undefined ? sync : { ...sync, lastRunAt: undefined },
+            ),
+      },
+    }).orThrow();
+
+    expect(firstReport).toMatchObject({ fullResync: true, deleted: 0 });
+
+    const again = fakeConnections({ fullResync: true, cursor: "c1" });
+
+    again.mappings.set("ghost", {
+      externalId: "ghost",
+      subjectType: undefined,
+      subjectId: undefined,
+      etag: undefined,
+      lastSeenAt: T0.subtract({ hours: 1 }),
+      removedAt: undefined,
+    });
+
+    const report = await syncCalendar(
+      options(again, cal, fakeSource([{ items: [], nextCursor: "c2" }])),
+    ).orThrow();
+
+    expect(report.deleted).toBe(0);
+    expect(again.mappings.get("ghost")?.removedAt).toBeDefined();
+  });
+});
