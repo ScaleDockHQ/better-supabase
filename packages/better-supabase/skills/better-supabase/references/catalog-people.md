@@ -108,7 +108,7 @@ Shift templates that generate shifts on weekdays, shifts planned in draft and pu
 - Entities: `shift`, `shift_template`, `shift_assignment`, `shift_swap`, `shift_availability`
 - Tables: `shifts`, `shift_templates`, `shift_assignments`, `shift_swaps`, `shift_availability`
 - Permission keys: `shifts.read`, `shifts.write`, `shifts.request`, `shifts.manage`
-- Events (`ShiftsEvents`): `shift.cancelled`, `shift.created`, `shift.published`, `shift_assignment.created`, `shift_assignment.released`, `shift_swap.decided`, `shift_swap.requested`
+- Events (`ShiftsEvents`): `shift.cancelled`, `shift.created`, `shift.published`, `shift_assignment.created`, `shift_assignment.released`, `shift_swap.decided`, `shift_swap.requested`, `shift_template.archived`, `shift_template.restored`
 
 ## observations
 
@@ -138,7 +138,7 @@ A medication catalog per organization, orders for a record with a dose, route, s
 - Entities: `medication`, `medication_order`, `medication_administration`
 - Tables: `medications`, `medication_orders`, `medication_administrations`
 - Permission keys: `medications.read`, `medications.prescribe`, `medications.administer`, `medications.manage`
-- Events (`MedicationsEvents`): `medication_administration.missed`, `medication_administration.recorded`, `medication_order.created`, `medication_order.paused`, `medication_order.stopped`, `medication_order.updated`
+- Events (`MedicationsEvents`): `medication.archived`, `medication.restored`, `medication_administration.missed`, `medication_administration.recorded`, `medication_order.created`, `medication_order.paused`, `medication_order.stopped`, `medication_order.updated`
 
 ## care-plans
 

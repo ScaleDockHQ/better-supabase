@@ -225,7 +225,7 @@ describe("deals block", () => {
         currency: "EUR",
       }),
       archive_deal: () => true,
-      delete_deal: () => true,
+      purge_deal: () => true,
     });
 
     const deals = createDeals({ transport: t });
@@ -255,7 +255,7 @@ describe("deals block", () => {
       "archive_deal",
       { deal: "d1", archived: false },
     ]);
-    expect(await deals.remove("d1").orThrow()).toBe(true);
+    expect(await deals.purge("d1").orThrow()).toBe(true);
     expect(t.calls.slice(0, 2).map(([, args]) => args)).toEqual([
       { deal: "d1", outcome: "won", reason: null },
       { deal: "d1", outcome: "lost", reason: "Budget" },

@@ -1,6 +1,6 @@
 -- better-supabase module: funding
 -- @bsb-block funding@1 managed
--- @bsb-hash sha256:3de972dedacdc3651e84d2b3737a9358c7dfed07313058a2ed521a910187831c
+-- @bsb-hash sha256:57adfc165e05e7a85eaf2c46a0e3d98e1fe0885274693c882520dc69defd70ff
 -- Products a funder pays for, awards of units per period to a record from a funder in contacts, care delivered against an award from time entries, bookings or by hand, usage against the award per period, and claims per funder and period with the funder's response per line, rendered and sent through app-supplied formats and channels.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -174,6 +174,7 @@ create table "better_supabase"."funding_claims" (
   "total" bigint not null default 0,
   "currency" char(3) not null constraint bsb_funding_claims_currency_check check ("currency" ~ '^[A-Z]{3}$'),
   "invoice_id" uuid,
+  "approval_id" uuid,
   "archived_at" timestamptz,
   "created_by" uuid,
   "created_at" timestamptz not null default now(),
@@ -1102,7 +1103,7 @@ begin
         using v_claim."id";
     end if;
   end;
-  return jsonb_build_object('id', v_claim."id", 'organizationId', v_claim."tenant_id", 'funderId', v_claim."funder_id", 'number', v_claim."number", 'periodStart', v_claim."period_start", 'periodEnd', v_claim."period_end", 'format', v_claim."format", 'status', v_claim."status", 'externalRef', v_claim."external_ref", 'sentAt', v_claim."sent_at", 'payloadSha256', v_claim."payload_sha256", 'response', v_claim."response", 'total', v_claim."total"::text, 'currency', v_claim."currency", 'invoiceId', v_claim."invoice_id", 'archivedAt', v_claim."archived_at", 'createdBy', v_claim."created_by", 'createdAt', v_claim."created_at", 'updatedAt', v_claim."updated_at") || jsonb_build_object('lines', coalesce((
+  return jsonb_build_object('id', v_claim."id", 'organizationId', v_claim."tenant_id", 'funderId', v_claim."funder_id", 'number', v_claim."number", 'periodStart', v_claim."period_start", 'periodEnd', v_claim."period_end", 'format', v_claim."format", 'status', v_claim."status", 'externalRef', v_claim."external_ref", 'sentAt', v_claim."sent_at", 'payloadSha256', v_claim."payload_sha256", 'response', v_claim."response", 'total', v_claim."total"::text, 'currency', v_claim."currency", 'invoiceId', v_claim."invoice_id", 'approvalId', v_claim."approval_id", 'archivedAt', v_claim."archived_at", 'createdBy', v_claim."created_by", 'createdAt', v_claim."created_at", 'updatedAt', v_claim."updated_at") || jsonb_build_object('approvalRequired', true, 'approvalStatus', (select x."status" from "better_supabase"."approval_requests" x where x."id" = v_claim."approval_id")) || jsonb_build_object('lines', coalesce((
     select jsonb_agg(jsonb_build_object('id', z."id", 'claimId', z."claim_id", 'awardId', z."award_id", 'productId', z."product_id", 'units', z."units", 'amount', z."amount"::text, 'status', z."status", 'rejectionCode', z."rejection_code") || jsonb_build_object(
       'award', jsonb_build_object('subjectType', a."subject_type", 'subjectId', a."subject_id", 'reference', a."reference", 'period', a."period"),
       'product', jsonb_build_object('code', y."code", 'title', y."title", 'unit', y."unit", 'rate', y."rate"::text),
@@ -1141,7 +1142,7 @@ begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_claim."tenant_id", 'funding.read'), false)) then
     raise exception 'funding claim not found' using errcode = 'P0002', hint = 'FUNDING_CLAIM_NOT_FOUND';
   end if;
-  return jsonb_build_object('id', v_claim."id", 'organizationId', v_claim."tenant_id", 'funderId', v_claim."funder_id", 'number', v_claim."number", 'periodStart', v_claim."period_start", 'periodEnd', v_claim."period_end", 'format', v_claim."format", 'status', v_claim."status", 'externalRef', v_claim."external_ref", 'sentAt', v_claim."sent_at", 'payloadSha256', v_claim."payload_sha256", 'response', v_claim."response", 'total', v_claim."total"::text, 'currency', v_claim."currency", 'invoiceId', v_claim."invoice_id", 'archivedAt', v_claim."archived_at", 'createdBy', v_claim."created_by", 'createdAt', v_claim."created_at", 'updatedAt', v_claim."updated_at") || jsonb_build_object('lines', coalesce((
+  return jsonb_build_object('id', v_claim."id", 'organizationId', v_claim."tenant_id", 'funderId', v_claim."funder_id", 'number', v_claim."number", 'periodStart', v_claim."period_start", 'periodEnd', v_claim."period_end", 'format', v_claim."format", 'status', v_claim."status", 'externalRef', v_claim."external_ref", 'sentAt', v_claim."sent_at", 'payloadSha256', v_claim."payload_sha256", 'response', v_claim."response", 'total', v_claim."total"::text, 'currency', v_claim."currency", 'invoiceId', v_claim."invoice_id", 'approvalId', v_claim."approval_id", 'archivedAt', v_claim."archived_at", 'createdBy', v_claim."created_by", 'createdAt', v_claim."created_at", 'updatedAt', v_claim."updated_at") || jsonb_build_object('approvalRequired', true, 'approvalStatus', (select x."status" from "better_supabase"."approval_requests" x where x."id" = v_claim."approval_id")) || jsonb_build_object('lines', coalesce((
     select jsonb_agg(jsonb_build_object('id', z."id", 'claimId', z."claim_id", 'awardId', z."award_id", 'productId', z."product_id", 'units', z."units", 'amount', z."amount"::text, 'status', z."status", 'rejectionCode', z."rejection_code") || jsonb_build_object(
       'award', jsonb_build_object('subjectType', a."subject_type", 'subjectId', a."subject_id", 'reference', a."reference", 'period', a."period"),
       'product', jsonb_build_object('code', y."code", 'title', y."title", 'unit', y."unit", 'rate', y."rate"::text),
@@ -1160,8 +1161,60 @@ $$;
 revoke execute on function "better_supabase"."get_funding_claim"(uuid) from public, anon;
 grant execute on function "better_supabase"."get_funding_claim"(uuid) to authenticated, service_role;
 
+
+-- Asks approvals to approve sending a draft claim, under the organization's
+-- policy for funding_claim send or the default one: a holder of the approve
+-- permission. A claim with a pending or approved request keeps it.
+create or replace function "better_supabase"."request_funding_claim_approval"(claim_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_claim "better_supabase"."funding_claims"%rowtype;
+  v_status text;
+  v_payload jsonb;
+  v_approval jsonb;
+begin
+  if not (better_supabase.actor_may_write()) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  select * into v_claim from "better_supabase"."funding_claims" x where x."id" = request_funding_claim_approval.claim_id for update;
+  if not found then
+    raise exception 'funding claim not found' using errcode = 'P0002', hint = 'FUNDING_CLAIM_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_claim."tenant_id", 'funding.read'), false)) then
+    raise exception 'funding claim not found' using errcode = 'P0002', hint = 'FUNDING_CLAIM_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_claim."tenant_id", 'funding.claim'), false)) then
+    raise exception 'not allowed to claim funding' using errcode = '42501', hint = 'FUNDING_FORBIDDEN';
+  end if;
+  if v_claim."status" <> 'draft' then
+    raise exception 'the funding claim was sent already' using errcode = '22023', hint = 'FUNDING_CLAIM_STATUS_INVALID';
+  end if;
+  select x."status" into v_status
+  from "better_supabase"."approval_requests" x where x."id" = v_claim."approval_id";
+  if v_status is null or v_status not in ('pending', 'approved') then
+    v_payload := jsonb_build_object('claimId', v_claim."id", 'number', v_claim."number", 'funderId', v_claim."funder_id",
+      'periodStart', v_claim."period_start", 'periodEnd', v_claim."period_end", 'total', v_claim."total"::text, 'currency', v_claim."currency");
+    v_approval := "better_supabase"."open_approval"(
+      v_claim."tenant_id", 'funding_claim', v_claim."id"::text, 'send',
+      coalesce("better_supabase"."approval_effective_policy"(v_claim."tenant_id", 'funding_claim', 'send', v_payload), '{"steps":[{"approvers":{"permission":"funding.approve"},"required":1}],"selfApproval":false,"expiresIn":null,"run":null}'::jsonb),
+      null, v_payload
+    );
+    update "better_supabase"."funding_claims" x set "approval_id" = (v_approval ->> 'id')::uuid, "updated_at" = now()
+    where x."id" = v_claim."id"
+    returning x.* into v_claim;
+  end if;
+  return jsonb_build_object('id', v_claim."id", 'organizationId', v_claim."tenant_id", 'funderId', v_claim."funder_id", 'number', v_claim."number", 'periodStart', v_claim."period_start", 'periodEnd', v_claim."period_end", 'format', v_claim."format", 'status', v_claim."status", 'externalRef', v_claim."external_ref", 'sentAt', v_claim."sent_at", 'payloadSha256', v_claim."payload_sha256", 'response', v_claim."response", 'total', v_claim."total"::text, 'currency', v_claim."currency", 'invoiceId', v_claim."invoice_id", 'approvalId', v_claim."approval_id", 'archivedAt', v_claim."archived_at", 'createdBy', v_claim."created_by", 'createdAt', v_claim."created_at", 'updatedAt', v_claim."updated_at");
+end;
+$$;
+revoke execute on function "better_supabase"."request_funding_claim_approval"(uuid) from public, anon;
+grant execute on function "better_supabase"."request_funding_claim_approval"(uuid) to authenticated, service_role;
 -- Marks a draft claim sent, with the channel's reference and the SHA-256 of
--- the file that was sent.
+-- the file that was sent. The claim must have an approved approval.
 create or replace function "better_supabase"."mark_funding_claim_sent"(claim_id uuid, external_ref text default null, payload_sha256 text default null)
 returns jsonb
 language plpgsql
@@ -1173,6 +1226,7 @@ declare
   v_claim "better_supabase"."funding_claims"%rowtype;
   v_ref text := nullif(trim(mark_funding_claim_sent.external_ref), '');
   v_sha text := lower(nullif(trim(mark_funding_claim_sent.payload_sha256), ''));
+  v_approval text;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -1189,6 +1243,11 @@ begin
   end if;
   if v_claim."status" <> 'draft' then
     raise exception 'the funding claim was sent already' using errcode = '22023', hint = 'FUNDING_CLAIM_STATUS_INVALID';
+  end if;
+  select x."status" into v_approval
+  from "better_supabase"."approval_requests" x where x."id" = v_claim."approval_id";
+  if v_approval is distinct from 'approved' then
+    raise exception 'the funding claim needs an approved approval before it is sent; request one first' using errcode = '55000', hint = 'FUNDING_CLAIM_APPROVAL_REQUIRED';
   end if;
   if v_ref is not null and length(v_ref) > 200 then
     raise exception 'external_ref is at most 200 characters' using errcode = '22023', hint = 'FUNDING_INVALID';
@@ -1209,7 +1268,7 @@ begin
     tenant => (v_claim."tenant_id")::uuid,
     metadata => jsonb_build_object('organizationId', v_claim."tenant_id", 'fundingClaimId', v_claim."id", 'funderId', v_claim."funder_id", 'number', v_claim."number", 'status', v_claim."status", 'periodStart', v_claim."period_start", 'periodEnd', v_claim."period_end", 'total', v_claim."total"::text, 'currency', v_claim."currency", 'externalRef', v_claim."external_ref")
   );
-  return jsonb_build_object('id', v_claim."id", 'organizationId', v_claim."tenant_id", 'funderId', v_claim."funder_id", 'number', v_claim."number", 'periodStart', v_claim."period_start", 'periodEnd', v_claim."period_end", 'format', v_claim."format", 'status', v_claim."status", 'externalRef', v_claim."external_ref", 'sentAt', v_claim."sent_at", 'payloadSha256', v_claim."payload_sha256", 'response', v_claim."response", 'total', v_claim."total"::text, 'currency', v_claim."currency", 'invoiceId', v_claim."invoice_id", 'archivedAt', v_claim."archived_at", 'createdBy', v_claim."created_by", 'createdAt', v_claim."created_at", 'updatedAt', v_claim."updated_at");
+  return jsonb_build_object('id', v_claim."id", 'organizationId', v_claim."tenant_id", 'funderId', v_claim."funder_id", 'number', v_claim."number", 'periodStart', v_claim."period_start", 'periodEnd', v_claim."period_end", 'format', v_claim."format", 'status', v_claim."status", 'externalRef', v_claim."external_ref", 'sentAt', v_claim."sent_at", 'payloadSha256', v_claim."payload_sha256", 'response', v_claim."response", 'total', v_claim."total"::text, 'currency', v_claim."currency", 'invoiceId', v_claim."invoice_id", 'approvalId', v_claim."approval_id", 'archivedAt', v_claim."archived_at", 'createdBy', v_claim."created_by", 'createdAt', v_claim."created_at", 'updatedAt', v_claim."updated_at");
 end;
 $$;
 revoke execute on function "better_supabase"."mark_funding_claim_sent"(uuid, text, text) from public, anon;
@@ -1233,6 +1292,9 @@ declare
   v_code text;
   v_accepted integer;
   v_rejected integer;
+  v_total bigint;
+  v_billed uuid;
+  v_post jsonb;
 begin
   if not (better_supabase.actor_may_write()) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -1281,6 +1343,24 @@ begin
     "response" = record_funding_claim_response.response, "updated_at" = now()
   where x."id" = v_claim."id"
   returning x.* into v_claim;
+  select coalesce(sum(z."amount"), 0) into v_total from "better_supabase"."funding_claim_lines" z
+  where z."tenant_id" = v_claim."tenant_id" and z."claim_id" = v_claim."id" and z."status" = 'accepted';
+  if v_total > 0 then
+    v_billed := "better_supabase"."ledger_account_for"(v_claim."tenant_id", 'funding', 'funding:billed:' || v_claim."currency", 'Funding billed', v_claim."currency", 2::smallint,
+      null, null, null, true, 'funding.read', 'funding', null);
+    select jsonb_agg(jsonb_build_object('account', "better_supabase"."ledger_account_for"(v_claim."tenant_id", 'funding', 'funding:award:' || q.award::text, 'Funding award', v_claim."currency", 2::smallint,
+        'funding-awards', q.award::text, null, true, 'funding.read', 'funding', jsonb_build_object('awardId', q.award)), 'amount', q.amount) order by q.award)
+    into v_post
+    from (
+      select z."award_id" as award, sum(z."amount") as amount from "better_supabase"."funding_claim_lines" z
+      where z."tenant_id" = v_claim."tenant_id" and z."claim_id" = v_claim."id" and z."status" = 'accepted'
+      group by z."award_id" having sum(z."amount") <> 0
+    ) q;
+    perform "better_supabase"."ledger_post"(v_claim."tenant_id", 'funding.claim_accepted',
+      v_post || jsonb_build_array(jsonb_build_object('account', v_billed, 'amount', -v_total)),
+      'funding-claims', v_claim."id"::text, 'Funding claim ' || v_claim."number" || ' accepted',
+      'funding_claim:' || v_claim."id"::text || ':accepted', null, null, null, null, null);
+  end if;
   perform "better_supabase".emit_event('funding_claim.responded', jsonb_build_object('organizationId', v_claim."tenant_id", 'fundingClaimId', v_claim."id", 'funderId', v_claim."funder_id", 'number', v_claim."number", 'status', v_claim."status", 'periodStart', v_claim."period_start", 'periodEnd', v_claim."period_end", 'total', v_claim."total"::text, 'currency', v_claim."currency"), 'funding-claims/' || v_claim."id"::text, (v_claim."tenant_id")::text, null, 'better-supabase/funding');
   perform better_supabase.audit_event(
     event_type => 'funding_claim.responded',
@@ -1291,7 +1371,7 @@ begin
     tenant => (v_claim."tenant_id")::uuid,
     metadata => jsonb_build_object('organizationId', v_claim."tenant_id", 'fundingClaimId', v_claim."id", 'funderId', v_claim."funder_id", 'number', v_claim."number", 'status', v_claim."status", 'periodStart', v_claim."period_start", 'periodEnd', v_claim."period_end", 'total', v_claim."total"::text, 'currency', v_claim."currency")
   );
-  return jsonb_build_object('id', v_claim."id", 'organizationId', v_claim."tenant_id", 'funderId', v_claim."funder_id", 'number', v_claim."number", 'periodStart', v_claim."period_start", 'periodEnd', v_claim."period_end", 'format', v_claim."format", 'status', v_claim."status", 'externalRef', v_claim."external_ref", 'sentAt', v_claim."sent_at", 'payloadSha256', v_claim."payload_sha256", 'response', v_claim."response", 'total', v_claim."total"::text, 'currency', v_claim."currency", 'invoiceId', v_claim."invoice_id", 'archivedAt', v_claim."archived_at", 'createdBy', v_claim."created_by", 'createdAt', v_claim."created_at", 'updatedAt', v_claim."updated_at") || jsonb_build_object('lines', coalesce((
+  return jsonb_build_object('id', v_claim."id", 'organizationId', v_claim."tenant_id", 'funderId', v_claim."funder_id", 'number', v_claim."number", 'periodStart', v_claim."period_start", 'periodEnd', v_claim."period_end", 'format', v_claim."format", 'status', v_claim."status", 'externalRef', v_claim."external_ref", 'sentAt', v_claim."sent_at", 'payloadSha256', v_claim."payload_sha256", 'response', v_claim."response", 'total', v_claim."total"::text, 'currency', v_claim."currency", 'invoiceId', v_claim."invoice_id", 'approvalId', v_claim."approval_id", 'archivedAt', v_claim."archived_at", 'createdBy', v_claim."created_by", 'createdAt', v_claim."created_at", 'updatedAt', v_claim."updated_at") || jsonb_build_object('approvalRequired', true, 'approvalStatus', (select x."status" from "better_supabase"."approval_requests" x where x."id" = v_claim."approval_id")) || jsonb_build_object('lines', coalesce((
     select jsonb_agg(jsonb_build_object('id', z."id", 'claimId', z."claim_id", 'awardId', z."award_id", 'productId', z."product_id", 'units', z."units", 'amount', z."amount"::text, 'status', z."status", 'rejectionCode', z."rejection_code") || jsonb_build_object(
       'award', jsonb_build_object('subjectType', a."subject_type", 'subjectId', a."subject_id", 'reference', a."reference", 'period', a."period"),
       'product', jsonb_build_object('code', y."code", 'title', y."title", 'unit', y."unit", 'rate', y."rate"::text),
@@ -1336,7 +1416,7 @@ begin
     raise exception 'not allowed to claim funding' using errcode = '42501', hint = 'FUNDING_FORBIDDEN';
   end if;
   if v_row."archived_at" is not null then
-    return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'funderId', v_row."funder_id", 'number', v_row."number", 'periodStart', v_row."period_start", 'periodEnd', v_row."period_end", 'format', v_row."format", 'status', v_row."status", 'externalRef', v_row."external_ref", 'sentAt', v_row."sent_at", 'payloadSha256', v_row."payload_sha256", 'response', v_row."response", 'total', v_row."total"::text, 'currency', v_row."currency", 'invoiceId', v_row."invoice_id", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('lines', coalesce((
+    return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'funderId', v_row."funder_id", 'number', v_row."number", 'periodStart', v_row."period_start", 'periodEnd', v_row."period_end", 'format', v_row."format", 'status', v_row."status", 'externalRef', v_row."external_ref", 'sentAt', v_row."sent_at", 'payloadSha256', v_row."payload_sha256", 'response', v_row."response", 'total', v_row."total"::text, 'currency', v_row."currency", 'invoiceId', v_row."invoice_id", 'approvalId', v_row."approval_id", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('approvalRequired', true, 'approvalStatus', (select x."status" from "better_supabase"."approval_requests" x where x."id" = v_row."approval_id")) || jsonb_build_object('lines', coalesce((
     select jsonb_agg(jsonb_build_object('id', z."id", 'claimId', z."claim_id", 'awardId', z."award_id", 'productId', z."product_id", 'units', z."units", 'amount', z."amount"::text, 'status', z."status", 'rejectionCode', z."rejection_code") || jsonb_build_object(
       'award', jsonb_build_object('subjectType', a."subject_type", 'subjectId', a."subject_id", 'reference', a."reference", 'period', a."period"),
       'product', jsonb_build_object('code', y."code", 'title', y."title", 'unit', y."unit", 'rate', y."rate"::text),
@@ -1369,7 +1449,7 @@ begin
     tenant => (v_row."tenant_id")::uuid,
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'fundingClaimId', v_row."id", 'funderId', v_row."funder_id", 'number', v_row."number", 'status', v_row."status", 'periodStart', v_row."period_start", 'periodEnd', v_row."period_end", 'total', v_row."total"::text, 'currency', v_row."currency")
   );
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'funderId', v_row."funder_id", 'number', v_row."number", 'periodStart', v_row."period_start", 'periodEnd', v_row."period_end", 'format', v_row."format", 'status', v_row."status", 'externalRef', v_row."external_ref", 'sentAt', v_row."sent_at", 'payloadSha256', v_row."payload_sha256", 'response', v_row."response", 'total', v_row."total"::text, 'currency', v_row."currency", 'invoiceId', v_row."invoice_id", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('lines', coalesce((
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'funderId', v_row."funder_id", 'number', v_row."number", 'periodStart', v_row."period_start", 'periodEnd', v_row."period_end", 'format', v_row."format", 'status', v_row."status", 'externalRef', v_row."external_ref", 'sentAt', v_row."sent_at", 'payloadSha256', v_row."payload_sha256", 'response', v_row."response", 'total', v_row."total"::text, 'currency', v_row."currency", 'invoiceId', v_row."invoice_id", 'approvalId', v_row."approval_id", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('approvalRequired', true, 'approvalStatus', (select x."status" from "better_supabase"."approval_requests" x where x."id" = v_row."approval_id")) || jsonb_build_object('lines', coalesce((
     select jsonb_agg(jsonb_build_object('id', z."id", 'claimId', z."claim_id", 'awardId', z."award_id", 'productId', z."product_id", 'units', z."units", 'amount', z."amount"::text, 'status', z."status", 'rejectionCode', z."rejection_code") || jsonb_build_object(
       'award', jsonb_build_object('subjectType', a."subject_type", 'subjectId', a."subject_id", 'reference', a."reference", 'period', a."period"),
       'product', jsonb_build_object('code', y."code", 'title', y."title", 'unit', y."unit", 'rate', y."rate"::text),
@@ -1413,7 +1493,7 @@ begin
     raise exception 'not allowed to claim funding' using errcode = '42501', hint = 'FUNDING_FORBIDDEN';
   end if;
   if v_row."archived_at" is null then
-    return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'funderId', v_row."funder_id", 'number', v_row."number", 'periodStart', v_row."period_start", 'periodEnd', v_row."period_end", 'format', v_row."format", 'status', v_row."status", 'externalRef', v_row."external_ref", 'sentAt', v_row."sent_at", 'payloadSha256', v_row."payload_sha256", 'response', v_row."response", 'total', v_row."total"::text, 'currency', v_row."currency", 'invoiceId', v_row."invoice_id", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('lines', coalesce((
+    return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'funderId', v_row."funder_id", 'number', v_row."number", 'periodStart', v_row."period_start", 'periodEnd', v_row."period_end", 'format', v_row."format", 'status', v_row."status", 'externalRef', v_row."external_ref", 'sentAt', v_row."sent_at", 'payloadSha256', v_row."payload_sha256", 'response', v_row."response", 'total', v_row."total"::text, 'currency', v_row."currency", 'invoiceId', v_row."invoice_id", 'approvalId', v_row."approval_id", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('approvalRequired', true, 'approvalStatus', (select x."status" from "better_supabase"."approval_requests" x where x."id" = v_row."approval_id")) || jsonb_build_object('lines', coalesce((
     select jsonb_agg(jsonb_build_object('id', z."id", 'claimId', z."claim_id", 'awardId', z."award_id", 'productId', z."product_id", 'units', z."units", 'amount', z."amount"::text, 'status', z."status", 'rejectionCode', z."rejection_code") || jsonb_build_object(
       'award', jsonb_build_object('subjectType', a."subject_type", 'subjectId', a."subject_id", 'reference', a."reference", 'period', a."period"),
       'product', jsonb_build_object('code', y."code", 'title', y."title", 'unit', y."unit", 'rate', y."rate"::text),
@@ -1443,7 +1523,7 @@ begin
     tenant => (v_row."tenant_id")::uuid,
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'fundingClaimId', v_row."id", 'funderId', v_row."funder_id", 'number', v_row."number", 'status', v_row."status", 'periodStart', v_row."period_start", 'periodEnd', v_row."period_end", 'total', v_row."total"::text, 'currency', v_row."currency")
   );
-  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'funderId', v_row."funder_id", 'number', v_row."number", 'periodStart', v_row."period_start", 'periodEnd', v_row."period_end", 'format', v_row."format", 'status', v_row."status", 'externalRef', v_row."external_ref", 'sentAt', v_row."sent_at", 'payloadSha256', v_row."payload_sha256", 'response', v_row."response", 'total', v_row."total"::text, 'currency', v_row."currency", 'invoiceId', v_row."invoice_id", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('lines', coalesce((
+  return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'funderId', v_row."funder_id", 'number', v_row."number", 'periodStart', v_row."period_start", 'periodEnd', v_row."period_end", 'format', v_row."format", 'status', v_row."status", 'externalRef', v_row."external_ref", 'sentAt', v_row."sent_at", 'payloadSha256', v_row."payload_sha256", 'response', v_row."response", 'total', v_row."total"::text, 'currency', v_row."currency", 'invoiceId', v_row."invoice_id", 'approvalId', v_row."approval_id", 'archivedAt', v_row."archived_at", 'createdBy', v_row."created_by", 'createdAt', v_row."created_at", 'updatedAt', v_row."updated_at") || jsonb_build_object('approvalRequired', true, 'approvalStatus', (select x."status" from "better_supabase"."approval_requests" x where x."id" = v_row."approval_id")) || jsonb_build_object('lines', coalesce((
     select jsonb_agg(jsonb_build_object('id', z."id", 'claimId', z."claim_id", 'awardId', z."award_id", 'productId', z."product_id", 'units', z."units", 'amount', z."amount"::text, 'status', z."status", 'rejectionCode', z."rejection_code") || jsonb_build_object(
       'award', jsonb_build_object('subjectType', a."subject_type", 'subjectId', a."subject_id", 'reference', a."reference", 'period', a."period"),
       'product', jsonb_build_object('code', y."code", 'title', y."title", 'unit', y."unit", 'rate', y."rate"::text),
@@ -1570,7 +1650,7 @@ begin
   update "better_supabase"."funding_claims" x set "invoice_id" = (v_invoice ->> 'id')::uuid, "updated_at" = now()
   where x."id" = v_claim."id"
   returning x.* into v_claim;
-  return jsonb_build_object('claim', jsonb_build_object('id', v_claim."id", 'organizationId', v_claim."tenant_id", 'funderId', v_claim."funder_id", 'number', v_claim."number", 'periodStart', v_claim."period_start", 'periodEnd', v_claim."period_end", 'format', v_claim."format", 'status', v_claim."status", 'externalRef', v_claim."external_ref", 'sentAt', v_claim."sent_at", 'payloadSha256', v_claim."payload_sha256", 'response', v_claim."response", 'total', v_claim."total"::text, 'currency', v_claim."currency", 'invoiceId', v_claim."invoice_id", 'archivedAt', v_claim."archived_at", 'createdBy', v_claim."created_by", 'createdAt', v_claim."created_at", 'updatedAt', v_claim."updated_at"), 'invoice', v_invoice);
+  return jsonb_build_object('claim', jsonb_build_object('id', v_claim."id", 'organizationId', v_claim."tenant_id", 'funderId', v_claim."funder_id", 'number', v_claim."number", 'periodStart', v_claim."period_start", 'periodEnd', v_claim."period_end", 'format', v_claim."format", 'status', v_claim."status", 'externalRef', v_claim."external_ref", 'sentAt', v_claim."sent_at", 'payloadSha256', v_claim."payload_sha256", 'response', v_claim."response", 'total', v_claim."total"::text, 'currency', v_claim."currency", 'invoiceId', v_claim."invoice_id", 'approvalId', v_claim."approval_id", 'archivedAt', v_claim."archived_at", 'createdBy', v_claim."created_by", 'createdAt', v_claim."created_at", 'updatedAt', v_claim."updated_at"), 'invoice', v_invoice);
 end;
 $$;
 revoke execute on function "better_supabase"."invoice_funding_claim"(uuid, jsonb) from public, anon;
@@ -1583,7 +1663,7 @@ stable
 security invoker
 set search_path = ''
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'funderId', x."funder_id", 'number', x."number", 'periodStart', x."period_start", 'periodEnd', x."period_end", 'format', x."format", 'status', x."status", 'externalRef', x."external_ref", 'sentAt', x."sent_at", 'payloadSha256', x."payload_sha256", 'response', x."response", 'total', x."total"::text, 'currency', x."currency", 'invoiceId', x."invoice_id", 'archivedAt', x."archived_at", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."period_start" desc, x."number" desc), '[]'::jsonb)
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'funderId', x."funder_id", 'number', x."number", 'periodStart', x."period_start", 'periodEnd', x."period_end", 'format', x."format", 'status', x."status", 'externalRef', x."external_ref", 'sentAt', x."sent_at", 'payloadSha256', x."payload_sha256", 'response', x."response", 'total', x."total"::text, 'currency', x."currency", 'invoiceId', x."invoice_id", 'approvalId', x."approval_id", 'archivedAt', x."archived_at", 'createdBy', x."created_by", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."period_start" desc, x."number" desc), '[]'::jsonb)
   from "better_supabase"."funding_claims" x
   where x."tenant_id" = list_funding_claims.tenant
     and (list_funding_claims.status is null or x."status" = list_funding_claims.status)
@@ -1832,6 +1912,15 @@ set search_path = ''
 as $$ select "better_supabase"."get_funding_claim"($1) $$;
 revoke execute on function "api"."get_funding_claim"(uuid) from public, anon;
 grant execute on function "api"."get_funding_claim"(uuid) to authenticated, service_role;
+
+create or replace function "api"."request_funding_claim_approval"(claim_id uuid)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."request_funding_claim_approval"($1) $$;
+revoke execute on function "api"."request_funding_claim_approval"(uuid) from public, anon;
+grant execute on function "api"."request_funding_claim_approval"(uuid) to authenticated, service_role;
 
 create or replace function "api"."mark_funding_claim_sent"(claim_id uuid, external_ref text default null, payload_sha256 text default null)
 returns jsonb

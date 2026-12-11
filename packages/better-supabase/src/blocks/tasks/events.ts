@@ -42,6 +42,8 @@ export type TasksEvents = {
   readonly "task.reopened": TaskEventData;
   readonly "task.archived": TaskEventData;
   readonly "task.restored": TaskEventData;
+  readonly "task.purged": TaskEventData;
+  /** @deprecated Listen for `task.purged`; the alias records both. */
   readonly "task.deleted": TaskEventData;
   readonly "task.unblocked": TaskEventData;
   readonly "task.claimed": TaskEventData;
@@ -75,6 +77,7 @@ export const tasksEvents: Events<TasksEvents> = defineEvents({
   "task.reopened": event<TaskEventData>(),
   "task.archived": event<TaskEventData>(),
   "task.restored": event<TaskEventData>(),
+  "task.purged": event<TaskEventData>(),
   "task.deleted": event<TaskEventData>(),
   "task.unblocked": event<TaskEventData>(),
   "task.claimed": event<TaskEventData>(),

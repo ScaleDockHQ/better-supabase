@@ -179,6 +179,8 @@ export type BlockEvents = AccountingEvents & ApiKeysEvents & ApprovalsEvents & A
  */
 export const blockEvents: Events<BlockEvents> = {
   types: [
+    "accounting_account.archived",
+    "accounting_account.restored",
     "accounting_budget.created",
     "accounting_budget.updated",
     "accounting_entry.posted",
@@ -438,6 +440,7 @@ export const blockEvents: Events<BlockEvents> = {
     "payment_batch.posted",
     "payroll_run.created",
     "payroll_run.exported",
+    "period.close_started",
     "period.closed",
     "period.created",
     "period.locked",
@@ -513,6 +516,9 @@ export const blockEvents: Events<BlockEvents> = {
     "rfq_quote.withdrawn",
     "saved_view.created",
     "saved_view.deleted",
+    "saved_view.published",
+    "saved_view.queried",
+    "saved_view.unpublished",
     "saved_view.updated",
     "stock.adjusted",
     "stock.reorder_point_reached",
@@ -555,6 +561,8 @@ export const blockEvents: Events<BlockEvents> = {
  * @public
  */
 export const blockEventSchemas = {
+  "accounting_account.archived": true,
+  "accounting_account.restored": true,
   "accounting_budget.created": true,
   "accounting_budget.updated": true,
   "accounting_entry.posted": true,
@@ -814,6 +822,7 @@ export const blockEventSchemas = {
   "payment_batch.posted": true,
   "payroll_run.created": true,
   "payroll_run.exported": true,
+  "period.close_started": true,
   "period.closed": true,
   "period.created": true,
   "period.locked": true,
@@ -889,6 +898,9 @@ export const blockEventSchemas = {
   "rfq_quote.withdrawn": true,
   "saved_view.created": true,
   "saved_view.deleted": true,
+  "saved_view.published": true,
+  "saved_view.queried": true,
+  "saved_view.unpublished": true,
   "saved_view.updated": true,
   "stock.adjusted": true,
   "stock.reorder_point_reached": true,

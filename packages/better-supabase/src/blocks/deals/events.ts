@@ -11,6 +11,8 @@ export type DealsEvents = {
   readonly "deal.reopened": DealEventData;
   readonly "deal.archived": DealEventData;
   readonly "deal.restored": DealEventData;
+  readonly "deal.purged": DealEventData;
+  /** @deprecated Listen for `deal.purged`; the alias records both. */
   readonly "deal.deleted": DealEventData;
 };
 
@@ -22,5 +24,6 @@ export const dealsEvents: Events<DealsEvents> = defineEvents({
   "deal.reopened": event<DealEventData>(),
   "deal.archived": event<DealEventData>(),
   "deal.restored": event<DealEventData>(),
+  "deal.purged": event<DealEventData>(),
   "deal.deleted": event<DealEventData>(),
 });

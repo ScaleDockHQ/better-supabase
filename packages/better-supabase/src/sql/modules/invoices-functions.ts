@@ -2,6 +2,7 @@
 import type { BlockSqlContext, ExtraColumn } from "../context.ts";
 import type { InvoiceNames } from "./invoices-names.ts";
 
+import { STALE_WRITE, STALE_WRITE_SQLSTATE } from "../../core/stale-write.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import {
   bookReversal,
@@ -552,6 +553,10 @@ begin
   if jsonb_typeof(update_invoice.attrs) is distinct from 'object'
     or (update_invoice.attrs ? 'title' and nullif(trim(update_invoice.attrs ->> 'title'), '') is null) then
     ${fail("INVOICE_ATTRS_INVALID", "attrs is an object, and a title isn't empty", "22023")}
+  end if;
+  -- expectedVersion is the updatedAt the caller read, compared on the locked row (ADR 0809).
+  if update_invoice.attrs ? 'expectedVersion' and v_row.${i("updatedAt")} is distinct from (update_invoice.attrs ->> 'expectedVersion')::timestamptz then
+    ${fail(STALE_WRITE, "the invoice changed since it was read", STALE_WRITE_SQLSTATE)}
   end if;${p.check("update_invoice.attrs", `v_row.${i("tenant")}`, has("direction") ? `v_row.${i("direction")}` : "'sales'")}${checkParty("COMPANY", "v_company_type", "v_company_id", `v_row.${i("tenant")}`)}${checkParty("CONTACT", "v_contact_type", "v_contact_id", `v_row.${i("tenant")}`)}${refuse(has("note"), "update_invoice.attrs ->> 'note'", "NOTE", "note column")}${refuse(has("depositBps"), "update_invoice.attrs ->> 'depositBps'", "DEPOSIT", "deposit column")}${refuse(has("pricesIncludeTax"), "nullif(update_invoice.attrs ->> 'pricesIncludeTax', 'false')", "PRICING", "prices_include_tax column")}${headerRefusals("update_invoice.attrs")}
   begin
     update ${t("invoices")} x set

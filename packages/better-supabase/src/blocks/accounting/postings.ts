@@ -5,6 +5,7 @@ import type {
   AccountType,
   TaxCodeKind,
 } from "./accounting.ts";
+import type { DimensionFilter } from "./dimensions.ts";
 
 import { bigintOf, portOf } from "../../core/block-helpers.ts";
 import {
@@ -24,8 +25,8 @@ import {
   numberOf,
   optional,
   TAX_KINDS,
-  textRecord,
 } from "./decode.ts";
+import { dimensionFilterOf } from "./dimensions.ts";
 
 /** One tax code's base and tax over a report's dates. */
 export interface TaxReportCode {
@@ -101,7 +102,7 @@ export interface AccountingBudgetLine {
   readonly accountCode: string;
   /** The fiscal period, 1 to 12. */
   readonly periodNumber: number;
-  readonly dimensions: Readonly<Record<string, string>>;
+  readonly dimensions: DimensionFilter;
   /** Minor units of the functional currency, on the account's natural side. */
   readonly amount: bigint;
 }
@@ -127,7 +128,11 @@ export interface AccountingBudgetLineInput {
   readonly accountCode?: string;
   readonly periodNumber: number;
   readonly amount: bigint;
-  readonly dimensions?: Readonly<Record<string, string>>;
+  /**
+   * The dimension values the amount is for. `{ rollup: code }` also counts the
+   * values below `code` in `budgetVsActual`.
+   */
+  readonly dimensions?: DimensionFilter;
 }
 
 export interface AccountingBudgetInput {
@@ -145,7 +150,7 @@ export interface BudgetVsActualLine {
   readonly code: string;
   readonly name: string;
   readonly type: AccountType;
-  readonly dimensions: Readonly<Record<string, string>>;
+  readonly dimensions: DimensionFilter;
   readonly budget: bigint;
   readonly actual: bigint;
   /** Actual less budget. */
@@ -251,7 +256,7 @@ function budgetOf(value: unknown, fn: string): AccountingBudget {
             accountId: textOf(item["accountId"]),
             accountCode: textOf(item["accountCode"]),
             periodNumber: numberOf(item["periodNumber"]),
-            dimensions: textRecord(item["dimensions"]),
+            dimensions: dimensionFilterOf(item["dimensions"]),
             amount: amount(item, "amount"),
           }))
         : undefined,
@@ -273,7 +278,7 @@ function budgetVsActualOf(value: unknown, fn: string): BudgetVsActual {
       code: textOf(item["code"]),
       name: textOf(item["name"]),
       type: enumOrThrow(item["type"], ACCOUNT_TYPES, "account type"),
-      dimensions: textRecord(item["dimensions"]),
+      dimensions: dimensionFilterOf(item["dimensions"]),
       budget: amount(item, "budget"),
       actual: amount(item, "actual"),
       variance: amount(item, "variance"),

@@ -23,7 +23,7 @@
     "900_better_supabase_042_workflows.sql": 5,
     "900_better_supabase_044_workflow_editor.sql": 2,
     "900_better_supabase_060_state_machine.sql": 1,
-    "900_better_supabase_077_approvals.sql": 18,
+    "900_better_supabase_077_approvals.sql": 14,
     "900_better_supabase_078_access_requests.sql": 8,
     "900_better_supabase_083_drive_files.sql": 1,
     "900_better_supabase_084_orders.sql": 1,

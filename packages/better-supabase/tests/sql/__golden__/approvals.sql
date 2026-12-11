@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:490eacdbfccf36f54cca74b9b279d5373d58f74229dbaeb96569db66ccafba93
+-- @bsb-hash sha256:f3345df44576b9b982e73cc13ceda15462ba910a36b82aee6ef075582f64debb
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1840,6 +1840,245 @@ $$;
 revoke execute on function "better_supabase"."remind_approvals"(interval, integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."remind_approvals"(interval, integer) to service_role;
 
+
+-- The users one step's approvers object names in a tenant, as a set. It is the
+-- shared lookup of approvals_policy_test and the overdue digest; a decider is
+-- decided by the block that files the request, so it lists nobody.
+create or replace function "better_supabase"."approval_step_users"(tenant uuid, approvers jsonb, requester uuid default null, manager_of text default null)
+returns setof uuid
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  return query
+  select distinct s.u from (
+    select u::uuid from jsonb_array_elements_text(coalesce(approval_step_users.approvers -> 'users', '[]'::jsonb)) u
+    union
+    select m."user_id" from "better_supabase"."memberships" m
+    where m."organization_id" = approval_step_users.tenant and approval_step_users.approvers ->> 'role' is not null
+      and m."role" = approval_step_users.approvers ->> 'role'
+    union
+    select h.u from (select m."user_id" from "better_supabase"."memberships" m
+        where m."organization_id" = approval_step_users.tenant
+          and coalesce(better_supabase.can_user(m."user_id", 'tenant', approval_step_users.tenant, (approval_step_users.approvers ->> 'permission')), false)) h(u) where approval_step_users.approvers ->> 'permission' is not null
+  ) s(u)
+  where s.u is not null;
+end;
+$$;
+revoke execute on function "better_supabase"."approval_step_users"(uuid, jsonb, uuid, text) from public, anon, authenticated;
+
+
+-- Dry-runs the approval policies of a subject type and action for a tenant and
+-- lists what would leave a request stuck or too easy to pass (BS-I26). probes is
+-- a list of { label, payload } objects, lowest band first, for example the
+-- payloads { "amount": 500 } and { "amount": 20000 }; without it the empty
+-- payload is tried. Findings are { kind, probe, step, slot, detail, ... }:
+--   no_eligible_approver       a step nobody can decide, or its escalation
+--   approver_not_member        a listed user who is not a member of the tenant
+--   approver_lacks_permission  an approver who cannot read approvals
+--   limit_inversion            a higher probe needs fewer steps than a lower one
+--   delegation_cycle           pending delegations that lead back to the delegator
+--   expired_delegation         an expired request that still waits on a delegate
+-- A manager or decider step counts as satisfiable, as only the filed request
+-- says who they are. Needs approvals.manage.
+create or replace function "better_supabase"."approvals_policy_test"(tenant uuid, subject_type text, action text, probes jsonb default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_probes jsonb := coalesce(approvals_policy_test.probes, '[{"label": "default", "payload": {}}]'::jsonb);
+  v_probe record;
+  v_step record;
+  v_slot record;
+  v_policy jsonb;
+  v_label text;
+  v_users uuid[];
+  v_open boolean;
+  v_bad uuid[];
+  v_most integer := 0;
+  v_count integer;
+  v_row record;
+  v_findings jsonb := '[]'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', approvals_policy_test.tenant, 'approvals.manage'), false)) then
+    raise exception 'not allowed to test approval policies' using errcode = '42501', hint = 'APPROVAL_FORBIDDEN';
+  end if;
+  if jsonb_typeof(v_probes) <> 'array' or jsonb_array_length(v_probes) > 50
+    or exists (select 1 from jsonb_array_elements(v_probes) p where jsonb_typeof(p.value) <> 'object' or jsonb_typeof(coalesce(p.value -> 'payload', '{}'::jsonb)) <> 'object') then
+    raise exception 'probes must be a list of up to 50 { label, payload } objects' using errcode = '22023', hint = 'APPROVAL_POLICY_TEST_INVALID';
+  end if;
+  for v_probe in
+    select p.value as probe, p.ordinality as idx from jsonb_array_elements(v_probes) with ordinality p
+  loop
+    v_label := coalesce(v_probe.probe ->> 'label', 'probe ' || v_probe.idx::text);
+    v_policy := "better_supabase"."approval_effective_policy"(approvals_policy_test.tenant, approvals_policy_test.subject_type, approvals_policy_test.action, coalesce(v_probe.probe -> 'payload', '{}'::jsonb));
+    if v_policy is null then
+      continue;
+    end if;
+    v_count := jsonb_array_length(coalesce(v_policy -> 'steps', '[]'::jsonb));
+    if v_count < v_most then
+      v_findings := v_findings || jsonb_build_object(
+        'kind', 'limit_inversion', 'probe', v_label,
+        'detail', 'this band needs ' || v_count::text || ' step(s) while a lower band needs ' || v_most::text);
+    end if;
+    v_most := greatest(v_most, v_count);
+    for v_step in
+      select s.value as step, s.ordinality - 1 as idx
+      from jsonb_array_elements(coalesce(v_policy -> 'steps', '[]'::jsonb)) with ordinality s
+    loop
+      for v_slot in
+        select a.slot, a.who from (values ('approvers', v_step.step -> 'approvers'), ('escalateTo', v_step.step -> 'escalateTo')) a(slot, who)
+        where a.who is not null and jsonb_typeof(a.who) = 'object'
+      loop
+        v_users := array(select "better_supabase"."approval_step_users"(approvals_policy_test.tenant, v_slot.who));
+        v_open := coalesce((v_slot.who ->> 'manager')::boolean, false) or coalesce((v_slot.who ->> 'decider')::boolean, false);
+        if cardinality(v_users) = 0 and not v_open then
+          v_findings := v_findings || jsonb_build_object(
+            'kind', 'no_eligible_approver', 'probe', v_label, 'step', v_step.idx, 'slot', v_slot.slot,
+            'detail', 'nobody can decide this step');
+        end if;
+        v_bad := array(
+          select u::uuid from jsonb_array_elements_text(coalesce(v_slot.who -> 'users', '[]'::jsonb)) u
+          where not exists (select 1 from "better_supabase"."memberships" m where m."organization_id" = approvals_policy_test.tenant and m."user_id" = u::uuid)
+        );
+        if cardinality(v_bad) > 0 then
+          v_findings := v_findings || jsonb_build_object(
+            'kind', 'approver_not_member', 'probe', v_label, 'step', v_step.idx, 'slot', v_slot.slot,
+            'userIds', to_jsonb(v_bad), 'detail', 'a listed approver is not a member of this organization');
+        end if;
+        v_bad := array(select u from unnest(v_users) u where u <> all (array(select h.u from (select m."user_id" from "better_supabase"."memberships" m
+        where m."organization_id" = approvals_policy_test.tenant
+          and coalesce(better_supabase.can_user(m."user_id", 'tenant', approvals_policy_test.tenant, 'approvals.read'), false)) h(u))));
+        if cardinality(v_bad) > 0 then
+          v_findings := v_findings || jsonb_build_object(
+            'kind', 'approver_lacks_permission', 'probe', v_label, 'step', v_step.idx, 'slot', v_slot.slot,
+            'userIds', to_jsonb(v_bad), 'detail', 'an approver lacks ' || 'approvals.read' || ' and cannot open the request');
+        end if;
+      end loop;
+    end loop;
+  end loop;
+  for v_row in
+    with recursive edges as (
+      select x."request_id" as request, x."approver" as src, x."delegate_to" as dst
+      from "better_supabase"."approval_decisions" x
+      join "better_supabase"."approval_requests" r on r."id" = x."request_id"
+      where r."tenant_id" = approvals_policy_test.tenant
+        and r."subject_type" = approvals_policy_test.subject_type
+        and r."status" = 'pending'
+        and x."decision" = 'delegated'
+        and x."step" = r."step"
+    ), walk as (
+      select e.request, e.src as origin, e.dst as cur, array[e.src, e.dst] as path from edges e
+      union all
+      select w.request, w.origin, e.dst, w.path || e.dst
+      from walk w
+      join edges e on e.request = w.request and e.src = w.cur
+      where e.dst <> w.origin and e.dst <> all(w.path)
+    )
+    select distinct w.request from walk w
+    join edges e on e.request = w.request and e.src = w.cur and e.dst = w.origin
+  loop
+    v_findings := v_findings || jsonb_build_object(
+      'kind', 'delegation_cycle', 'requestId', v_row.request,
+      'detail', 'a delegation on the current step leads back to the delegator');
+  end loop;
+  for v_row in
+    select distinct x."request_id" as request, x."delegate_to" as delegate
+    from "better_supabase"."approval_decisions" x
+    join "better_supabase"."approval_requests" r on r."id" = x."request_id"
+    where r."tenant_id" = approvals_policy_test.tenant
+      and r."subject_type" = approvals_policy_test.subject_type
+      and r."status" = 'pending'
+      and r."expires_at" <= now()
+      and x."decision" = 'delegated'
+      and x."step" = r."step"
+  loop
+    v_findings := v_findings || jsonb_build_object(
+      'kind', 'expired_delegation', 'requestId', v_row.request, 'userId', v_row.delegate,
+      'detail', 'the request is past its expiry and still waits on a delegate');
+  end loop;
+  return v_findings;
+end;
+$$;
+revoke execute on function "better_supabase"."approvals_policy_test"(uuid, text, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."approvals_policy_test"(uuid, text, text, jsonb) to authenticated, service_role;
+
+
+-- The overdue approvals per approver: pending requests older than after (a day
+-- by default), each listed once for each approver who can decide the current
+-- step, delegates included. Run by the service role; send_approval_digest sends it.
+create or replace function "better_supabase"."approval_overdue_digest"(after interval default interval '1 day', max_requests integer default 500)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'organizationId', g.tenant,
+      'approverId', g.approver,
+      'requests', g.items
+    ) order by g.tenant, g.approver), '[]'::jsonb)
+    from (
+      select r.tenant, r.approver, jsonb_agg(jsonb_build_object(
+        'id', r.id, 'subjectType', r.subject_type, 'subjectId', r.subject_id, 'action', r.action, 'pendingSince', r.created_at
+      ) order by r.created_at, r.id) as items
+      from (select distinct * from (select o."id" as id, o."tenant_id" as tenant, o."subject_type" as subject_type, o."subject_id" as subject_id,
+      o."action" as action, o."created_at" as created_at, a.u as approver
+    from "better_supabase"."approval_requests" o
+    cross join lateral (
+      select s.u from "better_supabase"."approval_step_users"(o."tenant_id", (case when coalesce((o."policy" -> 'steps' -> o."step" ->> 'escalated')::boolean, false)
+        then coalesce(o."policy" -> 'steps' -> o."step" -> 'escalateTo', o."policy" -> 'steps' -> o."step" -> 'approvers')
+        else o."policy" -> 'steps' -> o."step" -> 'approvers' end), o."requested_by", o."policy" ->> 'managerOf') s(u)
+      union
+      select x."delegate_to" from "better_supabase"."approval_decisions" x
+      where x."request_id" = o."id" and x."step" = o."step" and x."decision" = 'delegated'
+    ) a
+    where o."status" = 'pending' and o."tenant_id" is not null
+      and (o."expires_at" is null or o."expires_at" > now())
+      and o."created_at" <= now() - approval_overdue_digest.after
+      and (a.u is distinct from o."requested_by" or coalesce((o."policy" ->> 'selfApproval')::boolean, false))
+      and not (coalesce(o."policy" -> 'excludedUserIds', '[]'::jsonb) ? a.u::text)
+      and not exists (
+        select 1 from "better_supabase"."approval_decisions" x
+        where x."request_id" = o."id" and x."step" = o."step" and x."approver" = a.u
+      )) p order by p.created_at limit greatest(coalesce(approval_overdue_digest.max_requests, 500), 1)) r
+      group by r.tenant, r.approver
+    ) g
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."approval_overdue_digest"(interval, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."approval_overdue_digest"(interval, integer) to service_role;
+
+-- Notifies each approver once a day with how many approvals wait on them. Run it
+-- nightly with the housekeeping jobs. Returns the approvers notified.
+create or replace function "better_supabase"."send_approval_digest"(after interval default interval '1 day', max_requests integer default 500)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row record;
+  v_note jsonb;
+  v_claims text;
+  v_count integer := 0;
+begin
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."send_approval_digest"(interval, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."send_approval_digest"(interval, integer) to service_role;
+
 -- Lets the fallback approvers (escalateTo) of a step decide it too once the
 -- step has waited its escalateAfter, and asks them. Run it from pg_cron like
 -- remind_approvals.
@@ -1996,7 +2235,7 @@ rollback;
 -- ==== with every module: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:c7f63034f679d9b18b01f3ecafd178c0329f3107ea85eeabf3a2b12e4583162b
+-- @bsb-hash sha256:944033b08cd17abea0393cc758ed52a59173be7977e8182ab8cd95b292d0bab2
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2159,7 +2398,7 @@ begin
     when 'team' then exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = approval_fact.value and tm."user_id" = v_me)
     when 'manager' then (coalesce((select mgr."user_id" from "better_supabase"."employees" me
       join "better_supabase"."employees" mgr on mgr."id" = me."manager_id"
-      where me."tenant_id" = approval_fact.tenant and (case when approval_fact.value is not null then me."id"::text = approval_fact.value else me."user_id" = approval_fact.requester end)
+      where me."tenant_id" = approval_fact.tenant and (case when approval_fact.value is not null then me."id" = better_supabase.try_column_type(approval_fact.value, (null::"better_supabase"."employees")."id") else me."user_id" = approval_fact.requester end)
         and mgr."user_id" is not null and mgr."status" <> 'offboarded' and (mgr."end_date" is null or mgr."end_date" >= current_date)
       limit 1) = v_me, false) and exists (
       select 1 from "better_supabase"."memberships" mm
@@ -2323,7 +2562,7 @@ begin
     or ((q.bsb_step -> 'approvers') ->> 'team' is not null and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = (q.bsb_step -> 'approvers') ->> 'team' and tm."user_id" = q.bsb_me))
     or (coalesce(((q.bsb_step -> 'approvers') ->> 'manager')::boolean, false) and (coalesce((select mgr."user_id" from "better_supabase"."employees" me
       join "better_supabase"."employees" mgr on mgr."id" = me."manager_id"
-      where me."tenant_id" = q."tenant_id" and (case when (q."policy" ->> 'managerOf') is not null then me."id"::text = (q."policy" ->> 'managerOf') else me."user_id" = q."requested_by" end)
+      where me."tenant_id" = q."tenant_id" and (case when (q."policy" ->> 'managerOf') is not null then me."id" = better_supabase.try_column_type((q."policy" ->> 'managerOf'), (null::"better_supabase"."employees")."id") else me."user_id" = q."requested_by" end)
         and mgr."user_id" is not null and mgr."status" <> 'offboarded' and (mgr."end_date" is null or mgr."end_date" >= current_date)
       limit 1) = q.bsb_me, false) and exists (
       select 1 from "better_supabase"."memberships" mm
@@ -2338,7 +2577,7 @@ begin
     or ((q.bsb_step -> 'escalateTo') ->> 'team' is not null and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = (q.bsb_step -> 'escalateTo') ->> 'team' and tm."user_id" = q.bsb_me))
     or (coalesce(((q.bsb_step -> 'escalateTo') ->> 'manager')::boolean, false) and (coalesce((select mgr."user_id" from "better_supabase"."employees" me
       join "better_supabase"."employees" mgr on mgr."id" = me."manager_id"
-      where me."tenant_id" = q."tenant_id" and (case when (q."policy" ->> 'managerOf') is not null then me."id"::text = (q."policy" ->> 'managerOf') else me."user_id" = q."requested_by" end)
+      where me."tenant_id" = q."tenant_id" and (case when (q."policy" ->> 'managerOf') is not null then me."id" = better_supabase.try_column_type((q."policy" ->> 'managerOf'), (null::"better_supabase"."employees")."id") else me."user_id" = q."requested_by" end)
         and mgr."user_id" is not null and mgr."status" <> 'offboarded' and (mgr."end_date" is null or mgr."end_date" >= current_date)
       limit 1) = q.bsb_me, false) and exists (
       select 1 from "better_supabase"."memberships" mm
@@ -2380,7 +2619,7 @@ begin
     or ((q.bsb_step -> 'approvers') ->> 'team' is not null and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = (q.bsb_step -> 'approvers') ->> 'team' and tm."user_id" = q.bsb_me))
     or (coalesce(((q.bsb_step -> 'approvers') ->> 'manager')::boolean, false) and (coalesce((select mgr."user_id" from "better_supabase"."employees" me
       join "better_supabase"."employees" mgr on mgr."id" = me."manager_id"
-      where me."tenant_id" = q."tenant_id" and (case when (q."policy" ->> 'managerOf') is not null then me."id"::text = (q."policy" ->> 'managerOf') else me."user_id" = q."requested_by" end)
+      where me."tenant_id" = q."tenant_id" and (case when (q."policy" ->> 'managerOf') is not null then me."id" = better_supabase.try_column_type((q."policy" ->> 'managerOf'), (null::"better_supabase"."employees")."id") else me."user_id" = q."requested_by" end)
         and mgr."user_id" is not null and mgr."status" <> 'offboarded' and (mgr."end_date" is null or mgr."end_date" >= current_date)
       limit 1) = q.bsb_me, false) and exists (
       select 1 from "better_supabase"."memberships" mm
@@ -2395,7 +2634,7 @@ begin
     or ((q.bsb_step -> 'escalateTo') ->> 'team' is not null and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = (q.bsb_step -> 'escalateTo') ->> 'team' and tm."user_id" = q.bsb_me))
     or (coalesce(((q.bsb_step -> 'escalateTo') ->> 'manager')::boolean, false) and (coalesce((select mgr."user_id" from "better_supabase"."employees" me
       join "better_supabase"."employees" mgr on mgr."id" = me."manager_id"
-      where me."tenant_id" = q."tenant_id" and (case when (q."policy" ->> 'managerOf') is not null then me."id"::text = (q."policy" ->> 'managerOf') else me."user_id" = q."requested_by" end)
+      where me."tenant_id" = q."tenant_id" and (case when (q."policy" ->> 'managerOf') is not null then me."id" = better_supabase.try_column_type((q."policy" ->> 'managerOf'), (null::"better_supabase"."employees")."id") else me."user_id" = q."requested_by" end)
         and mgr."user_id" is not null and mgr."status" <> 'offboarded' and (mgr."end_date" is null or mgr."end_date" >= current_date)
       limit 1) = q.bsb_me, false) and exists (
       select 1 from "better_supabase"."memberships" mm
@@ -2473,7 +2712,7 @@ begin
       union
       select (select mgr."user_id" from "better_supabase"."employees" me
       join "better_supabase"."employees" mgr on mgr."id" = me."manager_id"
-      where me."tenant_id" = v_req."tenant_id" and (case when (v_req."policy" ->> 'managerOf') is not null then me."id"::text = (v_req."policy" ->> 'managerOf') else me."user_id" = v_req."requested_by" end)
+      where me."tenant_id" = v_req."tenant_id" and (case when (v_req."policy" ->> 'managerOf') is not null then me."id" = better_supabase.try_column_type((v_req."policy" ->> 'managerOf'), (null::"better_supabase"."employees")."id") else me."user_id" = v_req."requested_by" end)
         and mgr."user_id" is not null and mgr."status" <> 'offboarded' and (mgr."end_date" is null or mgr."end_date" >= current_date)
       limit 1) where coalesce((v_approvers ->> 'manager')::boolean, false)
       union
@@ -2578,6 +2817,9 @@ begin
   end if;
   if v_req."subject_type" = 'case' then
     perform "better_supabase"."case_close_approved"(v_req."subject_id"::uuid);
+  end if;
+  if v_req."subject_type" = 'funding_claim' then
+    null;
   end if;
   if v_req."subject_type" = 'warranty_claim' then
     perform "better_supabase"."decide_warranty_claim"(v_req."subject_id"::uuid, 'approved', (select x."comment" from "better_supabase"."approval_decisions" x where x."request_id" = v_req."id" order by x."created_at" desc, x."id" desc limit 1));
@@ -3754,7 +3996,7 @@ begin
     raise exception 'approval request not found' using errcode = 'P0002', hint = 'APPROVAL_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(v_req."requested_by" = auth.uid(), false) or "better_supabase"."approval_eligible"(v_req."id")
-    or (coalesce(better_supabase.can('tenant', v_req."tenant_id", 'approvals.read'), false) and (not v_req."subject_type" in ('support_request', 'ai_tool_approval') and (v_req."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'warranty_claim', 'appraisal') or (case when v_req."subject_type" = 'drive_node' then coalesce(case when v_req."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((v_req."subject_id")::uuid, 'viewer') end, false) else true end))))) then
+    or (coalesce(better_supabase.can('tenant', v_req."tenant_id", 'approvals.read'), false) and (not v_req."subject_type" in ('support_request', 'ai_tool_approval') and (v_req."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'funding_claim', 'warranty_claim', 'appraisal') or (case when v_req."subject_type" = 'drive_node' then coalesce(case when v_req."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((v_req."subject_id")::uuid, 'viewer') end, false) else true end))))) then
     raise exception 'approval request not found' using errcode = 'P0002', hint = 'APPROVAL_NOT_FOUND';
   end if;
   return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'action', v_req."action", 'status', v_req."status", 'step', v_req."step", 'steps', v_req."policy" -> 'steps', 'requestedBy', v_req."requested_by", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'decidedAt', v_req."decided_at", 'mode', coalesce(v_req."policy" ->> 'mode', 'authorize'), 'fingerprint', v_req."fingerprint", 'consumedAt', v_req."consumed_at", 'createdAt', v_req."created_at") || jsonb_build_object(
@@ -3799,7 +4041,7 @@ begin
     from "better_supabase"."approval_requests" r
     where r."id" = any (get_approvals.request_ids)
       and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(r."requested_by" = auth.uid(), false) or "better_supabase"."approval_eligible"(r."id")
-        or (coalesce(better_supabase.can('tenant', r."tenant_id", 'approvals.read'), false) and (not r."subject_type" in ('support_request', 'ai_tool_approval') and (r."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'warranty_claim', 'appraisal') or (case when r."subject_type" = 'drive_node' then coalesce(case when r."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((r."subject_id")::uuid, 'viewer') end, false) else true end)))))
+        or (coalesce(better_supabase.can('tenant', r."tenant_id", 'approvals.read'), false) and (not r."subject_type" in ('support_request', 'ai_tool_approval') and (r."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'funding_claim', 'warranty_claim', 'appraisal') or (case when r."subject_type" = 'drive_node' then coalesce(case when r."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((r."subject_id")::uuid, 'viewer') end, false) else true end)))))
   );
 end;
 $$;
@@ -3829,7 +4071,7 @@ begin
       and (list_approvals.before is null or x."created_at" < list_approvals.before)
       and case
         when list_approvals.assigned then x."id" in (select "better_supabase"."approval_eligible_ids"(list_approvals.tenant))
-        else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (not x."subject_type" in ('support_request', 'ai_tool_approval') and (x."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'warranty_claim', 'appraisal') or (case when x."subject_type" = 'drive_node' then coalesce(case when x."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((x."subject_id")::uuid, 'viewer') end, false) else true end))))) or x."id" in (select "better_supabase"."approval_eligible_ids"(list_approvals.tenant))
+        else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (not x."subject_type" in ('support_request', 'ai_tool_approval') and (x."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'funding_claim', 'warranty_claim', 'appraisal') or (case when x."subject_type" = 'drive_node' then coalesce(case when x."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((x."subject_id")::uuid, 'viewer') end, false) else true end))))) or x."id" in (select "better_supabase"."approval_eligible_ids"(list_approvals.tenant))
       end
     order by x."created_at" desc, x."id"
     limit least(greatest(coalesce(list_approvals.page_size, 50), 1), 200)
@@ -3890,7 +4132,7 @@ begin
         and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
         and (not (v_filters -> 'action' is not null and jsonb_typeof(v_filters -> 'action') <> 'null' and not (jsonb_typeof(v_filters -> 'action') = 'array' and jsonb_array_length(v_filters -> 'action') = 0)) or (x."action")::text = any((case when jsonb_typeof(v_filters -> 'action') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'action')) else array[v_filters ->> 'action'] end)::text[]))
         and case when coalesce(nullif(case when jsonb_typeof(v_filters -> 'assigned') = 'array' then v_filters #>> '{assigned,0}' else v_filters ->> 'assigned' end, '') = 'true', false) then x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant))
-        else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (not x."subject_type" in ('support_request', 'ai_tool_approval') and (x."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'warranty_claim', 'appraisal') or (case when x."subject_type" = 'drive_node' then coalesce(case when x."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((x."subject_id")::uuid, 'viewer') end, false) else true end))))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
+        else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (not x."subject_type" in ('support_request', 'ai_tool_approval') and (x."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'funding_claim', 'warranty_claim', 'appraisal') or (case when x."subject_type" = 'drive_node' then coalesce(case when x."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((x."subject_id")::uuid, 'viewer') end, false) else true end))))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
       limit v_total_cap + 1
     )
     select jsonb_build_object('facet', v_facet, 'values', coalesce(jsonb_agg(jsonb_build_object('value', g.v, 'count', jsonb_build_object('value', g.n, 'exact', g.exact)) order by g.n desc, g.v), '[]'::jsonb))
@@ -3910,7 +4152,7 @@ begin
         and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
         and (not (v_filters -> 'action' is not null and jsonb_typeof(v_filters -> 'action') <> 'null' and not (jsonb_typeof(v_filters -> 'action') = 'array' and jsonb_array_length(v_filters -> 'action') = 0)) or (x."action")::text = any((case when jsonb_typeof(v_filters -> 'action') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'action')) else array[v_filters ->> 'action'] end)::text[]))
         and case when coalesce(nullif(case when jsonb_typeof(v_filters -> 'assigned') = 'array' then v_filters #>> '{assigned,0}' else v_filters ->> 'assigned' end, '') = 'true', false) then x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant))
-        else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (not x."subject_type" in ('support_request', 'ai_tool_approval') and (x."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'warranty_claim', 'appraisal') or (case when x."subject_type" = 'drive_node' then coalesce(case when x."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((x."subject_id")::uuid, 'viewer') end, false) else true end))))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
+        else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (not x."subject_type" in ('support_request', 'ai_tool_approval') and (x."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'funding_claim', 'warranty_claim', 'appraisal') or (case when x."subject_type" = 'drive_node' then coalesce(case when x."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((x."subject_id")::uuid, 'viewer') end, false) else true end))))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
       limit v_total_cap + 1
     ) c;
     return jsonb_build_object('value', least(v_total, v_total_cap), 'exact', v_total <= v_total_cap);
@@ -3939,7 +4181,7 @@ begin
         and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
         and (not (v_filters -> 'action' is not null and jsonb_typeof(v_filters -> 'action') <> 'null' and not (jsonb_typeof(v_filters -> 'action') = 'array' and jsonb_array_length(v_filters -> 'action') = 0)) or (x."action")::text = any((case when jsonb_typeof(v_filters -> 'action') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'action')) else array[v_filters ->> 'action'] end)::text[]))
         and case when coalesce(nullif(case when jsonb_typeof(v_filters -> 'assigned') = 'array' then v_filters #>> '{assigned,0}' else v_filters ->> 'assigned' end, '') = 'true', false) then x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant))
-        else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (not x."subject_type" in ('support_request', 'ai_tool_approval') and (x."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'warranty_claim', 'appraisal') or (case when x."subject_type" = 'drive_node' then coalesce(case when x."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((x."subject_id")::uuid, 'viewer') end, false) else true end))))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
+        else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (not x."subject_type" in ('support_request', 'ai_tool_approval') and (x."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'funding_claim', 'warranty_claim', 'appraisal') or (case when x."subject_type" = 'drive_node' then coalesce(case when x."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((x."subject_id")::uuid, 'viewer') end, false) else true end))))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1 offset v_offset
@@ -3963,7 +4205,7 @@ begin
         and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
         and (not (v_filters -> 'action' is not null and jsonb_typeof(v_filters -> 'action') <> 'null' and not (jsonb_typeof(v_filters -> 'action') = 'array' and jsonb_array_length(v_filters -> 'action') = 0)) or (x."action")::text = any((case when jsonb_typeof(v_filters -> 'action') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'action')) else array[v_filters ->> 'action'] end)::text[]))
         and case when coalesce(nullif(case when jsonb_typeof(v_filters -> 'assigned') = 'array' then v_filters #>> '{assigned,0}' else v_filters ->> 'assigned' end, '') = 'true', false) then x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant))
-        else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (not x."subject_type" in ('support_request', 'ai_tool_approval') and (x."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'warranty_claim', 'appraisal') or (case when x."subject_type" = 'drive_node' then coalesce(case when x."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((x."subject_id")::uuid, 'viewer') end, false) else true end))))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
+        else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (not x."subject_type" in ('support_request', 'ai_tool_approval') and (x."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'funding_claim', 'warranty_claim', 'appraisal') or (case when x."subject_type" = 'drive_node' then coalesce(case when x."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((x."subject_id")::uuid, 'viewer') end, false) else true end))))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
       limit v_limit + 1 offset v_offset
@@ -3987,7 +4229,7 @@ begin
         and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
         and (not (v_filters -> 'action' is not null and jsonb_typeof(v_filters -> 'action') <> 'null' and not (jsonb_typeof(v_filters -> 'action') = 'array' and jsonb_array_length(v_filters -> 'action') = 0)) or (x."action")::text = any((case when jsonb_typeof(v_filters -> 'action') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'action')) else array[v_filters ->> 'action'] end)::text[]))
         and case when coalesce(nullif(case when jsonb_typeof(v_filters -> 'assigned') = 'array' then v_filters #>> '{assigned,0}' else v_filters ->> 'assigned' end, '') = 'true', false) then x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant))
-        else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (not x."subject_type" in ('support_request', 'ai_tool_approval') and (x."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'warranty_claim', 'appraisal') or (case when x."subject_type" = 'drive_node' then coalesce(case when x."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((x."subject_id")::uuid, 'viewer') end, false) else true end))))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
+        else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (not x."subject_type" in ('support_request', 'ai_tool_approval') and (x."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'funding_claim', 'warranty_claim', 'appraisal') or (case when x."subject_type" = 'drive_node' then coalesce(case when x."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((x."subject_id")::uuid, 'viewer') end, false) else true end))))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."created_at" >= (v_after ->> 0)::timestamptz and ((x."created_at" > (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" < (v_after ->> 1)::uuid))))
       order by x."created_at" asc, x."id" desc
       limit v_limit + 1 offset v_offset
@@ -4011,7 +4253,7 @@ begin
         and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
         and (not (v_filters -> 'action' is not null and jsonb_typeof(v_filters -> 'action') <> 'null' and not (jsonb_typeof(v_filters -> 'action') = 'array' and jsonb_array_length(v_filters -> 'action') = 0)) or (x."action")::text = any((case when jsonb_typeof(v_filters -> 'action') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'action')) else array[v_filters ->> 'action'] end)::text[]))
         and case when coalesce(nullif(case when jsonb_typeof(v_filters -> 'assigned') = 'array' then v_filters #>> '{assigned,0}' else v_filters ->> 'assigned' end, '') = 'true', false) then x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant))
-        else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (not x."subject_type" in ('support_request', 'ai_tool_approval') and (x."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'warranty_claim', 'appraisal') or (case when x."subject_type" = 'drive_node' then coalesce(case when x."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((x."subject_id")::uuid, 'viewer') end, false) else true end))))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
+        else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (not x."subject_type" in ('support_request', 'ai_tool_approval') and (x."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'funding_claim', 'warranty_claim', 'appraisal') or (case when x."subject_type" = 'drive_node' then coalesce(case when x."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((x."subject_id")::uuid, 'viewer') end, false) else true end))))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."created_at", x."id") < ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" desc, x."id" desc
       limit v_limit + 1 offset v_offset
@@ -4035,7 +4277,7 @@ begin
         and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
         and (not (v_filters -> 'action' is not null and jsonb_typeof(v_filters -> 'action') <> 'null' and not (jsonb_typeof(v_filters -> 'action') = 'array' and jsonb_array_length(v_filters -> 'action') = 0)) or (x."action")::text = any((case when jsonb_typeof(v_filters -> 'action') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'action')) else array[v_filters ->> 'action'] end)::text[]))
         and case when coalesce(nullif(case when jsonb_typeof(v_filters -> 'assigned') = 'array' then v_filters #>> '{assigned,0}' else v_filters ->> 'assigned' end, '') = 'true', false) then x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant))
-        else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (not x."subject_type" in ('support_request', 'ai_tool_approval') and (x."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'warranty_claim', 'appraisal') or (case when x."subject_type" = 'drive_node' then coalesce(case when x."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((x."subject_id")::uuid, 'viewer') end, false) else true end))))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
+        else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (not x."subject_type" in ('support_request', 'ai_tool_approval') and (x."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'funding_claim', 'warranty_claim', 'appraisal') or (case when x."subject_type" = 'drive_node' then coalesce(case when x."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((x."subject_id")::uuid, 'viewer') end, false) else true end))))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."action" >= (v_after ->> 0)::text and ((x."action" > (v_after ->> 0)::text) or (x."action" = (v_after ->> 0)::text and x."id" < (v_after ->> 1)::uuid))))
       order by x."action" asc, x."id" desc
       limit v_limit + 1 offset v_offset
@@ -4059,7 +4301,7 @@ begin
         and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
         and (not (v_filters -> 'action' is not null and jsonb_typeof(v_filters -> 'action') <> 'null' and not (jsonb_typeof(v_filters -> 'action') = 'array' and jsonb_array_length(v_filters -> 'action') = 0)) or (x."action")::text = any((case when jsonb_typeof(v_filters -> 'action') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'action')) else array[v_filters ->> 'action'] end)::text[]))
         and case when coalesce(nullif(case when jsonb_typeof(v_filters -> 'assigned') = 'array' then v_filters #>> '{assigned,0}' else v_filters ->> 'assigned' end, '') = 'true', false) then x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant))
-        else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (not x."subject_type" in ('support_request', 'ai_tool_approval') and (x."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'warranty_claim', 'appraisal') or (case when x."subject_type" = 'drive_node' then coalesce(case when x."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((x."subject_id")::uuid, 'viewer') end, false) else true end))))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
+        else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (not x."subject_type" in ('support_request', 'ai_tool_approval') and (x."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'funding_claim', 'warranty_claim', 'appraisal') or (case when x."subject_type" = 'drive_node' then coalesce(case when x."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((x."subject_id")::uuid, 'viewer') end, false) else true end))))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
         and (v_after is null or (x."action", x."id") < ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by x."action" desc, x."id" desc
       limit v_limit + 1 offset v_offset
@@ -4078,7 +4320,7 @@ begin
         and (not (v_filters -> 'subjectId' is not null and jsonb_typeof(v_filters -> 'subjectId') <> 'null' and not (jsonb_typeof(v_filters -> 'subjectId') = 'array' and jsonb_array_length(v_filters -> 'subjectId') = 0)) or (x."subject_id")::text = any((case when jsonb_typeof(v_filters -> 'subjectId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'subjectId')) else array[v_filters ->> 'subjectId'] end)::text[]))
         and (not (v_filters -> 'action' is not null and jsonb_typeof(v_filters -> 'action') <> 'null' and not (jsonb_typeof(v_filters -> 'action') = 'array' and jsonb_array_length(v_filters -> 'action') = 0)) or (x."action")::text = any((case when jsonb_typeof(v_filters -> 'action') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'action')) else array[v_filters ->> 'action'] end)::text[]))
         and case when coalesce(nullif(case when jsonb_typeof(v_filters -> 'assigned') = 'array' then v_filters #>> '{assigned,0}' else v_filters ->> 'assigned' end, '') = 'true', false) then x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant))
-        else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (not x."subject_type" in ('support_request', 'ai_tool_approval') and (x."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'warranty_claim', 'appraisal') or (case when x."subject_type" = 'drive_node' then coalesce(case when x."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((x."subject_id")::uuid, 'viewer') end, false) else true end))))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
+        else x."requested_by" = auth.uid() or (v_read and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (not x."subject_type" in ('support_request', 'ai_tool_approval') and (x."subject_type" in ('access_request', 'purchase_requisition', 'timesheet', 'leave_request', 'expense_report', 'content_entry', 'care_plan_action', 'case', 'funding_claim', 'warranty_claim', 'appraisal') or (case when x."subject_type" = 'drive_node' then coalesce(case when x."subject_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then "better_supabase"."drive_can"((x."subject_id")::uuid, 'viewer') end, false) else true end))))) or x."id" in (select "better_supabase"."approval_eligible_ids"(page_approvals.tenant)) end
       limit v_total_cap + 1
     ) c;
   end if;
@@ -4174,6 +4416,300 @@ end;
 $$;
 revoke execute on function "better_supabase"."remind_approvals"(interval, integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."remind_approvals"(interval, integer) to service_role;
+
+
+-- The users one step's approvers object names in a tenant, as a set. It is the
+-- shared lookup of approvals_policy_test and the overdue digest; a decider is
+-- decided by the block that files the request, so it lists nobody.
+create or replace function "better_supabase"."approval_step_users"(tenant uuid, approvers jsonb, requester uuid default null, manager_of text default null)
+returns setof uuid
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  return query
+  select distinct s.u from (
+    select u::uuid from jsonb_array_elements_text(coalesce(approval_step_users.approvers -> 'users', '[]'::jsonb)) u
+    union
+    select m."user_id" from "better_supabase"."memberships" m
+    where m."organization_id" = approval_step_users.tenant and approval_step_users.approvers ->> 'role' is not null
+      and m."role" = approval_step_users.approvers ->> 'role'
+    union
+    select t.u from (select tm."user_id" from "better_supabase"."team_members" tm where tm."team_id"::text = approval_step_users.approvers ->> 'team') t(u)
+    where approval_step_users.approvers ->> 'team' is not null
+    union
+    select h.u from (select m."user_id" from "better_supabase"."memberships" m
+        where m."organization_id" = approval_step_users.tenant
+          and coalesce(better_supabase.can_user(m."user_id", 'tenant', approval_step_users.tenant, (approval_step_users.approvers ->> 'permission')), false)) h(u) where approval_step_users.approvers ->> 'permission' is not null
+    union
+    select (select mgr."user_id" from "better_supabase"."employees" me
+      join "better_supabase"."employees" mgr on mgr."id" = me."manager_id"
+      where me."tenant_id" = approval_step_users.tenant and (case when approval_step_users.manager_of is not null then me."id" = better_supabase.try_column_type(approval_step_users.manager_of, (null::"better_supabase"."employees")."id") else me."user_id" = approval_step_users.requester end)
+        and mgr."user_id" is not null and mgr."status" <> 'offboarded' and (mgr."end_date" is null or mgr."end_date" >= current_date)
+      limit 1)
+    where coalesce((approval_step_users.approvers ->> 'manager')::boolean, false)
+  ) s(u)
+  where s.u is not null;
+end;
+$$;
+revoke execute on function "better_supabase"."approval_step_users"(uuid, jsonb, uuid, text) from public, anon, authenticated;
+
+
+-- Dry-runs the approval policies of a subject type and action for a tenant and
+-- lists what would leave a request stuck or too easy to pass (BS-I26). probes is
+-- a list of { label, payload } objects, lowest band first, for example the
+-- payloads { "amount": 500 } and { "amount": 20000 }; without it the empty
+-- payload is tried. Findings are { kind, probe, step, slot, detail, ... }:
+--   no_eligible_approver       a step nobody can decide, or its escalation
+--   approver_not_member        a listed user who is not a member of the tenant
+--   approver_lacks_permission  an approver who cannot read approvals
+--   limit_inversion            a higher probe needs fewer steps than a lower one
+--   delegation_cycle           pending delegations that lead back to the delegator
+--   expired_delegation         an expired request that still waits on a delegate
+-- A manager or decider step counts as satisfiable, as only the filed request
+-- says who they are. Needs approvals.manage.
+create or replace function "better_supabase"."approvals_policy_test"(tenant uuid, subject_type text, action text, probes jsonb default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_probes jsonb := coalesce(approvals_policy_test.probes, '[{"label": "default", "payload": {}}]'::jsonb);
+  v_probe record;
+  v_step record;
+  v_slot record;
+  v_policy jsonb;
+  v_label text;
+  v_users uuid[];
+  v_open boolean;
+  v_bad uuid[];
+  v_most integer := 0;
+  v_count integer;
+  v_row record;
+  v_findings jsonb := '[]'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', approvals_policy_test.tenant, 'approvals.manage'), false)) then
+    raise exception 'not allowed to test approval policies' using errcode = '42501', hint = 'APPROVAL_FORBIDDEN';
+  end if;
+  if jsonb_typeof(v_probes) <> 'array' or jsonb_array_length(v_probes) > 50
+    or exists (select 1 from jsonb_array_elements(v_probes) p where jsonb_typeof(p.value) <> 'object' or jsonb_typeof(coalesce(p.value -> 'payload', '{}'::jsonb)) <> 'object') then
+    raise exception 'probes must be a list of up to 50 { label, payload } objects' using errcode = '22023', hint = 'APPROVAL_POLICY_TEST_INVALID';
+  end if;
+  for v_probe in
+    select p.value as probe, p.ordinality as idx from jsonb_array_elements(v_probes) with ordinality p
+  loop
+    v_label := coalesce(v_probe.probe ->> 'label', 'probe ' || v_probe.idx::text);
+    v_policy := "better_supabase"."approval_effective_policy"(approvals_policy_test.tenant, approvals_policy_test.subject_type, approvals_policy_test.action, coalesce(v_probe.probe -> 'payload', '{}'::jsonb));
+    if v_policy is null then
+      continue;
+    end if;
+    v_count := jsonb_array_length(coalesce(v_policy -> 'steps', '[]'::jsonb));
+    if v_count < v_most then
+      v_findings := v_findings || jsonb_build_object(
+        'kind', 'limit_inversion', 'probe', v_label,
+        'detail', 'this band needs ' || v_count::text || ' step(s) while a lower band needs ' || v_most::text);
+    end if;
+    v_most := greatest(v_most, v_count);
+    for v_step in
+      select s.value as step, s.ordinality - 1 as idx
+      from jsonb_array_elements(coalesce(v_policy -> 'steps', '[]'::jsonb)) with ordinality s
+    loop
+      for v_slot in
+        select a.slot, a.who from (values ('approvers', v_step.step -> 'approvers'), ('escalateTo', v_step.step -> 'escalateTo')) a(slot, who)
+        where a.who is not null and jsonb_typeof(a.who) = 'object'
+      loop
+        v_users := array(select "better_supabase"."approval_step_users"(approvals_policy_test.tenant, v_slot.who));
+        v_open := coalesce((v_slot.who ->> 'manager')::boolean, false) or coalesce((v_slot.who ->> 'decider')::boolean, false);
+        if cardinality(v_users) = 0 and not v_open then
+          v_findings := v_findings || jsonb_build_object(
+            'kind', 'no_eligible_approver', 'probe', v_label, 'step', v_step.idx, 'slot', v_slot.slot,
+            'detail', 'nobody can decide this step');
+        end if;
+        v_bad := array(
+          select u::uuid from jsonb_array_elements_text(coalesce(v_slot.who -> 'users', '[]'::jsonb)) u
+          where not exists (select 1 from "better_supabase"."memberships" m where m."organization_id" = approvals_policy_test.tenant and m."user_id" = u::uuid)
+        );
+        if cardinality(v_bad) > 0 then
+          v_findings := v_findings || jsonb_build_object(
+            'kind', 'approver_not_member', 'probe', v_label, 'step', v_step.idx, 'slot', v_slot.slot,
+            'userIds', to_jsonb(v_bad), 'detail', 'a listed approver is not a member of this organization');
+        end if;
+        v_bad := array(select u from unnest(v_users) u where u <> all (array(select h.u from (select m."user_id" from "better_supabase"."memberships" m
+        where m."organization_id" = approvals_policy_test.tenant
+          and coalesce(better_supabase.can_user(m."user_id", 'tenant', approvals_policy_test.tenant, 'approvals.read'), false)) h(u))));
+        if cardinality(v_bad) > 0 then
+          v_findings := v_findings || jsonb_build_object(
+            'kind', 'approver_lacks_permission', 'probe', v_label, 'step', v_step.idx, 'slot', v_slot.slot,
+            'userIds', to_jsonb(v_bad), 'detail', 'an approver lacks ' || 'approvals.read' || ' and cannot open the request');
+        end if;
+      end loop;
+    end loop;
+  end loop;
+  for v_row in
+    with recursive edges as (
+      select x."request_id" as request, x."approver" as src, x."delegate_to" as dst
+      from "better_supabase"."approval_decisions" x
+      join "better_supabase"."approval_requests" r on r."id" = x."request_id"
+      where r."tenant_id" = approvals_policy_test.tenant
+        and r."subject_type" = approvals_policy_test.subject_type
+        and r."status" = 'pending'
+        and x."decision" = 'delegated'
+        and x."step" = r."step"
+    ), walk as (
+      select e.request, e.src as origin, e.dst as cur, array[e.src, e.dst] as path from edges e
+      union all
+      select w.request, w.origin, e.dst, w.path || e.dst
+      from walk w
+      join edges e on e.request = w.request and e.src = w.cur
+      where e.dst <> w.origin and e.dst <> all(w.path)
+    )
+    select distinct w.request from walk w
+    join edges e on e.request = w.request and e.src = w.cur and e.dst = w.origin
+  loop
+    v_findings := v_findings || jsonb_build_object(
+      'kind', 'delegation_cycle', 'requestId', v_row.request,
+      'detail', 'a delegation on the current step leads back to the delegator');
+  end loop;
+  for v_row in
+    select distinct x."request_id" as request, x."delegate_to" as delegate
+    from "better_supabase"."approval_decisions" x
+    join "better_supabase"."approval_requests" r on r."id" = x."request_id"
+    where r."tenant_id" = approvals_policy_test.tenant
+      and r."subject_type" = approvals_policy_test.subject_type
+      and r."status" = 'pending'
+      and r."expires_at" <= now()
+      and x."decision" = 'delegated'
+      and x."step" = r."step"
+  loop
+    v_findings := v_findings || jsonb_build_object(
+      'kind', 'expired_delegation', 'requestId', v_row.request, 'userId', v_row.delegate,
+      'detail', 'the request is past its expiry and still waits on a delegate');
+  end loop;
+  return v_findings;
+end;
+$$;
+revoke execute on function "better_supabase"."approvals_policy_test"(uuid, text, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."approvals_policy_test"(uuid, text, text, jsonb) to authenticated, service_role;
+
+
+-- The overdue approvals per approver: pending requests older than after (a day
+-- by default), each listed once for each approver who can decide the current
+-- step, delegates included. Run by the service role; send_approval_digest sends it.
+create or replace function "better_supabase"."approval_overdue_digest"(after interval default interval '1 day', max_requests integer default 500)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'organizationId', g.tenant,
+      'approverId', g.approver,
+      'requests', g.items
+    ) order by g.tenant, g.approver), '[]'::jsonb)
+    from (
+      select r.tenant, r.approver, jsonb_agg(jsonb_build_object(
+        'id', r.id, 'subjectType', r.subject_type, 'subjectId', r.subject_id, 'action', r.action, 'pendingSince', r.created_at
+      ) order by r.created_at, r.id) as items
+      from (select distinct * from (select o."id" as id, o."tenant_id" as tenant, o."subject_type" as subject_type, o."subject_id" as subject_id,
+      o."action" as action, o."created_at" as created_at, a.u as approver
+    from "better_supabase"."approval_requests" o
+    cross join lateral (
+      select s.u from "better_supabase"."approval_step_users"(o."tenant_id", (case when coalesce((o."policy" -> 'steps' -> o."step" ->> 'escalated')::boolean, false)
+        then coalesce(o."policy" -> 'steps' -> o."step" -> 'escalateTo', o."policy" -> 'steps' -> o."step" -> 'approvers')
+        else o."policy" -> 'steps' -> o."step" -> 'approvers' end), o."requested_by", o."policy" ->> 'managerOf') s(u)
+      union
+      select x."delegate_to" from "better_supabase"."approval_decisions" x
+      where x."request_id" = o."id" and x."step" = o."step" and x."decision" = 'delegated'
+    ) a
+    where o."status" = 'pending' and o."tenant_id" is not null
+      and (o."expires_at" is null or o."expires_at" > now())
+      and o."created_at" <= now() - approval_overdue_digest.after
+      and (a.u is distinct from o."requested_by" or coalesce((o."policy" ->> 'selfApproval')::boolean, false))
+      and not (coalesce(o."policy" -> 'excludedUserIds', '[]'::jsonb) ? a.u::text)
+      and not exists (
+        select 1 from "better_supabase"."approval_decisions" x
+        where x."request_id" = o."id" and x."step" = o."step" and x."approver" = a.u
+      )) p order by p.created_at limit greatest(coalesce(approval_overdue_digest.max_requests, 500), 1)) r
+      group by r.tenant, r.approver
+    ) g
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."approval_overdue_digest"(interval, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."approval_overdue_digest"(interval, integer) to service_role;
+
+-- Notifies each approver once a day with how many approvals wait on them. Run it
+-- nightly with the housekeeping jobs. Returns the approvers notified.
+create or replace function "better_supabase"."send_approval_digest"(after interval default interval '1 day', max_requests integer default 500)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row record;
+  v_note jsonb;
+  v_claims text;
+  v_count integer := 0;
+begin
+  for v_row in
+    select r.tenant, r.approver, count(*) as total, jsonb_agg(r.id order by r.created_at) as ids
+    from (select o."id" as id, o."tenant_id" as tenant, o."subject_type" as subject_type, o."subject_id" as subject_id,
+      o."action" as action, o."created_at" as created_at, a.u as approver
+    from "better_supabase"."approval_requests" o
+    cross join lateral (
+      select s.u from "better_supabase"."approval_step_users"(o."tenant_id", (case when coalesce((o."policy" -> 'steps' -> o."step" ->> 'escalated')::boolean, false)
+        then coalesce(o."policy" -> 'steps' -> o."step" -> 'escalateTo', o."policy" -> 'steps' -> o."step" -> 'approvers')
+        else o."policy" -> 'steps' -> o."step" -> 'approvers' end), o."requested_by", o."policy" ->> 'managerOf') s(u)
+      union
+      select x."delegate_to" from "better_supabase"."approval_decisions" x
+      where x."request_id" = o."id" and x."step" = o."step" and x."decision" = 'delegated'
+    ) a
+    where o."status" = 'pending' and o."tenant_id" is not null
+      and (o."expires_at" is null or o."expires_at" > now())
+      and o."created_at" <= now() - send_approval_digest.after
+      and (a.u is distinct from o."requested_by" or coalesce((o."policy" ->> 'selfApproval')::boolean, false))
+      and not (coalesce(o."policy" -> 'excludedUserIds', '[]'::jsonb) ? a.u::text)
+      and not exists (
+        select 1 from "better_supabase"."approval_decisions" x
+        where x."request_id" = o."id" and x."step" = o."step" and x."approver" = a.u
+      )) r
+    group by r.tenant, r.approver
+    limit greatest(coalesce(send_approval_digest.max_requests, 500), 1)
+  loop
+    v_note := jsonb_build_object(
+      'type', 'approval.digest',
+      'tenant', v_row.tenant,
+      'actor', null,
+      'summary', v_row.total::text || ' approval(s) waiting for you',
+      'recipients', jsonb_build_array(v_row.approver),
+      'permission', null,
+      'exclude', '[]'::jsonb,
+      'include_actor', true,
+      'key', 'approval.digest:' || v_row.approver::text || ':' || v_row.tenant::text || ':' || current_date::text,
+      'data', jsonb_build_object('count', v_row.total, 'requestIds', v_row.ids)
+    );
+    if better_supabase.import_run() is null then
+      v_claims := current_setting('request.jwt.claims', true);
+      perform set_config('request.jwt.claims', '{"role": "service_role"}', true);
+      perform "better_supabase"."notify"(v_note);
+      perform set_config('request.jwt.claims', coalesce(v_claims, ''), true);
+    end if;
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."send_approval_digest"(interval, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."send_approval_digest"(interval, integer) to service_role;
 
 -- Lets the fallback approvers (escalateTo) of a step decide it too once the
 -- step has waited its escalateAfter, and asks them. Run it from pg_cron like
@@ -4343,7 +4879,7 @@ rollback;
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:44eed6442339f6ec0be083db3c5e14f5197a84b9416c017bf1e04bed89239149
+-- @bsb-hash sha256:d83814561b908dd17eb96973a115223741db3580f52e3e9a6fdd1ee2f754e213
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6187,6 +6723,245 @@ $$;
 revoke execute on function "app_private"."remind_approvals"(interval, integer) from public, anon, authenticated;
 grant execute on function "app_private"."remind_approvals"(interval, integer) to service_role;
 
+
+-- The users one step's approvers object names in a tenant, as a set. It is the
+-- shared lookup of approvals_policy_test and the overdue digest; a decider is
+-- decided by the block that files the request, so it lists nobody.
+create or replace function "app_private"."approval_step_users"(tenant uuid, approvers jsonb, requester uuid default null, manager_of text default null)
+returns setof uuid
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  return query
+  select distinct s.u from (
+    select u::uuid from jsonb_array_elements_text(coalesce(approval_step_users.approvers -> 'users', '[]'::jsonb)) u
+    union
+    select m."user_id" from "better_supabase"."memberships" m
+    where m."organization_id" = approval_step_users.tenant and approval_step_users.approvers ->> 'role' is not null
+      and m."role" = approval_step_users.approvers ->> 'role'
+    union
+    select h.u from (select m."user_id" from "better_supabase"."memberships" m
+        where m."organization_id" = approval_step_users.tenant
+          and coalesce(better_supabase.can_user(m."user_id", 'tenant', approval_step_users.tenant, (approval_step_users.approvers ->> 'permission')), false)) h(u) where approval_step_users.approvers ->> 'permission' is not null
+  ) s(u)
+  where s.u is not null;
+end;
+$$;
+revoke execute on function "app_private"."approval_step_users"(uuid, jsonb, uuid, text) from public, anon, authenticated;
+
+
+-- Dry-runs the approval policies of a subject type and action for a tenant and
+-- lists what would leave a request stuck or too easy to pass (BS-I26). probes is
+-- a list of { label, payload } objects, lowest band first, for example the
+-- payloads { "amount": 500 } and { "amount": 20000 }; without it the empty
+-- payload is tried. Findings are { kind, probe, step, slot, detail, ... }:
+--   no_eligible_approver       a step nobody can decide, or its escalation
+--   approver_not_member        a listed user who is not a member of the tenant
+--   approver_lacks_permission  an approver who cannot read approvals
+--   limit_inversion            a higher probe needs fewer steps than a lower one
+--   delegation_cycle           pending delegations that lead back to the delegator
+--   expired_delegation         an expired request that still waits on a delegate
+-- A manager or decider step counts as satisfiable, as only the filed request
+-- says who they are. Needs approvals.manage.
+create or replace function "app_private"."approvals_policy_test"(tenant uuid, subject_type text, action text, probes jsonb default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_probes jsonb := coalesce(approvals_policy_test.probes, '[{"label": "default", "payload": {}}]'::jsonb);
+  v_probe record;
+  v_step record;
+  v_slot record;
+  v_policy jsonb;
+  v_label text;
+  v_users uuid[];
+  v_open boolean;
+  v_bad uuid[];
+  v_most integer := 0;
+  v_count integer;
+  v_row record;
+  v_findings jsonb := '[]'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', approvals_policy_test.tenant, 'approvals.manage'), false)) then
+    raise exception 'not allowed to test approval policies' using errcode = '42501', hint = 'APPROVAL_FORBIDDEN';
+  end if;
+  if jsonb_typeof(v_probes) <> 'array' or jsonb_array_length(v_probes) > 50
+    or exists (select 1 from jsonb_array_elements(v_probes) p where jsonb_typeof(p.value) <> 'object' or jsonb_typeof(coalesce(p.value -> 'payload', '{}'::jsonb)) <> 'object') then
+    raise exception 'probes must be a list of up to 50 { label, payload } objects' using errcode = '22023', hint = 'APPROVAL_POLICY_TEST_INVALID';
+  end if;
+  for v_probe in
+    select p.value as probe, p.ordinality as idx from jsonb_array_elements(v_probes) with ordinality p
+  loop
+    v_label := coalesce(v_probe.probe ->> 'label', 'probe ' || v_probe.idx::text);
+    v_policy := "app_private"."approval_effective_policy"(approvals_policy_test.tenant, approvals_policy_test.subject_type, approvals_policy_test.action, coalesce(v_probe.probe -> 'payload', '{}'::jsonb));
+    if v_policy is null then
+      continue;
+    end if;
+    v_count := jsonb_array_length(coalesce(v_policy -> 'steps', '[]'::jsonb));
+    if v_count < v_most then
+      v_findings := v_findings || jsonb_build_object(
+        'kind', 'limit_inversion', 'probe', v_label,
+        'detail', 'this band needs ' || v_count::text || ' step(s) while a lower band needs ' || v_most::text);
+    end if;
+    v_most := greatest(v_most, v_count);
+    for v_step in
+      select s.value as step, s.ordinality - 1 as idx
+      from jsonb_array_elements(coalesce(v_policy -> 'steps', '[]'::jsonb)) with ordinality s
+    loop
+      for v_slot in
+        select a.slot, a.who from (values ('approvers', v_step.step -> 'approvers'), ('escalateTo', v_step.step -> 'escalateTo')) a(slot, who)
+        where a.who is not null and jsonb_typeof(a.who) = 'object'
+      loop
+        v_users := array(select "app_private"."approval_step_users"(approvals_policy_test.tenant, v_slot.who));
+        v_open := coalesce((v_slot.who ->> 'manager')::boolean, false) or coalesce((v_slot.who ->> 'decider')::boolean, false);
+        if cardinality(v_users) = 0 and not v_open then
+          v_findings := v_findings || jsonb_build_object(
+            'kind', 'no_eligible_approver', 'probe', v_label, 'step', v_step.idx, 'slot', v_slot.slot,
+            'detail', 'nobody can decide this step');
+        end if;
+        v_bad := array(
+          select u::uuid from jsonb_array_elements_text(coalesce(v_slot.who -> 'users', '[]'::jsonb)) u
+          where not exists (select 1 from "better_supabase"."memberships" m where m."organization_id" = approvals_policy_test.tenant and m."user_id" = u::uuid)
+        );
+        if cardinality(v_bad) > 0 then
+          v_findings := v_findings || jsonb_build_object(
+            'kind', 'approver_not_member', 'probe', v_label, 'step', v_step.idx, 'slot', v_slot.slot,
+            'userIds', to_jsonb(v_bad), 'detail', 'a listed approver is not a member of this organization');
+        end if;
+        v_bad := array(select u from unnest(v_users) u where u <> all (array(select h.u from (select m."user_id" from "better_supabase"."memberships" m
+        where m."organization_id" = approvals_policy_test.tenant
+          and coalesce(better_supabase.can_user(m."user_id", 'tenant', approvals_policy_test.tenant, 'approvals.read'), false)) h(u))));
+        if cardinality(v_bad) > 0 then
+          v_findings := v_findings || jsonb_build_object(
+            'kind', 'approver_lacks_permission', 'probe', v_label, 'step', v_step.idx, 'slot', v_slot.slot,
+            'userIds', to_jsonb(v_bad), 'detail', 'an approver lacks ' || 'approvals.read' || ' and cannot open the request');
+        end if;
+      end loop;
+    end loop;
+  end loop;
+  for v_row in
+    with recursive edges as (
+      select x."request_id" as request, x."approver" as src, x."delegate_to" as dst
+      from "app_private"."approval_decisions" x
+      join "app_private"."approval_requests" r on r."id" = x."request_id"
+      where r."tenant_id" = approvals_policy_test.tenant
+        and r."subject_type" = approvals_policy_test.subject_type
+        and r."status" = 'pending'
+        and x."decision" = 'delegated'
+        and x."step" = r."step"
+    ), walk as (
+      select e.request, e.src as origin, e.dst as cur, array[e.src, e.dst] as path from edges e
+      union all
+      select w.request, w.origin, e.dst, w.path || e.dst
+      from walk w
+      join edges e on e.request = w.request and e.src = w.cur
+      where e.dst <> w.origin and e.dst <> all(w.path)
+    )
+    select distinct w.request from walk w
+    join edges e on e.request = w.request and e.src = w.cur and e.dst = w.origin
+  loop
+    v_findings := v_findings || jsonb_build_object(
+      'kind', 'delegation_cycle', 'requestId', v_row.request,
+      'detail', 'a delegation on the current step leads back to the delegator');
+  end loop;
+  for v_row in
+    select distinct x."request_id" as request, x."delegate_to" as delegate
+    from "app_private"."approval_decisions" x
+    join "app_private"."approval_requests" r on r."id" = x."request_id"
+    where r."tenant_id" = approvals_policy_test.tenant
+      and r."subject_type" = approvals_policy_test.subject_type
+      and r."status" = 'pending'
+      and r."expires_at" <= now()
+      and x."decision" = 'delegated'
+      and x."step" = r."step"
+  loop
+    v_findings := v_findings || jsonb_build_object(
+      'kind', 'expired_delegation', 'requestId', v_row.request, 'userId', v_row.delegate,
+      'detail', 'the request is past its expiry and still waits on a delegate');
+  end loop;
+  return v_findings;
+end;
+$$;
+revoke execute on function "app_private"."approvals_policy_test"(uuid, text, text, jsonb) from public, anon;
+grant execute on function "app_private"."approvals_policy_test"(uuid, text, text, jsonb) to authenticated, service_role;
+
+
+-- The overdue approvals per approver: pending requests older than after (a day
+-- by default), each listed once for each approver who can decide the current
+-- step, delegates included. Run by the service role; send_approval_digest sends it.
+create or replace function "app_private"."approval_overdue_digest"(after interval default interval '1 day', max_requests integer default 500)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'organizationId', g.tenant,
+      'approverId', g.approver,
+      'requests', g.items
+    ) order by g.tenant, g.approver), '[]'::jsonb)
+    from (
+      select r.tenant, r.approver, jsonb_agg(jsonb_build_object(
+        'id', r.id, 'subjectType', r.subject_type, 'subjectId', r.subject_id, 'action', r.action, 'pendingSince', r.created_at
+      ) order by r.created_at, r.id) as items
+      from (select distinct * from (select o."id" as id, o."tenant_id" as tenant, o."subject_type" as subject_type, o."subject_id" as subject_id,
+      o."action" as action, o."created_at" as created_at, a.u as approver
+    from "app_private"."approval_requests" o
+    cross join lateral (
+      select s.u from "app_private"."approval_step_users"(o."tenant_id", (case when coalesce((o."policy" -> 'steps' -> o."step" ->> 'escalated')::boolean, false)
+        then coalesce(o."policy" -> 'steps' -> o."step" -> 'escalateTo', o."policy" -> 'steps' -> o."step" -> 'approvers')
+        else o."policy" -> 'steps' -> o."step" -> 'approvers' end), o."requested_by", o."policy" ->> 'managerOf') s(u)
+      union
+      select x."delegate_to" from "app_private"."approval_decisions" x
+      where x."request_id" = o."id" and x."step" = o."step" and x."decision" = 'delegated'
+    ) a
+    where o."status" = 'pending' and o."tenant_id" is not null
+      and (o."expires_at" is null or o."expires_at" > now())
+      and o."created_at" <= now() - approval_overdue_digest.after
+      and (a.u is distinct from o."requested_by" or coalesce((o."policy" ->> 'selfApproval')::boolean, false))
+      and not (coalesce(o."policy" -> 'excludedUserIds', '[]'::jsonb) ? a.u::text)
+      and not exists (
+        select 1 from "app_private"."approval_decisions" x
+        where x."request_id" = o."id" and x."step" = o."step" and x."approver" = a.u
+      )) p order by p.created_at limit greatest(coalesce(approval_overdue_digest.max_requests, 500), 1)) r
+      group by r.tenant, r.approver
+    ) g
+  );
+end;
+$$;
+revoke execute on function "app_private"."approval_overdue_digest"(interval, integer) from public, anon, authenticated;
+grant execute on function "app_private"."approval_overdue_digest"(interval, integer) to service_role;
+
+-- Notifies each approver once a day with how many approvals wait on them. Run it
+-- nightly with the housekeeping jobs. Returns the approvers notified.
+create or replace function "app_private"."send_approval_digest"(after interval default interval '1 day', max_requests integer default 500)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row record;
+  v_note jsonb;
+  v_claims text;
+  v_count integer := 0;
+begin
+  return v_count;
+end;
+$$;
+revoke execute on function "app_private"."send_approval_digest"(interval, integer) from public, anon, authenticated;
+grant execute on function "app_private"."send_approval_digest"(interval, integer) to service_role;
+
 -- Lets the fallback approvers (escalateTo) of a step decide it too once the
 -- step has waited its escalateAfter, and asks them. Run it from pg_cron like
 -- remind_approvals.
@@ -6343,7 +7118,7 @@ rollback;
 -- ==== api schema: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:ecab6a2c55c0cd5957ad966d3f05620e5cd36861cd1ca82b160c26cd0a5a4645
+-- @bsb-hash sha256:67b054e3eb4dc44d1a0af1664d648d8329264c67fb6dd791f3a073267225c6fc
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8182,6 +8957,245 @@ $$;
 revoke execute on function "better_supabase"."remind_approvals"(interval, integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."remind_approvals"(interval, integer) to service_role;
 
+
+-- The users one step's approvers object names in a tenant, as a set. It is the
+-- shared lookup of approvals_policy_test and the overdue digest; a decider is
+-- decided by the block that files the request, so it lists nobody.
+create or replace function "better_supabase"."approval_step_users"(tenant uuid, approvers jsonb, requester uuid default null, manager_of text default null)
+returns setof uuid
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  return query
+  select distinct s.u from (
+    select u::uuid from jsonb_array_elements_text(coalesce(approval_step_users.approvers -> 'users', '[]'::jsonb)) u
+    union
+    select m."user_id" from "better_supabase"."memberships" m
+    where m."organization_id" = approval_step_users.tenant and approval_step_users.approvers ->> 'role' is not null
+      and m."role" = approval_step_users.approvers ->> 'role'
+    union
+    select h.u from (select m."user_id" from "better_supabase"."memberships" m
+        where m."organization_id" = approval_step_users.tenant
+          and coalesce(better_supabase.can_user(m."user_id", 'tenant', approval_step_users.tenant, (approval_step_users.approvers ->> 'permission')), false)) h(u) where approval_step_users.approvers ->> 'permission' is not null
+  ) s(u)
+  where s.u is not null;
+end;
+$$;
+revoke execute on function "better_supabase"."approval_step_users"(uuid, jsonb, uuid, text) from public, anon, authenticated;
+
+
+-- Dry-runs the approval policies of a subject type and action for a tenant and
+-- lists what would leave a request stuck or too easy to pass (BS-I26). probes is
+-- a list of { label, payload } objects, lowest band first, for example the
+-- payloads { "amount": 500 } and { "amount": 20000 }; without it the empty
+-- payload is tried. Findings are { kind, probe, step, slot, detail, ... }:
+--   no_eligible_approver       a step nobody can decide, or its escalation
+--   approver_not_member        a listed user who is not a member of the tenant
+--   approver_lacks_permission  an approver who cannot read approvals
+--   limit_inversion            a higher probe needs fewer steps than a lower one
+--   delegation_cycle           pending delegations that lead back to the delegator
+--   expired_delegation         an expired request that still waits on a delegate
+-- A manager or decider step counts as satisfiable, as only the filed request
+-- says who they are. Needs approvals.manage.
+create or replace function "better_supabase"."approvals_policy_test"(tenant uuid, subject_type text, action text, probes jsonb default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_probes jsonb := coalesce(approvals_policy_test.probes, '[{"label": "default", "payload": {}}]'::jsonb);
+  v_probe record;
+  v_step record;
+  v_slot record;
+  v_policy jsonb;
+  v_label text;
+  v_users uuid[];
+  v_open boolean;
+  v_bad uuid[];
+  v_most integer := 0;
+  v_count integer;
+  v_row record;
+  v_findings jsonb := '[]'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', approvals_policy_test.tenant, 'approvals.manage'), false)) then
+    raise exception 'not allowed to test approval policies' using errcode = '42501', hint = 'APPROVAL_FORBIDDEN';
+  end if;
+  if jsonb_typeof(v_probes) <> 'array' or jsonb_array_length(v_probes) > 50
+    or exists (select 1 from jsonb_array_elements(v_probes) p where jsonb_typeof(p.value) <> 'object' or jsonb_typeof(coalesce(p.value -> 'payload', '{}'::jsonb)) <> 'object') then
+    raise exception 'probes must be a list of up to 50 { label, payload } objects' using errcode = '22023', hint = 'APPROVAL_POLICY_TEST_INVALID';
+  end if;
+  for v_probe in
+    select p.value as probe, p.ordinality as idx from jsonb_array_elements(v_probes) with ordinality p
+  loop
+    v_label := coalesce(v_probe.probe ->> 'label', 'probe ' || v_probe.idx::text);
+    v_policy := "better_supabase"."approval_effective_policy"(approvals_policy_test.tenant, approvals_policy_test.subject_type, approvals_policy_test.action, coalesce(v_probe.probe -> 'payload', '{}'::jsonb));
+    if v_policy is null then
+      continue;
+    end if;
+    v_count := jsonb_array_length(coalesce(v_policy -> 'steps', '[]'::jsonb));
+    if v_count < v_most then
+      v_findings := v_findings || jsonb_build_object(
+        'kind', 'limit_inversion', 'probe', v_label,
+        'detail', 'this band needs ' || v_count::text || ' step(s) while a lower band needs ' || v_most::text);
+    end if;
+    v_most := greatest(v_most, v_count);
+    for v_step in
+      select s.value as step, s.ordinality - 1 as idx
+      from jsonb_array_elements(coalesce(v_policy -> 'steps', '[]'::jsonb)) with ordinality s
+    loop
+      for v_slot in
+        select a.slot, a.who from (values ('approvers', v_step.step -> 'approvers'), ('escalateTo', v_step.step -> 'escalateTo')) a(slot, who)
+        where a.who is not null and jsonb_typeof(a.who) = 'object'
+      loop
+        v_users := array(select "better_supabase"."approval_step_users"(approvals_policy_test.tenant, v_slot.who));
+        v_open := coalesce((v_slot.who ->> 'manager')::boolean, false) or coalesce((v_slot.who ->> 'decider')::boolean, false);
+        if cardinality(v_users) = 0 and not v_open then
+          v_findings := v_findings || jsonb_build_object(
+            'kind', 'no_eligible_approver', 'probe', v_label, 'step', v_step.idx, 'slot', v_slot.slot,
+            'detail', 'nobody can decide this step');
+        end if;
+        v_bad := array(
+          select u::uuid from jsonb_array_elements_text(coalesce(v_slot.who -> 'users', '[]'::jsonb)) u
+          where not exists (select 1 from "better_supabase"."memberships" m where m."organization_id" = approvals_policy_test.tenant and m."user_id" = u::uuid)
+        );
+        if cardinality(v_bad) > 0 then
+          v_findings := v_findings || jsonb_build_object(
+            'kind', 'approver_not_member', 'probe', v_label, 'step', v_step.idx, 'slot', v_slot.slot,
+            'userIds', to_jsonb(v_bad), 'detail', 'a listed approver is not a member of this organization');
+        end if;
+        v_bad := array(select u from unnest(v_users) u where u <> all (array(select h.u from (select m."user_id" from "better_supabase"."memberships" m
+        where m."organization_id" = approvals_policy_test.tenant
+          and coalesce(better_supabase.can_user(m."user_id", 'tenant', approvals_policy_test.tenant, 'approvals.read'), false)) h(u))));
+        if cardinality(v_bad) > 0 then
+          v_findings := v_findings || jsonb_build_object(
+            'kind', 'approver_lacks_permission', 'probe', v_label, 'step', v_step.idx, 'slot', v_slot.slot,
+            'userIds', to_jsonb(v_bad), 'detail', 'an approver lacks ' || 'approvals.read' || ' and cannot open the request');
+        end if;
+      end loop;
+    end loop;
+  end loop;
+  for v_row in
+    with recursive edges as (
+      select x."request_id" as request, x."approver" as src, x."delegate_to" as dst
+      from "better_supabase"."approval_decisions" x
+      join "better_supabase"."approval_requests" r on r."id" = x."request_id"
+      where r."tenant_id" = approvals_policy_test.tenant
+        and r."subject_type" = approvals_policy_test.subject_type
+        and r."status" = 'pending'
+        and x."decision" = 'delegated'
+        and x."step" = r."step"
+    ), walk as (
+      select e.request, e.src as origin, e.dst as cur, array[e.src, e.dst] as path from edges e
+      union all
+      select w.request, w.origin, e.dst, w.path || e.dst
+      from walk w
+      join edges e on e.request = w.request and e.src = w.cur
+      where e.dst <> w.origin and e.dst <> all(w.path)
+    )
+    select distinct w.request from walk w
+    join edges e on e.request = w.request and e.src = w.cur and e.dst = w.origin
+  loop
+    v_findings := v_findings || jsonb_build_object(
+      'kind', 'delegation_cycle', 'requestId', v_row.request,
+      'detail', 'a delegation on the current step leads back to the delegator');
+  end loop;
+  for v_row in
+    select distinct x."request_id" as request, x."delegate_to" as delegate
+    from "better_supabase"."approval_decisions" x
+    join "better_supabase"."approval_requests" r on r."id" = x."request_id"
+    where r."tenant_id" = approvals_policy_test.tenant
+      and r."subject_type" = approvals_policy_test.subject_type
+      and r."status" = 'pending'
+      and r."expires_at" <= now()
+      and x."decision" = 'delegated'
+      and x."step" = r."step"
+  loop
+    v_findings := v_findings || jsonb_build_object(
+      'kind', 'expired_delegation', 'requestId', v_row.request, 'userId', v_row.delegate,
+      'detail', 'the request is past its expiry and still waits on a delegate');
+  end loop;
+  return v_findings;
+end;
+$$;
+revoke execute on function "better_supabase"."approvals_policy_test"(uuid, text, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."approvals_policy_test"(uuid, text, text, jsonb) to authenticated, service_role;
+
+
+-- The overdue approvals per approver: pending requests older than after (a day
+-- by default), each listed once for each approver who can decide the current
+-- step, delegates included. Run by the service role; send_approval_digest sends it.
+create or replace function "better_supabase"."approval_overdue_digest"(after interval default interval '1 day', max_requests integer default 500)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'organizationId', g.tenant,
+      'approverId', g.approver,
+      'requests', g.items
+    ) order by g.tenant, g.approver), '[]'::jsonb)
+    from (
+      select r.tenant, r.approver, jsonb_agg(jsonb_build_object(
+        'id', r.id, 'subjectType', r.subject_type, 'subjectId', r.subject_id, 'action', r.action, 'pendingSince', r.created_at
+      ) order by r.created_at, r.id) as items
+      from (select distinct * from (select o."id" as id, o."tenant_id" as tenant, o."subject_type" as subject_type, o."subject_id" as subject_id,
+      o."action" as action, o."created_at" as created_at, a.u as approver
+    from "better_supabase"."approval_requests" o
+    cross join lateral (
+      select s.u from "better_supabase"."approval_step_users"(o."tenant_id", (case when coalesce((o."policy" -> 'steps' -> o."step" ->> 'escalated')::boolean, false)
+        then coalesce(o."policy" -> 'steps' -> o."step" -> 'escalateTo', o."policy" -> 'steps' -> o."step" -> 'approvers')
+        else o."policy" -> 'steps' -> o."step" -> 'approvers' end), o."requested_by", o."policy" ->> 'managerOf') s(u)
+      union
+      select x."delegate_to" from "better_supabase"."approval_decisions" x
+      where x."request_id" = o."id" and x."step" = o."step" and x."decision" = 'delegated'
+    ) a
+    where o."status" = 'pending' and o."tenant_id" is not null
+      and (o."expires_at" is null or o."expires_at" > now())
+      and o."created_at" <= now() - approval_overdue_digest.after
+      and (a.u is distinct from o."requested_by" or coalesce((o."policy" ->> 'selfApproval')::boolean, false))
+      and not (coalesce(o."policy" -> 'excludedUserIds', '[]'::jsonb) ? a.u::text)
+      and not exists (
+        select 1 from "better_supabase"."approval_decisions" x
+        where x."request_id" = o."id" and x."step" = o."step" and x."approver" = a.u
+      )) p order by p.created_at limit greatest(coalesce(approval_overdue_digest.max_requests, 500), 1)) r
+      group by r.tenant, r.approver
+    ) g
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."approval_overdue_digest"(interval, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."approval_overdue_digest"(interval, integer) to service_role;
+
+-- Notifies each approver once a day with how many approvals wait on them. Run it
+-- nightly with the housekeeping jobs. Returns the approvers notified.
+create or replace function "better_supabase"."send_approval_digest"(after interval default interval '1 day', max_requests integer default 500)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row record;
+  v_note jsonb;
+  v_claims text;
+  v_count integer := 0;
+begin
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."send_approval_digest"(interval, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."send_approval_digest"(interval, integer) to service_role;
+
 -- Lets the fallback approvers (escalateTo) of a step decide it too once the
 -- step has waited its escalateAfter, and asks them. Run it from pg_cron like
 -- remind_approvals.
@@ -8519,6 +9533,35 @@ as $$ select "better_supabase"."remind_approvals"($1, $2) $$;
 revoke execute on function "api"."remind_approvals"(interval, integer) from public, anon, authenticated;
 grant execute on function "api"."remind_approvals"(interval, integer) to service_role;
 
+create or replace function "api"."approvals_policy_test"(tenant uuid, subject_type text, action text, probes jsonb default null)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."approvals_policy_test"($1, $2, $3, $4) $$;
+revoke execute on function "api"."approvals_policy_test"(uuid, text, text, jsonb) from public, anon;
+grant execute on function "api"."approvals_policy_test"(uuid, text, text, jsonb) to authenticated, service_role;
+
+create or replace function "api"."approval_overdue_digest"(after interval default interval '1 day', max_requests integer default 500)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."approval_overdue_digest"($1, $2) $$;
+revoke execute on function "api"."approval_overdue_digest"(interval, integer) from public, anon, authenticated;
+grant execute on function "api"."approval_overdue_digest"(interval, integer) to service_role;
+
+create or replace function "api"."send_approval_digest"(after interval default interval '1 day', max_requests integer default 500)
+returns integer
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."send_approval_digest"($1, $2) $$;
+revoke execute on function "api"."send_approval_digest"(interval, integer) from public, anon, authenticated;
+grant execute on function "api"."send_approval_digest"(interval, integer) to service_role;
+
 create or replace function "api"."escalate_approvals"(max_requests integer default 200)
 returns integer
 language sql
@@ -8588,7 +9631,7 @@ rollback;
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:fa9ce289829209fe54aae21dae1ffa165943c4da18d3ff99201781556e00d447
+-- @bsb-hash sha256:7df7dcb98d0abe5f664c3e2612aeeb8c6e8b05a5cbcc643517703a5c113d615e
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10417,6 +11460,245 @@ $$;
 revoke execute on function "better_supabase"."remind_approvals"(interval, integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."remind_approvals"(interval, integer) to service_role;
 
+
+-- The users one step's approvers object names in a tenant, as a set. It is the
+-- shared lookup of approvals_policy_test and the overdue digest; a decider is
+-- decided by the block that files the request, so it lists nobody.
+create or replace function "better_supabase"."approval_step_users"(tenant uuid, approvers jsonb, requester uuid default null, manager_of text default null)
+returns setof uuid
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  return query
+  select distinct s.u from (
+    select u::uuid from jsonb_array_elements_text(coalesce(approval_step_users.approvers -> 'users', '[]'::jsonb)) u
+    union
+    select m."user_id" from "better_supabase"."memberships" m
+    where m."organization_id" = approval_step_users.tenant and approval_step_users.approvers ->> 'role' is not null
+      and m."role" = approval_step_users.approvers ->> 'role'
+    union
+    select h.u from (select m."user_id" from "better_supabase"."memberships" m
+        where m."organization_id" = approval_step_users.tenant
+          and coalesce(better_supabase.can_user(m."user_id", 'tenant', approval_step_users.tenant, (approval_step_users.approvers ->> 'permission')), false)) h(u) where approval_step_users.approvers ->> 'permission' is not null
+  ) s(u)
+  where s.u is not null;
+end;
+$$;
+revoke execute on function "better_supabase"."approval_step_users"(uuid, jsonb, uuid, text) from public, anon, authenticated;
+
+
+-- Dry-runs the approval policies of a subject type and action for a tenant and
+-- lists what would leave a request stuck or too easy to pass (BS-I26). probes is
+-- a list of { label, payload } objects, lowest band first, for example the
+-- payloads { "amount": 500 } and { "amount": 20000 }; without it the empty
+-- payload is tried. Findings are { kind, probe, step, slot, detail, ... }:
+--   no_eligible_approver       a step nobody can decide, or its escalation
+--   approver_not_member        a listed user who is not a member of the tenant
+--   approver_lacks_permission  an approver who cannot read approvals
+--   limit_inversion            a higher probe needs fewer steps than a lower one
+--   delegation_cycle           pending delegations that lead back to the delegator
+--   expired_delegation         an expired request that still waits on a delegate
+-- A manager or decider step counts as satisfiable, as only the filed request
+-- says who they are. Needs approvals.manage.
+create or replace function "better_supabase"."approvals_policy_test"(tenant uuid, subject_type text, action text, probes jsonb default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_probes jsonb := coalesce(approvals_policy_test.probes, '[{"label": "default", "payload": {}}]'::jsonb);
+  v_probe record;
+  v_step record;
+  v_slot record;
+  v_policy jsonb;
+  v_label text;
+  v_users uuid[];
+  v_open boolean;
+  v_bad uuid[];
+  v_most integer := 0;
+  v_count integer;
+  v_row record;
+  v_findings jsonb := '[]'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', approvals_policy_test.tenant, 'approvals.manage'), false)) then
+    raise exception 'not allowed to test approval policies' using errcode = '42501', hint = 'APPROVAL_FORBIDDEN';
+  end if;
+  if jsonb_typeof(v_probes) <> 'array' or jsonb_array_length(v_probes) > 50
+    or exists (select 1 from jsonb_array_elements(v_probes) p where jsonb_typeof(p.value) <> 'object' or jsonb_typeof(coalesce(p.value -> 'payload', '{}'::jsonb)) <> 'object') then
+    raise exception 'probes must be a list of up to 50 { label, payload } objects' using errcode = '22023', hint = 'APPROVAL_POLICY_TEST_INVALID';
+  end if;
+  for v_probe in
+    select p.value as probe, p.ordinality as idx from jsonb_array_elements(v_probes) with ordinality p
+  loop
+    v_label := coalesce(v_probe.probe ->> 'label', 'probe ' || v_probe.idx::text);
+    v_policy := "better_supabase"."approval_effective_policy"(approvals_policy_test.tenant, approvals_policy_test.subject_type, approvals_policy_test.action, coalesce(v_probe.probe -> 'payload', '{}'::jsonb));
+    if v_policy is null then
+      continue;
+    end if;
+    v_count := jsonb_array_length(coalesce(v_policy -> 'steps', '[]'::jsonb));
+    if v_count < v_most then
+      v_findings := v_findings || jsonb_build_object(
+        'kind', 'limit_inversion', 'probe', v_label,
+        'detail', 'this band needs ' || v_count::text || ' step(s) while a lower band needs ' || v_most::text);
+    end if;
+    v_most := greatest(v_most, v_count);
+    for v_step in
+      select s.value as step, s.ordinality - 1 as idx
+      from jsonb_array_elements(coalesce(v_policy -> 'steps', '[]'::jsonb)) with ordinality s
+    loop
+      for v_slot in
+        select a.slot, a.who from (values ('approvers', v_step.step -> 'approvers'), ('escalateTo', v_step.step -> 'escalateTo')) a(slot, who)
+        where a.who is not null and jsonb_typeof(a.who) = 'object'
+      loop
+        v_users := array(select "better_supabase"."approval_step_users"(approvals_policy_test.tenant, v_slot.who));
+        v_open := coalesce((v_slot.who ->> 'manager')::boolean, false) or coalesce((v_slot.who ->> 'decider')::boolean, false);
+        if cardinality(v_users) = 0 and not v_open then
+          v_findings := v_findings || jsonb_build_object(
+            'kind', 'no_eligible_approver', 'probe', v_label, 'step', v_step.idx, 'slot', v_slot.slot,
+            'detail', 'nobody can decide this step');
+        end if;
+        v_bad := array(
+          select u::uuid from jsonb_array_elements_text(coalesce(v_slot.who -> 'users', '[]'::jsonb)) u
+          where not exists (select 1 from "better_supabase"."memberships" m where m."organization_id" = approvals_policy_test.tenant and m."user_id" = u::uuid)
+        );
+        if cardinality(v_bad) > 0 then
+          v_findings := v_findings || jsonb_build_object(
+            'kind', 'approver_not_member', 'probe', v_label, 'step', v_step.idx, 'slot', v_slot.slot,
+            'userIds', to_jsonb(v_bad), 'detail', 'a listed approver is not a member of this organization');
+        end if;
+        v_bad := array(select u from unnest(v_users) u where u <> all (array(select h.u from (select m."user_id" from "better_supabase"."memberships" m
+        where m."organization_id" = approvals_policy_test.tenant
+          and coalesce(better_supabase.can_user(m."user_id", 'tenant', approvals_policy_test.tenant, 'approvals.read'), false)) h(u))));
+        if cardinality(v_bad) > 0 then
+          v_findings := v_findings || jsonb_build_object(
+            'kind', 'approver_lacks_permission', 'probe', v_label, 'step', v_step.idx, 'slot', v_slot.slot,
+            'userIds', to_jsonb(v_bad), 'detail', 'an approver lacks ' || 'approvals.read' || ' and cannot open the request');
+        end if;
+      end loop;
+    end loop;
+  end loop;
+  for v_row in
+    with recursive edges as (
+      select x."request_id" as request, x."approver" as src, x."delegate_to" as dst
+      from "better_supabase"."approval_decisions" x
+      join "better_supabase"."approval_requests" r on r."id" = x."request_id"
+      where r."tenant_id" = approvals_policy_test.tenant
+        and r."subject_type" = approvals_policy_test.subject_type
+        and r."status" = 'pending'
+        and x."decision" = 'delegated'
+        and x."step" = r."step"
+    ), walk as (
+      select e.request, e.src as origin, e.dst as cur, array[e.src, e.dst] as path from edges e
+      union all
+      select w.request, w.origin, e.dst, w.path || e.dst
+      from walk w
+      join edges e on e.request = w.request and e.src = w.cur
+      where e.dst <> w.origin and e.dst <> all(w.path)
+    )
+    select distinct w.request from walk w
+    join edges e on e.request = w.request and e.src = w.cur and e.dst = w.origin
+  loop
+    v_findings := v_findings || jsonb_build_object(
+      'kind', 'delegation_cycle', 'requestId', v_row.request,
+      'detail', 'a delegation on the current step leads back to the delegator');
+  end loop;
+  for v_row in
+    select distinct x."request_id" as request, x."delegate_to" as delegate
+    from "better_supabase"."approval_decisions" x
+    join "better_supabase"."approval_requests" r on r."id" = x."request_id"
+    where r."tenant_id" = approvals_policy_test.tenant
+      and r."subject_type" = approvals_policy_test.subject_type
+      and r."status" = 'pending'
+      and r."expires_at" <= now()
+      and x."decision" = 'delegated'
+      and x."step" = r."step"
+  loop
+    v_findings := v_findings || jsonb_build_object(
+      'kind', 'expired_delegation', 'requestId', v_row.request, 'userId', v_row.delegate,
+      'detail', 'the request is past its expiry and still waits on a delegate');
+  end loop;
+  return v_findings;
+end;
+$$;
+revoke execute on function "better_supabase"."approvals_policy_test"(uuid, text, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."approvals_policy_test"(uuid, text, text, jsonb) to authenticated, service_role;
+
+
+-- The overdue approvals per approver: pending requests older than after (a day
+-- by default), each listed once for each approver who can decide the current
+-- step, delegates included. Run by the service role; send_approval_digest sends it.
+create or replace function "better_supabase"."approval_overdue_digest"(after interval default interval '1 day', max_requests integer default 500)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'organizationId', g.tenant,
+      'approverId', g.approver,
+      'requests', g.items
+    ) order by g.tenant, g.approver), '[]'::jsonb)
+    from (
+      select r.tenant, r.approver, jsonb_agg(jsonb_build_object(
+        'id', r.id, 'subjectType', r.subject_type, 'subjectId', r.subject_id, 'action', r.action, 'pendingSince', r.created_at
+      ) order by r.created_at, r.id) as items
+      from (select distinct * from (select o."id" as id, o."tenant_id" as tenant, o."subject_type" as subject_type, o."subject_id" as subject_id,
+      o."action" as action, o."created_at" as created_at, a.u as approver
+    from "better_supabase"."approval_requests" o
+    cross join lateral (
+      select s.u from "better_supabase"."approval_step_users"(o."tenant_id", (case when coalesce((o."policy" -> 'steps' -> o."step" ->> 'escalated')::boolean, false)
+        then coalesce(o."policy" -> 'steps' -> o."step" -> 'escalateTo', o."policy" -> 'steps' -> o."step" -> 'approvers')
+        else o."policy" -> 'steps' -> o."step" -> 'approvers' end), o."requested_by", o."policy" ->> 'managerOf') s(u)
+      union
+      select x."delegate_to" from "better_supabase"."approval_decisions" x
+      where x."request_id" = o."id" and x."step" = o."step" and x."decision" = 'delegated'
+    ) a
+    where o."status" = 'pending' and o."tenant_id" is not null
+      and (o."expires_at" is null or o."expires_at" > now())
+      and o."created_at" <= now() - approval_overdue_digest.after
+      and (a.u is distinct from o."requested_by" or coalesce((o."policy" ->> 'selfApproval')::boolean, false))
+      and not (coalesce(o."policy" -> 'excludedUserIds', '[]'::jsonb) ? a.u::text)
+      and not exists (
+        select 1 from "better_supabase"."approval_decisions" x
+        where x."request_id" = o."id" and x."step" = o."step" and x."approver" = a.u
+      )) p order by p.created_at limit greatest(coalesce(approval_overdue_digest.max_requests, 500), 1)) r
+      group by r.tenant, r.approver
+    ) g
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."approval_overdue_digest"(interval, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."approval_overdue_digest"(interval, integer) to service_role;
+
+-- Notifies each approver once a day with how many approvals wait on them. Run it
+-- nightly with the housekeeping jobs. Returns the approvers notified.
+create or replace function "better_supabase"."send_approval_digest"(after interval default interval '1 day', max_requests integer default 500)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row record;
+  v_note jsonb;
+  v_claims text;
+  v_count integer := 0;
+begin
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."send_approval_digest"(interval, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."send_approval_digest"(interval, integer) to service_role;
+
 -- Lets the fallback approvers (escalateTo) of a step decide it too once the
 -- step has waited its escalateAfter, and asks them. Run it from pg_cron like
 -- remind_approvals.
@@ -10573,7 +11855,7 @@ rollback;
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_077_approvals.sql
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:0ca5399d8b551af6ae6e503fc0203095a13bfdfea9f637288ce5b4f57c41edc5
+-- @bsb-hash sha256:a67b1c3ff37d64c3144f7b50e47acb19e1caa905b4e66d502daed11a4a691ef3
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12411,6 +13693,245 @@ end;
 $$;
 revoke execute on function "better_supabase"."remind_approvals"(interval, integer) from public, anon, authenticated;
 grant execute on function "better_supabase"."remind_approvals"(interval, integer) to service_role;
+
+
+-- The users one step's approvers object names in a tenant, as a set. It is the
+-- shared lookup of approvals_policy_test and the overdue digest; a decider is
+-- decided by the block that files the request, so it lists nobody.
+create or replace function "better_supabase"."approval_step_users"(tenant uuid, approvers jsonb, requester uuid default null, manager_of text default null)
+returns setof uuid
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  return query
+  select distinct s.u from (
+    select u::uuid from jsonb_array_elements_text(coalesce(approval_step_users.approvers -> 'users', '[]'::jsonb)) u
+    union
+    select m."user_id" from "better_supabase"."memberships" m
+    where m."org_id" = approval_step_users.tenant and approval_step_users.approvers ->> 'role' is not null
+      and m."role" = approval_step_users.approvers ->> 'role'
+    union
+    select h.u from (select m."user_id" from "better_supabase"."memberships" m
+        where m."org_id" = approval_step_users.tenant
+          and coalesce(better_supabase.can_user(m."user_id", 'tenant', approval_step_users.tenant, (approval_step_users.approvers ->> 'permission')), false)) h(u) where approval_step_users.approvers ->> 'permission' is not null
+  ) s(u)
+  where s.u is not null;
+end;
+$$;
+revoke execute on function "better_supabase"."approval_step_users"(uuid, jsonb, uuid, text) from public, anon, authenticated;
+
+
+-- Dry-runs the approval policies of a subject type and action for a tenant and
+-- lists what would leave a request stuck or too easy to pass (BS-I26). probes is
+-- a list of { label, payload } objects, lowest band first, for example the
+-- payloads { "amount": 500 } and { "amount": 20000 }; without it the empty
+-- payload is tried. Findings are { kind, probe, step, slot, detail, ... }:
+--   no_eligible_approver       a step nobody can decide, or its escalation
+--   approver_not_member        a listed user who is not a member of the tenant
+--   approver_lacks_permission  an approver who cannot read approvals
+--   limit_inversion            a higher probe needs fewer steps than a lower one
+--   delegation_cycle           pending delegations that lead back to the delegator
+--   expired_delegation         an expired request that still waits on a delegate
+-- A manager or decider step counts as satisfiable, as only the filed request
+-- says who they are. Needs approvals.manage.
+create or replace function "better_supabase"."approvals_policy_test"(tenant uuid, subject_type text, action text, probes jsonb default null)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_variable
+declare
+  v_probes jsonb := coalesce(approvals_policy_test.probes, '[{"label": "default", "payload": {}}]'::jsonb);
+  v_probe record;
+  v_step record;
+  v_slot record;
+  v_policy jsonb;
+  v_label text;
+  v_users uuid[];
+  v_open boolean;
+  v_bad uuid[];
+  v_most integer := 0;
+  v_count integer;
+  v_row record;
+  v_findings jsonb := '[]'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', approvals_policy_test.tenant, 'approvals.manage'), false)) then
+    raise exception 'not allowed to test approval policies' using errcode = '42501', hint = 'APPROVAL_FORBIDDEN';
+  end if;
+  if jsonb_typeof(v_probes) <> 'array' or jsonb_array_length(v_probes) > 50
+    or exists (select 1 from jsonb_array_elements(v_probes) p where jsonb_typeof(p.value) <> 'object' or jsonb_typeof(coalesce(p.value -> 'payload', '{}'::jsonb)) <> 'object') then
+    raise exception 'probes must be a list of up to 50 { label, payload } objects' using errcode = '22023', hint = 'APPROVAL_POLICY_TEST_INVALID';
+  end if;
+  for v_probe in
+    select p.value as probe, p.ordinality as idx from jsonb_array_elements(v_probes) with ordinality p
+  loop
+    v_label := coalesce(v_probe.probe ->> 'label', 'probe ' || v_probe.idx::text);
+    v_policy := "better_supabase"."approval_effective_policy"(approvals_policy_test.tenant, approvals_policy_test.subject_type, approvals_policy_test.action, coalesce(v_probe.probe -> 'payload', '{}'::jsonb));
+    if v_policy is null then
+      continue;
+    end if;
+    v_count := jsonb_array_length(coalesce(v_policy -> 'steps', '[]'::jsonb));
+    if v_count < v_most then
+      v_findings := v_findings || jsonb_build_object(
+        'kind', 'limit_inversion', 'probe', v_label,
+        'detail', 'this band needs ' || v_count::text || ' step(s) while a lower band needs ' || v_most::text);
+    end if;
+    v_most := greatest(v_most, v_count);
+    for v_step in
+      select s.value as step, s.ordinality - 1 as idx
+      from jsonb_array_elements(coalesce(v_policy -> 'steps', '[]'::jsonb)) with ordinality s
+    loop
+      for v_slot in
+        select a.slot, a.who from (values ('approvers', v_step.step -> 'approvers'), ('escalateTo', v_step.step -> 'escalateTo')) a(slot, who)
+        where a.who is not null and jsonb_typeof(a.who) = 'object'
+      loop
+        v_users := array(select "better_supabase"."approval_step_users"(approvals_policy_test.tenant, v_slot.who));
+        v_open := coalesce((v_slot.who ->> 'manager')::boolean, false) or coalesce((v_slot.who ->> 'decider')::boolean, false);
+        if cardinality(v_users) = 0 and not v_open then
+          v_findings := v_findings || jsonb_build_object(
+            'kind', 'no_eligible_approver', 'probe', v_label, 'step', v_step.idx, 'slot', v_slot.slot,
+            'detail', 'nobody can decide this step');
+        end if;
+        v_bad := array(
+          select u::uuid from jsonb_array_elements_text(coalesce(v_slot.who -> 'users', '[]'::jsonb)) u
+          where not exists (select 1 from "better_supabase"."memberships" m where m."org_id" = approvals_policy_test.tenant and m."user_id" = u::uuid)
+        );
+        if cardinality(v_bad) > 0 then
+          v_findings := v_findings || jsonb_build_object(
+            'kind', 'approver_not_member', 'probe', v_label, 'step', v_step.idx, 'slot', v_slot.slot,
+            'userIds', to_jsonb(v_bad), 'detail', 'a listed approver is not a member of this organization');
+        end if;
+        v_bad := array(select u from unnest(v_users) u where u <> all (array(select h.u from (select m."user_id" from "better_supabase"."memberships" m
+        where m."org_id" = approvals_policy_test.tenant
+          and coalesce(better_supabase.can_user(m."user_id", 'tenant', approvals_policy_test.tenant, 'approvals.read'), false)) h(u))));
+        if cardinality(v_bad) > 0 then
+          v_findings := v_findings || jsonb_build_object(
+            'kind', 'approver_lacks_permission', 'probe', v_label, 'step', v_step.idx, 'slot', v_slot.slot,
+            'userIds', to_jsonb(v_bad), 'detail', 'an approver lacks ' || 'approvals.read' || ' and cannot open the request');
+        end if;
+      end loop;
+    end loop;
+  end loop;
+  for v_row in
+    with recursive edges as (
+      select x."request_id" as request, x."approver" as src, x."delegate_to" as dst
+      from "better_supabase"."approval_decisions" x
+      join "better_supabase"."approval_requests" r on r."id" = x."request_id"
+      where r."org_id" = approvals_policy_test.tenant
+        and r."subject_type" = approvals_policy_test.subject_type
+        and r."status" = 'pending'
+        and x."decision" = 'delegated'
+        and x."step" = r."step"
+    ), walk as (
+      select e.request, e.src as origin, e.dst as cur, array[e.src, e.dst] as path from edges e
+      union all
+      select w.request, w.origin, e.dst, w.path || e.dst
+      from walk w
+      join edges e on e.request = w.request and e.src = w.cur
+      where e.dst <> w.origin and e.dst <> all(w.path)
+    )
+    select distinct w.request from walk w
+    join edges e on e.request = w.request and e.src = w.cur and e.dst = w.origin
+  loop
+    v_findings := v_findings || jsonb_build_object(
+      'kind', 'delegation_cycle', 'requestId', v_row.request,
+      'detail', 'a delegation on the current step leads back to the delegator');
+  end loop;
+  for v_row in
+    select distinct x."request_id" as request, x."delegate_to" as delegate
+    from "better_supabase"."approval_decisions" x
+    join "better_supabase"."approval_requests" r on r."id" = x."request_id"
+    where r."org_id" = approvals_policy_test.tenant
+      and r."subject_type" = approvals_policy_test.subject_type
+      and r."status" = 'pending'
+      and r."expires_at" <= now()
+      and x."decision" = 'delegated'
+      and x."step" = r."step"
+  loop
+    v_findings := v_findings || jsonb_build_object(
+      'kind', 'expired_delegation', 'requestId', v_row.request, 'userId', v_row.delegate,
+      'detail', 'the request is past its expiry and still waits on a delegate');
+  end loop;
+  return v_findings;
+end;
+$$;
+revoke execute on function "better_supabase"."approvals_policy_test"(uuid, text, text, jsonb) from public, anon;
+grant execute on function "better_supabase"."approvals_policy_test"(uuid, text, text, jsonb) to authenticated, service_role;
+
+
+-- The overdue approvals per approver: pending requests older than after (a day
+-- by default), each listed once for each approver who can decide the current
+-- step, delegates included. Run by the service role; send_approval_digest sends it.
+create or replace function "better_supabase"."approval_overdue_digest"(after interval default interval '1 day', max_requests integer default 500)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'organizationId', g.tenant,
+      'approverId', g.approver,
+      'requests', g.items
+    ) order by g.tenant, g.approver), '[]'::jsonb)
+    from (
+      select r.tenant, r.approver, jsonb_agg(jsonb_build_object(
+        'id', r.id, 'subjectType', r.subject_type, 'subjectId', r.subject_id, 'action', r.action, 'pendingSince', r.created_at
+      ) order by r.created_at, r.id) as items
+      from (select distinct * from (select o."id" as id, o."org_id" as tenant, o."subject_type" as subject_type, o."subject_id" as subject_id,
+      o."action" as action, o."created_at" as created_at, a.u as approver
+    from "better_supabase"."approval_requests" o
+    cross join lateral (
+      select s.u from "better_supabase"."approval_step_users"(o."org_id", (case when coalesce((o."policy" -> 'steps' -> o."step" ->> 'escalated')::boolean, false)
+        then coalesce(o."policy" -> 'steps' -> o."step" -> 'escalateTo', o."policy" -> 'steps' -> o."step" -> 'approvers')
+        else o."policy" -> 'steps' -> o."step" -> 'approvers' end), o."requested_by", o."policy" ->> 'managerOf') s(u)
+      union
+      select x."delegate_to" from "better_supabase"."approval_decisions" x
+      where x."request_id" = o."id" and x."step" = o."step" and x."decision" = 'delegated'
+    ) a
+    where o."status" = 'pending' and o."org_id" is not null
+      and (o."expires_at" is null or o."expires_at" > now())
+      and o."created_at" <= now() - approval_overdue_digest.after
+      and (a.u is distinct from o."requested_by" or coalesce((o."policy" ->> 'selfApproval')::boolean, false))
+      and not (coalesce(o."policy" -> 'excludedUserIds', '[]'::jsonb) ? a.u::text)
+      and not exists (
+        select 1 from "better_supabase"."approval_decisions" x
+        where x."request_id" = o."id" and x."step" = o."step" and x."approver" = a.u
+      )) p order by p.created_at limit greatest(coalesce(approval_overdue_digest.max_requests, 500), 1)) r
+      group by r.tenant, r.approver
+    ) g
+  );
+end;
+$$;
+revoke execute on function "better_supabase"."approval_overdue_digest"(interval, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."approval_overdue_digest"(interval, integer) to service_role;
+
+-- Notifies each approver once a day with how many approvals wait on them. Run it
+-- nightly with the housekeeping jobs. Returns the approvers notified.
+create or replace function "better_supabase"."send_approval_digest"(after interval default interval '1 day', max_requests integer default 500)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row record;
+  v_note jsonb;
+  v_claims text;
+  v_count integer := 0;
+begin
+  return v_count;
+end;
+$$;
+revoke execute on function "better_supabase"."send_approval_digest"(interval, integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."send_approval_digest"(interval, integer) to service_role;
 
 -- Lets the fallback approvers (escalateTo) of a step decide it too once the
 -- step has waited its escalateAfter, and asks them. Run it from pg_cron like

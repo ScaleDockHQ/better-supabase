@@ -436,9 +436,9 @@ describe.skipIf(!live)("deals", () => {
         ),
       ).toBe("DEAL_COMPANY_FORBIDDEN");
       await s.as(peer);
-      expect(await deals.remove(deal.id).orThrow()).toBe(false);
+      expect(await deals.purge(deal.id).orThrow()).toBe(false);
       await s.as(owner);
-      expect(await deals.remove(deal.id).orThrow()).toBe(true);
+      expect(await deals.purge(deal.id).orThrow()).toBe(true);
     } finally {
       await s.close();
     }

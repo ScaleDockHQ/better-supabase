@@ -138,7 +138,7 @@ blocks: [
 An account has a `code` that is unique in the organization, a `type`
 (`asset`, `liability`, `equity`, `income` or `expense`), a subtype, an
 optional parent and currency, and `reconcilable`. `archiveAccount` hides an
-account from new entries and `restoreAccount(accountId)` brings it back. An account with posted lines keeps its type and
+account from new entries and `restoreAccount(accountId)` brings it back; they record `accounting_account.archived` and `accounting_account.restored`, and a call that changes nothing records nothing. An account with posted lines keeps its type and
 currency, and an account mapped to a role, a journal or a tax code can't be
 archived (`ACCOUNTING_ACCOUNT_IN_USE`).
 
@@ -287,12 +287,123 @@ source type fails with `ACCOUNTING_SOURCE_INVALID`. A block contributes a
 source through the `accounting` [contribution](/docs/blocks#contributions)
 kind.
 
+### Posting setup
+
+The posting setup is a matrix from a customer group and a product group to the
+accounts a line posts to: sales, sales discount, cost of goods and purchase.
+A group is free text, and a row with no group is the default for every group.
+
+```ts
+await accounting.savePostingSetup({
+  organizationId,
+  input: { productGroup: "consulting", salesAccountId: consultingIncome },
+});
+await accounting.savePostingSetup({
+  organizationId,
+  input: { salesAccountId: otherIncome, cogsAccountId: costOfSales },
+});
+```
+
+A document line asks for an account by its role: `revenue` takes the sales
+account, `cogs` the cost of goods account, and `expense` on a purchase
+document the purchase account. A line can name `postingAccount` instead, and
+the early payment discount on an invoice asks for `sales_discount`. Per kind
+the most specific row that names an account wins: the product group first,
+then the customer group, then the default row. A source passes the groups as
+`customerGroup` on the document or the line and `productGroup` on the line.
+A line that names `accountId` or `accountCode` skips the matrix.
+
+When no row names an account for a line that carries a group, the line posts
+to the account of its role, Postgres raises a warning
+`ACCOUNTING_POSTING_SETUP_MISSING` and the combination is counted.
+`postingGaps` lists the combinations in use that no row covers yet, most used
+first. Tax lines keep following the tax code, so the matrix never moves VAT.
+Changing the matrix leaves posted entries alone: a line keeps the account it
+posted to. `savePostingSetup` and `deletePostingSetup` need
+`accounting.manage`, and `resolvePostingAccount` shows which account a pair of
+groups gets.
+
+Today no block passes groups: invoices post with the default row only, so a
+setup with a product group applies to sources an app writes itself.
+
 ## Dimensions, tax codes and exchange rates
 
 `saveDimension(organizationId, "project", "Project")` and
 `saveDimensionValue(dimensionId, { code, name })` define the keys and values
 that lines may carry in `dimensions`. Posting refuses an unknown key or value
 (`ACCOUNTING_DIMENSION_INVALID`), and every report filters on dimensions.
+
+### Hierarchies, defaults, rules and allocations
+
+Four more tables turn the flat tag list into a profit and loss per location,
+project or client. They are on by default and can be switched off with
+`tables.dimensionDefaults: null` and its siblings (`dimensionRules`,
+`dimensionBlocks`, `allocationRules`, `allocationTargets`, `allocationRuns`).
+All of them need `accounting.manage`, except running an allocation, which needs
+`accounting.post`.
+
+**Hierarchy.** `setDimensionValueParent({ valueId, parentValueId })` puts a
+value under another value of the same dimension. A value can't sit under itself
+or one of its descendants. A report filter `{ location: { rollup: "NL" } }`
+matches `NL` and every value below it, in the trial balance, profit and loss,
+balance sheet, column balance and, as a budget line's `dimensions`, in
+`budgetVsActual`. A plain string stays an exact match.
+
+```ts
+const pl = await books
+  .profitAndLoss({ organizationId, dimensions: { location: { rollup: "NL" } } })
+  .orThrow();
+```
+
+**Defaults.** `saveDimensionDefault` sets the value a source gives a line that
+omits the dimension. The source is an `account`, a `party` (the line's
+`partyId`) or a `dimension_value` (a relationship default: a location presets a
+region). When two sources default the same dimension, the lower `priority` wins
+and a value the line already has is never replaced. Relationship defaults read
+the values the line has after the other defaults, in one pass. Defaults are
+applied when the entry posts, which covers entries other blocks book, such as
+invoices. A missing `valueCode` removes the default.
+
+**Rules.** `saveDimensionRule` sets `code_mandatory`, `same_code` (with the
+`valueCode` that is allowed) or `no_code` for a dimension on an account or on
+every account of a type. A rule on an account wins over one on its type. Posting
+fails with `ACCOUNTING_DIMENSION_REQUIRED` or `ACCOUNTING_DIMENSION_NOT_ALLOWED`.
+`saveDimensionBlock` stops one line from carrying two values together, such as a
+location and a project, with `ACCOUNTING_DIMENSION_BLOCKED`. Defaults and rules
+do not apply to system postings (exchange revaluation, the year-end close,
+opening balances and allocations), to reversals or to a ledger import, so a
+mandatory rule never blocks a batch that cannot supply dimensions.
+
+**Allocations.** `saveAllocationRule` spreads the net debit on a source account
+over the values of a dimension, by percentage (the weights add up to 100) or by
+a statistical basis such as square meters. Only lines that carry the
+`sourceDimensions` and none of the target dimension count.
+`runAllocation({ ruleId, periodId })` books one balanced entry dated on the last
+day of the period in the general journal: a credit that takes the cost off the
+source, and a debit per target tagged with its value, with the rounding
+remainder on the last target. A rule runs once per period: a second call
+returns the first run with `alreadyRun: true` and books nothing, and a period
+with nothing to allocate records a run without an entry. A tenant that gates
+posting with approvals gates the run the same way, because it posts through
+`post_accounting_entry`.
+
+```ts
+await books
+  .saveAllocationRule({
+    organizationId,
+    name: "Rent by square meters",
+    sourceAccountId: rentAccount.id,
+    dimensionKey: "unit",
+    targets: [
+      { code: "U1", weight: 50 },
+      { code: "U2", weight: 30 },
+      { code: "U3", weight: 20 },
+    ],
+  })
+  .orThrow();
+
+const run = await books.runAllocation({ ruleId, periodId }).orThrow();
+```
 
 Tax codes live in the [tax block](/docs/blocks/tax), which accounting
 requires: a code has dated rates, the accounts the tax posts to and the boxes
@@ -558,37 +669,42 @@ the balance sheet totals, net income, net tax and the trial balance on a page.
 
 ## Errors
 
-| Hint                              | Cause                                                                          |
-| --------------------------------- | ------------------------------------------------------------------------------ |
-| `ACCOUNTING_*_FORBIDDEN`          | the caller lacks the permission for this                                       |
-| `ACCOUNTING_*_NOT_FOUND`          | no account, journal, entry, period, dimension, tax code or budget with this id |
-| `ACCOUNTING_*_INVALID`            | an input is out of range, such as a line with both a debit and a credit        |
-| `ACCOUNTING_SETTING_NOT_FOUND`    | `setup` hasn't run for the organization                                        |
-| `ACCOUNTING_ACCOUNT_IN_USE`       | the account has posted lines, or a role, journal or tax code uses it           |
-| `ACCOUNTING_ACCOUNT_ROLE_MISSING` | no account is mapped to a role the operation needs                             |
-| `ACCOUNTING_ENTRY_UNBALANCED`     | the debits and credits differ in the functional currency                       |
-| `ACCOUNTING_ENTRY_POSTED`         | the entry is posted and can't be changed or deleted                            |
-| `ACCOUNTING_ENTRY_REVERSED`       | the entry is already reversed                                                  |
-| `ACCOUNTING_ENTRY_DUPLICATE`      | the source document already has an entry                                       |
-| `ACCOUNTING_SOURCE_INVALID`       | no installed block books this source type                                      |
-| `ACCOUNTING_DIMENSION_INVALID`    | a line names a dimension or value that doesn't exist or is archived            |
-| `ACCOUNTING_FX_RATE_MISSING`      | no exchange rate on or before the entry date                                   |
-| `ACCOUNTING_FX_ACCOUNT_MISSING`   | no account plays the `fx_gain` or `fx_loss` role an exchange difference needs  |
-| `ACCOUNTING_FX_FEED`              | the rate feed couldn't be read or its rates couldn't be stored                 |
-| `ACCOUNTING_FX_FEED_MISSING`      | `refreshFxRates` ran without `fxRates` in `createAccounting`                   |
-| `ACCOUNTING_PERIOD_NOT_FOUND`     | no period covers the entry date; open its fiscal year first                    |
-| `ACCOUNTING_PERIOD_CLOSED`        | the date is in a closed period or on or before the lock date                   |
-| `ACCOUNTING_PERIOD_CLOSE_BLOCKED` | the period has blockers such as draft entries                                  |
-| `ACCOUNTING_PERIOD_LOCKED`        | the period is locked; unlock it first                                          |
-| `ACCOUNTING_OPENING_POSTED`       | the year's opening entry is posted                                             |
-| `PERIOD_CLOSED`                   | the fiscal year is already closed                                              |
+| Hint                               | Cause                                                                          |
+| ---------------------------------- | ------------------------------------------------------------------------------ |
+| `ACCOUNTING_*_FORBIDDEN`           | the caller lacks the permission for this                                       |
+| `ACCOUNTING_*_NOT_FOUND`           | no account, journal, entry, period, dimension, tax code or budget with this id |
+| `ACCOUNTING_*_INVALID`             | an input is out of range, such as a line with both a debit and a credit        |
+| `ACCOUNTING_SETTING_NOT_FOUND`     | `setup` hasn't run for the organization                                        |
+| `ACCOUNTING_ACCOUNT_IN_USE`        | the account has posted lines, or a role, journal or tax code uses it           |
+| `ACCOUNTING_ACCOUNT_ROLE_MISSING`  | no account is mapped to a role the operation needs                             |
+| `ACCOUNTING_ENTRY_UNBALANCED`      | the debits and credits differ in the functional currency                       |
+| `ACCOUNTING_ENTRY_POSTED`          | the entry is posted and can't be changed or deleted                            |
+| `ACCOUNTING_ENTRY_REVERSED`        | the entry is already reversed                                                  |
+| `ACCOUNTING_ENTRY_DUPLICATE`       | the source document already has an entry                                       |
+| `ACCOUNTING_SOURCE_INVALID`        | no installed block books this source type                                      |
+| `ACCOUNTING_DIMENSION_INVALID`     | a line names a dimension or value that doesn't exist or is archived            |
+| `ACCOUNTING_DIMENSION_REQUIRED`    | an account needs a dimension that the line leaves out                          |
+| `ACCOUNTING_DIMENSION_NOT_ALLOWED` | an account takes no dimension, or only one value, and the line differs         |
+| `ACCOUNTING_DIMENSION_BLOCKED`     | a line carries two dimension values that are blocked together                  |
+| `ACCOUNTING_FX_RATE_MISSING`       | no exchange rate on or before the entry date                                   |
+| `ACCOUNTING_FX_ACCOUNT_MISSING`    | no account plays the `fx_gain` or `fx_loss` role an exchange difference needs  |
+| `ACCOUNTING_FX_FEED`               | the rate feed couldn't be read or its rates couldn't be stored                 |
+| `ACCOUNTING_FX_FEED_MISSING`       | `refreshFxRates` ran without `fxRates` in `createAccounting`                   |
+| `ACCOUNTING_PERIOD_NOT_FOUND`      | no period covers the entry date; open its fiscal year first                    |
+| `ACCOUNTING_PERIOD_CLOSED`         | the date is in a closed period or on or before the lock date                   |
+| `ACCOUNTING_PERIOD_CLOSE_BLOCKED`  | the period has blockers such as draft entries                                  |
+| `ACCOUNTING_PERIOD_LOCKED`         | the period is locked; unlock it first                                          |
+| `ACCOUNTING_OPENING_POSTED`        | the year's opening entry is posted                                             |
+| `PERIOD_CLOSED`                    | the fiscal year is already closed                                              |
+| `ACCOUNTING_POSTING_SETUP_*`       | a posting setup is not allowed, not found or names no account                  |
 
 ## Events
 
 `accounting_entry.posted`, `accounting_entry.reversed`,
 `accounting_period.closed`, `accounting_period.reopened`,
 `accounting_period.locked`, `accounting_period.unlocked`, `fiscal_year.closed`, `accounting_budget.created` and
-`accounting_budget.updated`. The [events page](/docs/extending/events) lists their
+`accounting_budget.updated`, `accounting_account.archived` and
+`accounting_account.restored`. The [events page](/docs/extending/events) lists their
 payloads.
 
 ## Without the client

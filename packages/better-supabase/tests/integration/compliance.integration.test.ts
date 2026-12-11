@@ -263,6 +263,8 @@ describe.skipIf(!live)("compliance", () => {
           "control.evidence_added",
           "evidence_task.missed",
           "compliance_policy.published",
+          // archivePolicy above records it (ADR 1293).
+          "compliance_policy.archived",
           "acknowledgement.created",
         ]),
       );

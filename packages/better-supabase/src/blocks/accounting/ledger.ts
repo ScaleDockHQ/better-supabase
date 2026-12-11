@@ -6,6 +6,7 @@ import type {
   AccountType,
   TrialBalance,
 } from "./accounting.ts";
+import type { DimensionFilter } from "./dimensions.ts";
 
 import { bigintOf } from "../../core/block-helpers.ts";
 import {
@@ -121,7 +122,7 @@ export interface JournalListing {
 export interface ColumnBalanceOptions {
   readonly since?: Temporal.PlainDate;
   readonly until?: Temporal.PlainDate;
-  readonly dimensions?: Readonly<Record<string, string>>;
+  readonly dimensions?: DimensionFilter;
   /** A parent account adds up the accounts below it. */
   readonly rollup?: boolean;
 }
@@ -173,9 +174,7 @@ export interface AccountingLedger {
   ): AsyncResult<AccountingEntry>;
   /** The trial balance of one period. */
   periodTrialBalance(
-    input: { periodId: string } & {
-      readonly dimensions?: Readonly<Record<string, string>>;
-    },
+    input: { periodId: string } & { readonly dimensions?: DimensionFilter },
   ): AsyncResult<TrialBalance>;
   /**
    * Per account the opening, period and closing balance as debit and credit

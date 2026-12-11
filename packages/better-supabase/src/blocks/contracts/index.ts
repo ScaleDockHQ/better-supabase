@@ -53,3 +53,17 @@ export type {
   ContractStatusChangedEventData,
   ObligationEventData,
 } from "./events.ts";
+
+export type {
+  ContractCoverage,
+  CoverageInput,
+  CoverageLine,
+  CoveragePriceRule,
+  CoverageSource,
+  CoverageStatus,
+  Entitlement,
+  EntitlementPrice,
+  EntitlementPriceQuery,
+  EntitlementQuery,
+  EntitlementWarning,
+} from "./coverage.ts";

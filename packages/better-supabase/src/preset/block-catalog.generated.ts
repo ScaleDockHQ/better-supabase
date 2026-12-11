@@ -1681,6 +1681,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "events": [
         "saved_view.created",
         "saved_view.deleted",
+        "saved_view.published",
+        "saved_view.unpublished",
         "saved_view.updated"
       ],
       "subpath": "better-supabase/blocks/saved-views",
@@ -2617,6 +2619,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "deal.closed",
         "deal.created",
         "deal.deleted",
+        "deal.purged",
         "deal.reopened",
         "deal.restored",
         "deal.updated"
@@ -2685,6 +2688,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "task.failed",
         "task.held",
         "task.hold_released",
+        "task.purged",
         "task.released",
         "task.reopened",
         "task.restored",
@@ -3432,6 +3436,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "custom"
       ],
       "events": [
+        "billing_charge.approved",
+        "billing_charge.invoiced",
         "time_entry.invoiced"
       ],
       "subpath": "better-supabase/blocks/billable-time",
@@ -3559,16 +3565,20 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "assets",
         "bookings",
         "catalog",
-        "inventory"
+        "inventory",
+        "contracts"
       ],
       "modes": [
         "managed",
         "custom"
       ],
       "events": [
+        "dispatch_booking.created",
+        "dispatch_booking.status_changed",
         "dispatch_route.planned",
         "work_order.created",
         "work_order.part_used",
+        "work_order.posted",
         "work_order.scheduled",
         "work_order.status_changed",
         "work_order.unscheduled",
@@ -3637,6 +3647,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "contract.renewed",
         "contract.status_changed",
         "contract.updated",
+        "contract_coverage.activated",
+        "contract_coverage.override_applied",
         "contract_obligation.created",
         "contract_obligation.status_changed",
         "contract_obligation.updated"
@@ -3668,7 +3680,9 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "custom"
       ],
       "events": [
+        "compliance_policy.archived",
         "compliance_policy.published",
+        "compliance_policy.restored",
         "control.created",
         "control.evidence_added",
         "control.updated",
@@ -4262,7 +4276,9 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "shift_assignment.created",
         "shift_assignment.released",
         "shift_swap.decided",
-        "shift_swap.requested"
+        "shift_swap.requested",
+        "shift_template.archived",
+        "shift_template.restored"
       ],
       "subpath": "better-supabase/blocks/shifts",
       "react": null,
@@ -4292,6 +4308,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "custom"
       ],
       "events": [
+        "accounting_account.archived",
+        "accounting_account.restored",
         "accounting_budget.created",
         "accounting_budget.updated",
         "accounting_entry.posted",
@@ -4431,6 +4449,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "custom"
       ],
       "events": [
+        "medication.archived",
+        "medication.restored",
         "medication_administration.missed",
         "medication_administration.recorded",
         "medication_order.created",
@@ -4732,6 +4752,8 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "time-entries",
         "bookings",
         "invoices",
+        "approvals",
+        "ledger",
         "numbering",
         "notifications",
         "outbox",
@@ -5169,7 +5191,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "name": "periods",
       "title": "Periods",
       "category": "Billing & commerce",
-      "description": "Dated periods per kind with open, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.",
+      "description": "Dated periods per kind with open, closing, locked and closed states, a lookup by date and a close protocol where blocks contribute close blockers and an on-close step.",
       "requires": [
         "memberships",
         "permissions"
@@ -5183,6 +5205,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "custom"
       ],
       "events": [
+        "period.close_started",
         "period.closed",
         "period.created",
         "period.locked",
@@ -5561,6 +5584,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "initiative.archived",
         "initiative.created",
         "initiative.deleted",
+        "initiative.purged",
         "initiative.restored",
         "initiative.updated",
         "project_update.created"

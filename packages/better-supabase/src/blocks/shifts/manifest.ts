@@ -28,7 +28,10 @@ export const shiftsBlock: BlockOf<"shifts", typeof createShifts, ShiftsEvents> =
     category: "people",
     entities: {
       shift: { mutability: "editable", emits: { create: true, update: false } },
-      shift_template: { mutability: "editable", emits: { update: false } },
+      shift_template: {
+        mutability: "editable",
+        emits: { update: false, archive: true, restore: true },
+      },
       shift_assignment: {
         mutability: "state-machine",
         emits: { create: true },

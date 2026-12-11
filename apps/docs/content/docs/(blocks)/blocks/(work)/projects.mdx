@@ -83,7 +83,7 @@ const page = await blocks.projects
   .orThrow();
 ```
 
-`cards` reads comment counts, tags, file counts and sub-task progress for a list of tasks in one round. `postUpdate` posts a health update and sets the project's health. `dependencies` lists projects that block this one and projects it blocks, and marks a link `violated` when the blocker's target date is after the dependent's start date. `saveInitiative` and `pageInitiatives` group projects.
+`cards` reads comment counts, tags, file counts and sub-task progress for a list of tasks in one round. `postUpdate` posts a health update and sets the project's health. `dependencies` lists projects that block this one and projects it blocks, and marks a link `violated` when the blocker's target date is after the dependent's start date. `saveInitiative` and `pageInitiatives` group projects. `archiveInitiative(initiativeId)` hides an initiative and records `initiative.archived`, and `restoreInitiative(initiativeId)` brings it back and records `initiative.restored`; a call that changes nothing records nothing. `purgeInitiative(initiativeId)` hard-deletes an archived initiative and records `initiative.purged`. `remove_initiative` in SQL is the deprecated alias of `purge_initiative` for one minor release and records `initiative.deleted` next to `initiative.purged`.
 
 The helper returns a `Result`; each step is idempotent, so retrying after a partial failure is safe.
 

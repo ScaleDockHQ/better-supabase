@@ -49,7 +49,7 @@ export const complianceBlock: BlockOf<
     compliance_policy: {
       ...policyListSurface,
       mutability: "editable",
-      emits: { update: false },
+      emits: { update: false, archive: true, restore: true },
     },
   },
   concerns: ["lifecycle", "search"],

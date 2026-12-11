@@ -259,4 +259,22 @@ describe("funding module", () => {
       ]),
     );
   });
+
+  it("files a claim's approval and refuses to send it unapproved, only with approvals installed", () => {
+    expect(sqlOf()).not.toContain("request_funding_claim_approval");
+    expect(sqlOf()).not.toContain("FUNDING_CLAIM_APPROVAL_REQUIRED");
+    const gated = sqlOf([...BASE, "approvals"]);
+    expect(gated).toContain("request_funding_claim_approval");
+    expect(gated).toContain("approval_effective_policy");
+    expect(gated).toContain("FUNDING_CLAIM_APPROVAL_REQUIRED");
+    expect(gated).toMatch(/v_approval is distinct from 'approved'/);
+  });
+
+  it("posts accepted claim lines to the ledger per award, only with ledger installed", () => {
+    expect(sqlOf()).not.toContain("funding.claim_accepted");
+    const posted = sqlOf([...BASE, "ledger"]);
+    expect(posted).toContain("funding.claim_accepted");
+    expect(posted).toContain("'funding:award:'");
+    expect(posted).toContain("funding_claim:' || v_claim");
+  });
 });

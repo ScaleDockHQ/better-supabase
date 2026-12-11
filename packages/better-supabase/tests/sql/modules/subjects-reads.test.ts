@@ -252,3 +252,34 @@ describe("auditReads in the registry", () => {
     ).toThrow(/auditReads needs a tenant column/u);
   });
 });
+
+describe("the read gate", () => {
+  const gated = (reads: unknown): string =>
+    sqlOf(render(["audit", "subjects"], { subjects: { options: { reads } } }));
+
+  it("adds nothing unless reads.gate is set", () => {
+    expect(gated({})).not.toContain(`"better_supabase"."subject_read"`);
+    expect(gated({ gate: false })).not.toContain("bsb_read_gate");
+  });
+
+  it("refuses plain selects on audited tables and adds subject_read", () => {
+    const sql = gated({ gate: true });
+
+    expect(sql).toContain(
+      `create policy bsb_read_gate on "public"."patients" as restrictive
+  for select to anon, authenticated
+  using (false);`,
+    );
+    expect(sql).not.toContain(`on "public"."invoices"`);
+    expect(sql).toContain(
+      `create or replace function "better_supabase"."subject_read"(subject_type text, subject_id text, purpose text default null)`,
+    );
+    expect(sql).toContain(`'subjects', 'subject_read')`);
+    expect(sql).toContain(`when 'patient' then`);
+    expect(sql).toContain(`and s."deleted_at" is null`);
+  });
+
+  it("rejects a gate that is not a boolean", () => {
+    expect(() => gated({ gate: "yes" })).toThrow(/reads.gate must be true/u);
+  });
+});

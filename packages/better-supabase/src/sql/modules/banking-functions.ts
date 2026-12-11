@@ -390,7 +390,7 @@ begin${getAccount("import_bank_statement.account_id", q.import, true)}
   end if;
   v_format := coalesce(import_bank_statement.statement ->> 'format', 'feed');
   if v_format not in (${list(STATEMENT_FORMATS)}) then
-    ${q.statementInvalid("a statement's format is camt053, mt940, csv or feed")}
+    ${q.statementInvalid("a statement's format is camt053, mt940, coda, csv or feed")}
   end if;
   if coalesce(import_bank_statement.statement ->> 'openingBalance', '0') !~ '^-?[0-9]{1,18}$'
     or coalesce(import_bank_statement.statement ->> 'closingBalance', '0') !~ '^-?[0-9]{1,18}$'

@@ -96,6 +96,11 @@ export interface DealNames {
   readonly read: string;
   readonly write: string;
   readonly manage: string;
+  /**
+   * The key that purges a deal: `permissions.purge` when the app names one,
+   * else `manage` (ADR 1293).
+   */
+  readonly purge: string;
   /** Members with deals.read see every deal, not only their own. */
   readonly readAll: boolean;
   /** `text[]` SQL of the allowed motions and priorities. */
@@ -769,7 +774,34 @@ end;
 $$;
 ${userGrant(`${fn("archive_deal")}(uuid, boolean)`)}
 
--- Deletes a deal. Needs deals.manage, or the deal's owner.
+-- Purges a deal: the hard delete of a record that has an archive. Needs
+-- deals.purge (deals.manage unless the app names a purge key), or the deal's
+-- owner. Records deal.purged.
+create or replace function ${fn("purge_deal")}(deal uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_row ${t("deals")};
+begin
+  delete from ${t("deals")} x
+  where x.${d("id")} = purge_deal.deal
+    and (${n.service} or x.${d("owner")} = auth.uid() or ${ctx.scope.can(`x.${d("tenant")}`, n.purge)})
+  returning * into v_row;
+  if v_row.${d("id")} is null then
+    return false;
+  end if;
+  ${recordDeal("deal.purged", `v_row.${d("id")}`, `v_row.${d("tenant")}`, `v_row.${d("name")}`)}
+  return true;
+end;
+$$;
+${userGrant(`${fn("purge_deal")}(uuid)`)}
+
+-- Deprecated alias of purge_deal, kept for one minor release. It purges the
+-- deal and records deal.purged and the old deal.deleted, so a subscriber that
+-- has not moved yet still hears the delete.
 create or replace function ${fn("delete_deal")}(deal uuid)
 returns boolean
 language plpgsql
@@ -781,11 +813,12 @@ declare
 begin
   delete from ${t("deals")} x
   where x.${d("id")} = delete_deal.deal
-    and (${n.service} or x.${d("owner")} = auth.uid() or ${ctx.scope.can(`x.${d("tenant")}`, n.manage)})
+    and (${n.service} or x.${d("owner")} = auth.uid() or ${ctx.scope.can(`x.${d("tenant")}`, n.purge)})
   returning * into v_row;
   if v_row.${d("id")} is null then
     return false;
   end if;
+  ${recordDeal("deal.purged", `v_row.${d("id")}`, `v_row.${d("tenant")}`, `v_row.${d("name")}`)}
   ${recordDeal("deal.deleted", `v_row.${d("id")}`, `v_row.${d("tenant")}`, `v_row.${d("name")}`)}
   return true;
 end;
