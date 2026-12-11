@@ -24,9 +24,28 @@ describe("provider entries in the module context", () => {
     expect(ctx.fieldWrites("invoices")).toBeUndefined();
   });
 
+  it("answers fieldViews by table, qualified or not", () => {
+    const ctx = moduleContext("comments", {
+      accessProvider: {
+        ...moduleProvider,
+        fieldViews: {
+          orders: { view: "app.orders_masked", fieldsColumn: "fields" },
+        },
+      },
+    });
+
+    expect(ctx.fieldViews("public.orders")).toStrictEqual({
+      view: "app.orders_masked",
+      fieldsColumn: "fields",
+    });
+    expect(ctx.fieldViews("orders")?.view).toBe("app.orders_masked");
+    expect(ctx.fieldViews("invoices")).toBeUndefined();
+  });
+
   it("answers nothing without entries", () => {
     const ctx = moduleContext("comments", { accessProvider: moduleProvider });
 
+    expect(ctx.fieldViews("orders")).toBeUndefined();
     expect(ctx.fieldWrites("orders")).toBeUndefined();
     expect(ctx.planTenants("pro")).toBeUndefined();
   });

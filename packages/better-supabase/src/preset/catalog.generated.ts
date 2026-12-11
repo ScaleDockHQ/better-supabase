@@ -13255,6 +13255,68 @@ export const PRESET_CATALOG: PresetCatalog = {
           "manage": "financing.manage"
         }
       }
+    },
+    {
+      "name": "field-access",
+      "title": "Field access",
+      "category": "identity",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects"
+      ],
+      "integrates": [],
+      "manifest": "field-access",
+      "scopes": [
+        "tenant"
+      ]
+    },
+    {
+      "name": "row-scopes",
+      "title": "Row scopes",
+      "category": "identity",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "data-lifecycle"
+      ],
+      "manifest": "row-scopes",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "row_scope": {
+            "table": "scopes",
+            "singular": "row_scope",
+            "primary": true
+          }
+        },
+        "tables": {
+          "scopes": {
+            "name": "row_scopes",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "user": "user_id",
+              "kind": "kind",
+              "value": "value_id",
+              "appliesTo": "applies_to",
+              "isDefault": "is_default",
+              "createdBy": "created_by",
+              "createdAt": "created_at"
+            }
+          }
+        },
+        "keys": {
+          "manage": "row_scopes.manage"
+        }
+      }
     }
   ],
   "manifests": [
@@ -20413,6 +20475,37 @@ export const PRESET_CATALOG: PresetCatalog = {
           "search": [
             "title"
           ]
+        }
+      }
+    },
+    {
+      "name": "field-access",
+      "sql": [
+        "field-access"
+      ],
+      "category": "identity",
+      "client": {
+        "export": "fieldAccessBlock",
+        "subpath": "better-supabase/blocks/field-access"
+      },
+      "consumes": {},
+      "provides": []
+    },
+    {
+      "name": "row-scopes",
+      "sql": [
+        "row-scopes"
+      ],
+      "category": "identity",
+      "client": {
+        "export": "rowScopesBlock",
+        "subpath": "better-supabase/blocks/row-scopes"
+      },
+      "consumes": {},
+      "provides": [],
+      "entityPermissions": {
+        "row_scope": {
+          "manage": "row-scopes.manage"
         }
       }
     },

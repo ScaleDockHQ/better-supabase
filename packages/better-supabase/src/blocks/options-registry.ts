@@ -354,6 +354,7 @@ export interface BlockOptionsRegistry {
   readonly entitlements: None;
   readonly expenses: ExpensesSqlOptions;
   readonly "field-encryption": FieldEncryptionSqlOptions;
+  readonly "field-access": None;
   readonly "field-history": FieldHistorySqlOptions;
   readonly financing: None;
   readonly forecasts: None;
@@ -395,6 +396,7 @@ export interface BlockOptionsRegistry {
   readonly "lead-scoring": LeadScoringSqlOptions;
   readonly leases: LeasesSqlOptions;
   readonly rentals: RentalsSqlOptions;
+  readonly "row-scopes": None;
   readonly leave: LeaveSqlOptions;
   readonly ledger: None;
   readonly "legal-entities": LegalEntitiesSqlOptions;
@@ -556,6 +558,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   expenses: expensesSqlOptions,
   flags: flagsSqlOptions,
   "field-encryption": fieldEncryptionSqlOptions,
+  "field-access": NO_OPTIONS,
   "field-history": fieldHistorySqlOptions,
   financing: NO_OPTIONS,
   forecasts: NO_OPTIONS,
@@ -581,6 +584,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   "lead-scoring": leadScoringSqlOptions,
   leases: leasesSqlOptions,
   rentals: rentalsSqlOptions,
+  "row-scopes": NO_OPTIONS,
   leave: leaveSqlOptions,
   ledger: NO_OPTIONS,
   identities: identitiesSqlOptions,

@@ -5715,6 +5715,52 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "subpath": "better-supabase/blocks/financing",
       "react": null,
       "docs": "/docs/blocks/financing"
+    },
+    {
+      "name": "field-access",
+      "title": "Field access",
+      "category": "Identity & access",
+      "description": "Columns of a record type that only callers with a permission read or write: a masked read view with the caller's decisions per field, and a trigger that refuses a write to a guarded column.",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects"
+      ],
+      "integrates": [],
+      "modes": [
+        "managed"
+      ],
+      "events": [],
+      "subpath": "better-supabase/blocks/field-access",
+      "react": null,
+      "docs": "/docs/blocks/field-access"
+    },
+    {
+      "name": "row-scopes",
+      "title": "Row scopes",
+      "category": "Identity & access",
+      "description": "Limits what a user sees inside a tenant by a link value (a branch, a legal entity), by ownership or through a linked record, with a restrictive policy on each scoped record type.",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "data-lifecycle"
+      ],
+      "modes": [
+        "managed"
+      ],
+      "events": [
+        "row_scope.created",
+        "row_scope.deleted",
+        "row_scope.updated"
+      ],
+      "subpath": "better-supabase/blocks/row-scopes",
+      "react": null,
+      "docs": "/docs/blocks/row-scopes"
     }
   ],
   "presets": [

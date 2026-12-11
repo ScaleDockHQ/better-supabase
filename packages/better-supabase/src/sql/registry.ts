@@ -74,6 +74,7 @@ import { ENRICHMENT } from "./modules/enrichment.ts";
 import { ENROLLMENTS } from "./modules/enrollments.ts";
 import { ENTITLEMENTS } from "./modules/entitlements.ts";
 import { EXPENSES } from "./modules/expenses.ts";
+import { FIELD_ACCESS } from "./modules/field-access.ts";
 import { FIELD_ENCRYPTION } from "./modules/field-encryption.ts";
 import { FIELD_HISTORY } from "./modules/field-history.ts";
 import { FINANCING } from "./modules/financing.ts";
@@ -156,6 +157,7 @@ import { REVIEWS } from "./modules/reviews.ts";
 import { RFQS } from "./modules/rfqs.ts";
 import { RISKS } from "./modules/risks.ts";
 import { ENSURE_RLS } from "./modules/rls-guard.ts";
+import { ROW_SCOPES } from "./modules/row-scopes.ts";
 import { SAVED_VIEWS } from "./modules/saved-views.ts";
 import { SCORES } from "./modules/scores.ts";
 import { SEARCH } from "./modules/search.ts";
@@ -488,6 +490,8 @@ export const SQL_MODULES: Readonly<Record<string, BlockSql>> =
       built(RECORD_SHARES),
       built(RENTALS),
       built(FINANCING),
+      built(FIELD_ACCESS),
+      built(ROW_SCOPES),
     ].map((module) => [module.name, module]),
   );
 

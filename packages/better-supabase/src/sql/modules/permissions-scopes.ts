@@ -282,6 +282,7 @@ export const MODULE_PERMISSION_SCOPES: {
   enrichment: { read: "tenant", run: "tenant" },
   forecasts: { read: "tenant", snapshot: "tenant" },
   "field-history": { read: "tenant" },
+  "row-scopes": { manage: "tenant" },
   content: { read: "tenant", write: "tenant", publish: "tenant" },
   qualifications: { read: "tenant", grant: "tenant", manage: "tenant" },
   advisories: { read: "tenant", write: "tenant", publish: "tenant" },

@@ -22,6 +22,8 @@
     "permissions",
     "subjects",
     "grants",
+    "field-access",
+    "row-scopes",
     "mfa",
     "sessions",
     "impersonation",

@@ -101,6 +101,7 @@ export const DEFAULT_ROLES: Readonly<Record<string, readonly string[]>> = {
     "leases.*",
     "rentals.*",
     "financing.*",
+    "row_scopes.*",
     "expenses.*",
     "donations.*",
     "dispatch.*",
@@ -749,6 +750,7 @@ export const OPERATIONS = {
   "rentals.manage": "rentals.manage",
   "financing.read": "financing.read",
   "financing.manage": "financing.manage",
+  "row-scopes.manage": "row_scopes.manage",
 } as const;
 
 /** An operation name, `<module>.<action>`. */
