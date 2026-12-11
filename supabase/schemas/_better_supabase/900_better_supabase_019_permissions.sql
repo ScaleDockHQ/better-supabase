@@ -1,6 +1,6 @@
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:cda98ea407236854bf91b8ca851768c42ac036935654653e1652cb7b60562663
+-- @bsb-hash sha256:4c6dad2d9c90c5c916193a8600e9867e91f19a2cf6c945605e115911c0c4dcd5
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -470,6 +470,9 @@ as $$
     when 'passes.checkIn' then 'passes.check_in'
     when 'passes.manage' then 'passes.manage'
     when 'passes.read' then 'passes.read'
+    when 'payments.manage' then 'payments.manage'
+    when 'payments.read' then 'payments.read'
+    when 'payments.write' then 'payments.write'
     when 'payroll-export.export' then 'payroll_export.export'
     when 'payroll-export.read' then 'payroll_export.read'
     when 'periods.manage' then 'periods.manage'

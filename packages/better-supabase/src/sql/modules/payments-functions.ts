@@ -131,7 +131,7 @@ export function paymentsFunctions(ctx: BlockSqlContext): string {
   const disputeJson = (row: string): string =>
     `jsonb_build_object('id', ${row}.${d("id")}, 'organizationId', ${row}.${d("tenant")}, 'paymentId', ${row}.${d("payment")},
       'reference', ${row}.${d("reference")}, 'amount', ${row}.${d("amount")}::text, 'currency', ${row}.${d("currency")},
-      'status', ${row}.${d("status")}, 'reason', ${row}.${d("reason")}, 'evidenceDueBy', ${row}.${d("evidenceDueBy")},
+      'status', ${row}.${d("status")}, 'reason', ${row}.${d("reason")}, 'evidenceDueAt', ${row}.${d("evidenceDueAt")},
       'closedAt', ${row}.${d("closedAt")}, 'createdAt', ${row}.${d("createdAt")}, 'updatedAt', ${row}.${d("updatedAt")})`;
 
   const methodJson = (row: string): string =>
@@ -884,7 +884,7 @@ ${userGrant(`${fn("delete_payment_method")}(uuid)`)}
 -- redelivery returns outcome duplicate and changes nothing. event: { id,
 -- type, paymentId (the provider's), reference (the payment's id, which the
 -- provider carries back), amount (minor units), refundId, failureCode,
--- failureReason, dispute: { id, status, reason, amount, evidenceDueBy },
+-- failureReason, dispute: { id, status, reason, amount, evidenceDueAt },
 -- account: { id, status, capabilities } }. Types: payment.requires_action,
 -- payment.processing, payment.authorized, payment.succeeded,
 -- payment.failed, payment.canceled, refund.succeeded, refund.failed,
@@ -983,19 +983,19 @@ begin
     elsif v_type in ('dispute.created', 'dispute.updated', 'dispute.closed') and coalesce(apply_payment_event.event -> 'dispute' ->> 'id', '') <> '' then
       select * into v_old_dispute from ${disputes} x
         where x.${d("payment")} = v_row.${p("id")} and x.${d("reference")} = apply_payment_event.event -> 'dispute' ->> 'id' for update;
-      insert into ${disputes} as x (${d("tenant")}, ${d("payment")}, ${d("reference")}, ${d("amount")}, ${d("currency")}, ${d("status")}, ${d("reason")}, ${d("evidenceDueBy")}, ${d("closedAt")})
+      insert into ${disputes} as x (${d("tenant")}, ${d("payment")}, ${d("reference")}, ${d("amount")}, ${d("currency")}, ${d("status")}, ${d("reason")}, ${d("evidenceDueAt")}, ${d("closedAt")})
       values (v_row.${p("tenant")}, v_row.${p("id")}, apply_payment_event.event -> 'dispute' ->> 'id',
         coalesce(v_amount, v_row.${p("captured")}), v_row.${p("currency")},
         case when apply_payment_event.event -> 'dispute' ->> 'status' in ('needs_response', 'under_review', 'won', 'lost')
           then apply_payment_event.event -> 'dispute' ->> 'status' else 'needs_response' end,
         left(apply_payment_event.event -> 'dispute' ->> 'reason', 100),
-        (apply_payment_event.event -> 'dispute' ->> 'evidenceDueBy')::timestamptz,
+        (apply_payment_event.event -> 'dispute' ->> 'evidenceDueAt')::timestamptz,
         case when apply_payment_event.event -> 'dispute' ->> 'status' in ('won', 'lost') then now() end)
       on conflict (${d("payment")}, ${d("reference")}) do update set
         ${d("status")} = case when x.${d("status")} in ('won', 'lost') then x.${d("status")} else excluded.${d("status")} end,
         ${d("amount")} = excluded.${d("amount")},
         ${d("reason")} = coalesce(excluded.${d("reason")}, x.${d("reason")}),
-        ${d("evidenceDueBy")} = coalesce(excluded.${d("evidenceDueBy")}, x.${d("evidenceDueBy")}),
+        ${d("evidenceDueAt")} = coalesce(excluded.${d("evidenceDueAt")}, x.${d("evidenceDueAt")}),
         ${d("closedAt")} = coalesce(x.${d("closedAt")}, excluded.${d("closedAt")}),
         ${d("updatedAt")} = now()
       returning * into v_dispute;

@@ -57,6 +57,7 @@
     "900_better_supabase_169_tills.sql": 2,
     "900_better_supabase_170_clinical_decision_support.sql": 3,
     "900_better_supabase_189_rentals.sql": 1,
-    "900_better_supabase_190_financing.sql": 1
+    "900_better_supabase_190_financing.sql": 1,
+    "900_better_supabase_191_payments.sql": 2
   }
 }

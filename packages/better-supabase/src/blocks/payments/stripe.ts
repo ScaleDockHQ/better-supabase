@@ -70,7 +70,7 @@ function disputeEvent(
     ...(reason === undefined ? {} : { reason }),
     ...(amount === undefined ? {} : { amount }),
     ...(typeof due === "number"
-      ? { evidenceDueBy: temporal().Instant.fromEpochMilliseconds(due * 1000) }
+      ? { evidenceDueAt: temporal().Instant.fromEpochMilliseconds(due * 1000) }
       : {}),
   };
 }

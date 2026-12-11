@@ -56,7 +56,7 @@ describe("stripePaymentsEvents", () => {
       amount: money(2500n, "EUR"),
     });
     expect(
-      opened?.kind === "dispute" ? opened.evidenceDueBy?.epochMilliseconds : 0,
+      opened?.kind === "dispute" ? opened.evidenceDueAt?.epochMilliseconds : 0,
     ).toBe(1_766_000_000_000);
 
     expect(

@@ -433,3 +433,18 @@ Loans, hire purchase, and finance and operating leases of assets to parties: mon
 - Tables: `financing_agreements`
 - Permission keys: `financing.read`, `financing.manage`
 - Events (`FinancingEvents`): `financing_agreement.activated`, `financing_agreement.charged`, `financing_agreement.completed`, `financing_agreement.created`, `financing_agreement.ended`, `financing_agreement.paid`, `financing_agreement.settled`
+
+## payments
+
+Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and mandates as provider references only, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
+
+- Title: Payments
+- Docs: https://bettersupabase.com/docs/blocks/payments
+- Client: `paymentsBlock` from `better-supabase/blocks/payments`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`, `subjects`
+- Works with: `outbox`, `audit`, `invoices`, `orders`
+- Entities: `payment`, `payment_refund`, `payment_dispute`, `payment_account`, `payment_method`
+- Tables: `payments`, `payment_refunds`, `payment_disputes`, `payment_accounts`, `payment_methods`
+- Permission keys: `payments.read`, `payments.write`, `payments.manage`
+- Events (`PaymentsEvents`): `payment.authorized`, `payment.cancelled`, `payment.created`, `payment.failed`, `payment.succeeded`, `payment_account.created`, `payment_account.updated`, `payment_dispute.closed`, `payment_dispute.created`, `payment_dispute.updated`, `payment_method.created`, `payment_method.deleted`, `payment_refund.created`, `payment_refund.failed`, `payment_refund.succeeded`

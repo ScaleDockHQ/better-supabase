@@ -1048,6 +1048,8 @@ export default defineConfig({
     "rentals",
     // Loans, hire purchase and leases with schedules on the ledger.
     "financing",
+    // Provider payments over invoices, orders and other payable records.
+    "payments",
     "expenses",
     "donations",
     // Product reviews with pre-moderation, public replies and a rating summary.

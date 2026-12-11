@@ -221,7 +221,7 @@ const NAMES: BlockSqlNames = {
         currency: "currency",
         status: "status",
         reason: "reason",
-        evidenceDueBy: "evidence_due_by",
+        evidenceDueAt: "evidence_due_at",
         closedAt: "closed_at",
         createdAt: "created_at",
         updatedAt: "updated_at",
@@ -267,7 +267,7 @@ const NAMES: BlockSqlNames = {
 };
 
 /** The status values of a payment, in the order a payment moves through them. */
-export const PAYMENT_STATUSES = [
+const PAYMENT_STATUSES = [
   "requires_action",
   "processing",
   "authorized",
@@ -402,7 +402,7 @@ create table if not exists ${disputes} (
   ${currency(d("currency"))},
   ${d("status")} text not null default 'needs_response' check (${d("status")} in ('needs_response', 'under_review', 'won', 'lost')),
   ${d("reason")} text check (${d("reason")} is null or length(${d("reason")}) <= 100),
-  ${d("evidenceDueBy")} timestamptz,
+  ${d("evidenceDueAt")} timestamptz,
   ${d("closedAt")} timestamptz,
   ${d("createdAt")} timestamptz not null default now(),
   ${d("updatedAt")} timestamptz not null default now(),

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_191_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:f31f7619c5b5f3540497ebe1b5253fc303e05ab7c1f31a2ed420794f919bdee7
+-- @bsb-hash sha256:d523572f08767959923ccf24717bc4792a9e7ed6f05a3521a7e8d644810a2360
 -- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and mandates as provider references only, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -123,7 +123,7 @@ create table "better_supabase"."payment_disputes" (
   "currency" char(3) not null constraint bsb_payment_disputes_currency_check check ("currency" ~ '^[A-Z]{3}$'),
   "status" text not null default 'needs_response' constraint bsb_payment_disputes_status_check check ("status" in ('needs_response', 'under_review', 'won', 'lost')),
   "reason" text constraint bsb_payment_disputes_reason_check check ("reason" is null or length("reason") <= 100),
-  "evidence_due_by" timestamptz,
+  "evidence_due_at" timestamptz,
   "closed_at" timestamptz,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
@@ -928,7 +928,7 @@ begin
   end if;
   return coalesce((select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'paymentId', x."payment_id",
       'reference', x."reference", 'amount', x."amount"::text, 'currency', x."currency",
-      'status', x."status", 'reason', x."reason", 'evidenceDueBy', x."evidence_due_by",
+      'status', x."status", 'reason', x."reason", 'evidenceDueAt', x."evidence_due_at",
       'closedAt', x."closed_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."created_at" desc, x."id")
     from "better_supabase"."payment_disputes" x where x."tenant_id" = list_payment_disputes.tenant
       and (list_payment_disputes.status is null or x."status" = list_payment_disputes.status)), '[]'::jsonb);
@@ -1067,7 +1067,7 @@ grant execute on function "better_supabase"."delete_payment_method"(uuid) to aut
 -- redelivery returns outcome duplicate and changes nothing. event: { id,
 -- type, paymentId (the provider's), reference (the payment's id, which the
 -- provider carries back), amount (minor units), refundId, failureCode,
--- failureReason, dispute: { id, status, reason, amount, evidenceDueBy },
+-- failureReason, dispute: { id, status, reason, amount, evidenceDueAt },
 -- account: { id, status, capabilities } }. Types: payment.requires_action,
 -- payment.processing, payment.authorized, payment.succeeded,
 -- payment.failed, payment.canceled, refund.succeeded, refund.failed,
@@ -1169,19 +1169,19 @@ begin
     elsif v_type in ('dispute.created', 'dispute.updated', 'dispute.closed') and coalesce(apply_payment_event.event -> 'dispute' ->> 'id', '') <> '' then
       select * into v_old_dispute from "better_supabase"."payment_disputes" x
         where x."payment_id" = v_row."id" and x."reference" = apply_payment_event.event -> 'dispute' ->> 'id' for update;
-      insert into "better_supabase"."payment_disputes" as x ("tenant_id", "payment_id", "reference", "amount", "currency", "status", "reason", "evidence_due_by", "closed_at")
+      insert into "better_supabase"."payment_disputes" as x ("tenant_id", "payment_id", "reference", "amount", "currency", "status", "reason", "evidence_due_at", "closed_at")
       values (v_row."tenant_id", v_row."id", apply_payment_event.event -> 'dispute' ->> 'id',
         coalesce(v_amount, v_row."captured"), v_row."currency",
         case when apply_payment_event.event -> 'dispute' ->> 'status' in ('needs_response', 'under_review', 'won', 'lost')
           then apply_payment_event.event -> 'dispute' ->> 'status' else 'needs_response' end,
         left(apply_payment_event.event -> 'dispute' ->> 'reason', 100),
-        (apply_payment_event.event -> 'dispute' ->> 'evidenceDueBy')::timestamptz,
+        (apply_payment_event.event -> 'dispute' ->> 'evidenceDueAt')::timestamptz,
         case when apply_payment_event.event -> 'dispute' ->> 'status' in ('won', 'lost') then now() end)
       on conflict ("payment_id", "reference") do update set
         "status" = case when x."status" in ('won', 'lost') then x."status" else excluded."status" end,
         "amount" = excluded."amount",
         "reason" = coalesce(excluded."reason", x."reason"),
-        "evidence_due_by" = coalesce(excluded."evidence_due_by", x."evidence_due_by"),
+        "evidence_due_at" = coalesce(excluded."evidence_due_at", x."evidence_due_at"),
         "closed_at" = coalesce(x."closed_at", excluded."closed_at"),
         "updated_at" = now()
       returning * into v_dispute;
@@ -1195,7 +1195,7 @@ begin
       end if;
       v_result := jsonb_build_object('id', v_dispute."id", 'organizationId', v_dispute."tenant_id", 'paymentId', v_dispute."payment_id",
       'reference', v_dispute."reference", 'amount', v_dispute."amount"::text, 'currency', v_dispute."currency",
-      'status', v_dispute."status", 'reason', v_dispute."reason", 'evidenceDueBy', v_dispute."evidence_due_by",
+      'status', v_dispute."status", 'reason', v_dispute."reason", 'evidenceDueAt', v_dispute."evidence_due_at",
       'closedAt', v_dispute."closed_at", 'createdAt', v_dispute."created_at", 'updatedAt', v_dispute."updated_at");
     else
       v_outcome := 'ignored';
@@ -1326,7 +1326,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_191_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:6ac931d3530346194571bf6e944d9e64213ca1615de067053c188fec62da8dfe
+-- @bsb-hash sha256:6856d60d181a19334a57ee762653b87c4a663f8796f847a99d68e3c6b3420088
 -- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and mandates as provider references only, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1448,7 +1448,7 @@ create table "better_supabase"."payment_disputes" (
   "currency" char(3) not null constraint bsb_payment_disputes_currency_check check ("currency" ~ '^[A-Z]{3}$'),
   "status" text not null default 'needs_response' constraint bsb_payment_disputes_status_check check ("status" in ('needs_response', 'under_review', 'won', 'lost')),
   "reason" text constraint bsb_payment_disputes_reason_check check ("reason" is null or length("reason") <= 100),
-  "evidence_due_by" timestamptz,
+  "evidence_due_at" timestamptz,
   "closed_at" timestamptz,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
@@ -2311,7 +2311,7 @@ begin
   end if;
   return coalesce((select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'paymentId', x."payment_id",
       'reference', x."reference", 'amount', x."amount"::text, 'currency', x."currency",
-      'status', x."status", 'reason', x."reason", 'evidenceDueBy', x."evidence_due_by",
+      'status', x."status", 'reason', x."reason", 'evidenceDueAt', x."evidence_due_at",
       'closedAt', x."closed_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."created_at" desc, x."id")
     from "better_supabase"."payment_disputes" x where x."tenant_id" = list_payment_disputes.tenant
       and (list_payment_disputes.status is null or x."status" = list_payment_disputes.status)), '[]'::jsonb);
@@ -2468,7 +2468,7 @@ grant execute on function "better_supabase"."delete_payment_method"(uuid) to aut
 -- redelivery returns outcome duplicate and changes nothing. event: { id,
 -- type, paymentId (the provider's), reference (the payment's id, which the
 -- provider carries back), amount (minor units), refundId, failureCode,
--- failureReason, dispute: { id, status, reason, amount, evidenceDueBy },
+-- failureReason, dispute: { id, status, reason, amount, evidenceDueAt },
 -- account: { id, status, capabilities } }. Types: payment.requires_action,
 -- payment.processing, payment.authorized, payment.succeeded,
 -- payment.failed, payment.canceled, refund.succeeded, refund.failed,
@@ -2589,19 +2589,19 @@ begin
     elsif v_type in ('dispute.created', 'dispute.updated', 'dispute.closed') and coalesce(apply_payment_event.event -> 'dispute' ->> 'id', '') <> '' then
       select * into v_old_dispute from "better_supabase"."payment_disputes" x
         where x."payment_id" = v_row."id" and x."reference" = apply_payment_event.event -> 'dispute' ->> 'id' for update;
-      insert into "better_supabase"."payment_disputes" as x ("tenant_id", "payment_id", "reference", "amount", "currency", "status", "reason", "evidence_due_by", "closed_at")
+      insert into "better_supabase"."payment_disputes" as x ("tenant_id", "payment_id", "reference", "amount", "currency", "status", "reason", "evidence_due_at", "closed_at")
       values (v_row."tenant_id", v_row."id", apply_payment_event.event -> 'dispute' ->> 'id',
         coalesce(v_amount, v_row."captured"), v_row."currency",
         case when apply_payment_event.event -> 'dispute' ->> 'status' in ('needs_response', 'under_review', 'won', 'lost')
           then apply_payment_event.event -> 'dispute' ->> 'status' else 'needs_response' end,
         left(apply_payment_event.event -> 'dispute' ->> 'reason', 100),
-        (apply_payment_event.event -> 'dispute' ->> 'evidenceDueBy')::timestamptz,
+        (apply_payment_event.event -> 'dispute' ->> 'evidenceDueAt')::timestamptz,
         case when apply_payment_event.event -> 'dispute' ->> 'status' in ('won', 'lost') then now() end)
       on conflict ("payment_id", "reference") do update set
         "status" = case when x."status" in ('won', 'lost') then x."status" else excluded."status" end,
         "amount" = excluded."amount",
         "reason" = coalesce(excluded."reason", x."reason"),
-        "evidence_due_by" = coalesce(excluded."evidence_due_by", x."evidence_due_by"),
+        "evidence_due_at" = coalesce(excluded."evidence_due_at", x."evidence_due_at"),
         "closed_at" = coalesce(x."closed_at", excluded."closed_at"),
         "updated_at" = now()
       returning * into v_dispute;
@@ -2615,7 +2615,7 @@ begin
       end if;
       v_result := jsonb_build_object('id', v_dispute."id", 'organizationId', v_dispute."tenant_id", 'paymentId', v_dispute."payment_id",
       'reference', v_dispute."reference", 'amount', v_dispute."amount"::text, 'currency', v_dispute."currency",
-      'status', v_dispute."status", 'reason', v_dispute."reason", 'evidenceDueBy', v_dispute."evidence_due_by",
+      'status', v_dispute."status", 'reason', v_dispute."reason", 'evidenceDueAt', v_dispute."evidence_due_at",
       'closedAt', v_dispute."closed_at", 'createdAt', v_dispute."created_at", 'updatedAt', v_dispute."updated_at");
     else
       v_outcome := 'ignored';
@@ -2753,7 +2753,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_191_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:d33f859afb4d3b1b0dd653b99a8335eb382817611e9b243908b940f3bfee1706
+-- @bsb-hash sha256:0fcd985503856d80b7637084695121966952377df90af5a1832cb15115b64993
 -- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and mandates as provider references only, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2880,7 +2880,7 @@ create table "app_private"."payment_disputes" (
   "currency" char(3) not null constraint bsb_payment_disputes_currency_check check ("currency" ~ '^[A-Z]{3}$'),
   "status" text not null default 'needs_response' constraint bsb_payment_disputes_status_check check ("status" in ('needs_response', 'under_review', 'won', 'lost')),
   "reason" text constraint bsb_payment_disputes_reason_check check ("reason" is null or length("reason") <= 100),
-  "evidence_due_by" timestamptz,
+  "evidence_due_at" timestamptz,
   "closed_at" timestamptz,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
@@ -3685,7 +3685,7 @@ begin
   end if;
   return coalesce((select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'paymentId', x."payment_id",
       'reference', x."reference", 'amount', x."amount"::text, 'currency', x."currency",
-      'status', x."status", 'reason', x."reason", 'evidenceDueBy', x."evidence_due_by",
+      'status', x."status", 'reason', x."reason", 'evidenceDueAt', x."evidence_due_at",
       'closedAt', x."closed_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."created_at" desc, x."id")
     from "app_private"."payment_disputes" x where x."tenant_id" = list_payment_disputes.tenant
       and (list_payment_disputes.status is null or x."status" = list_payment_disputes.status)), '[]'::jsonb);
@@ -3824,7 +3824,7 @@ grant execute on function "app_private"."delete_payment_method"(uuid) to authent
 -- redelivery returns outcome duplicate and changes nothing. event: { id,
 -- type, paymentId (the provider's), reference (the payment's id, which the
 -- provider carries back), amount (minor units), refundId, failureCode,
--- failureReason, dispute: { id, status, reason, amount, evidenceDueBy },
+-- failureReason, dispute: { id, status, reason, amount, evidenceDueAt },
 -- account: { id, status, capabilities } }. Types: payment.requires_action,
 -- payment.processing, payment.authorized, payment.succeeded,
 -- payment.failed, payment.canceled, refund.succeeded, refund.failed,
@@ -3926,19 +3926,19 @@ begin
     elsif v_type in ('dispute.created', 'dispute.updated', 'dispute.closed') and coalesce(apply_payment_event.event -> 'dispute' ->> 'id', '') <> '' then
       select * into v_old_dispute from "app_private"."payment_disputes" x
         where x."payment_id" = v_row."id" and x."reference" = apply_payment_event.event -> 'dispute' ->> 'id' for update;
-      insert into "app_private"."payment_disputes" as x ("tenant_id", "payment_id", "reference", "amount", "currency", "status", "reason", "evidence_due_by", "closed_at")
+      insert into "app_private"."payment_disputes" as x ("tenant_id", "payment_id", "reference", "amount", "currency", "status", "reason", "evidence_due_at", "closed_at")
       values (v_row."tenant_id", v_row."id", apply_payment_event.event -> 'dispute' ->> 'id',
         coalesce(v_amount, v_row."captured"), v_row."currency",
         case when apply_payment_event.event -> 'dispute' ->> 'status' in ('needs_response', 'under_review', 'won', 'lost')
           then apply_payment_event.event -> 'dispute' ->> 'status' else 'needs_response' end,
         left(apply_payment_event.event -> 'dispute' ->> 'reason', 100),
-        (apply_payment_event.event -> 'dispute' ->> 'evidenceDueBy')::timestamptz,
+        (apply_payment_event.event -> 'dispute' ->> 'evidenceDueAt')::timestamptz,
         case when apply_payment_event.event -> 'dispute' ->> 'status' in ('won', 'lost') then now() end)
       on conflict ("payment_id", "reference") do update set
         "status" = case when x."status" in ('won', 'lost') then x."status" else excluded."status" end,
         "amount" = excluded."amount",
         "reason" = coalesce(excluded."reason", x."reason"),
-        "evidence_due_by" = coalesce(excluded."evidence_due_by", x."evidence_due_by"),
+        "evidence_due_at" = coalesce(excluded."evidence_due_at", x."evidence_due_at"),
         "closed_at" = coalesce(x."closed_at", excluded."closed_at"),
         "updated_at" = now()
       returning * into v_dispute;
@@ -3952,7 +3952,7 @@ begin
       end if;
       v_result := jsonb_build_object('id', v_dispute."id", 'organizationId', v_dispute."tenant_id", 'paymentId', v_dispute."payment_id",
       'reference', v_dispute."reference", 'amount', v_dispute."amount"::text, 'currency', v_dispute."currency",
-      'status', v_dispute."status", 'reason', v_dispute."reason", 'evidenceDueBy', v_dispute."evidence_due_by",
+      'status', v_dispute."status", 'reason', v_dispute."reason", 'evidenceDueAt', v_dispute."evidence_due_at",
       'closedAt', v_dispute."closed_at", 'createdAt', v_dispute."created_at", 'updatedAt', v_dispute."updated_at");
     else
       v_outcome := 'ignored';
@@ -4083,7 +4083,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_191_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:0c97167b8a7cb0ad08838fe81e75352f8b8c36667be594d9a6b38964ee639aa7
+-- @bsb-hash sha256:6e494eab591024c2dddbe1c95589002ad34cb1e70c6e98e309b390740871c321
 -- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and mandates as provider references only, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4205,7 +4205,7 @@ create table "better_supabase"."payment_disputes" (
   "currency" char(3) not null constraint bsb_payment_disputes_currency_check check ("currency" ~ '^[A-Z]{3}$'),
   "status" text not null default 'needs_response' constraint bsb_payment_disputes_status_check check ("status" in ('needs_response', 'under_review', 'won', 'lost')),
   "reason" text constraint bsb_payment_disputes_reason_check check ("reason" is null or length("reason") <= 100),
-  "evidence_due_by" timestamptz,
+  "evidence_due_at" timestamptz,
   "closed_at" timestamptz,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
@@ -5010,7 +5010,7 @@ begin
   end if;
   return coalesce((select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'paymentId', x."payment_id",
       'reference', x."reference", 'amount', x."amount"::text, 'currency', x."currency",
-      'status', x."status", 'reason', x."reason", 'evidenceDueBy', x."evidence_due_by",
+      'status', x."status", 'reason', x."reason", 'evidenceDueAt', x."evidence_due_at",
       'closedAt', x."closed_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."created_at" desc, x."id")
     from "better_supabase"."payment_disputes" x where x."tenant_id" = list_payment_disputes.tenant
       and (list_payment_disputes.status is null or x."status" = list_payment_disputes.status)), '[]'::jsonb);
@@ -5149,7 +5149,7 @@ grant execute on function "better_supabase"."delete_payment_method"(uuid) to aut
 -- redelivery returns outcome duplicate and changes nothing. event: { id,
 -- type, paymentId (the provider's), reference (the payment's id, which the
 -- provider carries back), amount (minor units), refundId, failureCode,
--- failureReason, dispute: { id, status, reason, amount, evidenceDueBy },
+-- failureReason, dispute: { id, status, reason, amount, evidenceDueAt },
 -- account: { id, status, capabilities } }. Types: payment.requires_action,
 -- payment.processing, payment.authorized, payment.succeeded,
 -- payment.failed, payment.canceled, refund.succeeded, refund.failed,
@@ -5251,19 +5251,19 @@ begin
     elsif v_type in ('dispute.created', 'dispute.updated', 'dispute.closed') and coalesce(apply_payment_event.event -> 'dispute' ->> 'id', '') <> '' then
       select * into v_old_dispute from "better_supabase"."payment_disputes" x
         where x."payment_id" = v_row."id" and x."reference" = apply_payment_event.event -> 'dispute' ->> 'id' for update;
-      insert into "better_supabase"."payment_disputes" as x ("tenant_id", "payment_id", "reference", "amount", "currency", "status", "reason", "evidence_due_by", "closed_at")
+      insert into "better_supabase"."payment_disputes" as x ("tenant_id", "payment_id", "reference", "amount", "currency", "status", "reason", "evidence_due_at", "closed_at")
       values (v_row."tenant_id", v_row."id", apply_payment_event.event -> 'dispute' ->> 'id',
         coalesce(v_amount, v_row."captured"), v_row."currency",
         case when apply_payment_event.event -> 'dispute' ->> 'status' in ('needs_response', 'under_review', 'won', 'lost')
           then apply_payment_event.event -> 'dispute' ->> 'status' else 'needs_response' end,
         left(apply_payment_event.event -> 'dispute' ->> 'reason', 100),
-        (apply_payment_event.event -> 'dispute' ->> 'evidenceDueBy')::timestamptz,
+        (apply_payment_event.event -> 'dispute' ->> 'evidenceDueAt')::timestamptz,
         case when apply_payment_event.event -> 'dispute' ->> 'status' in ('won', 'lost') then now() end)
       on conflict ("payment_id", "reference") do update set
         "status" = case when x."status" in ('won', 'lost') then x."status" else excluded."status" end,
         "amount" = excluded."amount",
         "reason" = coalesce(excluded."reason", x."reason"),
-        "evidence_due_by" = coalesce(excluded."evidence_due_by", x."evidence_due_by"),
+        "evidence_due_at" = coalesce(excluded."evidence_due_at", x."evidence_due_at"),
         "closed_at" = coalesce(x."closed_at", excluded."closed_at"),
         "updated_at" = now()
       returning * into v_dispute;
@@ -5277,7 +5277,7 @@ begin
       end if;
       v_result := jsonb_build_object('id', v_dispute."id", 'organizationId', v_dispute."tenant_id", 'paymentId', v_dispute."payment_id",
       'reference', v_dispute."reference", 'amount', v_dispute."amount"::text, 'currency', v_dispute."currency",
-      'status', v_dispute."status", 'reason', v_dispute."reason", 'evidenceDueBy', v_dispute."evidence_due_by",
+      'status', v_dispute."status", 'reason', v_dispute."reason", 'evidenceDueAt', v_dispute."evidence_due_at",
       'closedAt', v_dispute."closed_at", 'createdAt', v_dispute."created_at", 'updatedAt', v_dispute."updated_at");
     else
       v_outcome := 'ignored';
@@ -5544,7 +5544,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_191_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:a8cb1f92b78737275347528d83c6f0fc4a671ee9c45dac92d643c3a9a9a1c3dc
+-- @bsb-hash sha256:a6da92f8a6e2222512a1da5d001f647751c684b547f784f232a1241f926071b1
 -- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and mandates as provider references only, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5653,7 +5653,7 @@ alter table "better_supabase"."payment_disputes" add column if not exists "amoun
 alter table "better_supabase"."payment_disputes" add column if not exists "currency" char(3) constraint bsb_payment_disputes_currency_check check ("currency" ~ '^[A-Z]{3}$');
 alter table "better_supabase"."payment_disputes" add column if not exists "status" text not null default 'needs_response' constraint bsb_payment_disputes_status_check check ("status" in ('needs_response', 'under_review', 'won', 'lost'));
 alter table "better_supabase"."payment_disputes" add column if not exists "reason" text constraint bsb_payment_disputes_reason_check check ("reason" is null or length("reason") <= 100);
-alter table "better_supabase"."payment_disputes" add column if not exists "evidence_due_by" timestamptz;
+alter table "better_supabase"."payment_disputes" add column if not exists "evidence_due_at" timestamptz;
 alter table "better_supabase"."payment_disputes" add column if not exists "closed_at" timestamptz;
 alter table "better_supabase"."payment_disputes" add column if not exists "created_at" timestamptz not null default now();
 alter table "better_supabase"."payment_disputes" add column if not exists "updated_at" timestamptz not null default now();
@@ -6449,7 +6449,7 @@ begin
   end if;
   return coalesce((select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'paymentId', x."payment_id",
       'reference', x."reference", 'amount', x."amount"::text, 'currency', x."currency",
-      'status', x."status", 'reason', x."reason", 'evidenceDueBy', x."evidence_due_by",
+      'status', x."status", 'reason', x."reason", 'evidenceDueAt', x."evidence_due_at",
       'closedAt', x."closed_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."created_at" desc, x."id")
     from "better_supabase"."payment_disputes" x where x."tenant_id" = list_payment_disputes.tenant
       and (list_payment_disputes.status is null or x."status" = list_payment_disputes.status)), '[]'::jsonb);
@@ -6588,7 +6588,7 @@ grant execute on function "better_supabase"."delete_payment_method"(uuid) to aut
 -- redelivery returns outcome duplicate and changes nothing. event: { id,
 -- type, paymentId (the provider's), reference (the payment's id, which the
 -- provider carries back), amount (minor units), refundId, failureCode,
--- failureReason, dispute: { id, status, reason, amount, evidenceDueBy },
+-- failureReason, dispute: { id, status, reason, amount, evidenceDueAt },
 -- account: { id, status, capabilities } }. Types: payment.requires_action,
 -- payment.processing, payment.authorized, payment.succeeded,
 -- payment.failed, payment.canceled, refund.succeeded, refund.failed,
@@ -6690,19 +6690,19 @@ begin
     elsif v_type in ('dispute.created', 'dispute.updated', 'dispute.closed') and coalesce(apply_payment_event.event -> 'dispute' ->> 'id', '') <> '' then
       select * into v_old_dispute from "better_supabase"."payment_disputes" x
         where x."payment_id" = v_row."id" and x."reference" = apply_payment_event.event -> 'dispute' ->> 'id' for update;
-      insert into "better_supabase"."payment_disputes" as x ("tenant_id", "payment_id", "reference", "amount", "currency", "status", "reason", "evidence_due_by", "closed_at")
+      insert into "better_supabase"."payment_disputes" as x ("tenant_id", "payment_id", "reference", "amount", "currency", "status", "reason", "evidence_due_at", "closed_at")
       values (v_row."tenant_id", v_row."id", apply_payment_event.event -> 'dispute' ->> 'id',
         coalesce(v_amount, v_row."captured"), v_row."currency",
         case when apply_payment_event.event -> 'dispute' ->> 'status' in ('needs_response', 'under_review', 'won', 'lost')
           then apply_payment_event.event -> 'dispute' ->> 'status' else 'needs_response' end,
         left(apply_payment_event.event -> 'dispute' ->> 'reason', 100),
-        (apply_payment_event.event -> 'dispute' ->> 'evidenceDueBy')::timestamptz,
+        (apply_payment_event.event -> 'dispute' ->> 'evidenceDueAt')::timestamptz,
         case when apply_payment_event.event -> 'dispute' ->> 'status' in ('won', 'lost') then now() end)
       on conflict ("payment_id", "reference") do update set
         "status" = case when x."status" in ('won', 'lost') then x."status" else excluded."status" end,
         "amount" = excluded."amount",
         "reason" = coalesce(excluded."reason", x."reason"),
-        "evidence_due_by" = coalesce(excluded."evidence_due_by", x."evidence_due_by"),
+        "evidence_due_at" = coalesce(excluded."evidence_due_at", x."evidence_due_at"),
         "closed_at" = coalesce(x."closed_at", excluded."closed_at"),
         "updated_at" = now()
       returning * into v_dispute;
@@ -6716,7 +6716,7 @@ begin
       end if;
       v_result := jsonb_build_object('id', v_dispute."id", 'organizationId', v_dispute."tenant_id", 'paymentId', v_dispute."payment_id",
       'reference', v_dispute."reference", 'amount', v_dispute."amount"::text, 'currency', v_dispute."currency",
-      'status', v_dispute."status", 'reason', v_dispute."reason", 'evidenceDueBy', v_dispute."evidence_due_by",
+      'status', v_dispute."status", 'reason', v_dispute."reason", 'evidenceDueAt', v_dispute."evidence_due_at",
       'closedAt', v_dispute."closed_at", 'createdAt', v_dispute."created_at", 'updatedAt', v_dispute."updated_at");
     else
       v_outcome := 'ignored';
@@ -6847,7 +6847,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_191_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
--- @bsb-hash sha256:26935113ad25a37955ee5c212b3b224e34926935db55814b70fef3814443323e
+-- @bsb-hash sha256:d2d3ea7e3617e36997ebd43c965c455bc9c0372232f16780048331baf8d0a58f
 -- Provider payments over any payable record (an invoice, an order, a booking): each tenant's provider accounts such as Stripe Connect, payments with an idempotency key in bigint minor units mirroring the provider's status, refunds, disputes, saved methods and mandates as provider references only, and provider webhooks applied once per event id. A payment that succeeds on an invoice or an order is recorded by that block.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6969,7 +6969,7 @@ create table "better_supabase"."payment_disputes" (
   "currency" char(3) not null constraint bsb_payment_disputes_currency_check check ("currency" ~ '^[A-Z]{3}$'),
   "status" text not null default 'needs_response' constraint bsb_payment_disputes_status_check check ("status" in ('needs_response', 'under_review', 'won', 'lost')),
   "reason" text constraint bsb_payment_disputes_reason_check check ("reason" is null or length("reason") <= 100),
-  "evidence_due_by" timestamptz,
+  "evidence_due_at" timestamptz,
   "closed_at" timestamptz,
   "created_at" timestamptz not null default now(),
   "updated_at" timestamptz not null default now(),
@@ -7774,7 +7774,7 @@ begin
   end if;
   return coalesce((select jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'paymentId', x."payment_id",
       'reference', x."reference", 'amount', x."amount"::text, 'currency', x."currency",
-      'status', x."status", 'reason', x."reason", 'evidenceDueBy', x."evidence_due_by",
+      'status', x."status", 'reason', x."reason", 'evidenceDueAt', x."evidence_due_at",
       'closedAt', x."closed_at", 'createdAt', x."created_at", 'updatedAt', x."updated_at") order by x."created_at" desc, x."id")
     from "better_supabase"."payment_disputes" x where x."org_id" = list_payment_disputes.tenant
       and (list_payment_disputes.status is null or x."status" = list_payment_disputes.status)), '[]'::jsonb);
@@ -7913,7 +7913,7 @@ grant execute on function "better_supabase"."delete_payment_method"(uuid) to aut
 -- redelivery returns outcome duplicate and changes nothing. event: { id,
 -- type, paymentId (the provider's), reference (the payment's id, which the
 -- provider carries back), amount (minor units), refundId, failureCode,
--- failureReason, dispute: { id, status, reason, amount, evidenceDueBy },
+-- failureReason, dispute: { id, status, reason, amount, evidenceDueAt },
 -- account: { id, status, capabilities } }. Types: payment.requires_action,
 -- payment.processing, payment.authorized, payment.succeeded,
 -- payment.failed, payment.canceled, refund.succeeded, refund.failed,
@@ -8015,19 +8015,19 @@ begin
     elsif v_type in ('dispute.created', 'dispute.updated', 'dispute.closed') and coalesce(apply_payment_event.event -> 'dispute' ->> 'id', '') <> '' then
       select * into v_old_dispute from "better_supabase"."payment_disputes" x
         where x."payment_id" = v_row."id" and x."reference" = apply_payment_event.event -> 'dispute' ->> 'id' for update;
-      insert into "better_supabase"."payment_disputes" as x ("org_id", "payment_id", "reference", "amount", "currency", "status", "reason", "evidence_due_by", "closed_at")
+      insert into "better_supabase"."payment_disputes" as x ("org_id", "payment_id", "reference", "amount", "currency", "status", "reason", "evidence_due_at", "closed_at")
       values (v_row."org_id", v_row."id", apply_payment_event.event -> 'dispute' ->> 'id',
         coalesce(v_amount, v_row."captured"), v_row."currency",
         case when apply_payment_event.event -> 'dispute' ->> 'status' in ('needs_response', 'under_review', 'won', 'lost')
           then apply_payment_event.event -> 'dispute' ->> 'status' else 'needs_response' end,
         left(apply_payment_event.event -> 'dispute' ->> 'reason', 100),
-        (apply_payment_event.event -> 'dispute' ->> 'evidenceDueBy')::timestamptz,
+        (apply_payment_event.event -> 'dispute' ->> 'evidenceDueAt')::timestamptz,
         case when apply_payment_event.event -> 'dispute' ->> 'status' in ('won', 'lost') then now() end)
       on conflict ("payment_id", "reference") do update set
         "status" = case when x."status" in ('won', 'lost') then x."status" else excluded."status" end,
         "amount" = excluded."amount",
         "reason" = coalesce(excluded."reason", x."reason"),
-        "evidence_due_by" = coalesce(excluded."evidence_due_by", x."evidence_due_by"),
+        "evidence_due_at" = coalesce(excluded."evidence_due_at", x."evidence_due_at"),
         "closed_at" = coalesce(x."closed_at", excluded."closed_at"),
         "updated_at" = now()
       returning * into v_dispute;
@@ -8041,7 +8041,7 @@ begin
       end if;
       v_result := jsonb_build_object('id', v_dispute."id", 'organizationId', v_dispute."org_id", 'paymentId', v_dispute."payment_id",
       'reference', v_dispute."reference", 'amount', v_dispute."amount"::text, 'currency', v_dispute."currency",
-      'status', v_dispute."status", 'reason', v_dispute."reason", 'evidenceDueBy', v_dispute."evidence_due_by",
+      'status', v_dispute."status", 'reason', v_dispute."reason", 'evidenceDueAt', v_dispute."evidence_due_at",
       'closedAt', v_dispute."closed_at", 'createdAt', v_dispute."created_at", 'updatedAt', v_dispute."updated_at");
     else
       v_outcome := 'ignored';

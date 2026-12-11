@@ -200,7 +200,7 @@ export interface PaymentDispute {
   readonly amount: Money;
   readonly status: PaymentDisputeStatus;
   readonly reason?: string;
-  readonly evidenceDueBy?: Temporal.Instant;
+  readonly evidenceDueAt?: Temporal.Instant;
   readonly closedAt?: Temporal.Instant;
   readonly createdAt: Temporal.Instant;
   readonly updatedAt: Temporal.Instant;
@@ -261,7 +261,7 @@ export type PaymentsWebhookEvent =
       readonly status: PaymentDisputeStatus;
       readonly reason?: string;
       readonly amount?: Money;
-      readonly evidenceDueBy?: Temporal.Instant;
+      readonly evidenceDueAt?: Temporal.Instant;
     }
   | {
       readonly kind: "account";
@@ -480,8 +480,8 @@ function disputeOf(value: unknown, fn: string): PaymentDispute {
     status: textOf(row["status"]) as PaymentDisputeStatus,
     ...optional("reason", optionalText(row["reason"])),
     ...optional(
-      "evidenceDueBy",
-      optionalInstant(row["evidenceDueBy"], "evidenceDueBy"),
+      "evidenceDueAt",
+      optionalInstant(row["evidenceDueAt"], "evidenceDueAt"),
     ),
     ...optional("closedAt", optionalInstant(row["closedAt"], "closedAt")),
     createdAt: requiredInstant(row["createdAt"], "createdAt"),
@@ -563,7 +563,7 @@ function eventArg(event: PaymentsWebhookEvent): Record<string, unknown> {
           id: event.disputeId,
           status: event.status,
           ...optional("reason", event.reason),
-          ...optional("evidenceDueBy", event.evidenceDueBy?.toString()),
+          ...optional("evidenceDueAt", event.evidenceDueAt?.toString()),
         },
       };
     }

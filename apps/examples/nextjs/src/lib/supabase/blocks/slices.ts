@@ -436,6 +436,13 @@ export const rentalsConfig = {
   options: {},
 } as const satisfies GeneratedBlock;
 
+/** The `payments` instance's config slice. */
+export const paymentsConfig = {
+  schema: "better_supabase",
+  api: "api",
+  options: {},
+} as const satisfies GeneratedBlock;
+
 /** The `expenses` instance's config slice. */
 export const expensesConfig = {
   schema: "better_supabase",

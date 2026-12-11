@@ -13358,7 +13358,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "currency": "currency",
               "status": "status",
               "reason": "reason",
-              "evidenceDueBy": "evidence_due_by",
+              "evidenceDueAt": "evidence_due_at",
               "closedAt": "closed_at",
               "createdAt": "created_at",
               "updatedAt": "updated_at"
@@ -20591,6 +20591,102 @@ export const PRESET_CATALOG: PresetCatalog = {
       },
       "consumes": {},
       "provides": [],
+      "entityTypes": [
+        {
+          "name": "Payment",
+          "fields": true
+        },
+        {
+          "name": "PaymentAccount"
+        },
+        {
+          "name": "PaymentAccountEventData"
+        },
+        {
+          "name": "PaymentAccountInput"
+        },
+        {
+          "name": "PaymentAccountRef"
+        },
+        {
+          "name": "PaymentAccountStatus"
+        },
+        {
+          "name": "PaymentDispute"
+        },
+        {
+          "name": "PaymentDisputeEventData"
+        },
+        {
+          "name": "PaymentDisputeStatus"
+        },
+        {
+          "name": "PaymentEventData"
+        },
+        {
+          "name": "PaymentEventOutcome"
+        },
+        {
+          "name": "PaymentListOptions"
+        },
+        {
+          "name": "PaymentMethodEventData"
+        },
+        {
+          "name": "PaymentRefund"
+        },
+        {
+          "name": "PaymentRefundEventData"
+        },
+        {
+          "name": "PaymentRefundStatus"
+        },
+        {
+          "name": "Payments",
+          "fields": true
+        },
+        {
+          "name": "PaymentsEvents"
+        },
+        {
+          "name": "PaymentsOptions"
+        },
+        {
+          "name": "PaymentStatus"
+        },
+        {
+          "name": "PaymentsWebhookEvent"
+        },
+        {
+          "name": "RefundPaymentInput"
+        },
+        {
+          "name": "SavedPaymentMethod"
+        },
+        {
+          "name": "SavePaymentMethodInput"
+        }
+      ],
+      "events": {
+        "type": "PaymentsEvents",
+        "types": [
+          "payment.created",
+          "payment.authorized",
+          "payment.succeeded",
+          "payment.failed",
+          "payment.cancelled",
+          "payment_refund.created",
+          "payment_refund.succeeded",
+          "payment_refund.failed",
+          "payment_dispute.created",
+          "payment_dispute.updated",
+          "payment_dispute.closed",
+          "payment_account.created",
+          "payment_account.updated",
+          "payment_method.created",
+          "payment_method.deleted"
+        ]
+      },
       "entityPermissions": {
         "payment": {
           "read": "payments.read",

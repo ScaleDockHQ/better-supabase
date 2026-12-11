@@ -16,7 +16,7 @@ Each file lists the blocks of one category with their client, entities, permissi
 | [CRM & sales](catalog-crm-and-sales.md) | 12 |
 | [Work management](catalog-work-management.md) | 27 |
 | [People](catalog-people.md) | 13 |
-| [Billing & commerce](catalog-billing-and-commerce.md) | 29 |
+| [Billing & commerce](catalog-billing-and-commerce.md) | 30 |
 | [Scheduling](catalog-scheduling.md) | 5 |
 | [Content & files](catalog-content-and-files.md) | 9 |
 | [AI](catalog-ai.md) | 12 |
