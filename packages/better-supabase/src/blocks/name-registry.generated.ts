@@ -1090,6 +1090,14 @@ export interface BlockNameRegistry {
     };
     readonly primary: "expense_report";
   };
+  readonly "field-access": {
+    readonly tables: {};
+    readonly functions: "field_access_map" | "field_access_rules" | "field_mask_patch" | "field_permissions" | "masked_record";
+    readonly actions: never;
+    readonly hooks: never;
+    readonly entities: {};
+    readonly primary: never;
+  };
   readonly "field-encryption": {
     readonly tables: {};
     readonly functions: "drop_field_key" | "field_decrypt" | "field_encrypt" | "field_hash" | "field_key" | "field_key_status" | "field_lookup" | "field_lookup_key" | "field_open" | "field_seal" | "rotate_field_key";
@@ -2298,6 +2306,18 @@ export interface BlockNameRegistry {
     readonly hooks: never;
     readonly entities: {};
     readonly primary: never;
+  };
+  readonly "row-scopes": {
+    readonly tables: {
+      readonly "scopes": "id" | "tenant" | "user" | "kind" | "value" | "appliesTo" | "isDefault" | "createdBy" | "createdAt";
+    };
+    readonly functions: "assign_row_scope" | "list_row_scopes" | "revoke_row_scope" | "row_scope_default" | "row_scope_kinds" | "row_scope_tenants" | "row_scope_values";
+    readonly actions: "manage";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "row_scope": "id" | "tenant_id" | "user_id" | "kind" | "value_id" | "applies_to" | "is_default" | "created_by" | "created_at";
+    };
+    readonly primary: "row_scope";
   };
   readonly "saved-views": {
     readonly tables: {

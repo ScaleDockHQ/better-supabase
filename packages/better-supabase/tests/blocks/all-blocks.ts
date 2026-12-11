@@ -71,6 +71,7 @@ import type { enrollmentsBlock } from "../../src/blocks/enrollments/manifest.ts"
 import type { entitlementsBlock } from "../../src/blocks/entitlements/manifest.ts";
 import type { eventsBlock } from "../../src/blocks/events/manifest.ts";
 import type { expensesBlock } from "../../src/blocks/expenses/manifest.ts";
+import type { fieldAccessBlock } from "../../src/blocks/field-access/manifest.ts";
 import type { fieldEncryptionBlock } from "../../src/blocks/field-encryption/manifest.ts";
 import type { fieldHistoryBlock } from "../../src/blocks/field-history/manifest.ts";
 import type { filespaceBlock } from "../../src/blocks/filespace/manifest.ts";
@@ -161,6 +162,7 @@ import type { reviewsBlock } from "../../src/blocks/reviews/manifest.ts";
 import type { rfqsBlock } from "../../src/blocks/rfqs/manifest.ts";
 import type { risksBlock } from "../../src/blocks/risks/manifest.ts";
 import type { rlsGuardBlock } from "../../src/blocks/rls-guard/manifest.ts";
+import type { rowScopesBlock } from "../../src/blocks/row-scopes/manifest.ts";
 import type { saasBlock } from "../../src/blocks/saas/manifest.ts";
 import type { salesBlock } from "../../src/blocks/sales/manifest.ts";
 import type { savedViewsBlock } from "../../src/blocks/saved-views/manifest.ts";
@@ -291,6 +293,8 @@ export type AllBlocks = {
   readonly rentals: typeof rentalsBlock;
   readonly subscriptions: typeof subscriptionsBlock;
   readonly "stored-value": typeof storedValueBlock;
+  readonly "field-access": typeof fieldAccessBlock;
+  readonly "row-scopes": typeof rowScopesBlock;
   readonly expenses: typeof expensesBlock;
   readonly donations: typeof donationsBlock;
   readonly dispatch: typeof dispatchBlock;

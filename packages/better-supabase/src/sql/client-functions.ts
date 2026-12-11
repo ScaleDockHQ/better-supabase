@@ -116,6 +116,7 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
   entitlements: "entitlement_value has_entitlement",
   expenses:
     "archive_expense_category cancel_expense_report check_expense_report create_expense_line create_expense_report delete_expense_line get_expense_report list_expense_reports page_expense_categories page_expense_reports reimburse_expense_report restore_expense_category submit_expense_report update_expense_line upsert_expense_category",
+  "field-access": "field_access_rules field_permissions masked_record",
   "field-history": "field_history",
   flags:
     "delete_flag delete_flag_segment flag_definitions flag_history list_flag_segments list_flags restore_flag set_flag_override upsert_flag upsert_flag_segment",
@@ -204,6 +205,8 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
     "check_report_definition delete_report delete_report_dashboard get_report get_report_dashboard get_report_export list_report_dashboards list_reports report_entities request_report_export run_report run_report_dashboard run_saved_report save_report save_report_dashboard",
   leave:
     "accrue_leave accrue_leave_plan adjust_leave_balance archive_leave_type cancel_leave_request close_leave_year get_leave_request leave_balances leave_ledger_entries leave_working_days list_leave_requests list_leave_types page_leave_requests request_leave restore_leave_type split_leave_request update_leave_request upsert_leave_type",
+  "row-scopes":
+    "assign_row_scope list_row_scopes revoke_row_scope row_scope_kinds",
   ledger:
     "capture_ledger_hold close_ledger_account get_ledger_transaction ledger_account_entries list_ledger_accounts open_ledger_account place_ledger_hold post_ledger_transaction release_ledger_hold reverse_ledger_transaction",
   "legal-entities":

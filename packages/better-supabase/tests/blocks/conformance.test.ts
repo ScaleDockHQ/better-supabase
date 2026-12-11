@@ -188,6 +188,8 @@ const NO_FIELDS: readonly string[] = [
   // Requests, lines, invitations and quotes are fixed records; app data goes
   // on the linked contacts and purchase orders.
   "rfqs",
+  // Assignments are fixed records; the app data lives on the scoped tables.
+  "row-scopes",
   // Models hold rule trees and metrics; the app's data lives on the scored
   // subjects, which pass their fields to compute_score.
   "scores",

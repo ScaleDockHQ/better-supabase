@@ -72,6 +72,7 @@ import { enrollmentsBlock } from "./enrollments/manifest.ts";
 import { entitlementsBlock } from "./entitlements/manifest.ts";
 import { eventsBlock } from "./events/manifest.ts";
 import { expensesBlock } from "./expenses/manifest.ts";
+import { fieldAccessBlock } from "./field-access/manifest.ts";
 import { fieldEncryptionBlock } from "./field-encryption/manifest.ts";
 import { fieldHistoryBlock } from "./field-history/manifest.ts";
 import { filespaceBlock } from "./filespace/manifest.ts";
@@ -162,6 +163,7 @@ import { reviewsBlock } from "./reviews/manifest.ts";
 import { rfqsBlock } from "./rfqs/manifest.ts";
 import { risksBlock } from "./risks/manifest.ts";
 import { rlsGuardBlock } from "./rls-guard/manifest.ts";
+import { rowScopesBlock } from "./row-scopes/manifest.ts";
 import { saasBlock } from "./saas/manifest.ts";
 import { salesBlock } from "./sales/manifest.ts";
 import { savedViewsBlock } from "./saved-views/manifest.ts";
@@ -286,6 +288,8 @@ export const BLOCK_MANIFESTS: readonly AnyBlock[] = [
   storedValueBlock,
   reportsBlock,
   syncBlock,
+  fieldAccessBlock,
+  rowScopesBlock,
   expensesBlock,
   donationsBlock,
   dispatchBlock,

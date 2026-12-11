@@ -740,6 +740,8 @@ decision. The ADRs they absorbed are listed under [Archive](#archive).
 | [1375](1375-campaigns-send-to-a-segment.md)                                          | Campaigns send to a segment with consent and suppression checked when a recipient is claimed, not at launch                                                                                |
 | [1376](1376-telephony-keeps-numbers-and-a-call-log.md)                               | Telephony keeps phone numbers and a call log behind a provider port, with recording governed by the number and the call's consent                                                          |
 | [1377](1377-forms-grow-into-surveys.md)                                              | Forms grow into surveys with scale and matrix questions, time limits and per-question results, not a second engine                                                                         |
+| [1385](1385-guard-columns-by-permission-with-a-masked-view.md)                       | Columns are guarded by permission with a masked read view and a write trigger, and a provider's views and field writes replace ours                                                        |
+| [1386](1386-scope-rows-by-link-value-inside-a-tenant.md)                             | Row scopes narrow a tenant's rows by link value, owner or linked record with one restrictive policy per record type                                                                        |
 
 ## Archive
 

@@ -342,7 +342,9 @@ expose the module schema itself.
 | [Posts](/docs/blocks/posts)                                         | `better-supabase/blocks/posts`                                                                                | `posts`                                               |
 | [Content](/docs/blocks/content)                                     | `better-supabase/blocks/content`                                                                              | `content`                                             |
 | [Forecasts](/docs/blocks/forecasts)                                 | `better-supabase/blocks/forecasts`                                                                            | `forecasts`                                           |
+| [Field access](/docs/blocks/field-access)                           | `better-supabase/blocks/field-access`                                                                         | `field-access`                                        |
 | [Field history](/docs/blocks/field-history)                         | `better-supabase/blocks/field-history`                                                                        | `field-history`                                       |
+| [Row scopes](/docs/blocks/row-scopes)                               | `better-supabase/blocks/row-scopes`                                                                           | `row-scopes`                                          |
 | [Deals](/docs/blocks/deals)                                         | `better-supabase/blocks/deals`                                                                                | `deals`                                               |
 | [Tasks](/docs/blocks/tasks)                                         | `better-supabase/blocks/tasks`                                                                                | `tasks`                                               |
 | [Quotes](/docs/blocks/quotes)                                       | `better-supabase/blocks/quotes`                                                                               | `quotes`                                              |
@@ -608,6 +610,8 @@ events to the [outbox](/docs/blocks/outbox) when the outbox is installed.
 | `sync` | `memberships`, `permissions` | `queue`, `outbox`, `audit`, `credentials` |
 | `campaigns` | `memberships`, `permissions`, `subjects`, `segments` | `consents`, `outbox`, `audit`, `data-lifecycle` |
 | `telephony` | `memberships`, `permissions`, `subjects` | `outbox`, `audit`, `data-lifecycle` |
+| `field-access` | `memberships`, `permissions`, `subjects` | none |
+| `row-scopes` | `memberships`, `permissions`, `subjects` | `outbox`, `audit`, `data-lifecycle` |
 
 {/* module-matrix:end */}
 

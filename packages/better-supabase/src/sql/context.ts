@@ -1,5 +1,6 @@
 import type {
   AuthorizationApproval,
+  AuthorizationFieldView,
   AuthorizationFieldWrite,
 } from "../config/authorization.ts";
 /* oxlint-disable eslint/max-lines -- the former permission key check adds two lines past the limit. 1 finding. */
@@ -581,6 +582,12 @@ export interface BlockSqlContext extends BlockSqlValueMethods {
    */
   fieldWrites(table: string): AuthorizationFieldWrite | undefined;
   /**
+   * The provider's `fieldViews` entry for the table (`orders` or
+   * `public.orders`), or `undefined`. A block that masks the same columns
+   * itself reads the provider's view instead of rendering its own.
+   */
+  fieldViews(table: string): AuthorizationFieldView | undefined;
+  /**
    * A set expression of the tenant ids on plan `plan` (an unquoted plan name),
    * from the provider's `functions.tenantsWithPlan`, as `select t.id from ...
    * as t(id)`; `undefined` without the template.
@@ -829,6 +836,10 @@ export interface BlockSqlContextSource {
   /** The provider's `fieldWrites`, by table name. */
   readonly providerFieldWrites?: Readonly<
     Record<string, AuthorizationFieldWrite>
+  >;
+  /** The provider's `fieldViews`, by table name. */
+  readonly providerFieldViews?: Readonly<
+    Record<string, AuthorizationFieldView>
   >;
   /** The provider's `functions.tenantsWithPlan` template. */
   readonly providerTenantsWithPlan?: string;
@@ -1765,6 +1776,13 @@ export function createModuleContext(
       const key = table.includes(".") ? table : `public.${table}`;
 
       return Object.entries(source.providerFieldWrites ?? {}).find(
+        ([name]) => (name.includes(".") ? name : `public.${name}`) === key,
+      )?.[1];
+    },
+    fieldViews(table) {
+      const key = table.includes(".") ? table : `public.${table}`;
+
+      return Object.entries(source.providerFieldViews ?? {}).find(
         ([name]) => (name.includes(".") ? name : `public.${name}`) === key,
       )?.[1];
     },

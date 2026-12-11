@@ -778,6 +778,11 @@
       "types": "./dist/blocks/enrichment/index.d.ts",
       "default": "./dist/blocks/enrichment/index.js"
     },
+    "./blocks/field-access": {
+      "@better-supabase/source": "./src/blocks/field-access/index.ts",
+      "types": "./dist/blocks/field-access/index.d.ts",
+      "default": "./dist/blocks/field-access/index.js"
+    },
     "./blocks/field-history": {
       "@better-supabase/source": "./src/blocks/field-history/index.ts",
       "types": "./dist/blocks/field-history/index.d.ts",
@@ -1668,6 +1673,10 @@
       "@better-supabase/source": "./src/blocks/subscriptions/index.ts",
       "types": "./dist/blocks/subscriptions/index.d.ts",
       "default": "./dist/blocks/subscriptions/index.js"
+    "./blocks/row-scopes": {
+      "@better-supabase/source": "./src/blocks/row-scopes/index.ts",
+      "types": "./dist/blocks/row-scopes/index.d.ts",
+      "default": "./dist/blocks/row-scopes/index.js"
     },
     "./blocks/expenses": {
       "@better-supabase/source": "./src/blocks/expenses/index.ts",
@@ -2259,6 +2268,10 @@
       "./blocks/enrichment": {
         "types": "./dist/blocks/enrichment/index.d.ts",
         "default": "./dist/blocks/enrichment/index.js"
+      },
+      "./blocks/field-access": {
+        "types": "./dist/blocks/field-access/index.d.ts",
+        "default": "./dist/blocks/field-access/index.js"
       },
       "./blocks/field-history": {
         "types": "./dist/blocks/field-history/index.d.ts",
@@ -2973,6 +2986,9 @@
       "./blocks/subscriptions": {
         "types": "./dist/blocks/subscriptions/index.d.ts",
         "default": "./dist/blocks/subscriptions/index.js"
+      "./blocks/row-scopes": {
+        "types": "./dist/blocks/row-scopes/index.d.ts",
+        "default": "./dist/blocks/row-scopes/index.js"
       },
       "./blocks/expenses": {
         "types": "./dist/blocks/expenses/index.d.ts",
