@@ -276,7 +276,7 @@ function participantRule(ctx: BlockSqlContext, names: AiChatNames): string {
  * The participant kinds the `kind` check allows: `contact` only with the
  * contact column.
  */
-export function participantKinds(ctx: BlockSqlContext): string {
+function participantKinds(ctx: BlockSqlContext): string {
   return [
     "user",
     "team",
