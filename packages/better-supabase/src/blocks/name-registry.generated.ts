@@ -368,6 +368,18 @@ export interface BlockNameRegistry {
     };
     readonly primary: "attachment";
   };
+  readonly "attendance": {
+    readonly tables: {
+      readonly "records": "id" | "tenant" | "userId" | "clockIn" | "clockOut" | "breakSeconds" | "source" | "location" | "note" | "correctedAt" | "correctedBy" | "correctionReason" | "createdBy" | "createdAt";
+    };
+    readonly functions: "attendance_summary" | "clock_in" | "clock_out" | "correct_attendance" | "list_attendance";
+    readonly actions: "read" | "record" | "manage";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "attendance_record": "id" | "tenant_id" | "user_id" | "clock_in" | "clock_out" | "break_seconds" | "source" | "location" | "note" | "corrected_at" | "corrected_by" | "correction_reason" | "created_by" | "created_at";
+    };
+    readonly primary: never;
+  };
   readonly "audit": {
     readonly tables: {
       readonly "log": "id" | "table" | "record" | "op" | "old" | "new" | "changed" | "actor" | "actorRole" | "tenant" | "occurredAt" | "impersonatedBy" | "impersonationReason" | "supportSession" | "supportKind" | "grantRef" | "eventType" | "category" | "outcome" | "source" | "targetType" | "metadata" | "idempotencyKey" | "actorKind" | "actorLabel" | "tenantLabel" | "targetLabel" | "summary" | "summaryKey" | "summaryParams" | "requestId" | "correlationId" | "scope";
@@ -1997,6 +2009,19 @@ export interface BlockNameRegistry {
     readonly entities: {};
     readonly primary: never;
   };
+  readonly "public-holidays": {
+    readonly tables: {
+      readonly "calendars": "id" | "tenant" | "country" | "region" | "name" | "createdAt";
+      readonly "holidays": "id" | "tenant" | "calendar" | "on" | "name";
+    };
+    readonly functions: "delete_public_holiday" | "holiday_calendar_for" | "list_holiday_calendars" | "list_public_holidays" | "public_holiday_name" | "public_holiday_on" | "save_holiday_calendar" | "seed_public_holidays" | "upsert_public_holiday";
+    readonly actions: "read" | "manage";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "holiday_calendar": "id" | "tenant_id" | "country" | "region" | "name" | "created_at";
+    };
+    readonly primary: never;
+  };
   readonly "push": {
     readonly tables: {
       readonly "devices": "id" | "user" | "token" | "platform" | "provider" | "deviceName" | "appVersion" | "createdAt" | "lastSeenAt";
@@ -2407,6 +2432,19 @@ export interface BlockNameRegistry {
       readonly "shipment_line": "id" | "tenant_id" | "shipment_id" | "position" | "direction" | "variant_id" | "location_id" | "quantity" | "allocation_id" | "detail" | "disposition" | "movement_id" | "moved_at" | "created_at";
     };
     readonly primary: "shipment";
+  };
+  readonly "sick-leave": {
+    readonly tables: {
+      readonly "cases": "id" | "tenant" | "userId" | "startedOn" | "expectedReturnOn" | "returnedOn" | "status" | "percent" | "note" | "reportedBy" | "createdAt" | "updatedAt";
+      readonly "updates": "id" | "tenant" | "case" | "on" | "percent" | "expectedReturnOn" | "note" | "createdBy" | "createdAt";
+    };
+    readonly functions: "get_sick_leave_case" | "list_sick_leave" | "recover_sick_leave" | "report_sick" | "sick_leave_days" | "update_sick_leave";
+    readonly actions: "read" | "report" | "manage";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "sick_leave_case": "id" | "tenant_id" | "user_id" | "started_on" | "expected_return_on" | "returned_on" | "status" | "percent" | "note" | "reported_by" | "created_at" | "updated_at";
+    };
+    readonly primary: never;
   };
   readonly "signatures": {
     readonly tables: {

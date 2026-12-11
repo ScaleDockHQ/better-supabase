@@ -31,6 +31,7 @@ import { APPROVALS } from "./modules/approvals.ts";
 import { ASSETS } from "./modules/assets.ts";
 import { ASSIGNMENT } from "./modules/assignment.ts";
 import { ATTACHMENTS } from "./modules/attachments.ts";
+import { ATTENDANCE } from "./modules/attendance.ts";
 import { AUDIT } from "./modules/audit.ts";
 import { RULES } from "./modules/automations.ts";
 import { BANKING } from "./modules/banking.ts";
@@ -137,6 +138,7 @@ import { PROJECT_BUDGETS } from "./modules/project-budgets.ts";
 import { PROJECTS } from "./modules/projects.ts";
 import { PROMOTIONS } from "./modules/promotions.ts";
 import { PROMPTS } from "./modules/prompts.ts";
+import { PUBLIC_HOLIDAYS } from "./modules/public-holidays.ts";
 import { PUSH } from "./modules/push.ts";
 import { QUALIFICATIONS } from "./modules/qualifications.ts";
 import { JOBS } from "./modules/queue.ts";
@@ -170,6 +172,7 @@ import { SETTINGS } from "./modules/settings.ts";
 import { SHARE_LINKS } from "./modules/share-links.ts";
 import { SHIFTS } from "./modules/shifts.ts";
 import { SHIPMENTS } from "./modules/shipments.ts";
+import { SICK_LEAVE } from "./modules/sick-leave.ts";
 import { SIGNATURES } from "./modules/signatures.ts";
 import { SIGNING_KEYS } from "./modules/signing-keys.ts";
 import { SLA } from "./modules/sla.ts";
@@ -489,6 +492,9 @@ export const SQL_MODULES: Readonly<Record<string, BlockSql>> =
       built(RECORD_SHARES),
       built(RENTALS),
       built(FINANCING),
+      built(PUBLIC_HOLIDAYS),
+      built(ATTENDANCE),
+      built(SICK_LEAVE),
       built(PROJECT_BUDGETS),
     ].map((module) => [module.name, module]),
   );

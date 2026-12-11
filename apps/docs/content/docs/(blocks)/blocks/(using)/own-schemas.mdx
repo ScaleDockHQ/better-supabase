@@ -197,6 +197,8 @@ may be your own enum or domain.
   - `better_supabase.attachment_versions`: `id`, `tenant_id`, `attachment_id`, `version`, `bucket`, `object_path`, `name`, `mime_type`, `size`, `status`, `uploaded_by`, `uploaded_at`; typed: `status`
   - `better_supabase.scanned_objects`: `bucket`, `object_path`, `status`, `scanned_at`; typed: `status`
   - `better_supabase.attachment_cleanup`: `bucket`, `path`, `queued_by`, `queued_at`, `attempts`
+- `attendance`
+  - `better_supabase.attendance_records`: `id`, `tenant_id`, `user_id`, `clock_in`, `clock_out`, `break_seconds`, `source`, `location`, `note`, `corrected_at`, `corrected_by`, `correction_reason`, `created_by`, `created_at`
 - `audit`
   - `better_supabase.audit_events`: `id`, `actor_id`, `tenant_id`, `occurred_at`
   - `better_supabase.audit_events_restricted`, once mapped: `entry_id`
@@ -729,6 +731,9 @@ may be your own enum or domain.
 - `prompts`
   - `better_supabase.prompt_versions`: `id`, `tenant_id`, `name`, `version`, `template`, `variables`
   - `better_supabase.prompt_labels`: `tenant_id`, `name`, `label`, `version`
+- `public-holidays`
+  - `better_supabase.holiday_calendars`: `id`, `tenant_id`, `country`, `region`, `name`, `created_at`
+  - `better_supabase.public_holidays`: `id`, `tenant_id`, `calendar_id`, `on_date`, `name`
 - `push`
   - `better_supabase.push_devices`: `id`, `user_id`, `token`, `platform`, `provider`; typed: `platform`, `provider`
   - `better_supabase.push_tickets`: `id`, `delivery_id`, `token`, `ticket_id`, `status`, `created_at`, `checked_at`; typed: `status`
@@ -823,6 +828,9 @@ may be your own enum or domain.
   - `better_supabase.shipment_tracking_events`: `id`, `tenant_id`, `shipment_id`, `external_id`, `status`, `occurred_at`, `source`, `created_at`; typed: `status`
   - `better_supabase.shipment_lines`: `id`, `tenant_id`, `shipment_id`, `position`, `direction`, `variant_id`, `location_id`, `quantity`, `detail`, `disposition`, `movement_id`, `moved_at`, `created_at`
   - `better_supabase.intrastat_lines`: `id`, `tenant_id`, `period`, `flow`, `source`, `shipment_line_id`, `variant_id`, `trade_code`, `country`, `net_mass_kg`, `quantity`, `value`, `currency`, `created_at`, `updated_at`; typed: `flow`, `source`
+- `sick-leave`
+  - `better_supabase.sick_leave_cases`: `id`, `tenant_id`, `user_id`, `started_on`, `expected_return_on`, `returned_on`, `status`, `percent`, `note`, `reported_by`, `created_at`, `updated_at`
+  - `better_supabase.sick_leave_updates`: `id`, `tenant_id`, `case_id`, `on_date`, `percent`, `expected_return_on`, `note`, `created_by`, `created_at`
 - `signatures`
   - `better_supabase.signature_requests`: `id`, `tenant_id`, `subject_type`, `subject_id`, `version_id`, `content_hash`, `signers`, `sign_order`, `status`, `approval_request_id`, `message`, `requested_by`, `created_at`, `completed_at`
   - `better_supabase.signatures`: `id`, `request_id`, `tenant_id`, `signer`, `method`, `typed_name`, `image_attachment_id`, `signed_hash`, `ip`, `user_agent`, `signed_at`, `hash_alg`, `aal`, `amr`, `seal`, `timestamp_token`, `sealed_at`

@@ -2255,6 +2255,7 @@
               "assets",
               "assignment",
               "attachments",
+              "attendance",
               "audit",
               "automations",
               "banking",
@@ -2363,6 +2364,7 @@
               "projects",
               "promotions",
               "prompts",
+              "public-holidays",
               "push",
               "qualifications",
               "queue",
@@ -2396,6 +2398,7 @@
               "share-links",
               "shifts",
               "shipments",
+              "sick-leave",
               "signatures",
               "signing-keys",
               "sla",
@@ -2458,6 +2461,7 @@
                   "assets",
                   "assignment",
                   "attachments",
+                  "attendance",
                   "audit",
                   "automations",
                   "banking",
@@ -2566,6 +2570,7 @@
                   "projects",
                   "promotions",
                   "prompts",
+                  "public-holidays",
                   "push",
                   "qualifications",
                   "queue",
@@ -2599,6 +2604,7 @@
                   "share-links",
                   "shifts",
                   "shipments",
+                  "sick-leave",
                   "signatures",
                   "signing-keys",
                   "sla",
@@ -2695,6 +2701,9 @@
             },
             "attachments": {
               "$ref": "#/$defs/blocks/attachments"
+            },
+            "attendance": {
+              "$ref": "#/$defs/blocks/attendance"
             },
             "audit": {
               "$ref": "#/$defs/blocks/audit"
@@ -3020,6 +3029,9 @@
             "prompts": {
               "$ref": "#/$defs/blocks/prompts"
             },
+            "public-holidays": {
+              "$ref": "#/$defs/blocks/public-holidays"
+            },
             "push": {
               "$ref": "#/$defs/blocks/push"
             },
@@ -3118,6 +3130,9 @@
             },
             "shipments": {
               "$ref": "#/$defs/blocks/shipments"
+            },
+            "sick-leave": {
+              "$ref": "#/$defs/blocks/sick-leave"
             },
             "signatures": {
               "$ref": "#/$defs/blocks/signatures"
@@ -5676,6 +5691,17 @@
                 "default": []
               }
             }
+          }
+        }
+      },
+      "attendance": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
           }
         }
       },
@@ -8329,6 +8355,17 @@
           }
         }
       },
+      "public-holidays": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          }
+        }
+      },
       "push": {
         "$ref": "#/$defs/moduleConfig",
         "type": "object",
@@ -8947,6 +8984,17 @@
         }
       },
       "shipments": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          }
+        }
+      },
+      "sick-leave": {
         "$ref": "#/$defs/moduleConfig",
         "type": "object",
         "properties": {

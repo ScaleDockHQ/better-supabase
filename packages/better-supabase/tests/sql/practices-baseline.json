@@ -83,6 +83,9 @@
     "security-definer-functions": 71,
     "row-triggers": 29
   },
+  "attendance": {
+    "security-definer-functions": 30
+  },
   "audit": {
     "security-definer-functions": 80,
     "row-triggers": 5
@@ -524,6 +527,9 @@
     "security-definer-functions": 24,
     "row-triggers": 1
   },
+  "public-holidays": {
+    "security-definer-functions": 54
+  },
   "push": {
     "security-definer-functions": 24
   },
@@ -640,6 +646,11 @@
     "security-definer-functions": 87,
     "row-triggers": 13,
     "fractional-number-column": 4
+  },
+  "sick-leave": {
+    "security-definer-functions": 36,
+    "row-triggers": 6,
+    "percent-column": 4
   },
   "signatures": {
     "security-definer-functions": 54

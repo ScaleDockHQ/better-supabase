@@ -19,6 +19,7 @@ import type { approvalsBlock } from "../../src/blocks/approvals/manifest.ts";
 import type { assetsBlock } from "../../src/blocks/assets/manifest.ts";
 import type { assignmentBlock } from "../../src/blocks/assignment/manifest.ts";
 import type { attachmentsBlock } from "../../src/blocks/attachments/manifest.ts";
+import type { attendanceBlock } from "../../src/blocks/attendance/manifest.ts";
 import type { auditBlock } from "../../src/blocks/audit/manifest.ts";
 import type { automationsBlock } from "../../src/blocks/automations/manifest.ts";
 import type { bankingBlock } from "../../src/blocks/banking/manifest.ts";
@@ -134,6 +135,7 @@ import type { projectBudgetsBlock } from "../../src/blocks/project-budgets/manif
 import type { projectsBlock } from "../../src/blocks/projects/manifest.ts";
 import type { promotionsBlock } from "../../src/blocks/promotions/manifest.ts";
 import type { promptsBlock } from "../../src/blocks/prompts/manifest.ts";
+import type { publicHolidaysBlock } from "../../src/blocks/public-holidays/manifest.ts";
 import type { pushBlock } from "../../src/blocks/push/manifest.ts";
 import type { qualificationsBlock } from "../../src/blocks/qualifications/manifest.ts";
 import type {
@@ -173,6 +175,7 @@ import type { settingsBlock } from "../../src/blocks/settings/manifest.ts";
 import type { shareLinksBlock } from "../../src/blocks/share-links/manifest.ts";
 import type { shiftsBlock } from "../../src/blocks/shifts/manifest.ts";
 import type { shipmentsBlock } from "../../src/blocks/shipments/manifest.ts";
+import type { sickLeaveBlock } from "../../src/blocks/sick-leave/manifest.ts";
 import type { signaturesBlock } from "../../src/blocks/signatures/manifest.ts";
 import type { signingKeysBlock } from "../../src/blocks/signing-keys/manifest.ts";
 import type { slaBlock } from "../../src/blocks/sla/manifest.ts";
@@ -276,6 +279,9 @@ export type AllBlocks = {
   readonly "billable-time": typeof billableTimeBlock;
   readonly leases: typeof leasesBlock;
   readonly financing: typeof financingBlock;
+  readonly "public-holidays": typeof publicHolidaysBlock;
+  readonly attendance: typeof attendanceBlock;
+  readonly "sick-leave": typeof sickLeaveBlock;
   readonly "project-budgets": typeof projectBudgetsBlock;
   readonly rentals: typeof rentalsBlock;
   readonly expenses: typeof expensesBlock;

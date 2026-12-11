@@ -5718,6 +5718,85 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "docs": "/docs/blocks/financing"
     },
     {
+      "name": "public-holidays",
+      "title": "Public holidays",
+      "category": "People",
+      "description": "Public holiday calendars per country and region, seeded from built-in days for 2026 to 2030 and edited by hand, with a lookup that attendance, sick leave and time rules use to tell a holiday from a working day.",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "holiday_calendar.created",
+        "holiday_calendar.seeded"
+      ],
+      "subpath": "better-supabase/blocks/public-holidays",
+      "react": null,
+      "docs": "/docs/blocks/public-holidays"
+    },
+    {
+      "name": "attendance",
+      "title": "Attendance",
+      "category": "People",
+      "description": "Clock in and clock out records per person with breaks, one open record at a time, corrections with a reason, and daily hours per person that mark public holidays.",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "public-holidays"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "attendance.clocked_in",
+        "attendance.clocked_out",
+        "attendance.corrected"
+      ],
+      "subpath": "better-supabase/blocks/attendance",
+      "react": null,
+      "docs": "/docs/blocks/attendance"
+    },
+    {
+      "name": "sick-leave",
+      "title": "Sick leave",
+      "category": "People",
+      "description": "Sick leave cases per person with a partial-sickness share, an expected return, a history of changes and the working days a case covers net of public holidays. No diagnosis is stored.",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "public-holidays"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "sick_leave.recovered",
+        "sick_leave.reported",
+        "sick_leave.updated"
+      ],
+      "subpath": "better-supabase/blocks/sick-leave",
+      "react": null,
+      "docs": "/docs/blocks/sick-leave"
+    },
+    {
       "name": "project-budgets",
       "title": "Project budgets",
       "category": "Billing & commerce",
@@ -5744,7 +5823,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "subpath": "better-supabase/blocks/project-budgets",
       "react": null,
-      "docs": "/docs/blocks/sql"
+      "docs": "/docs/blocks/project-budgets"
     }
   ],
   "presets": [
@@ -7993,7 +8072,11 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "rls-guard",
         "record-shares",
         "rentals",
-        "financing"
+        "financing",
+        "public-holidays",
+        "attendance",
+        "sick-leave",
+        "project-budgets"
       ]
     }
   ]

@@ -1619,6 +1619,21 @@
       "types": "./dist/blocks/financing/index.d.ts",
       "default": "./dist/blocks/financing/index.js"
     },
+    "./blocks/public-holidays": {
+      "@better-supabase/source": "./src/blocks/public-holidays/index.ts",
+      "types": "./dist/blocks/public-holidays/index.d.ts",
+      "default": "./dist/blocks/public-holidays/index.js"
+    },
+    "./blocks/attendance": {
+      "@better-supabase/source": "./src/blocks/attendance/index.ts",
+      "types": "./dist/blocks/attendance/index.d.ts",
+      "default": "./dist/blocks/attendance/index.js"
+    },
+    "./blocks/sick-leave": {
+      "@better-supabase/source": "./src/blocks/sick-leave/index.ts",
+      "types": "./dist/blocks/sick-leave/index.d.ts",
+      "default": "./dist/blocks/sick-leave/index.js"
+    },
     "./blocks/project-budgets": {
       "@better-supabase/source": "./src/blocks/project-budgets/index.ts",
       "types": "./dist/blocks/project-budgets/index.d.ts",
@@ -2893,6 +2908,18 @@
       "./blocks/financing": {
         "types": "./dist/blocks/financing/index.d.ts",
         "default": "./dist/blocks/financing/index.js"
+      },
+      "./blocks/public-holidays": {
+        "types": "./dist/blocks/public-holidays/index.d.ts",
+        "default": "./dist/blocks/public-holidays/index.js"
+      },
+      "./blocks/attendance": {
+        "types": "./dist/blocks/attendance/index.d.ts",
+        "default": "./dist/blocks/attendance/index.js"
+      },
+      "./blocks/sick-leave": {
+        "types": "./dist/blocks/sick-leave/index.d.ts",
+        "default": "./dist/blocks/sick-leave/index.js"
       },
       "./blocks/project-budgets": {
         "types": "./dist/blocks/project-budgets/index.d.ts",

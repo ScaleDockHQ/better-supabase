@@ -13293,6 +13293,150 @@ export const PRESET_CATALOG: PresetCatalog = {
       }
     },
     {
+      "name": "public-holidays",
+      "title": "Public holidays",
+      "category": "people",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit"
+      ],
+      "manifest": "public-holidays",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "holiday_calendar": {
+            "table": "calendars",
+            "singular": "holiday_calendar"
+          }
+        },
+        "tables": {
+          "calendars": {
+            "name": "holiday_calendars",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "country": "country",
+              "region": "region",
+              "name": "name",
+              "createdAt": "created_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "public_holidays.read",
+          "manage": "public_holidays.manage"
+        }
+      }
+    },
+    {
+      "name": "attendance",
+      "title": "Attendance",
+      "category": "people",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "public-holidays"
+      ],
+      "manifest": "attendance",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "attendance_record": {
+            "table": "records",
+            "singular": "attendance_record"
+          }
+        },
+        "tables": {
+          "records": {
+            "name": "attendance_records",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "userId": "user_id",
+              "clockIn": "clock_in",
+              "clockOut": "clock_out",
+              "breakSeconds": "break_seconds",
+              "source": "source",
+              "location": "location",
+              "note": "note",
+              "correctedAt": "corrected_at",
+              "correctedBy": "corrected_by",
+              "correctionReason": "correction_reason",
+              "createdBy": "created_by",
+              "createdAt": "created_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "attendance.read",
+          "record": "attendance.record",
+          "manage": "attendance.manage"
+        }
+      }
+    },
+    {
+      "name": "sick-leave",
+      "title": "Sick leave",
+      "category": "people",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "public-holidays"
+      ],
+      "manifest": "sick-leave",
+      "scopes": [
+        "tenant"
+      ],
+      "entities": {
+        "specs": {
+          "sick_leave_case": {
+            "table": "cases",
+            "singular": "sick_leave_case"
+          }
+        },
+        "tables": {
+          "cases": {
+            "name": "sick_leave_cases",
+            "columns": {
+              "id": "id",
+              "tenant": "tenant_id",
+              "userId": "user_id",
+              "startedOn": "started_on",
+              "expectedReturnOn": "expected_return_on",
+              "returnedOn": "returned_on",
+              "status": "status",
+              "percent": "percent",
+              "note": "note",
+              "reportedBy": "reported_by",
+              "createdAt": "created_at",
+              "updatedAt": "updated_at"
+            }
+          }
+        },
+        "keys": {
+          "read": "sick_leave.read",
+          "report": "sick_leave.report",
+          "manage": "sick_leave.manage"
+        }
+      }
+    },
+    {
       "name": "project-budgets",
       "title": "Project budgets",
       "category": "commerce",
@@ -19958,6 +20102,255 @@ export const PRESET_CATALOG: PresetCatalog = {
       }
     },
     {
+      "name": "public-holidays",
+      "sql": [
+        "public-holidays"
+      ],
+      "category": "people",
+      "client": {
+        "export": "publicHolidaysBlock",
+        "subpath": "better-supabase/blocks/public-holidays"
+      },
+      "consumes": {},
+      "provides": [],
+      "entitySchemas": {
+        "holiday_calendar": {
+          "input": {
+            "title": "HolidayCalendarInput",
+            "fields": {
+              "country": {
+                "kind": "string",
+                "minLength": 2,
+                "maxLength": 2
+              },
+              "region": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 1,
+                "maxLength": 6
+              },
+              "name": {
+                "kind": "string",
+                "optional": true,
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "fields": {
+                "kind": "json",
+                "optional": true,
+                "description": "The extra columns to set."
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "HolidayCalendarInput",
+              "type": "object",
+              "properties": {
+                "country": {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 2
+                },
+                "region": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 6
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "fields": {
+                  "description": "The extra columns to set."
+                }
+              },
+              "required": [
+                "country"
+              ],
+              "additionalProperties": false
+            },
+            "export": "holidayCalendarInputSchema"
+          }
+        }
+      }
+    },
+    {
+      "name": "attendance",
+      "sql": [
+        "attendance"
+      ],
+      "category": "people",
+      "client": {
+        "export": "attendanceBlock",
+        "subpath": "better-supabase/blocks/attendance"
+      },
+      "consumes": {},
+      "provides": [],
+      "entitySchemas": {
+        "attendance_record": {
+          "input": {
+            "title": "ClockInInput",
+            "fields": {
+              "userId": {
+                "kind": "uuid",
+                "optional": true
+              },
+              "at": {
+                "kind": "instant",
+                "optional": true
+              },
+              "source": {
+                "kind": "enum",
+                "values": [
+                  "web",
+                  "mobile",
+                  "kiosk",
+                  "manual"
+                ],
+                "optional": true
+              },
+              "location": {
+                "kind": "string",
+                "optional": true,
+                "maxLength": 200
+              },
+              "note": {
+                "kind": "string",
+                "optional": true,
+                "maxLength": 2000
+              },
+              "fields": {
+                "kind": "json",
+                "optional": true,
+                "description": "The extra columns to set."
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "ClockInInput",
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "web",
+                    "mobile",
+                    "kiosk",
+                    "manual"
+                  ]
+                },
+                "location": {
+                  "type": "string",
+                  "maxLength": 200
+                },
+                "note": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "fields": {
+                  "description": "The extra columns to set."
+                }
+              },
+              "additionalProperties": false
+            },
+            "export": "clockInInputSchema"
+          }
+        }
+      }
+    },
+    {
+      "name": "sick-leave",
+      "sql": [
+        "sick-leave"
+      ],
+      "category": "people",
+      "client": {
+        "export": "sickLeaveBlock",
+        "subpath": "better-supabase/blocks/sick-leave"
+      },
+      "consumes": {},
+      "provides": [],
+      "entitySchemas": {
+        "sick_leave_case": {
+          "input": {
+            "title": "ReportSickInput",
+            "fields": {
+              "userId": {
+                "kind": "uuid",
+                "optional": true
+              },
+              "startedOn": {
+                "kind": "plainDate",
+                "optional": true
+              },
+              "expectedReturnOn": {
+                "kind": "plainDate",
+                "optional": true
+              },
+              "percent": {
+                "kind": "integer",
+                "optional": true,
+                "minimum": 1,
+                "maximum": 100
+              },
+              "note": {
+                "kind": "string",
+                "optional": true,
+                "maxLength": 500
+              },
+              "fields": {
+                "kind": "json",
+                "optional": true,
+                "description": "The extra columns to set."
+              }
+            },
+            "jsonSchema": {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "title": "ReportSickInput",
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "startedOn": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "expectedReturnOn": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "percent": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 100
+                },
+                "note": {
+                  "type": "string",
+                  "maxLength": 500
+                },
+                "fields": {
+                  "description": "The extra columns to set."
+                }
+              },
+              "additionalProperties": false
+            },
+            "export": "reportSickInputSchema"
+          }
+        }
+      }
+    },
+    {
       "name": "project-budgets",
       "sql": [
         "project-budgets"
@@ -20021,6 +20414,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               },
               "lines": {
                 "kind": "json",
+                "array": true,
                 "optional": true,
                 "description": "The budget's lines: `{ kind, label, taskId or userId, hours, amount }`. Replaces the ones it had."
               },
@@ -20093,6 +20487,8 @@ export const PRESET_CATALOG: PresetCatalog = {
                   ]
                 },
                 "lines": {
+                  "type": "array",
+                  "items": {},
                   "description": "The budget's lines: `{ kind, label, taskId or userId, hours, amount }`. Replaces the ones it had."
                 },
                 "fields": {
