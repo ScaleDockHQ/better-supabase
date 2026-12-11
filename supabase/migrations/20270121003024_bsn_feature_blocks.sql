@@ -1,3 +1,7 @@
+-- Currency and country codes are ISO 4217 and ISO 3166 codes, char(3) and char(2)
+-- in every block, on new tables.
+-- squawk-ignore-file ban-char-field
+
 SET local check_function_bodies = off;
 
 DROP POLICY "bsb_status_history_read" ON "better_supabase"."status_history";
@@ -16,8 +20,12 @@ DROP POLICY "bsb_tenant_scope_select" ON "better_supabase"."timeline_entries";
 
 DROP POLICY "bsb_timeline_entries_read" ON "better_supabase"."timeline_entries";
 
+-- Surveys add a submission_id parameter; the new signature is created below.
+-- squawk-ignore ban-drop-function
 DROP FUNCTION "api"."submit_public_form"(text, jsonb, text);
 
+-- Surveys add a submission_id parameter; the new signature is created below.
+-- squawk-ignore ban-drop-function
 DROP FUNCTION "better_supabase"."submit_public_form"(text, jsonb, text);
 
 CREATE TABLE "better_supabase"."accounting_consolidation_groups" (
