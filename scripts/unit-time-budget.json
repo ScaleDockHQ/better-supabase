@@ -2588,7 +2588,6 @@
       "packages/better-supabase/tests/sql/render-golden-2.test.ts > SQL module output > deals renders the golden SQL": 15413,
       "packages/better-supabase/tests/sql/render-golden-2.test.ts > SQL module output > tasks renders the golden SQL": 14974,
       "packages/better-supabase/tests/sql/render-golden.test.ts > SQL module output > renders the same files whatever order the modules come in": 25407,
-      "packages/better-supabase/tests/sql/render-golden.test.ts > SQL module output > stamps every file with the hash of its own body": 142394,
       "packages/better-supabase/tests/sql/search-path.test.ts > function search paths > fixes the search_path of every module and pgTAP kit function": 28408,
       "packages/better-supabase/tests/sql/tenant-column.test.ts > sql.tenantColumn > names the tenant column of every table a block creates": 10593,
       "packages/better-supabase/tests/sql/translation-keys.test.ts > translation keys next to block prose > stores ledger memo keys and audit summary keys": 10430,

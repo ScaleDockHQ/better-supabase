@@ -1,6 +1,6 @@
 -- better-supabase module: profiles
--- @bsb-block profiles@3 managed
--- @bsb-hash sha256:195e9272e4038d73a415119cebb19fcbe8ab10857e3096a69c84629a29759033
+-- @bsb-block profiles@4 managed
+-- @bsb-hash sha256:6bf97099857879770dea3f6d31cb644604ae78773516d6de47a37ec523615133
 -- A profile per user, created on sign-up from auth metadata with a unique username, an email mirror, column-level update grants and a guard on columns the service owns.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -42,7 +42,8 @@ create policy bsb_profiles_update on "better_supabase"."profiles"
   with check (("id" = (select auth.uid())) and (select better_supabase.actor_may_write()));
 grant select on "better_supabase"."profiles" to authenticated;
 grant all on "better_supabase"."profiles" to service_role;
-
+alter table "better_supabase"."profiles" add constraint "bsb_profiles_locale"
+  check ("locale" ~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$');
 
 -- Users update only these columns; the rest go through the module's functions.
 revoke update on "better_supabase"."profiles" from authenticated;
@@ -266,3 +267,6 @@ begin
 end;
 $$;
 revoke execute on function "better_supabase"."mirror_profile_email"() from public, anon, authenticated;
+create trigger bsb_updated_at before update on "better_supabase"."profiles"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');

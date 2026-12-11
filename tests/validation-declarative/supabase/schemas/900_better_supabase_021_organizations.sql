@@ -1,6 +1,6 @@
 -- better-supabase module: organizations
--- @bsb-block organizations@1 managed
--- @bsb-hash sha256:646a9b53f0dccff9038978d78d9db175212db0c661ca243b56b4c88827e7c95a
+-- @bsb-block organizations@2 managed
+-- @bsb-hash sha256:f2ec01fe8157bbc042bbef6d7c9900e7ef6c1672953de8c5c0932d5de36541fb
 -- create_organization(attrs) with slug rules and an after-create hook, a deferred owner check, an assignment ceiling, and member functions (role change, remove, leave, transfer ownership) on the access contract.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -702,7 +702,7 @@ $$;
 
 -- The members of an organization as a keyset page, by role then user. filters
 -- is { role (a value or a list), sort, direction, facet, count, limit, after,
--- offset, paged, total, totalCap } (ADR 0749, 1077).
+-- paged, total, totalCap } (ADR 0749, 1077).
 create or replace function "better_supabase"."page_organization_members"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -714,7 +714,6 @@ as $$
 declare
   v_filters jsonb := coalesce(page_organization_members.filters, '{}'::jsonb);
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -731,8 +730,8 @@ begin
   if not coalesce(better_supabase.member_can((select auth.uid()), tenant, 'members.read'), false) then
     raise exception 'Not allowed to list members' using errcode = '42501', hint = 'ORGANIZATION_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'ORGANIZATION_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'ORGANIZATION_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('role') then
@@ -784,7 +783,7 @@ begin
         and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_after is null or (m."role"::text, m."user_id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by m."role"::text asc, m."user_id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) m
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -803,7 +802,7 @@ begin
         and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_after is null or (m."role"::text <= (v_after ->> 0)::text and ((m."role"::text < (v_after ->> 0)::text) or (m."role"::text = (v_after ->> 0)::text and m."user_id" > (v_after ->> 1)::uuid))))
       order by m."role"::text desc, m."user_id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) m
   ) p;
   elsif v_sort = 'role' and coalesce(v_dir, 'asc') = 'asc' then
@@ -822,7 +821,7 @@ begin
         and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_after is null or (m."role"::text, m."user_id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by m."role"::text asc, m."user_id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) m
   ) p;
   elsif v_sort = 'role' and coalesce(v_dir, 'asc') = 'desc' then
@@ -841,7 +840,7 @@ begin
         and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_after is null or (m."role"::text <= (v_after ->> 0)::text and ((m."role"::text < (v_after ->> 0)::text) or (m."role"::text = (v_after ->> 0)::text and m."user_id" > (v_after ->> 1)::uuid))))
       order by m."role"::text desc, m."user_id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) m
   ) p;
   elsif v_sort = 'userId' and coalesce(v_dir, 'asc') = 'asc' then
@@ -860,7 +859,7 @@ begin
         and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_after is null or (m."user_id") > ((v_after ->> 0)::uuid))
       order by m."user_id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) m
   ) p;
   elsif v_sort = 'userId' and coalesce(v_dir, 'asc') = 'desc' then
@@ -879,7 +878,7 @@ begin
         and (not (v_filters -> 'role' is not null and jsonb_typeof(v_filters -> 'role') <> 'null' and not (jsonb_typeof(v_filters -> 'role') = 'array' and jsonb_array_length(v_filters -> 'role') = 0)) or m."role"::text = any((case when jsonb_typeof(v_filters -> 'role') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'role')) else array[v_filters ->> 'role'] end)::text[]))
         and (v_after is null or (m."user_id") < ((v_after ->> 0)::uuid))
       order by m."user_id" desc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) m
   ) p;
   end if;
@@ -978,10 +977,14 @@ create table "better_supabase"."organization_profiles" (
   "tenant_id" uuid primary key,
   "vat_id" text,
   "registration_id" text,
-  "default_rate" numeric,
+  "default_rate_minor" bigint,
   "currency" text,
   "updated_at" timestamptz not null default now()
 );
+alter table "better_supabase"."organization_profiles" add constraint "bsb_organization_profiles_currency"
+  check ("currency" ~ '^[A-Z]{3}$');
+alter table "better_supabase"."organization_profiles" add constraint "bsb_organization_profiles_rate_currency"
+  check ("default_rate_minor" is null or "currency" is not null);
 alter table "better_supabase"."organization_profiles" enable row level security;
 revoke all on "better_supabase"."organization_profiles" from public, anon, authenticated;
 grant select on "better_supabase"."organization_profiles" to authenticated;
@@ -1012,7 +1015,9 @@ create policy bsb_organization_payment_accounts_read on "better_supabase"."organ
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The organization's VAT, registration, default rate, currency and payment
--- accounts. An IBAN matches on a repeat import. A missing value leaves the
+-- accounts. defaultRate is money as JSON, { amount, currency }: the amount in
+-- minor units as text and an ISO 4217 code, which becomes the profile's
+-- currency. An IBAN matches on a repeat import. A missing value leaves the
 -- stored one, and the stored primary account stays unless an account says
 -- isPrimary. A VAT number that is only a country prefix is skipped.
 create or replace function "better_supabase"."import_organization_profile"(run uuid, item jsonb, subject_id text)
@@ -1025,6 +1030,9 @@ declare
   v_data jsonb := import_organization_profile.item -> 'data';
   v_tenant uuid := (import_organization_profile.item ->> 'tenant')::uuid;
   v_vat text := nullif(upper(btrim(v_data ->> 'vatId')), '');
+  v_rate jsonb := nullif(v_data -> 'defaultRate', 'null'::jsonb);
+  v_rate_minor bigint;
+  v_currency text := nullif(upper(btrim(v_data ->> 'currency')), '');
   v_warnings jsonb := '[]'::jsonb;
   v_account jsonb;
   v_iban text;
@@ -1034,6 +1042,26 @@ declare
 begin
   if jsonb_typeof(v_data) is distinct from 'object' then
     raise exception 'an organization profile needs data' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_rate is not null then
+    if jsonb_typeof(v_rate) <> 'object' or coalesce(v_rate ->> 'amount', '') !~ '^-?[0-9]{1,18}$'
+      or coalesce(v_rate ->> 'currency', '') !~ '^[A-Z]{3}$' then
+      raise exception 'defaultRate is { amount, currency }: minor units as text and an ISO 4217 code' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+    end if;
+    if v_currency is not null and v_currency <> v_rate ->> 'currency' then
+      raise exception 'defaultRate is in another currency than currency' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+    end if;
+    v_rate_minor := (v_rate ->> 'amount')::bigint;
+    v_currency := v_rate ->> 'currency';
+  end if;
+  if v_currency is not null and v_currency !~ '^[A-Z]{3}$' then
+    raise exception 'currency is an ISO 4217 code' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
+  end if;
+  if v_rate_minor is null and v_currency is not null and exists (
+    select 1 from "better_supabase"."organization_profiles" x
+    where x."tenant_id" = v_tenant and x."default_rate_minor" is not null and x."currency" is distinct from v_currency
+  ) then
+    raise exception 'the currency changes only together with defaultRate' using errcode = '22023', hint = 'IMPORT_ITEM_INVALID';
   end if;
   if v_vat ~ '^[A-Z]{2}$' then
     v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'IMPORT_VAT_PREFIX', 'message', 'a VAT number that is only a country prefix was skipped'));
@@ -1045,16 +1073,16 @@ begin
     where x."tenant_id" = v_tenant
       and (v_vat is null or x."vat_id" is not distinct from v_vat)
       and (v_data ->> 'registrationId' is null or x."registration_id" is not distinct from nullif(btrim(v_data ->> 'registrationId'), ''))
-      and (v_data ->> 'defaultRate' is null or x."default_rate" is not distinct from (v_data ->> 'defaultRate')::numeric)
-      and (v_data ->> 'currency' is null or x."currency" is not distinct from nullif(btrim(v_data ->> 'currency'), ''))
+      and (v_rate_minor is null or x."default_rate_minor" is not distinct from v_rate_minor)
+      and (v_currency is null or x."currency" is not distinct from v_currency)
   ) then
     v_updated := (select x."updated_at" from "better_supabase"."organization_profiles" x where x."tenant_id" = v_tenant);
   else
     update "better_supabase"."organization_profiles" x set
       "vat_id" = coalesce(v_vat, x."vat_id"),
       "registration_id" = coalesce(nullif(btrim(v_data ->> 'registrationId'), ''), x."registration_id"),
-      "default_rate" = coalesce((v_data ->> 'defaultRate')::numeric, x."default_rate"),
-      "currency" = coalesce(nullif(btrim(v_data ->> 'currency'), ''), x."currency"),
+      "default_rate_minor" = coalesce(v_rate_minor, x."default_rate_minor"),
+      "currency" = coalesce(v_currency, x."currency"),
       "updated_at" = now()
     where x."tenant_id" = v_tenant
     returning x."updated_at" into v_updated;
@@ -1105,3 +1133,10 @@ as $$
 $$;
 revoke execute on function "better_supabase"."organization_profile_updated_at"(text) from public, anon, authenticated;
 grant execute on function "better_supabase"."organization_profile_updated_at"(text) to service_role;
+
+create trigger bsb_updated_at before update on "better_supabase"."organization_profiles"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."organization_payment_accounts"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');

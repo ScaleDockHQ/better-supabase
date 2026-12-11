@@ -386,6 +386,35 @@ describe("BS376 and BS377", () => {
     ).toEqual([]);
   });
 
+  it("keeps reading past a guarded column step of a reviewed upgrade", async () => {
+    const reviewed = (step: string) => ({
+      path: "supabase/migrations/20260102000000_better_supabase_reviewed_upgrade_v2-0a1b2c3d.sql",
+      text: `-- @bsb-migration reviewed_upgrade 1.0.0\n${step}`,
+    });
+
+    const column =
+      "do $$ begin if exists (select 1) then alter table public.legacy add column if not exists b int; alter table public.legacy drop column a; end if; end $$;";
+
+    expect(
+      await only(
+        [migration("create table public.legacy (a int);"), reviewed(column)],
+        "BS376",
+      ),
+    ).toHaveLength(1);
+
+    expect(
+      await only(
+        [
+          migration("create table public.legacy (a int);"),
+          reviewed(
+            'do $$ begin if exists (select 1) then alter table public.legacy rename to "fresh"; end if; end $$;',
+          ),
+        ],
+        "BS376",
+      ),
+    ).toEqual([]);
+  });
+
   it("reads nothing under the migrations workflow", async () => {
     expect(
       (

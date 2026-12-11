@@ -187,7 +187,46 @@ export function registerGoldenSnapshots(names: readonly string[]): void {
 
       await expect(out).toMatchFileSnapshot(`__golden__/${module}.sql`);
     });
+
+    // Here and not in one test over every module: that rendered each module in
+    // every variant again, past 180 s with coverage on a CI runner, while these
+    // shards have the renders cached already.
+    it.each(names)(
+      "%s stamps every file with the hash of its own body",
+      (module) => {
+        const unstamped = VARIANTS.filter((variant) =>
+          variant.applies(module),
+        ).flatMap((variant) => {
+          const files = filesOf(variant, module);
+
+          return "error" in files
+            ? []
+            : files
+                .filter((file) => !stampChecked(file.contents))
+                .map((file) => `${variant.name}: ${file.path}`);
+        });
+
+        expect(unstamped).toEqual([]);
+      },
+    );
   });
+}
+
+const CLEAN_BODIES = new Set<string>();
+
+/** Whether `body` carries the hash of its own text, checking each body once. */
+function stampChecked(body: string): boolean {
+  if (CLEAN_BODIES.has(body)) {
+    return true;
+  }
+
+  const clean = blockFileState(body) === "clean";
+
+  if (clean) {
+    CLEAN_BODIES.add(body);
+  }
+
+  return clean;
 }
 
 export function registerGoldenChecks(): void {
@@ -215,35 +254,13 @@ export function registerGoldenChecks(): void {
       },
     );
 
-    it("stamps every file with the hash of its own body", () => {
-      const each = VARIANTS.filter(
-        (variant) => variant.name !== "with every module",
-      ).flatMap((variant) =>
-        NAMES.filter((module) => variant.applies(module)).flatMap((module) => {
-          const files = filesOf(variant, module);
-
-          return "error" in files ? [] : files;
-        }),
-      );
-
-      const pathsByBody = new Map<string, Set<string>>();
-
-      for (const file of [...each, ...renderEveryModule()]) {
-        const paths = pathsByBody.get(file.contents) ?? new Set<string>();
-
-        paths.add(file.path);
-        pathsByBody.set(file.contents, paths);
-      }
-
+    it("stamps every file of the render with every module", () => {
       expect(
-        [...pathsByBody]
-          .filter(([body]) => blockFileState(body) !== "clean")
-          .flatMap(([, paths]) => [...paths]),
+        renderEveryModule()
+          .filter((file) => blockFileState(file.contents) !== "clean")
+          .map((file) => file.path),
       ).toEqual([]);
-      // The render shares the runner with the other SQL files, so 60s is not enough.
-      // With coverage on a CI runner it passed 120s once tenant indexes added a
-      // policy parse per tenant module (about 15% more work).
-    }, 180_000);
+    });
 
     it("names no tenant_id column once every tenant column is renamed", () => {
       const variant = VARIANTS.find(
