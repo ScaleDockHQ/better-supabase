@@ -56,12 +56,26 @@ const rows = useSigningKeys({ limit: 50 });
 | `create(owner, alg?)`  | Generates a key and makes it active; the previous key is retired      |
 | `rotate(owner, alg?)`  | `create` with the active key's type                                   |
 | `retire(kid)`          | Retires a key without a replacement                                   |
+| `revoke(kid)`          | Revokes a compromised key: it leaves the JWK Set at once              |
 | `noteExp(kid, exp)`    | Keeps a key published until at least `exp`                            |
 | `jwks(owner, opts?)`   | The owner's public keys still in use, as a JWK Set                    |
 | `jwksResponse(owner)`  | `jwks` as an `application/jwk-set+json` response with `Cache-Control` |
 | `signer(owner, opts?)` | Signs with the owner's active key                                     |
 | `remove(owner)`        | Deletes every key of the owner and its Vault secrets                  |
 | `purge(opts?)`         | Deletes retired keys that no token can still need                     |
+
+### Revoking a key
+
+`retire` keeps a key in the JWK Set until the last token it signed expires.
+When a private key may be compromised (NIST SP 800-57 Part 1, section 5.3.5),
+call `revoke(kid)` instead: the key leaves the JWK Set at once, whatever `exp`
+a signer noted, so no token it signed verifies again. Its private key is
+deleted from Vault, the owner's next signature generates a new key, and
+`signing_key.revoked` is emitted. `purge` deletes the revoked row later.
+
+```ts
+await keys.revoke(kid).orThrow(); // false for an unknown or revoked kid
+```
 
 ### Owners
 
@@ -94,8 +108,11 @@ const token = await signer
 
 Without an active key, signing fails with `not_found` and the hint
 `SIGNING_KEY_MISSING`, unless `create` names the type to generate. An
-Ed25519 key signs with `alg: "EdDSA"` (RFC 8037), which most verifiers read;
-set `ed25519Alg: "Ed25519"` for the fully specified name from RFC 9864.
+Ed25519 key signs with the fully specified `alg: "Ed25519"` from RFC 9864.
+Set `ed25519Alg: "EdDSA"` (RFC 8037) for a verifier that does not know
+`Ed25519` yet. A verifier with an algorithm allowlist must include `Ed25519`;
+pass `algorithms: ["Ed25519", "ES256"]` to `accessTokenResolver` until its
+default lists it.
 
 ### Token types
 
@@ -158,8 +175,8 @@ this entry knows fails with `SIGNING_ALG_UNSUPPORTED`.
 
 Verifiers fetch the issuer's JWK Set, which Vercel KMS publishes, not the
 set from `jwksResponse`; the `kid` in each token names a key in that set.
-`create`, `rotate`, `retire`, `noteExp`, `jwks`, `jwksResponse`, `remove`
-and `purge` keep managing the Vault keys only, so with KMS you don't need
+`create`, `rotate`, `retire`, `revoke`, `noteExp`, `jwks`, `jwksResponse`,
+`remove` and `purge` keep managing the Vault keys only, so with KMS you don't need
 them and Vault holds no keys for the owner.
 
 ### Your own provider
@@ -235,8 +252,9 @@ const publicKey = webhookPublicKey(created.publicKey); // "whpk_…"
 | --------------------- | --------------------------------------------- |
 | `signing_key.created` | A key was created; `data` has `kid` and `alg` |
 | `signing_key.retired` | A key was retired, by rotation or `retire`    |
+| `signing_key.revoked` | A key was revoked with `revoke`               |
 
-Both carry `ownerType`, `ownerId` and `kid`, and write a `security` audit
+Each carries `ownerType`, `ownerId` and `kid`, and write a `security` audit
 entry when the audit block is installed.
 
 ## Without the client

@@ -25,7 +25,10 @@ export const GET = bsb.handler(async (_request, ctx) => {
 charset=utf-8` and a `Content-Disposition: attachment` header that carries the
 file name as both `filename` and the UTF-8 `filename*` form, so names with
 accents survive. `status` and `headers` are optional; the two headers above
-always win.
+always win. The header comes from `contentDisposition(name, { inline })`,
+which `better-supabase/server/csv` exports for any other download: it puts
+an ASCII fallback in `filename` and the full UTF-8 name in `filename*` (RFC
+6266 and RFC 8187), and turns control characters into spaces.
 
 | Option           | Default                           | Meaning                                                                    |
 | ---------------- | --------------------------------- | -------------------------------------------------------------------------- |

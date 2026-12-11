@@ -6,8 +6,9 @@ description: Stop a signed-out or banned user's access token from working before
 `sessions` installs `session_active()` for restrictive policies. It returns
 false once the caller's session was signed out or expired, or the user was
 banned or deleted, so a revoked access token stops working right away
-instead of at its expiry. The `policies` option writes the restrictive policy
-on every table.
+instead of at its expiry. The restrictive policy is written on every table
+by default; set `blocks.sessions.options.policies` to `false` to write your
+own, and list tables to skip in `exclude`.
 
 The policy calls it once per table per statement. The function keeps its
 answer for the rest of the transaction in the `bsb.session_active` setting,
@@ -56,3 +57,24 @@ const { sessions, count, currentId } = await db.$blocks.sessions
 ```ts
 const { sessions } = blockSet.serviceBlocks(server.admin().$client);
 ```
+
+## Reauthentication age
+
+`session_active(max_age)` is `session_active()` plus a limit on how long ago
+the user signed in, for reauthentication rules such as NIST SP 800-63B (24
+hours at AAL2, 12 hours at AAL3). A refresh keeps the sign-in time, so only
+signing in again resets it. Tokens without a session pass, as with
+`session_active()`.
+
+```sql
+create policy payouts_recent_sign_in on public.payouts as restrictive
+  for all to authenticated
+  using ((select better_supabase.session_active(interval '12 hours')));
+```
+
+## Ending sessions from the server
+
+`end_sessions(user)` ends every session of a user and `end_session(id)` ends
+one session; both are granted to `service_role` only. Each bumps the user's
+authorization version, which broadcasts on the user's `authz` channel, so open
+tabs and cached access decisions see the change at once.

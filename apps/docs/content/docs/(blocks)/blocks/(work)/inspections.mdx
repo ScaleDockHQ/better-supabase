@@ -186,7 +186,8 @@ for each planned or running inspection past it.
 | `raiseCase(findingId, { kind, ownerId })` | the finding with its case id                                   |
 
 `list` filters by `programId`, `kind`, `status`, `leadId`, `from`, `to`,
-`auditee` and `search`, with `limit` and `offset`.
+`auditee` and `search`, with `limit`. Use `page` and its `after` cursor for
+later pages; there is no offset.
 
 `page` is the full list contract for inspections (ADR 0749). It takes `q`,
 `sort`, `filters` whose values are lists (a row matches any of a filter's

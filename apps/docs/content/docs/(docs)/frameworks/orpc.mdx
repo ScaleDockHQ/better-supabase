@@ -33,8 +33,13 @@ export const router = {
 ```
 
 Serve the router with `bsb.fetchHandler`. It passes the request as the
-initial context, answers 404 when no procedure matches, and adds the
-request's cookies to the response: refreshed session cookies with
+initial context, answers a problem `404` when no procedure matches, sends a
+refused or failed call as `application/problem+json` with the headers
+`problemResponse` adds (`WWW-Authenticate` on a 401, `Retry-After` and the
+RateLimit fields on a 429), and adds the request's cookies to the response.
+An `RPCHandler` whose `RPCLink` clients read typed errors passes
+`{ errors: "orpc" }` to keep oRPC's own error body. The handler adds the
+cookies: refreshed session cookies with
 `middleware({ refresh: true })`, and `bsb-primary-until` after a write when
 [read replicas](/docs/guides/read-replicas) are configured.
 

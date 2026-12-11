@@ -91,6 +91,10 @@ byIdea[`idea:${ideaId}`]; // the idea's VoteTally
 
 Inbox messages are messages too: `inbox.messages.react()` calls `react_to_inbox_message`, which applies the inbox's rules (a contact reacts on their own conversation, staff with `inbox.reply` on notes) and stores the reaction on the `message` subject in this table. `react({ type: "message", id })` on an inbox message applies the messaging rules instead.
 
+## Emoji
+
+A reaction is one RGI emoji (the recommended sequences of Unicode's `emoji-test.txt`, Unicode 18.0) or a `:shortcode:`. The database stores it in NFC and in its fully qualified form, so `❤` and `❤️` count as one reaction, and refuses text, two emoji in one reaction and anything else with `REACTION_INVALID`. `normalizeEmoji(value)` returns the stored form, or `undefined` for a value the database refuses, and `isRgiEmoji(value)` checks an emoji alone; the client normalizes before `react`, `toggle` and `who`. The table ships with the package (`EMOJI_UNICODE_VERSION`) and the SQL function `reaction_emoji` carries the same one. Upgrading to version 3 rewrites the stored reactions and keeps one row where an actor's reactions become the same emoji.
+
 ## Custom emoji
 
 An organization's custom emoji are shortcodes with an image: an attachment id from [attachments](/docs/blocks/attachments) or an `https://` URL. A reaction `:shortcode:` must name one of them, or `react` fails with `REACTION_INVALID`. Deleting a custom emoji deletes the reactions that used it.
@@ -235,10 +239,10 @@ export function Component(props: {
 
 The module records `reaction.added` and `reaction.deleted` with `organizationId`, `subjectType`, `subjectId`, `emoji`, `actor`, `kind` (`emoji` or `vote`) and, for a vote, `value`. A consumer that only wants emoji reactions filters on `kind`. `react` calls the `before_react` and `after_react` SQL hooks with the tenant, subject type, subject id, emoji and whether the reaction is added.
 
-| Error                | When                                                                                                |
-| -------------------- | --------------------------------------------------------------------------------------------------- |
-| `REACTION_FORBIDDEN` | The caller lacks the permission or can't see the subject                                            |
-| `REACTION_INVALID`   | The emoji is empty, longer than 64 characters, has spaces or is unknown, or a vote isn't -1, 0 or 1 |
+| Error                | When                                                                                |
+| -------------------- | ----------------------------------------------------------------------------------- |
+| `REACTION_FORBIDDEN` | The caller lacks the permission or can't see the subject                            |
+| `REACTION_INVALID`   | The emoji is not one RGI emoji or a known `:shortcode:`, or a vote isn't -1, 0 or 1 |
 
 ## With ReUI
 

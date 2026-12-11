@@ -535,8 +535,10 @@ export const POST = (request: Request) =>
   serviceBuilder.triggers.webhook(request);
 ```
 
-The webhook route answers `202` with `{ runId }`, `404` for an unknown or
-disabled token and `405` for a method other than `POST`. A body that is not
+The webhook route answers `202` with `{ runId }`, `401` (with a Bearer
+challenge, realm `workflows`) when the request carries no token, `404` for an
+unknown or disabled token and `405` for a method other than `POST`, each
+error as [Problem Details](/docs/auth/problems). A body that is not
 JSON arrives as `{ body: "<text>" }`. An `Idempotency-Key`
 header keys the start, so a retried delivery starts one run. Only the
 token's SHA-256 is stored; rotating it ends the old one.

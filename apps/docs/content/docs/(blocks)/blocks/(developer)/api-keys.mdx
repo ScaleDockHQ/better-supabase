@@ -201,7 +201,7 @@ export function ApiKeys(props: { organizationId: string }) {
 
 ## Accepting keys
 
-`apiKeyResolver` reads the `x-api-key` header, or a Bearer token shaped like
+`apiKeyResolver` reads the `api-key` header, or a Bearer token shaped like
 a key, and turns it into an `apiKey` caller. A Bearer token that starts with
 the key prefix and `_` counts as a key even when the rest is malformed, so
 `bs_bad_key` answers `INVALID_API_KEY` like a revoked or unknown key instead
@@ -232,8 +232,11 @@ app.use(
 ```
 
 The guard checks `scopes` against the key's scopes; `*` grants every scope.
-An invalid, expired or revoked key answers 401, and a key over its rate limit
-answers 429 with `Retry-After`. A personal key also answers 401 while its user
+An invalid, expired or revoked key answers 401 as
+[Problem Details](/docs/auth/problems) with a Bearer challenge (`realm` sets
+its realm, `api` by default, and `resourceMetadata` adds the RFC 9728
+`resource_metadata` URL), and a key over its rate limit answers 429 with
+`Retry-After`, `violated-policies: ["api-key"]` and the `RateLimit` field. A personal key also answers 401 while its user
 is disabled, banned in Supabase Auth (`auth.users.banned_until` in the future)
 or soft-deleted, the same as the user's sign-in. Each verification counts against the key's
 limit and updates `last_used_at` at most once a minute
@@ -273,7 +276,7 @@ A serverless API that reaches the database only through PostgREST passes
 as a short-lived ES256 JWT (60 seconds by default), once per request, and
 `ctx.db` and `ctx.supabase` send it as the Bearer token, so RLS and the scope
 ceiling apply as they do over Postgres. The key's tenant goes in the
-`x-bsb-tenant` header, and `ctx.sql` is `undefined`.
+`bsb-tenant` header, and `ctx.sql` is `undefined`.
 
 ```ts title="src/server.ts"
 import {
@@ -321,7 +324,9 @@ if (keys.isApiKey(token)) {
 A REST API built on `@supabase/server`'s `pipeline` takes keys with
 `withApiKey` in place of `withSupabase`. It verifies the key, answers a
 missing, invalid or rate-limited key with Problem Details (`problem` sets
-your error format), and contributes `ctx.auth` and the `withSupabase` keys
+your error format; a 401 carries a Bearer challenge whose realm is `realm`,
+`api` by default, with `resourceMetadata` as its RFC 9728
+`resource_metadata`), and contributes `ctx.auth` and the `withSupabase` keys
 (`jwtClaims`, `userClaims`, `authMode`) from the key's claims, so
 `withPostgresClient` runs each query as the key:
 

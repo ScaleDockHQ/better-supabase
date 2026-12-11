@@ -230,26 +230,37 @@ Without a `resolved_at` column, `resolved: true` matches nothing and
 
 ### Pages with a total
 
-An inbox with numbered pages uses `page`, which takes the same filters with
-an `offset` instead of `before` and returns the matching total next to the
-items:
+An inbox that shows how many notifications match uses `page`, which takes
+the same filters and returns the matching total next to the items. It
+continues from `cursor`, the last item of the previous page, in the page's
+own order:
 
 ```ts
-const { items, total } = await notifications
-  .page({ tenant: organizationId, search: "invoice", limit: 20, offset: 40 })
+const first = await notifications
+  .page({ tenant: organizationId, search: "invoice", limit: 20 })
+  .orThrow();
+
+const next = await notifications
+  .page({
+    tenant: organizationId,
+    search: "invoice",
+    limit: 20,
+    cursor: first.items.at(-1),
+  })
   .orThrow();
 ```
 
 It calls `notification_page(tenant, status, types, subject_types, search,
-max_items, skip, read, resolved, dismissed, before, before_id, total_cap)`.
+max_items, read, resolved, dismissed, before, before_id, total_cap,
+exclude_types, subject_ids, any_of, order_by)`.
 Both reads build their query from the filters you pass, so the default inbox
 reads the partial inbox index in order. The total stops at `totalCap`
 (default 10,000) and `totalCapped` says when it did, so an inbox with
 hundreds of thousands of rows is never counted in full; pass `totalCap: null`
-for an exact count. Pass `cursor` (the last item's `createdAt` and `id`)
-instead of `offset` to page by key: the page then never reads the skipped
-rows, and `hasMore` says whether an older page exists. `list` stays the
-cheaper choice for an infinite scroll.
+for an exact count. The page continues by key, so it never reads the rows of
+earlier pages, and `hasMore` says whether another page follows. There is no
+`offset` (ADR 1340): a page number is a cursor the app keeps per page.
+`list` stays the cheaper choice for an infinite scroll.
 
 `page` returns `limit`, the page size it applied: `limit` clamped to 1
 through 500. A page with fewer items than you asked for and `hasMore` set
@@ -267,8 +278,10 @@ asked for more than 500 rows, so ask again from where it stopped.
 `type` and `subject` compare the type and the lowercased subject label by
 code point, so a client that merges its own items into the page can sort
 them the same way. `status` sorts unread, then read, then resolved. Ties
-sort newest first. `cursor` pages only `newest`; page another order with
-`offset`.
+sort newest first. `cursor` continues every order: `newest` and `oldest`
+take the item or an instant, and the other orders need the item (its
+`createdAt` and `id`), whose key the page reads by its id. An instant with
+another order fails with SQLSTATE 22023.
 
 An `anyOf` group takes `types`, `excludeTypes`, `subjectTypes`, `read` and
 `resolved`, and a notification matches a group when it matches every key in
@@ -589,10 +602,10 @@ import {
   expoPush,
   expoPushChannel,
 } from "better-supabase/blocks/push";
+import { unsubscribeTarget } from "better-supabase/blocks/notifications";
 
 import { env } from "@/env";
 import { types } from "@/lib/notifications";
-import { unsubscribeUrl } from "@/lib/unsubscribe";
 
 const devices = createPush({ transport: sqlTransport(postgres.admin) });
 
@@ -602,9 +615,16 @@ const notifications = createNotifications({
   email: {
     transport: resendTransport({ apiKey: env.RESEND_API_KEY }),
     from: "Acme <notifications@acme.com>",
-    unsubscribe: (message) => ({
-      url: unsubscribeUrl(message.userId, message.notification.type),
-    }),
+    unsubscribe: (message) =>
+      unsubscribeTarget({
+        url: "https://app.acme.com/api/unsubscribe",
+        secret: env.BETTER_SUPABASE_UNSUBSCRIBE_SECRET,
+        scope: {
+          address: message.email ?? "",
+          userId: message.userId,
+          type: message.notification.type,
+        },
+      }),
   },
   channels: [expoPushChannel({ push: expoPush({ devices }), devices })],
 });
@@ -717,9 +737,37 @@ the headers from it with `mailHeaders(category, unsubscribe)`:
 `List-Unsubscribe-Post` header appears only with one. A URL that isn't
 `https`, or an address that doesn't start with `mailto:`, throws. Security
 and approval mail never carries an unsubscribe header, and the channel
-doesn't call `unsubscribe` for it. The unsubscribe endpoint is yours: it
-receives a `POST` with `List-Unsubscribe=One-Click` in the body and turns the
-type off through `setPreference`.
+doesn't call `unsubscribe` for it.
+
+#### One-click unsubscribe
+
+`unsubscribeTarget({ url, secret, scope, mailto? })` builds the target for
+one message: the `https` URL with a `token` that alone names the recipient
+and what they leave (RFC 8058 section 3.1). The token is the scope sealed
+with AES-256-GCM under a key derived from `secret` (at least 32
+characters), so nobody can read the address from the URL or forge a token
+for another one. `createUnsubscribeHandler` is the endpoint. It answers only
+a `POST` whose body is `List-Unsubscribe=One-Click`, reads nothing but the
+token (no cookies, no authorization header) and never redirects. A scope
+with `userId` and `type` turns that type off for the reader through
+`setPreference({ userId })`, which the service role may call for another
+member; any other scope suppresses the address with reason `manual` and
+`detail.source: "one-click"`. `apply` runs after it, or instead of it
+without `notifications`.
+
+```ts title="app/api/unsubscribe/route.ts"
+import { createUnsubscribeHandler } from "better-supabase/blocks/notifications";
+
+export const POST = createUnsubscribeHandler({
+  secret: env.BETTER_SUPABASE_UNSUBSCRIBE_SECRET,
+  notifications: createNotifications({ transport: serviceTransport, types }),
+});
+```
+
+A `GET` answers 405, a body without the one-click pair 400 and an unknown
+token 404, each as `application/problem+json`. Receivers send the `POST`
+only when the message has a DKIM signature that covers both unsubscribe
+headers (RFC 8058 section 4), so sign them at your provider.
 
 #### Audience
 

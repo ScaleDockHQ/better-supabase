@@ -15,11 +15,11 @@ connect it to the AI SDK.
 better-supabase add ai-keys   # adds tenant and access as well
 ```
 
-| Table              | Holds                                                                               |
-| ------------------ | ----------------------------------------------------------------------------------- |
-| `ai_provider_keys` | One key per tenant, provider and name: a `credential_ref`, `settings` and `enabled` |
-| `ai_batches`       | A provider batch: its reference, status, counts, expiry and when to poll it next    |
-| `ai_batch_items`   | One result per request of a finished batch: status, output, usage and error         |
+| Table              | Holds                                                                                               |
+| ------------------ | --------------------------------------------------------------------------------------------------- |
+| `ai_provider_keys` | One key per tenant, provider and name: a `credential_ref`, `settings`, `enabled` and `last_used_at` |
+| `ai_batches`       | A provider batch: its reference, status, counts, expiry and when to poll it next                    |
+| `ai_batch_items`   | One result per request of a finished batch: status, output, usage and error                         |
 
 Organization exports leave out `credential_ref`, and the organization
 purge in [data lifecycle](/docs/blocks/data-lifecycle#credentials) revokes each key's credential before it deletes the row.
@@ -87,6 +87,23 @@ deletes the row. `resolve(organizationId)` reads the enabled keys with their
 tokens for one request, through the service role; pass the result to
 [`byokOptions`](/docs/ai-sdk/providers). Members never see a token: `list`
 returns the rows without one.
+
+### Settings
+
+`settings` holds the provider's other options, such as a region or a
+`baseURL`, and never a secret. `upsert` refuses a settings key, at any depth,
+whose name contains `key`, `token`, `secret`, `passw` or `authorization`
+(`AI_PROVIDER_KEY_SETTINGS_SECRET`), so a second secret goes in its own
+credential. A `baseURL` must pass the client's `allowBaseUrl`, which defaults
+to [`publicUrl()`](/docs/blocks/webhooks) from
+`better-supabase/blocks/webhooks`: HTTPS, no credentials in the URL and only
+public addresses (`AI_PROVIDER_KEY_BASE_URL_UNSAFE`). The SQL function
+repeats the name check and refuses a `baseURL` that is not `https://`. Pass
+`allowBaseUrl` on a runtime without `node:dns`, where the default refuses
+every base URL.
+
+`last_used_at` is when `resolve` last returned the key, stamped at most once
+a minute, so a key that no request uses any more is easy to find and revoke.
 
 When a tenant is deleted, run `keys.removeAll(organizationId)` before the
 tenant's rows go, so every credential is revoked at the provider.

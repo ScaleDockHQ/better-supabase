@@ -697,6 +697,15 @@ await templates.recurring
 invoice or credit note as a UBL 2.1 document for Peppol and reads a received
 one into a purchase bill.
 
+Peppol needs a buyer reference (BT-10) or an order reference (BT-13) on every
+invoice. Map `columns.invoices.buyerReference` and `orderReference` (the block
+adds `buyer_reference` and `order_reference`, 1 to 200 characters each), and
+`create`, `update` and `invoice.buyerReference` carry them. `suppliedOn` reads
+the supply date the document writes as `ActualDeliveryDate`. Map
+`columns.lines.unit` to give each line a UN/ECE Recommendation 20 `unit`, such
+as `HUR` or `KGM`: everyday names such as `hours` are stored as their code, and
+a unit that isn't one is refused with `INVOICE_UNIT_INVALID`.
+
 ### Send through a format and a channel
 
 `sendEInvoice` renders an issued invoice with an `EInvoiceFormat`, checks the
@@ -1044,7 +1053,7 @@ A package for the `EInvoiceFormat` and `EInvoiceChannel` port starts from a test
 
 ## Paging invoices
 
-`page` pages the invoices newest first and `get(id)` reads one with its lines and payments, or returns a `not_found` error (ADR 1077). `list` stays as the capped convenience for the invoices of one record; `page` takes `filters: { subjectType, subjectId }` for the same rows. Sorts are `createdAt`, `dueOn` and `total`, filters are `status`, `currency`, `kind`, `subjectType` and `subjectId`, and `q` searches the number. The organization comes from `organizationId` or the block's `tenant` option.
+`page` pages the invoices newest first and `get(id)` reads one with its lines and payments, or returns a `not_found` error (ADR 1077). `list` stays as the capped convenience for the invoices of one record; `page` takes `filters: { subjectType, subjectId }` for the same rows. Sorts are `createdAt`, `dueOn` and `total`, filters are `status`, `currency`, `kind`, `subjectType`, `subjectId` and `archived`, and `q` searches the number. With the `archivedAt` column, archived invoices stay out of `page`, `facets` and `count` unless you pass `archived`: `["true"]` lists only them and `["true", "false"]` lists both. The organization comes from `organizationId` or the block's `tenant` option.
 
 ```ts
 const first = await invoices

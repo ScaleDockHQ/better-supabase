@@ -55,6 +55,11 @@ import { useDrive } from "@/lib/supabase/hooks";
 const rows = useDrive({ limit: 50 });
 ```
 
+`list` and `drives` page by keyset: pass the id of the last node or drive of a
+page as `after` to read the next one, with the same `pageSize`. There is no
+offset, and an `after` that is not a node or drive of the organization fails
+with `DRIVE_CURSOR_INVALID`.
+
 ## Access
 
 Each node has a role for the caller: the highest role granted on the node or any folder above it, or `null` when nothing is granted. Members with `drive.manage` have the top role on every node in the organization, and the service role always does. Reading anything needs `drive.read`, and creating a node at the root needs `drive.create`.
@@ -150,6 +155,8 @@ blocks: [
 | `quota`         | none                            | `{ meter }`: a usage meter in bytes that uploads must fit, as [Quotas](#quotas) shows                                              |
 | `maxTextBytes`  | `1048576`                       | The most extracted text kept per file, in bytes                                                                                    |
 | `control`       | none                            | `{ types, reviewMonths, releaseRole }`: [controlled documents](/docs/blocks/drive-documents)                                       |
+
+A node name is stored in Unicode NFC, at most 255 characters, without control or format characters such as the right-to-left override; a zero width joiner inside an emoji stays. The `drive_node_name` trigger normalizes every insert and rename and refuses the rest with `DRIVE_NAME_INVALID`, so `Café` typed as `e` plus a combining accent and `Café` typed as one character are the same name to the sibling index. `normalizeFileName` from `better-supabase/blocks/attachments` runs the same check before a request.
 
 Each call that creates, renames or moves a node can pass its own `conflict`. Names compare case-insensitively within one folder.
 

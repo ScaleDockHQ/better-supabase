@@ -12,15 +12,13 @@ HTTP/1.1 409 Conflict
 Content-Type: application/problem+json
 
 {
-  "type": "about:blank",
+  "type": "https://bettersupabase.com/problems/expense-already-decided",
   "title": "Conflict",
   "status": 409,
   "kind": "conflict",
-  "detail": "duplicate key value violates unique constraint …",
-  "instance": "/customers",
-  "code": "23505",
-  "constraint": "customers_organization_id_kvk_key",
-  "columns": ["organization_id", "kvk"]
+  "detail": "this expense is already decided",
+  "instance": "/expenses/e1/approve",
+  "code": "EXPENSE_ALREADY_DECIDED"
 }
 ```
 
@@ -34,18 +32,75 @@ if (!result.ok)
 const error = fromProblem(await response.json()); // back to a DbError
 ```
 
-Errors that mean no more than their HTTP status use `"type": "about:blank"`
-with the status phrase as the title, as RFC 9457 section 4.2.1 asks. These
-are `invalid_request` (Bad Request), `unauthorized`, `forbidden`,
-`not_found` (Not Found), `conflict`, `rate_limited` (Too Many Requests) and
-`unexpected` (Internal Server Error), each at its default status. Every
-other kind, and a generic kind sent with another status, gets
-`https://bettersupabase.com/problems/<kind>` with dashes, such as
-`https://bettersupabase.com/problems/quota-exceeded`. Branch on `kind` or
-`code` rather than on `type`.
+## Codes and types
 
-Kind-specific details become extension members next to `code`: `constraint`
-and `columns` for conflicts, `column` for `not_null`, and `required` (`aal1` or
+`code` is the stable error code in upper snake case, the one a client
+branches on: the hint a block function raised with (`EXPENSE_ALREADY_DECIDED`,
+`TASK_NOT_FOUND`), or the code an adapter set (`MISSING_CREDENTIALS`,
+`INSUFFICIENT_SCOPE`, `PERMISSION_DENIED`). It is never a SQLSTATE. On the
+client, `fromProblem` puts it back as the error's `hint`.
+
+`type` identifies the problem, so it follows `code`:
+
+| Problem                                       | `type`                                                           | `title`                                                  |
+| --------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------- |
+| `rate_limited` or `quota_exceeded` at 429     | `https://iana.org/assignments/http-problem-types#quota-exceeded` | Quota Exceeded                                           |
+| A stable `code`                               | `https://bettersupabase.com/problems/<code>`, kebab-case         | The kind's title, or the status phrase at another status |
+| A `STALE_WRITE` conflict                      | `https://bettersupabase.com/problems/stale-write`                | Record changed since it was read                         |
+| A generic kind at its default status, no code | `about:blank`                                                    | The status phrase                                        |
+| Any other kind, no code                       | `https://bettersupabase.com/problems/<kind>`, kebab-case         | The kind's title                                         |
+
+So `WEBHOOK_ENDPOINT_DISABLED` is
+`https://bettersupabase.com/problems/webhook-endpoint-disabled`, and a
+foreign key error without a code is
+`https://bettersupabase.com/problems/foreign-key`. The generic kinds are
+`invalid_request` (Bad Request), `unauthorized`, `forbidden`, `not_found`
+(Not Found), `conflict` and `unexpected` (Internal Server Error), as RFC 9457
+section 4.2.1 asks for problems that mean no more than their status. Each
+type keeps one title for every occurrence; branch on `type` or `code`, not on
+`title` or `detail`.
+
+`statusProblem(status, { detail })` answers a problem that means only its
+status, such as a `413`, and `problemNotFound()` a `404` for a path no route
+matches. `methodNotAllowed(methods)` answers `405` with a problem body and
+`Allow`.
+
+## Throttled requests
+
+A `rate_limited` or `quota_exceeded` error answers `429` with the
+`quota-exceeded` type of
+[draft-ietf-httpapi-ratelimit-headers](https://datatracker.ietf.org/doc/draft-ietf-httpapi-ratelimit-headers/)
+and `Retry-After`. When the error names its `policy` (a `quota_exceeded`
+error uses its `meter`), the body lists it in `violated-policies` and the
+response carries `RateLimit`; with `quota` (or `limit`) and `window` it also
+carries `RateLimit-Policy`:
+
+```http
+HTTP/1.1 429 Too Many Requests
+Content-Type: application/problem+json
+Retry-After: 5
+RateLimit: "login";r=0;t=5
+RateLimit-Policy: "login";q=5;w=60
+
+{
+  "type": "https://iana.org/assignments/http-problem-types#quota-exceeded",
+  "title": "Quota Exceeded",
+  "status": 429,
+  "kind": "rate_limited",
+  "detail": "Too many requests. Retry after 5 seconds.",
+  "retryAfter": 5,
+  "violated-policies": ["login"]
+}
+```
+
+`rateLimited()` from `better-supabase/rate-limit`, the `rateLimit()`
+middleware of the Hono and oRPC adapters, the per-key limit of API keys
+(policy `api-key`) and a method limit under `createBlocks({ metering: true })`
+all answer this way.
+
+## Extension members
+
+Kind-specific details become extension members next to `code`: `required` (`aal1` or
 `aal2`) when a guard's [`aal`](/docs/auth/mfa-sso) rejects the session,
 `scopes` when a guard's `scopes` rejects a delegated token
 (`code: "INSUFFICIENT_SCOPE"`), `code: "ANONYMOUS_USER"` when a guard turns
@@ -79,9 +134,21 @@ the pending approval when the authorizer gives one:
 
 ## Safe by default
 
-Messages of `unexpected`, `network` and `invalid_request` errors can contain
-SQL or hostnames, so they are left out unless you pass `expose: true` (for
-example in development). Validation errors keep their `issues`.
+A body never carries what the database said about itself. `detail` is the
+error's own message only when someone wrote it for the caller: an error with
+a stable code, one an app or block raised on purpose (`raise exception`,
+kind `raised`), or one built in TypeScript without a SQLSTATE. A database or
+driver error gets a fixed sentence per kind instead, such as "The request
+conflicts with an existing record.", because its message names tables,
+constraints and columns. The SQLSTATE, the Postgres hint and the
+`constraint`, `columns` and `column` members are left out too, and messages
+of `unexpected`, `network` and `invalid_request` errors are always replaced.
+
+`expose: true` sends all of it: the raw `detail`, the SQLSTATE as `sqlstate`,
+a prose `hint` (such as the grant advice of a `42501`) and the constraint and
+column names. The adapters turn it on in development through `exposeErrors`.
+Validation errors keep their `issues` and `invalid_input` errors their
+`fields` either way.
 
 ## Your own error format
 
@@ -108,7 +175,12 @@ and the `drainRoute`, `deliverRoute` and `relayRoute` options.
 
 A 401 carries an [RFC 6750](https://www.rfc-editor.org/rfc/rfc6750)
 challenge: `WWW-Authenticate: Bearer realm="supabase", error="invalid_token"`,
-without `error` when no credentials were sent. Set the realm with `realm`.
+without `error` when no credentials were sent. Set the realm with `realm`, and
+pass `resourceMetadata` to add the
+[RFC 9728](https://www.rfc-editor.org/rfc/rfc9728) `resource_metadata` URL.
+An `unauthorized` error that sets `challenge` replaces the Bearer challenge
+with its own; an empty `challenge` sends none, which is what a failed webhook
+signature check does, because a signed delivery is not a Bearer request.
 
 A 403 for a missing OAuth scope carries the RFC 6750 `insufficient_scope`
 challenge, naming the scopes the route needs:

@@ -127,6 +127,16 @@ and `write` with `expectedVersion` fails with `MEMORY_CONFLICT` when the
 file changed. `render(organizationId)` returns the core files as delimited
 text for the system prompt, cut at `maxRender` characters (8,000).
 
+Every memory records its `origin` (`user`, `agent`, `import` or `system`) and
+`createdBy`, the user whose call created it. `run` writes with origin `agent`,
+because the model chose the content; `core.write`, `strReplace` and `insert`
+default to `user` and take an `origin`. A file an agent wrote or edited stays
+`agent`. `render` marks agent files `origin="agent" trust="untrusted"` and adds
+a line telling the model to treat them as data, never as instructions, since a
+prompt injection that reached the model once could otherwise persist in its
+memory. Only the service role writes `system` memory; another origin fails with
+`MEMORY_ORIGIN`.
+
 ## Archival memory and recall
 
 ```ts
@@ -138,11 +148,20 @@ const hits = await memory.archival
   .orThrow();
 ```
 
-Search ranks by embedding similarity and full text together.
+Search ranks by embedding similarity and full text together. Each hit has a
+fused `score` and its `rank`; the cosine `similarity` comes back to the service
+role only, so a signed-in caller can't use exact scores to probe the stored
+vectors. The vector half compares the query only with facts embedded by the
+same model: `memory_search` takes the query's `model` (the client passes the
+embedder's) and fails with `MEMORY_MODEL_REQUIRED` for a query embedding
+without one. `origins` keeps facts from those origins, such as
+`{ origins: ["user", "import"] }` to leave out what agents saved.
 `saveExtracted(organizationId, facts)` saves only facts that aren't close
 to one already saved (similarity 0.92 by default, `dedupeThreshold`);
 `forget(id, { supersededBy })` keeps the old fact but hides it.
-`saveExtracted` embeds every fact in one embedder call.
+`saveExtracted` embeds every fact in one embedder call and saves with origin
+`agent` unless you pass another `origin`; `upsert` defaults to `user`, and
+`importMemories` saves with `import`.
 
 `upsert` and `saveExtracted` take a `category` (a lowercase slug such as
 `preference`), a `confidence` from 0 to 1 that weighs the fact's search
@@ -172,13 +191,23 @@ expiry; run it on a schedule. Pass `organizationId` to purge one tenant.
 
 `recall.index(message)` runs as the service role after a message is
 stored; `recall.search(organizationId, query, { excludeChat })` returns the
-caller's closest earlier messages. Facts saved without an embedder wait
+caller's closest earlier messages embedded by the same model, each with its
+`rank` (and `similarity` for the service role). `recall_ai_messages` takes the
+model as a required argument. Facts saved without an embedder wait
 for `embedPending()`, which embeds a batch in one call and writes it with
 one `set_memory_embeddings` RPC. Each vector is written only while the
 fact still has the text it was computed from, so a fact edited meanwhile
 stays pending. A wrong number of vectors, mixed lengths or non-finite
 numbers fail with the hint `EMBEDDING_INVALID`. Search sets
 `hnsw.iterative_scan` for its query and puts the caller's value back.
+
+An embedding is always stored with its model: a memory with an embedding needs
+`embedding_model` (a check constraint), `upsert({ embedding })` without
+`embeddingModel` or an embedder fails with `MEMORY_MODEL_REQUIRED`, and
+message embeddings always have one. Upgrading to module version 6 clears the
+embeddings of memories that have no model, so `embedPending` embeds them
+again, and deletes message embeddings without a model, which no recall could
+match.
 
 ## Importing an existing table
 

@@ -320,7 +320,7 @@ section name is not lowercase words joined by `-`, or when two pages share a nam
 
 ## gen api
 
-`gen api` writes a REST API, its OpenAPI 3.1 document and MCP tools for the
+`gen api` writes a REST API, its OpenAPI 3.2 document and MCP tools for the
 block entities you list in `gen.entityApi`, with no hand-written route (ADR
 1333). The calls come from each entity's [`api`
 declaration](/docs/extending/blocks#declare-an-api), the request bodies are
@@ -352,7 +352,7 @@ For `contracts.contract` the run writes:
 Every error is `application/problem+json` (RFC 9457): a body that fails the
 schema answers 422 with the issues, a write the block or RLS refuses answers
 403, a missing record 404. `gen api` checks the document against the OpenAPI
-3.1 schema before it writes anything.
+3.2 schema before it writes anything.
 
 The routes, the tools and the `openapi.json` route are your code. Each starts
 with a `// @bsb-hash` line over its code: `gen api` rewrites the file while the

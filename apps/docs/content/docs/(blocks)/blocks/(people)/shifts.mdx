@@ -187,6 +187,22 @@ const hours = await db.shifts
 // [{ userId, shifts, plannedHours, contractHours, differenceHours }]
 ```
 
+`shiftFeedIcs(shifts, options)` writes shifts as an iCalendar file through
+the calendar block's `toIcs`, for a member's feed of `myShifts`. Each shift
+is a timed event in `options.tz` with a `VTIMEZONE`, and its `UID`,
+`shift-<shift id>@<domain>`, stays the same across fetches, so a moved shift
+updates in place. A draft is `TENTATIVE` and a cancelled shift `CANCELLED`.
+`title` and `location` take a function of the shift.
+
+```ts
+import { shiftFeedIcs } from "better-supabase/blocks/shifts";
+
+const ics = shiftFeedIcs(mine, {
+  tz: "Europe/Amsterdam",
+  domain: "app.example.com",
+});
+```
+
 `roster` lists the shifts that start in the range with their assigned and
 requested members; members see the published ones and planners the drafts
 too. `myShifts` returns the caller's shifts in every organization, the next 30

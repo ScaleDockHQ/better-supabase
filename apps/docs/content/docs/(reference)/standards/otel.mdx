@@ -54,6 +54,15 @@ named `BATCH`. It is marked failed when any read in it fails.
 Filter values, row data and query text are never recorded, so spans carry no
 personal data by default.
 
+`traceToolCalls({ tracer })` is a `traceTool` for `createMcp` and
+`createAgentRuntime`: each tool call runs in an `execute_tool <name>` span with
+`gen_ai.operation.name`, `gen_ai.tool.name` and `gen_ai.tool.call.id`, and a
+failed call sets the error status and `error.type`. `traceDecisions(next?)` is
+an `onDecision` sink that adds a `better_supabase.decision` event to the active
+span, with `decisionAttributes(event)`: the outcome, the permission, the
+principal as `enduser.id` and the actor's kind, id and client id apart. It
+passes the event on to `next`, such as an audit writer.
+
 ## Metrics
 
 `db.client.operation.duration` is a histogram in seconds with the system,

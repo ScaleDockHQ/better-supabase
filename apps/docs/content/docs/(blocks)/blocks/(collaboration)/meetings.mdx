@@ -146,7 +146,8 @@ await db.meetings
 `get` returns a meeting with its attendees, agenda, decisions (with `votes`) and
 action items (with the task's title and state). `list` filters by `kind`,
 `status`, a start range, an attendee and a search over the title, location and
-summary, and pages with `limit` and `offset`.
+summary, with `limit`. Use `page` and its `after` cursor for later pages;
+there is no offset.
 
 `page` is the full list contract for meetings (ADR 0749). It takes `q`, `sort`,
 `filters` whose values are lists (a row matches any of a filter's values), `after`

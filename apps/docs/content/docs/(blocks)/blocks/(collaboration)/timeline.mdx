@@ -96,8 +96,9 @@ import { useTimeline } from "@/lib/supabase/hooks";
 const rows = useTimeline({ limit: 50 });
 ```
 
-`limit` defaults to 50 and is at most 500, and `cursor` (an instant) pages
-back. Each entry carries a `source`: `event` for a row of `timeline_entries`,
+`limit` defaults to 50 and is at most 500, and `cursor`, the last entry of
+the previous page (its `occurredAt` and `id`), pages back. Entries that share
+a time order by id, so a page never skips or repeats them. Each entry carries a `source`: `event` for a row of `timeline_entries`,
 `audit` for an audit log entry, `delivery` for a notification delivery,
 `run` for a workflow run, `transition` for a status change and `message`
 for a message about the record (see below). Pass `sources` to keep some of them:

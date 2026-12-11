@@ -55,7 +55,7 @@ another resolver.
 | the token is not revoked                                                               | `ACCESS_TOKEN_REVOKED`                |
 | the revocation check answered                                                          | `ACCESS_TOKEN_REVOCATION_UNAVAILABLE` |
 
-The accepted algorithms are `RS256`, `PS256`, `ES256` and `EdDSA`; set
+The accepted algorithms are `RS256`, `PS256`, `ES256`, `Ed25519` and `EdDSA`; set
 `algorithms` to narrow them. RSA keys need at least 2048 bits, and an RSA key
 whose `alg` names another algorithm is never used.
 

@@ -44,6 +44,10 @@ A request is `draft`, then `open`, then `closed`, and ends `awarded` or
 names a party by type and id, and `openRfq` needs at least one line and one
 supplier.
 
+A line's `unit` is a UN/ECE Recommendation 20 code such as `H87` or `KGM`.
+Everyday names such as `pieces` or `kg` are stored as their code, and a unit
+`unitCodeOf` can't read is refused with `RFQ_UNIT_INVALID` before the call.
+
 ```ts
 const rfqs = createRfqs({ transport, tenant: organizationId });
 

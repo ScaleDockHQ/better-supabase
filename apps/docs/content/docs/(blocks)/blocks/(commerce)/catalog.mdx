@@ -470,8 +470,11 @@ const matches = await catalog
 // [{ identifierId, variantId, productId, sku, type, value, partyId }]
 ```
 
-`type` is `ean`, `supplier`, `manufacturer` or `other`
-(`CATALOG_IDENTIFIER_TYPE_INVALID`). An EAN has 8, 12, 13 or 14 digits, and
+`type` is `ean`, `gtin`, `supplier`, `manufacturer` or `other`
+(`CATALOG_IDENTIFIER_TYPE_INVALID`). An EAN has 8, 12, 13 or 14 digits. A
+`gtin` takes the same lengths, must carry a valid GS1 check digit and is stored
+as GTIN-14, so a lookup by its 8, 12 or 13 digit form finds it too. `parseGtin`
+from `better-supabase/commerce` does the same check in TypeScript, and
 every value is 1 to 100 characters (`CATALOG_IDENTIFIER_INVALID`). A variant
 stores a code once per type and party, so a repeated call returns
 `created: false`. `partyId` is the supplier or manufacturer the code belongs

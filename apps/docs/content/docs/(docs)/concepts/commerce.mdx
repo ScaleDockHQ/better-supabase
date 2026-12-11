@@ -269,6 +269,57 @@ const tax = stripeTax({
 });
 ```
 
+## Units
+
+`UNECE_REC20` lists the UN/ECE Recommendation 20 unit codes the blocks use,
+such as `C62` (one), `H87` (piece), `HUR` (hour), `DAY`, `MON`, `KGM` and
+`MTR`. `unitCodeOf(unit)` reads a code in any case or an everyday name such as
+`hours`, `kg` or `m²`, and returns `undefined` for anything else instead of
+guessing. Invoice and RFQ lines store units as these codes, and e-invoices
+write them per line.
+
+```ts
+unitCodeOf("hours"); // "HUR"
+unitCodeOf("Stunde"); // undefined
+```
+
+## GS1 keys
+
+`parseGtin(value)` checks a GTIN-8, -12, -13 or -14 by its check digit and
+returns it as GTIN-14, or `undefined`. `isGln` and `isSscc` check a 13-digit
+location number and an 18-digit shipping container code, and `gs1CheckDigit`
+counts the digit. `gs1DigitalLink({ gtin, lot, serial, expiry })` builds a GS1
+Digital Link URI on `https://id.gs1.org`, or on your own `domain`, and refuses
+a lot or serial outside GS1 character set 82.
+
+```ts
+parseGtin("4006381333931"); // "04006381333931"
+gs1DigitalLink({ gtin: "9506000134352", lot: "A1" });
+// "https://id.gs1.org/01/09506000134352/10/A1"
+```
+
+## Structured data
+
+`productJsonLd`, `offerJsonLd`, `aggregateRatingJsonLd` and `orderJsonLd`
+build schema.org JSON-LD from money and Temporal values, and `jsonLdScript`
+serializes it for a `<script type="application/ld+json">` tag with `<`
+escaped. A product's `gtin` is checked and written as `gtin14`, URLs must be
+absolute, and a rating must sit on its scale with at least one review or
+rating.
+
+```tsx
+const product = productJsonLd({
+  name: "Chair",
+  gtin: "4006381333931",
+  offers: offerJsonLd({ price: money(4999n, "EUR"), availability: "InStock" }),
+});
+
+<script
+  type="application/ld+json"
+  dangerouslySetInnerHTML={{ __html: jsonLdScript(product) }}
+/>;
+```
+
 ## Test your own provider
 
 `testPaymentProvider` and `testTaxProvider` from `better-supabase/testing`

@@ -79,11 +79,11 @@ every run where it is, and `archived` ends the runs as `archived`. Changing
 the steps raises `version`, and recipients past the old end run the new
 steps on their next turn. `sequenceInputSchema` validates what `upsert` takes.
 
-| Step    | What it does                                                                                                          |
-| ------- | --------------------------------------------------------------------------------------------------------------------- |
-| `email` | sends `subject` with `text` or `html` from the run's mailbox; `track: false` turns off open and click tracking for it |
-| `wait`  | waits `minutes` (1 to 525600) before the next step                                                                    |
-| `task`  | creates a [work item](/docs/blocks/tasks) for whoever enrolled the contact, due `dueInMinutes` later, when installed  |
+| Step    | What it does                                                                                                                                                |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `email` | sends `subject` with `text` or `html` from the run's mailbox; `track: true` asks for open and click tracking, which runs only for a recipient who consented |
+| `wait`  | waits `minutes` (1 to 525600) before the next step                                                                                                          |
+| `task`  | creates a [work item](/docs/blocks/tasks) for whoever enrolled the contact, due `dueInMinutes` later, when installed                                        |
 
 Email subjects and bodies take `{{key}}` placeholders, filled from the run's
 `variables`. An unknown key becomes empty and HTML bodies escape the values.
@@ -134,6 +134,33 @@ After `maxAttempts` the run ends with the reason `failed`. A run whose
 contact replies on the thread ends with the reason `replied`, unless the
 sequence sets `exitOnReply: false`.
 
+## Unsubscribe
+
+Every email step carries `List-Unsubscribe` and `List-Unsubscribe-Post:
+List-Unsubscribe=One-Click` (RFC 2369, RFC 8058), so `createSequences` takes
+`unsubscribe: { url, secret, mailto? }`; without it an email step fails with
+`SEQUENCE_NO_UNSUBSCRIBE`. The URL is the route that runs the notifications
+block's `createUnsubscribeHandler` with the same secret, and the token names
+the recipient's address and `sequence:<id>`.
+
+```ts
+const sequences = createSequences({
+  transport,
+  mailer,
+  unsubscribe: {
+    url: "https://app.acme.com/api/unsubscribe",
+    secret: env.BETTER_SUPABASE_UNSUBSCRIBE_SECRET,
+  },
+});
+```
+
+The handler suppresses the address in `notification_suppressions`. With the
+[notifications](/docs/blocks/notifications) block installed, a suppression
+ends every active run to that address at once: `unsubscribed` for an
+unsubscribe or a complaint, `bounced` for a bounce. An email step also checks
+the suppressions before it sends, so a run enrolled after the suppression
+ends at its first email instead of sending.
+
 ## Consent
 
 An email step takes `consentPurpose`. With the `consents` block installed, a
@@ -174,8 +201,8 @@ columns to `enrollments` for what only a sequence needs:
 
 The step that runs next is the run's open `enrollment_steps` row, and its
 `due_at` is when it runs. A paused run has `paused_at` set, and an exited run
-is `cancelled` with the reason (`replied`, `failed`, `archived` or
-`manual`) in `cancel_reason`. The client still returns a run with
+is `cancelled` with the reason (`replied`, `failed`, `archived`,
+`unsubscribed`, `bounced` or `manual`) in `cancel_reason`. The client still returns a run with
 `status` (`active`, `paused`, `completed` or `exited`), `step` and
 `nextRunAt`, so code that reads runs through it doesn't change.
 

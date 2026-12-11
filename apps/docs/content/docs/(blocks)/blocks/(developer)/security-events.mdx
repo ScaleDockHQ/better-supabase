@@ -56,9 +56,16 @@ const rows = useSecurityEvents({ limit: 50 });
 ```
 
 `authorize` returns `receiver`, a stable id such as the OAuth client id,
-and optionally `memberships` and `audience`. A stream with a tenant gets only
-that tenant's events; a stream without one gets every event. The `aud` of
-its SETs is `audience`, or `receiver` when there is none.
+`tenant`, and optionally `memberships` and `audience`. A stream gets only its
+tenant's events. Creating a stream without a tenant fails with the hint
+`SSF_TENANT_REQUIRED`, so a receiver can't see other organizations' users by
+leaving the tenant out. An app that does want streams of every tenant's
+events, such as one for its own security team, sets
+`blocks['security-events'].options.appWideStreams` to `true`; then
+`authorize` may return `tenant: null` with `appWide: true`. The upgrade to
+this behavior disables existing streams without a tenant unless the option
+is set. The `aud` of its SETs is `audience`, or `receiver` when there is
+none.
 
 Mount the routes under the issuer. `handler()` serves the well-known
 metadata, `/ssf/stream`, `/ssf/status`, `/ssf/verify` and `/ssf/poll/:id`:
@@ -163,18 +170,31 @@ import {
   sqlTransport,
 } from "better-supabase/blocks/security-events";
 
+const transport = sqlTransport(postgres.admin);
+
 export const receiver = createSsfReceiver({
-  transport: sqlTransport(postgres.admin),
+  transport,
   issuer: "https://idp.example.com",
   audience: "https://app.example.com",
   authorization: `Bearer ${process.env.SSF_PUSH_TOKEN}`,
-  handlers: {
-    [CAEP_EVENTS.sessionRevoked]: async (set) => {
-      await signOutEverywhere(set.subject);
-    },
-  },
+  tenant: organizationId,
+  resolveSubject: (set) => userIdForSubject(set.subject),
+  events: [CAEP_EVENTS.sessionRevoked, RISC_EVENTS.accountDisabled],
+  handlers: caepHandlers({ transport }),
 });
 ```
+
+`resolveSubject` maps the SET's subject to a user id, and each handler gets
+it with `tenant` as its second argument (`{ tenant, user }`). `caepHandlers`
+ends the user's sessions on `session-revoked` and `credential-change`
+through `end_sessions`, and deprovisions the member from `tenant` on RISC
+`account-disabled` through the `sso` block's `deprovision_member`. Pass
+`endSessions` or `deprovision` to do either your own way. A SET whose
+subject resolves to no user is acknowledged.
+
+`events` lists the event types the receiver asks for. The receiver refuses to
+start when one of them has no handler, and `streams().create` refuses events
+without one, so no requested event is acknowledged and dropped.
 
 The receiver reads the transmitter's metadata from
 `/.well-known/ssf-configuration`, checks that it names the same `issuer`,
@@ -195,8 +215,11 @@ export const POST = receiver.pushHandler();
 ```
 
 It answers 202 to a valid SET or a replay, and 400 with the RFC 8935
-`err` and `description` otherwise. With `authorization` set, any other
-`Authorization` header answers 401.
+`err` and `description` otherwise. `pushHandler()` needs `authorization`
+and throws without it; any other `Authorization` header answers 401, and the
+comparison takes the same time whatever the header holds. Pass
+`allowUnauthenticated: true` only when something in front of the route
+authenticates the transmitter.
 
 ### Poll
 
@@ -229,7 +252,53 @@ await api.verify(String(config.stream_id)).orThrow();
 ```
 
 `create` fails with the hint `SECURITY_EVENT_AUDIENCE_MISMATCH` when the new stream's
-`aud` doesn't name this receiver.
+`aud` doesn't name this receiver, and with `SECURITY_EVENT_UNHANDLED` when it
+requests an event without a handler.
+
+### Back-channel logout
+
+`backChannelLogoutHandler` serves an OpenID Connect Back-Channel Logout 1.0
+endpoint. It verifies the `logout_token` (signature, `typ` `logout+jwt`,
+`iss`, `aud`, `iat` within `maxAgeSeconds` (600), `jti`, the logout event,
+no `nonce`, and a `sub` or `sid`), drops a replayed `jti`, and ends the
+sessions of the user `resolveUser` returns:
+
+```ts title="app/oidc/logout/route.ts"
+import { backChannelLogoutHandler } from "better-supabase/blocks/security-events";
+
+export const POST = backChannelLogoutHandler({
+  issuer: "https://idp.example.com",
+  audience: process.env.OIDC_CLIENT_ID,
+  transport: sqlTransport(postgres.admin),
+  resolveUser: ({ subject, sessionId }) => userIdForSubject(subject),
+});
+```
+
+It answers 200 with `Cache-Control: no-store`, or 400 with
+`{ "error": "invalid_request" }`. Keys come from the issuer's discovery
+document unless you pass `jwks`, and `endSessions` replaces the default
+`end_sessions` call.
+
+## Bridge account changes
+
+`createSecurityEventsBridge({ transmitter })` turns account changes into SETs
+on the streams of the user's tenant. `handle(event)` takes block events:
+`api_key.*` becomes CAEP `credential-change`, `support_session.started`
+becomes `session-established` and `support_session.ended` becomes
+`session-revoked`. `sessionsEnded`, `accountDisabled` and
+`credentialChanged` are for changes that record no block event, such as a
+ban or an MFA factor change. `subject` maps a user id to the SSF subject
+(default `{ format: "opaque", id }`):
+
+```ts
+const bridge = createSecurityEventsBridge({
+  transmitter,
+  subject: async (id) => ({ format: "email", email: await emailOf(id) }),
+});
+
+onBlockEvent((event) => bridge.handle(event));
+await bridge.sessionsEnded({ userId, tenant: organizationId }).orThrow();
+```
 
 ## Events
 

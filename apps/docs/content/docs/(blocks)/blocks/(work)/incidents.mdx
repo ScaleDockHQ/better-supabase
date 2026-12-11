@@ -243,6 +243,7 @@ const profile = await db.incidents
     input: {
       regimes: ["nis2", "cra"],
       awareAt: Temporal.Instant.from("2026-11-01T09:00:00Z"),
+      significant: true,
       activelyExploited: true,
     },
   })
@@ -258,19 +259,27 @@ await db.incidents
   .orThrow();
 ```
 
-`saveRegulatoryProfile` plans one filing per deadline from `awareAt`:
+`saveRegulatoryProfile` plans one filing per deadline from `awareAt`. NIS2
+filings are planned only for an incident marked `significant` (NIS2 Art.
+23(3)), and DORA filings only for one with `classification: "major"` (DORA
+Art. 19). The CRA final report depends on what is reported (Art. 14):
 
-| Regime | Stage         | Due                                                                            |
-| ------ | ------------- | ------------------------------------------------------------------------------ |
-| NIS2   | early_warning | 24 hours after awareness                                                       |
-| NIS2   | notification  | 72 hours after awareness                                                       |
-| NIS2   | final         | one month after the notification was submitted                                 |
-| DORA   | initial       | 24 hours after awareness, or 4 hours after a `major` classification, if sooner |
-| DORA   | intermediate  | 72 hours after the initial report                                              |
-| DORA   | final         | one month after the intermediate report                                        |
-| CRA    | early_warning | 24 hours after awareness of an actively exploited vulnerability                |
-| CRA    | notification  | 72 hours after awareness                                                       |
-| CRA    | final         | 14 days after `measureAvailableAt`, once you set it                            |
+| Regime | Stage         | Due                                                                                                                   |
+| ------ | ------------- | --------------------------------------------------------------------------------------------------------------------- |
+| NIS2   | early_warning | 24 hours after awareness                                                                                              |
+| NIS2   | notification  | 72 hours after awareness                                                                                              |
+| NIS2   | final         | one month after the notification was submitted                                                                        |
+| DORA   | initial       | 4 hours after the `major` classification, and at most 24 hours after awareness                                        |
+| DORA   | intermediate  | 72 hours after the initial report                                                                                     |
+| DORA   | final         | one month after the intermediate report                                                                               |
+| CRA    | early_warning | 24 hours after awareness                                                                                              |
+| CRA    | notification  | 72 hours after awareness                                                                                              |
+| CRA    | final         | an actively exploited vulnerability: 14 days after `measureAvailableAt`, once you set it                              |
+| CRA    | final         | a severe incident (`activelyExploited: false`): one month after the notification was submitted, or after its due time |
+
+Changing the profile plans again. A filing that is no longer due, such as the
+NIS2 filings of an incident you unmark as significant, is removed unless it
+was already submitted.
 
 `submitFiling` records when the report went out, who sent it and the
 reference the authority gave, and moves the next stage's deadline to count
@@ -284,7 +293,9 @@ the deadlines are stored and listed, and nothing is scheduled. Reading needs
 `incidents.read`, and saving a profile or a submission needs `incidents.write`.
 
 The module plans the deadlines the regulations name. Whether an incident is
-significant, major or reportable is your decision, and the profile stores it.
+significant, major or reportable is your decision, and the profile stores it:
+until you set `significant` or a `major` classification, those regimes plan
+nothing.
 
 ## REST API and MCP tools
 

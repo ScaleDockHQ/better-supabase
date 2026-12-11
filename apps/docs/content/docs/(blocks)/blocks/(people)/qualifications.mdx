@@ -177,6 +177,37 @@ course's certificate, with `source: "course"`. It expires with the type's
 validity, or with the certificate when the type has none. Revoking the
 certificate revokes the holding.
 
+## Open Badges
+
+`qualificationBadge(holding, { issuer, achievement, recipient, signer? })`
+writes a holding as an Open Badges 3.0 credential through the courses block's
+`openBadgeCredential`: the grant date is `validFrom` and the expiry
+`validUntil`. A revoked holding returns `undefined`. Without `signer` the
+credential has no proof.
+
+`qualificationFromBadge(credential, { types, holderType, holderId, verified })`
+reads a credential a holder brings as the input of `grant`. `types` maps the
+achievement id to a qualification type key. It never checks a signature
+itself, so verify the credential first and pass `verified: true`. It returns
+`{ ok: false, problem }` for an unverified, foreign, unknown, undated or
+expired credential. The grant gets the credential's date and an evidence note
+with its id and issuer; the type's `validForMonths` sets the expiry.
+
+```ts
+const read = qualificationFromBadge(credential, {
+  types: { "https://acme.com/badges/bls": "bls" },
+  holderType: "member",
+  holderId: userId,
+  verified: true,
+});
+
+if (read.ok) {
+  await db.qualifications
+    .grant({ organizationId, input: read.input })
+    .orThrow();
+}
+```
+
 ## Options
 
 | Option              | Default                          | Does                                           |

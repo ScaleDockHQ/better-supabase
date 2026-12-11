@@ -121,7 +121,17 @@ const nl = await db.sla
 await db.sla.savePolicy({ id: normal.id, calendarId: nl.id }).orThrow();
 ```
 
-Dates are in the business hours' time zone. With hours 09:00 to 17:00, Monday to Friday, a ticket opened on Friday at 16:00 with a four-hour target is due on Monday at 12:00, or on Tuesday at 12:00 when Monday is a holiday. `calendars()` lists the calendars and `removeCalendar(id)` removes one; its policies count every working day again. `dueAt` takes `holidays` for the same sum.
+Dates are in the calendar's time zone. A calendar can set its own `timeZone`, an IANA name such as `America/New_York`, so one organization can run a support desk per region: the policies that point at the calendar count their business hours and holidays in that zone, and a calendar without one uses `options.businessHours.timeZone`. A name Postgres doesn't know fails with `SLA_CALENDAR_TIME_ZONE_INVALID`, and `timeZone: null` clears it. With hours 09:00 to 17:00, Monday to Friday, a ticket opened on Friday at 16:00 with a four-hour target is due on Monday at 12:00, or on Tuesday at 12:00 when Monday is a holiday. `calendars()` lists the calendars and `removeCalendar(id)` removes one; its policies count every working day again. `dueAt` takes `holidays` and `timeZone` for the same sum.
+
+```ts
+const us = await db.sla
+  .saveCalendar({
+    name: "United States",
+    timeZone: "America/New_York",
+    holidays: [],
+  })
+  .orThrow();
+```
 
 ## Clocks
 
@@ -176,22 +186,23 @@ The ReUI Support Escalations board shows each ticket's SLA timer and turns it to
 
 ## Errors
 
-| Hint                       | Cause                                                                          |
-| -------------------------- | ------------------------------------------------------------------------------ |
-| `SLA_FORBIDDEN`            | the caller lacks `sla.manage`, or can't read the record                        |
-| `SLA_POLICY_TAKEN`         | another active policy covers the type and priority                             |
-| `SLA_POLICY_INVALID`       | a policy needs a name, a record type and positive minutes                      |
-| `SLA_POLICY_NOT_FOUND`     | no such policy                                                                 |
-| `SLA_SUBJECT_INVALID`      | the record isn't in `config.recordTypes`                                       |
-| `SLA_EVENT_INVALID`        | not one of the events                                                          |
-| `SLA_HOURS_INVALID`        | the business hours never open                                                  |
-| `SLA_CRITERIA_UNSUPPORTED` | `criteria` without the `automations` block                                     |
-| `SLA_FIELDS_MISSING`       | the criteria's record type has no synced rule fields                           |
-| `SLA_TARGETS_INVALID`      | `targets` are minutes per priority, from 1                                     |
-| `SLA_CALENDAR_INVALID`     | a calendar needs a name and holidays as `{ on: "YYYY-MM-DD" }`                 |
-| `SLA_CALENDAR_NOT_FOUND`   | no such calendar in the organization                                           |
-| `SLA_CALENDAR_TAKEN`       | another calendar has the name                                                  |
-| `SLA_ESCALATION_INVALID`   | a ladder step needs `at` from 1 to 500, an action, and a target for `reassign` |
+| Hint                             | Cause                                                                          |
+| -------------------------------- | ------------------------------------------------------------------------------ |
+| `SLA_FORBIDDEN`                  | the caller lacks `sla.manage`, or can't read the record                        |
+| `SLA_POLICY_TAKEN`               | another active policy covers the type and priority                             |
+| `SLA_POLICY_INVALID`             | a policy needs a name, a record type and positive minutes                      |
+| `SLA_POLICY_NOT_FOUND`           | no such policy                                                                 |
+| `SLA_SUBJECT_INVALID`            | the record isn't in `config.recordTypes`                                       |
+| `SLA_EVENT_INVALID`              | not one of the events                                                          |
+| `SLA_HOURS_INVALID`              | the business hours never open                                                  |
+| `SLA_CRITERIA_UNSUPPORTED`       | `criteria` without the `automations` block                                     |
+| `SLA_FIELDS_MISSING`             | the criteria's record type has no synced rule fields                           |
+| `SLA_TARGETS_INVALID`            | `targets` are minutes per priority, from 1                                     |
+| `SLA_CALENDAR_INVALID`           | a calendar needs a name and holidays as `{ on: "YYYY-MM-DD" }`                 |
+| `SLA_CALENDAR_TIME_ZONE_INVALID` | a calendar's `timeZone` is not an IANA time zone                               |
+| `SLA_CALENDAR_NOT_FOUND`         | no such calendar in the organization                                           |
+| `SLA_CALENDAR_TAKEN`             | another calendar has the name                                                  |
+| `SLA_ESCALATION_INVALID`         | a ladder step needs `at` from 1 to 500, an action, and a target for `reassign` |
 
 ## Your own columns
 

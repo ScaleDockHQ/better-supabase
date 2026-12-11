@@ -111,12 +111,16 @@ const result = await ctx.db.$search("chunks", {
 
 ## Scores
 
-`score: true` adds `$score` to each row: the similarity (`1 - distance` for
-cosine, `1 / (1 + distance)` for `l2`, the inner product for
-`inner_product`), or the fused and boosted score below. Every entry also gets
-`search_<table>_scores`, which returns the ids and scores; `db.$search` reads
-it, then the rows through the table, so RLS and `where` apply to both. It
-needs a one-column primary key, `id` unless `key` names another.
+`score: true` adds `$score` to each row. For the service role it is the
+similarity (`1 - distance` for cosine, `1 / (1 + distance)` for `l2`, the inner
+product for `inner_product`), or the fused and boosted score below. A signed-in
+caller gets `1 / rank` instead (1 for the best row, 0.5 for the second), so the
+order is the same but exact similarity scores, which could help reconstruct
+the stored vectors, stay on the server. Every entry also gets
+`search_<table>_scores`, which returns the ids, the scores and each row's
+`rank`; `db.$search` reads it, then the rows through the table, so RLS and
+`where` apply to both. It needs a one-column primary key, `id` unless `key`
+names another.
 
 ```ts
 const rows = await db

@@ -121,7 +121,7 @@ To name the brand source once for every block that reads one, set `database.sql.
 
 `variables({ type })` lists the merge fields a template type offers, in catalog order, for an editor's field picker. It returns `not_found` for a type not in `options.types` and an empty list for a type without a catalog.
 
-`preview({ template, values?, draft?, escape? })` renders the newest published body (the draft with `draft: true`) with `values`, falls back to each field's `example`, and lists the fields the type does not define. Nothing is written.
+`preview({ template, values?, draft?, escape? })` renders the newest published body (the draft with `draft: true`) with `values`, falls back to each field's `example`, and lists the fields the type does not define. Nothing is written. Strings under a key named `html` or ending in `Html` are escaped for HTML and the others are left as text, unless the type's `escape` or the call's `escape` says otherwise.
 
 ```ts
 const fields = await templates.variables({ type: "invoice" }).orThrow();
@@ -257,7 +257,7 @@ const email = composeTemplateEmail(
 );
 ```
 
-`renderMergeFields` replaces `{{ name }}` with its value and `{{{ name }}}` with its value unescaped. With `escape: "html"`, `{{ name }}` is escaped for HTML. A dotted name reads that key first and then the nested path, never an inherited property. A missing value renders as empty, or as the field itself with `missing: "keep"`. Values print as text: dates as ISO 8601, Temporal values with their `toString`, arrays joined with commas and plain objects as JSON; pass `format` to change that. It has no dependencies and runs on every WinterTC runtime.
+`renderMergeFields` replaces `{{ name }}` with its value and `{{{ name }}}` with its value unescaped. `{{ name }}` is escaped for HTML unless you pass `escape: "text"`, so a value can't add markup to an HTML template; pass `text` for a subject, a plain-text body or an SMS. A dotted name reads that key first and then the nested path, never an inherited property. A missing value renders as empty, or as the field itself with `missing: "keep"`. Values print as text: dates as ISO 8601, Temporal values with their `toString`, arrays joined with commas and plain objects as JSON; pass `format` to change that. It has no dependencies and runs on every WinterTC runtime.
 
 `defineMergeFields(subjectType, fields)` declares the fields a record type offers, for an editor's field picker: `names`, `examples()` for a preview, `unknown(text)` for the fields a template uses that the catalog doesn't define, and a typed `render`. `composeTemplateEmail` renders an email body for the [notifications](/docs/blocks/notifications) email channel's `compose`, with the HTML escaped and the subject and text left as text.
 

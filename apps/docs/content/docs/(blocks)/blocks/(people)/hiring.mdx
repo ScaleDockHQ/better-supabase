@@ -113,6 +113,30 @@ const { job, stages } = await db.hiring
   .orThrow();
 ```
 
+## The careers page
+
+`jobPostingJsonLd(job, organization, options)` returns the schema.org `JobPosting` that Google's job search reads, and `jobPostingScript` the escaped text for a `<script type="application/ld+json">` element. It writes the title, the description, `datePosted` from `openedAt`, the hiring organization and `employmentType` (`FULL_TIME` and the other Google values; a job's `Full-time` or `full_time` reads as `FULL_TIME`). The job's `location` is free text, so the workplace comes from `address` (a postal address with an ISO country code), or `remote: { countries }` writes `TELECOMMUTE` with the countries whose residents may apply. `validThrough` is when the posting closes, and `baseSalary` the pay range. A job that isn't open, or has no description, no opening date or no location, returns `undefined`, because Google refuses such a posting.
+
+```tsx title="app/careers/[jobId]/page.tsx"
+import { jobPostingScript } from "better-supabase/blocks/hiring";
+
+const script = jobPostingScript(
+  job,
+  { name: "Acme", url: "https://acme.com" },
+  {
+    address: { addressLocality: "Utrecht", addressCountry: "NL" },
+    validThrough: Temporal.PlainDate.from("2027-01-31"),
+  },
+);
+
+return script === undefined ? null : (
+  <script
+    type="application/ld+json"
+    dangerouslySetInnerHTML={{ __html: script }}
+  />
+);
+```
+
 ## Lists and the pipeline
 
 `jobs({ organizationId, status })` returns the organization's jobs, newest first, and `status` keeps one of `draft`, `open` and `closed`. `applications({ jobId, state })` returns a job's applications in board order. `applicationsForJobs({ jobIds, state })` returns the applications of many jobs in one call, with the jobs in the order you give and each job's applications in board order; use it for a board of every open job instead of one `applications` call per job. `pipeline({ jobId, state })` groups them by stage in the same order; it groups by `stageId` only, so read stage names and order from the [pipelines](/docs/blocks/pipelines) block. Applications that have no stage yet come back in a group whose `stageId` is `undefined`.
@@ -122,6 +146,8 @@ const { job, stages } = await db.hiring
 ## Interviews and scorecards
 
 `scheduleInterview` records an interview with its interviewers, who can then read it. `score(id, { rating, recommendation, notes })` saves the caller's scorecard at the application's current stage: a rating from 1 to `ratingMax` (4 unless set) and a recommendation from `strong_no` to `strong_yes`. Scoring again at the same stage replaces it. `detail(id)` returns the application with its scorecards, its interviews and the average rating.
+
+`interviewIcs(interview, { title, organizer, attendees })` writes the interview as an iTIP invitation (RFC 5546) for a mail attachment: `METHOD:REQUEST`, the start, end and location, the organizer and each attendee. The block stores interviewer user ids, so pass the candidate's and the interviewers' addresses. The UID follows the interview id; send the file again with a higher `sequence` when the interview moves, and with `status: "cancelled"` to call it off.
 
 ## Over your own tables
 

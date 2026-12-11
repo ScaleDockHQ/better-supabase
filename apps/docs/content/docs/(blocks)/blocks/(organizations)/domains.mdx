@@ -64,6 +64,17 @@ const facets = await domains.facets({ organizationId }).orThrow();
 const total = await domains.count({ organizationId }).orThrow();
 ```
 
+## Internationalized names
+
+`add` stores a hostname in A-label form. `normalizeDomain(name)` maps it with UTS 46 through the WHATWG URL host parser, so `Bücher.Example` becomes `xn--bcher-kva.example`, and lowercases it, so A-labels compare without case. It returns `undefined` for an IP address, a port or path, a TLD of digits, a label over 63 octets or a name over 253, and a label with `--` in its third and fourth place that is not an `xn--` label (`ab--cd.com`). The database applies the same rules to what it stores, accepts `xn--` labels and TLDs such as `shop.xn--p1ai`, and refuses the rest with `DOMAIN_INVALID`.
+
+```ts
+import { normalizeDomain } from "better-supabase/blocks/domains";
+
+normalizeDomain("Bücher.Example."); // "xn--bcher-kva.example"
+normalizeDomain("ab--cd.com"); // undefined
+```
+
 ## Verification
 
 `verify_hostname` is granted to the service role only. `createDomainsAdmin` looks up the TXT record over DNS-over-HTTPS (Cloudflare's resolver by default) and marks the hostname verified once the value is there. Pass `actorId` when a user asked for the check, so the database confirms they hold `domains.manage`.
@@ -77,6 +88,8 @@ const result = await admin.verify({ hostnameId, actorId: user.id });
 ```
 
 Run it from a button on the settings page, or from a [job](/docs/blocks/queue) that retries until the record appears. Pass `resolver` to look up TXT records another way. Verification proves the organization controls the hostname; your host still has to serve it, so pass a [hosting platform provider](#hosting-platforms) to add the domain to your project in the same flow.
+
+Each hostname gets its own verification token: 32 random bytes from `gen_random_bytes`, as 64 hex characters. Tokens issued before this release keep their value.
 
 Only one organization can hold a verified hostname. Several can claim one while it is pending, and the first to verify it wins, so a pending claim can't block the real owner.
 
@@ -183,7 +196,7 @@ export default defineConfig({
 
 ## The proxy
 
-`resolve(host)` returns the organization behind a verified hostname, or `undefined`. It is open to anon callers, since the proxy runs before sign-in, and it returns nothing a DNS lookup doesn't already show. It ignores the port and the case of the `Host` header.
+`resolve(host)` returns the organization behind a verified hostname, or `undefined`. It is open to anon callers, since the proxy runs before sign-in, and it returns nothing a DNS lookup doesn't already show. It ignores the port and the case of the `Host` header, and maps a Unicode name to its A-labels.
 
 ```ts title="proxy.ts"
 import { createClient } from "@supabase/supabase-js";

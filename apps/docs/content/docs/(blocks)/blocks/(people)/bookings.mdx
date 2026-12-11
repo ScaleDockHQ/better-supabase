@@ -185,13 +185,13 @@ await bookings
   .savePolicy({
     serviceId,
     policy: {
-      depositAmount: 1500,
+      depositAmount: 1500n,
       currency: "EUR",
       unpaidHoldFor: "PT2H",
       cancelWindow: "PT24H",
       lateCancel: "fee",
-      lateCancelFee: 1000,
-      noShowFee: 1500,
+      lateCancelFee: 1000n,
+      noShowFee: 1500n,
       waitlist: true,
     },
   })
@@ -202,11 +202,11 @@ await bookings
 | -------------------- | ------- | ------------------------------------------------------------------------------------------- |
 | `confirmation`       | `auto`  | `manual` makes every booking wait for a manager's approval                                  |
 | `autoConfirmPercent` | `100`   | Under `auto`, a booking that fills the slot past this share of its seats waits for approval |
-| `depositAmount`      | `0`     | A booking waits for this deposit (minor units of `currency`)                                |
+| `depositAmount`      | `0n`    | A booking waits for this deposit (minor units of `currency`, a bigint)                      |
 | `unpaidHoldFor`      | `24h`   | How long a hold waits for its deposit, 1 to 72 hours, and never past the start              |
 | `cancelWindow`       | `0`     | A customer's cancel this close to the start is late                                         |
 | `lateCancel`         | `fee`   | `refuse` refuses a late cancel; `fee` lets it through and adds `lateCancelFee` as a charge  |
-| `noShowFee`          | `0`     | Added as a charge when a manager marks a no-show                                            |
+| `noShowFee`          | `0n`    | Added as a charge when a manager marks a no-show                                            |
 | `waitlist`           | `false` | Customers can wait for a full slot                                                          |
 | `offerFor`           | `2h`    | How long an offer of a freed slot holds it                                                  |
 | `waitlistLock`       | `1h`    | No offers this close to the start                                                           |
@@ -222,7 +222,8 @@ starts. Only a manager confirms a hold that waits, and a manager's
 The block records what a booking owes; your payments code charges it. Each
 charge is a row in `booking_charges` and a `booking.charge_added` event with
 the `kind` (`deposit`, `late_cancel`, `no_show`), the `amount` in minor units
-and the `currency`. Charge it from that event, then settle it:
+as text and the `currency`. `charges(bookingId)` returns each charge's
+`amount` as `Money`. Charge it from that event, then settle it:
 
 ```ts
 const [deposit] = await bookings.charges(bookingId).orThrow();

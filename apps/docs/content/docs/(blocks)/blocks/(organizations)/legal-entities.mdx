@@ -48,8 +48,12 @@ const bv = await db.legalEntities
   .create({
     code: "NL01",
     name: "Acme B.V.",
+    address: { street: "Stationsplein 1", city: "Utrecht", country: "NL" },
     vatNumber: "NL123456789B01",
+    cocNumber: "12345678",
+    registrationScheme: "0106",
     iban: "NL91ABNA0417164300",
+    bic: "ABNANL2A",
     defaultCurrency: "EUR",
     fiscal: { fiscalYearStartMonth: 1, taxPeriod: "quarterly" },
   })
@@ -65,6 +69,24 @@ await db.legalEntities.setDefault(gmbh.id).orThrow();
 `fiscal.fiscalYearStartMonth` is 1 to 12 and `fiscal.taxPeriod` is
 `monthly` or `quarterly`. `update` merges a partial `fiscal` into the stored
 one.
+
+### Identifiers
+
+The database normalizes and checks the identifiers before it stores them, and
+refuses a bad one with `LEGAL_ENTITY_INVALID`:
+
+| Field                | Stored as                             | Check                                                        |
+| -------------------- | ------------------------------------- | ------------------------------------------------------------ |
+| `iban`               | Upper case, no spaces                 | ISO 13616 check digits, with `validate_iban`                 |
+| `bic`                | Upper case, no spaces                 | 8 or 11 characters (ISO 9362)                                |
+| `vatNumber`          | Upper case, no spaces, dots or dashes | Starts with its two-letter country prefix (`NL`, `EL`)       |
+| `address.country`    | Upper case                            | An ISO 3166-1 alpha-2 code; the other address keys are yours |
+| `registrationScheme` | As given                              | A four-digit ISO/IEC 6523 ICD, and only with `cocNumber`     |
+
+`registrationScheme` names the register `cocNumber` comes from, such as `0106`
+for the Dutch chamber of commerce, so e-invoicing formats can send the number
+with its scheme. `update` checks only the identifiers in its patch, so an older
+value stored before these checks doesn't block another change.
 
 ## Putting a legal entity on a table
 
@@ -168,7 +190,7 @@ const total = await legalEntities.count().orThrow();
 | `LEGAL_ENTITY_FORBIDDEN`               | the caller lacks `legal_entities.manage`                                       |
 | `LEGAL_ENTITY_NOT_FOUND`               | the entity does not exist, or belongs to another organization                  |
 | `LEGAL_ENTITY_CODE_TAKEN`              | the organization already has an entity with this code                          |
-| `LEGAL_ENTITY_INVALID`                 | the code, name, fiscal calendar or patch is not valid                          |
+| `LEGAL_ENTITY_INVALID`                 | the code, name, fiscal calendar, an identifier or the patch is not valid       |
 | `LEGAL_ENTITY_ARCHIVED`                | an archived entity was made the default                                        |
 | `LEGAL_ENTITY_DEFAULT`                 | the default entity was archived                                                |
 | `LEGAL_ENTITY_NUMBER_TAKEN`            | a document with no entity and one of the default entity share a number         |

@@ -108,8 +108,16 @@ name a user other than the caller (`CALENDAR_FORBIDDEN`).
 `editFollowing` ends the old series the second before the occurrence (its
 `COUNT` becomes an `UNTIL`) and starts a new series there with the remaining
 count and a new uid. EXDATEs and overrides after the split move to the new
-series. `splitRule(rrule, dtstart, at)` computes both rules if you need them
-yourself.
+series. `splitRule(rrule, dtstart, at, { allDay })` computes both rules if you
+need them yourself; for an all-day series the old rule ends with a date
+`UNTIL`.
+
+`upsert` validates `rrule` with
+[`validateRrule`](/docs/extending/recurrence#validate-and-normalize) and refuses
+an invalid one with `CALENDAR_RULE_INVALID`. A valid rule is stored as
+`normalizeRrule` writes it, with a date `UNTIL` for an all-day event. An
+`.ics` import keeps a rule it can't read as it is, and such a rule expands to
+the first start only.
 
 ## Read a page in one call
 
@@ -249,7 +257,51 @@ const ics = await calendar
 The parser and writer are in the package (`parseIcs`, `toIcs`): they unfold
 and fold lines at 75 octets, escape `TEXT`, and read `TZID`, UTC, floating and
 all-day times, `DURATION`, `EXDATE`, `STATUS`, `TRANSP`, `ATTENDEE` and
-`VALARM`. `VTODO` is skipped.
+`VALARM`. The parser skips `VTODO`. `toIcs` writes each `RRULE` normalized,
+and leaves out a rule it can't read so the event shows once. Its `todos`
+option writes `VTODO`s (`IcsTodo`: `DTSTART`, a date or date-time `DUE`,
+`STATUS`, `COMPLETED`, `PRIORITY` and `PERCENT-COMPLETE`) after the events;
+the tasks block's `tasksToIcs` uses it.
+
+### Schema.org data
+
+`eventJsonLd` and `reservationJsonLd` build Schema.org `Event` and
+`Reservation` objects for an event page or a booking confirmation email.
+Render them with `jsonLdScript` from `better-supabase/blocks/content`.
+
+```ts
+import {
+  eventJsonLd,
+  reservationJsonLd,
+} from "better-supabase/blocks/calendar";
+import { jsonLdScript } from "better-supabase/blocks/content";
+
+const event = {
+  name: "Open day",
+  startsAt: Temporal.Instant.from("2027-03-27T09:00:00Z"),
+  endsAt: Temporal.Instant.from("2027-03-27T15:00:00Z"),
+  tz: "Europe/Amsterdam",
+  location: { name: "Depot", address: "Main St 1" },
+};
+
+const page = jsonLdScript(eventJsonLd(event));
+const email = jsonLdScript(
+  reservationJsonLd({
+    reservationId: booking.id,
+    status: "confirmed",
+    underName: "Jane Doe",
+    reservationFor: event,
+  }),
+);
+```
+
+`eventJsonLd` writes the times with the offset of `tz`, plain dates for an
+all-day event (with `endDate` on the last day), `eventStatus`, and
+`eventAttendanceMode` from the location: a `url` makes it online, a name or
+address makes it in person, both make it mixed. A `postponed` or
+`rescheduled` event takes `previousStartsAt`. `reservationJsonLd` is an
+`EventReservation` when `reservationFor` is an event, and a plain
+`Reservation` for a JSON-LD object such as a service or a room.
 
 ## Alarms
 
@@ -789,6 +841,7 @@ after it. See [block hooks](/docs/extending/blocks#hooks).
 | `CALENDAR_EVENT_NOT_FOUND`    | The event does not exist in that calendar                                                        |
 | `CALENDAR_EVENT_INVALID`      | A missing start or end, an end before the start, a bad status, or an override without a series   |
 | `CALENDAR_TZ_INVALID`         | `tz` is not an IANA time zone                                                                    |
+| `CALENDAR_RULE_INVALID`       | `rrule` fails `validateRrule`, such as `COUNT` with `UNTIL` or an unsupported part               |
 | `CALENDAR_HOURS_INVALID`      | Working hours that aren't `{ weekday 1-7, start HH:MM, end HH:MM }` with the end after the start |
 | `CALENDAR_RANGE_INVALID`      | A free/busy range longer than 62 days, or no members or more than 100                            |
 | `CALENDAR_SPLIT_INVALID`      | The split is at or before the series' first occurrence                                           |

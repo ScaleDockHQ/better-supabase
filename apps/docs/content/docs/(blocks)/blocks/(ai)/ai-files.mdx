@@ -15,12 +15,12 @@ signed URL that expires or a file someone else owns.
 better-supabase add ai-files   # adds tenant, access and versions as well
 ```
 
-| Table               | Holds                                                                                            |
-| ------------------- | ------------------------------------------------------------------------------------------------ |
-| `ai_files`          | One row per object: owner, tenant, chat, `media_type`, `byte_size`, `sha256`, `status`, `source` |
-| `ai_provider_files` | A provider's file id or file URI per file, with `expires_at`                                     |
-| `ai_documents`      | Documents per owner and chat: `kind` (`text`, `code`, `sheet`, `image`), `title`, the version    |
-| `ai_suggestions`    | Suggested edits on a version, and whether the owner accepted them                                |
+| Table               | Holds                                                                                                                                                                      |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ai_files`          | One row per object: owner, tenant, chat, `media_type`, `byte_size`, `sha256`, `status`, `source`, and its provenance: `ai_generated`, `digital_source_type`, `c2pa_status` |
+| `ai_provider_files` | A provider's file id or file URI per file, with `expires_at`                                                                                                               |
+| `ai_documents`      | Documents per owner and chat: `kind` (`text`, `code`, `sheet`, `image`), `title`, the version                                                                              |
+| `ai_suggestions`    | Suggested edits on a version, and whether the owner accepted them                                                                                                          |
 
 Objects live in the private `ai-files` bucket at
 `{organization_id}/{owner_id}/{file_id}/{filename}`. The storage policies
@@ -72,11 +72,11 @@ policies apply. `service` and `serviceStorage` act as the service role for
 what only the server writes: generated files, provider references and the
 purge.
 
-| Group           | Methods                                                                                          |
-| --------------- | ------------------------------------------------------------------------------------------------ |
-| `files`         | `upload`, `confirm`, `get`, `resolve`, `list`, `sign`, `read`, `remove`, `store`, `purge`        |
-| `providerFiles` | `get`, `upsert`, `expiring`                                                                      |
-| `documents`     | `create`, `get`, `update`, `rollback`, `versions`, `remove`, `suggest`, `suggestions`, `resolve` |
+| Group           | Methods                                                                                                    |
+| --------------- | ---------------------------------------------------------------------------------------------------------- |
+| `files`         | `upload`, `confirm`, `get`, `resolve`, `list`, `sign`, `read`, `remove`, `store`, `markGenerated`, `purge` |
+| `providerFiles` | `get`, `upsert`, `expiring`                                                                                |
+| `documents`     | `create`, `get`, `update`, `rollback`, `versions`, `remove`, `suggest`, `suggestions`, `resolve`           |
 
 Every method returns a `Result`. A file the caller can't see is
 `not_found`, the same as a file that doesn't exist.
@@ -113,6 +113,41 @@ returns `forbidden` (`AI_FILE_FORBIDDEN`) or `not_found`
 (`AI_FILE_NOT_UPLOADED`) and leaves the file pending. Run
 `purge` from a job: it deletes pending uploads older than `pendingTtl`,
 expired files and the files of deleted chats, then removes their objects.
+
+## Provenance
+
+Every file records where it came from, so an app can label AI-generated
+media as the EU AI Act's Article 50 asks and keep the label when the file
+moves on. `aiGenerated` says a model made or composited the file,
+`digitalSourceType` holds the [IPTC digital source
+type](https://cv.iptc.org/newscodes/digitalsourcetype/) URI, and
+`c2paStatus` says what reading its C2PA manifest found: `absent` (no
+manifest), `invalid` (a manifest that failed validation, so none of its
+claims is attributable to the signer), `valid` (it validates but the signer
+is on no trust list the reader checked) or `trusted` (valid and signed by a
+trusted signer). It stays undefined until a reader reads the file.
+
+`store` marks a `generated` file, its default source, as `aiGenerated` with
+the `trainedAlgorithmicMedia` source type (`TRAINED_ALGORITHMIC_MEDIA`).
+`markGenerated({ fileId, digitalSourceType })` does the same for any file
+through the service role, for example with
+`compositeWithTrainedAlgorithmicMedia` for an edited photo; a value that is
+not an IPTC URI fails with `AI_FILE_SOURCE_TYPE`.
+
+Pass a C2PA reader as `c2pa` to read uploads. `confirm` then downloads each
+file it marks ready, reads its manifest with `getC2paManifest` from the
+[DAM block](/docs/blocks/dam), and records the result through the service
+role. The source type comes only from a valid manifest; an invalid manifest
+that says the media was generated still sets `aiGenerated`. A reader that
+fails makes `confirm` fail with `C2PA_READER_FAILED`, and the next `confirm`
+reads the file again. better-supabase bundles no reader: implement
+`C2paReader` over c2pa-rs, c2pa-node or a hosted verifier.
+
+```ts
+const files = createAiFiles({ transport, service, storage, c2pa: reader });
+const file = await files.files.confirm({ fileId }).orThrow();
+if (file.aiGenerated) showAiLabel(file);
+```
 
 ## Reading files
 

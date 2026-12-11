@@ -882,7 +882,7 @@ default. A provider whose token hook reads the request states the same with
 
 With `'resolver'`, pass `tenant` to the server. It runs once per request, and
 the tenant it returns becomes `context.tenant` for the memberships extension, the
-`better_supabase.tenant` setting for `ctx.sql`, and the `x-bsb-tenant` header
+`better_supabase.tenant` setting for `ctx.sql`, and the `bsb-tenant` header
 for `ctx.db`. `current_tenant_id()` returns it only while the caller is a
 member, so a tampered header or slug grants nothing.
 
@@ -1003,6 +1003,29 @@ active tenant's keys instead, as the next section shows.
 (`{ "<tenant id>": "<role>" }`). `'summary'` is `{ form, roles, tenants }`
 with a role index per tenant, or a sorted array of indexes when `roles.many`
 is on.
+
+The claim holds at most `blocks.memberships.options.claimLimit` memberships
+(50 by default), the oldest first, so a user in many organizations still gets
+a token that fits a cookie. `membership_claims_truncated(user)` says when the
+user has more; write it as the `memberships_truncated` claim so the app reads
+the rest from the database:
+
+```sql
+event := jsonb_set(event, '{claims,memberships_truncated}',
+  to_jsonb(better_supabase.membership_claims_truncated(user_id)));
+```
+
+The pgTAP helper `tests.issued_claims_bytes(user)` returns the size of the
+claims your hook issues for a user, to keep it under a budget:
+
+```sql
+select ok(tests.issued_claims_bytes('<user id>') < 4096, 'claims fit a cookie');
+```
+
+A membership insert, delete or role change bumps the member's authorization
+version through the `bsb_membership_authz_version` trigger when
+`authzVersions` is on, so cached access decisions and open tabs see the
+change at once.
 
 ## Permissions in the token
 

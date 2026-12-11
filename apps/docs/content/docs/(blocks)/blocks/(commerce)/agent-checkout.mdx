@@ -39,9 +39,12 @@ methods that need them answer an `invalid_request` error with a hint.
 
 A session belongs to one protocol, `acp` or `ucp`, and moves from `open` to
 `ready` (the buyer details are complete) to `completed`, or to `canceled`.
-`createSession` takes the agent's idempotency key: the same key with the same
-cart returns the same session with `replayed: true`, and the same key with
-another cart is refused.
+`createSession` takes the agent's idempotency key and its request `body`.
+Keys belong to the caller who sent them. The same key with the same request
+(protocol, cart, expiry and the body as canonical JSON) returns the same session
+with `replayed: true`. The same key with another request, or a key another
+caller used, fails with `CHECKOUT_IDEMPOTENCY_CONFLICT`, a `check` error that a
+Problem Details response sends as 422.
 
 ```ts
 const checkout = createAgentCheckout({
@@ -59,6 +62,7 @@ const session = await checkout
     cartId,
     protocol: "acp",
     idempotencyKey: request.headers.get("idempotency-key")!,
+    body,
   })
   .orThrow();
 
@@ -72,7 +76,12 @@ const { total } = await checkout.priceSession(session.id).orThrow();
 
 `completeSession` is service-only, because the orders checkout is. It needs a
 `ready` session, prices the cart again and refuses a cart with problems, checks
-the mandate, runs `orders.checkout` and links the order. Completing a completed
+the mandate, runs `orders.checkout` and links the order. A mandate is required
+by default (`mandates: "optional"` lifts that). A closed mandate is the user's
+approval of this exact checkout. Any other checkout (an open mandate, or none)
+needs `approve`, which gets the session, the total, the signed Checkout JWT and
+its `checkoutHash`, and must resolve `true` for an approval bound to that hash;
+without `approve` it fails with `AGENT_CHECKOUT_APPROVAL_REQUIRED`. Completing a completed
 session returns it unchanged.
 
 ```ts
@@ -86,23 +95,28 @@ const { session: done, payment } = await admin
 Mandates are compact signed JWTs that follow the claim names of AP2 v0.2: a
 `vct` of `mandate.checkout.open.1` or `mandate.checkout.1`, plus `sub`, `exp` and
 `jti`. An open mandate carries `max_total`, the most one checkout may total, and
-is checked on every checkout. A closed mandate binds one session and the hash of
-its cart and priced total, so a changed cart or price no longer matches, and it
-is used once. The credential is consumed before the payment runs: a checkout
+is checked on every checkout. A closed mandate binds one session through a
+Checkout JWT that the merchant key signs over the session, cart and priced
+total: `checkout_jwt` carries it and `checkout_hash` is the base64url SHA-256 of
+that exact string. A changed cart or price no longer matches, and the mandate is
+used once. A mandate with any claim the block cannot enforce (an unknown
+constraint) is refused, never ignored. The credential is consumed before the payment runs: a checkout
 that fails after that burns the mandate and the agent asks the buyer again.
 
 ```ts
 const credential = await checkout
   .signMandate({
     kind: "closed",
-    subject: userId,
     sessionId: session.id,
     expiresAt: Temporal.Now.instant().add({ minutes: 15 }),
   })
   .orThrow();
 ```
 
-`mandates: "required"` makes `completeSession` refuse a session without one.
+The mandate's `sub` is `principal`, the signed-in user you pass to
+`createAgentCheckout` from the verified session, never from the agent's input.
+`completeSession` refuses a mandate signed for another user
+(`AGENT_MANDATE_SUBJECT`).
 The block signs and verifies the credential and stores it, but not the full AP2
 delegation chain or SD-JWT selective disclosure, and the amount claims are this
 block's own. [ADR 0189](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/0189-agent-checkout.md)
@@ -129,12 +143,18 @@ export const GET = withPayment(async () => Response.json({ report: "..." }), {
       network: "eip155:8453",
       asset: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
       price: money(10_000n, "USD"),
+      decimals: 6,
       payTo: "0xYourAddress",
     }),
   ],
   facilitator,
 });
 ```
+
+`price` is ISO 4217 money, scaled to the asset's atomic units with `decimals`
+(6 for USDC, so 100.00 USD is 100000000 atomic units); pass `atomicAmount`
+instead to give the chain's units directly. `network` must be a CAIP-2 chain
+id, such as `eip155:8453`.
 
 The facilitator is a structural interface with `verify` and `settle`; the block
 bundles no wallet or chain library.

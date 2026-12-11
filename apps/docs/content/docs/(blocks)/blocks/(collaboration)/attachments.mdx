@@ -20,6 +20,7 @@ The block's entity is `attachment` (the `attachments` table). It isn't registere
 | `subject_type`, `subject_id` | The record the file belongs to, or both null                        |
 | `bucket`, `object_path`      | Where the object lives; the path is generated from the id           |
 | `name`, `mime_type`, `size`  | The file name, and the type and size Storage stored                 |
+| `detected_mime_type`         | The type the scanner read from the first bytes, or null             |
 | `status`, `scan_detail`      | `pending`, `clean`, `infected` or `failed`, and what the scan found |
 | `uploaded_by`, `uploaded_at` | The uploader, and when `confirm` saw the object                     |
 
@@ -296,8 +297,26 @@ attachment returns it as `metadata` (`{}` without any). It also takes
 list can lay out previews and show a page count before any file loads.
 
 `download(id)` returns a signed URL (300 seconds by default, `downloadTtl`
-changes it; `{ as: "plan.pdf" }` sets the download name). Until the scan
-passes it returns `invalid_request` with the hint `ATTACHMENT_NOT_SCANNED`.
+changes it). The URL saves the file under its attachment name, so the
+browser downloads it instead of rendering it on your origin; `{ as:
+"plan.pdf" }` picks another name. `{ inline: true }` opens the file in the
+browser, and only for a raster image, a PDF, audio or video whose detected
+type agrees (`inlineSafe`); any other type returns `invalid_request` with the
+hint `ATTACHMENT_INLINE_REFUSED`. Until the scan passes it returns
+`invalid_request` with the hint `ATTACHMENT_NOT_SCANNED`.
+
+`contentDisposition(name, { inline })` builds the same header for a
+response you serve yourself (RFC 6266, with the UTF-8 name in `filename*`
+from RFC 8187 and an ASCII fallback).
+
+### File names
+
+A name is stored in Unicode NFC, at most 255 characters, without control
+or format characters such as the right-to-left override; a zero width joiner
+inside an emoji stays. `create` checks it with `normalizeFileName`, and the
+`bsb_attachments_name` trigger normalizes and checks every insert and rename
+(`ATTACHMENT_NAME_INVALID`). The media type is stored as its essence (`text/
+plain`, no parameters) and must match the RFC 6838 grammar.
 `list({ type, id })` lists a record's files oldest first (`list()` lists
 every file of the tenant), and `remove(id)` deletes the object and then the
 row (with [`offline`](#offline), the row first).
@@ -715,7 +734,12 @@ turned on (see [image transformations](/docs/platform/storage#image-transformati
 
 `createAttachmentScanner` runs your scanner (ClamAV, a scanning API) on each
 uploaded file with a service-role client, and records the verdict with
-`set_attachment_status`, which only the service role can call.
+`set_attachment_status`, which only the service role can call. Before the
+scan it reads the first bytes (`sniffMimeType`, the WHATWG MIME Sniffing
+signatures) and stores what it found as `detected_mime_type`. When that
+type contradicts the declared one, such as HTML uploaded as `image/png`, the
+file is marked `failed` with `ATTACHMENT_TYPE_MISMATCH` in `scan_detail`
+and is never served. `sniff: false` turns the check off.
 
 ```ts title="app/api/cron/attachments/route.ts"
 import {

@@ -25,14 +25,52 @@ returns zoned results, and it throws on an unreadable rule. Calendar events, tas
 recurrence, reminders and recurring template schedules all expand through it.
 
 `parseRrule` reads an RRULE value into its parts (`frequency`, `interval`, `count`,
-`until`, `byDay` with ordinals, `byMonthDay`, `byMonth`, `bySetPos` and `weekStart`) and
-throws a `TypeError` for a part it can't read. `formatRrule` writes the parts back and
-leaves out the defaults (`INTERVAL=1` and `WKST=MO`), so a block can take a rule as text,
-check which parts it supports and store it in its own columns without a parser of its own.
+`until` or `untilDate`, `byDay` with ordinals, `byMonthDay`, `byMonth`, `bySetPos` and
+`weekStart`) and throws a `TypeError` for a part it can't read. `formatRrule` writes the
+parts back with `FREQ` first and leaves out the defaults (`INTERVAL=1` and `WKST=MO`), so
+a block can take a rule as text, check which parts it supports and store it in its own
+columns without a parser of its own.
+
+## Validate and normalize
+
+```ts
+import { normalizeRrule, validateRrule } from "better-supabase/recurrence";
+
+validateRrule("FREQ=WEEKLY;COUNT=3;UNTIL=20270101T000000Z");
+// ["COUNT and UNTIL can't be used together"]
+
+normalizeRrule("byday=mo,we;freq=weekly;interval=1");
+// "FREQ=WEEKLY;BYDAY=MO,WE"
+
+normalizeRrule("FREQ=DAILY;UNTIL=20270110T230000Z", {
+  allDay: true,
+  tz: "Europe/Amsterdam",
+});
+// "FREQ=DAILY;UNTIL=20270111"
+```
+
+`validateRrule` returns the problems of a rule, empty when it is valid. It refuses a part
+it doesn't know or support (`BYHOUR`, `BYMINUTE`, `BYSECOND`, `BYWEEKNO`, `BYYEARDAY`, and
+the `HOURLY`, `MINUTELY` and `SECONDLY` frequencies), a part given twice, `COUNT` together
+with `UNTIL`, and `BY*` values out of range, such as `BYMONTHDAY=32` or `BYDAY=6MO`.
+`UNTIL` is a UTC date-time or, for an all-day series, a date (`YYYYMMDD`), which ends the
+series on that local day. `normalizeRrule` throws a `TypeError` for an invalid rule and
+otherwise writes it the one way `formatRrule` does. With `allDay: true` it turns a
+date-time `UNTIL` into the local date in `tz`; with `allDay: false` it turns a date into
+the last second of that day.
+
+A monthly rule on day 29, 30 or 31 skips a month that doesn't have the day, as RFC 5545
+says, and `BYMONTH` limits daily, weekly and monthly rules.
+
+Blocks check rules when they are written: the calendar refuses an invalid rule with
+`CALENDAR_RULE_INVALID`, the reminders rules table normalizes each rule in a trigger, and
+`set_task_recurrence` refuses one with `TASK_RECURRENCE_INVALID`. A rule stored before
+these checks that is invalid now expands to its first start only, in TypeScript, in SQL
+and in an exported `.ics` file, which leaves out its `RRULE`.
 
 ## In SQL
 
-The `recurrence` module installs two functions in the `better_supabase` schema.
+The `recurrence` module installs four functions in the `better_supabase` schema.
 
 ```sql
 select * from better_supabase.rrule_occurrences(
@@ -45,8 +83,11 @@ select * from better_supabase.rrule_occurrences(
 
 `rrule_occurrences(rule, dtstart, tz, during)` returns the starts inside the range, at
 most 1000 rows. `rrule_next(rule, dtstart, tz, after)` returns the first start after a
-given instant. A conformance test runs the same rules through both implementations and
-compares the instants.
+given instant. `rrule_problem(rule)` returns the first problem `validateRrule` would
+report, or null, and `rrule_normalize(rule)` returns the rule as `normalizeRrule` writes
+it or raises `REMINDER_RULE_INVALID` (errcode `22023`). A conformance test runs the same
+rules through both implementations and compares the instants, the problems and the
+normalized text.
 
 The calendar block's `calendar_rule_starts` and the templates block's
 `due_template_occurrences(range_start, range_end)` call `rrule_occurrences`, and so do the

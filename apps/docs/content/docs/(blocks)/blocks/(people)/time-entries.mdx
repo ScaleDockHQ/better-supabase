@@ -252,7 +252,8 @@ requester empty. The caller's own
 entries and weeks are those of the employee linked to their account. Entries
 and timesheets return `employeeId`, and `userId` is empty for an employee
 without an account. In SQL, `log_time`, `list_time_entries`, `get_timesheet`,
-`submit_timesheet` and `list_timesheets` take a trailing `employee_id`, and
+`submit_timesheet` and `list_timesheets` take a trailing `employee_id`
+(`list_timesheets` keeps its `before_id` cursor last, after it), and
 `userTimeZone.key` holds the employee id.
 
 ```ts title="better-supabase.config.ts"

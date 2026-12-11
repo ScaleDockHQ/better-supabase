@@ -157,9 +157,11 @@ Browser-based MCP clients send a preflight before each call. The server
 answers `OPTIONS` with the allowed methods and the MCP headers
 (`Authorization`, `Mcp-Protocol-Version`, `Mcp-Method`, `Mcp-Name` and the
 rest), and every response exposes `WWW-Authenticate` so the client can read
-the challenge. Any origin may call by default, which is safe because the
-token travels in a header, not a cookie. With `allowedOrigins`, only a listed
-origin is echoed back. `cors: false` turns all of it off. The server never
+the challenge. Only the server's own origin and the origins in
+`allowedOrigins` may call: a request with any other `Origin` header gets 403,
+and only a listed origin is echoed back in CORS headers. A request without an
+`Origin` header (a server-side client) is not affected. `cors: false` turns
+the CORS headers off. The server never
 reads the session cookie unless you pass `cookies: true`, and then only
 together with `allowedOrigins`, since a cookie lets any page the user visits
 call the tools.
@@ -362,8 +364,9 @@ or `untrustedText(value, id)` from `better-supabase/mcp`.
 Table tools run through the same code as [REST resources](/docs/specs/resources),
 so a resource's `permissions` and `hooks` apply to them too. Their
 permissions are checked on each call, with the table and the row as the
-resource; unlike a tool's `permission`, they don't hide the tool from
-`tools/list`.
+resource. Each table tool also carries its operation's permission, so
+`tools/list` hides a table tool the caller may not use, as it does for a
+custom tool.
 
 ## Blocks and tools
 
@@ -388,6 +391,10 @@ decides who may call it. The tool list never contains a tool you did not name.
 Standard Schema: the tool's JSON Schema comes from Standard JSON Schema
 (zod 4, ArkType, Valibot), or from `inputSchema` if you pass one. The
 arguments are validated before `run`.
+
+Every tool names its `permission`: a permission reference, or `null` for a
+tool every caller may run (RLS still applies). A tool without the key throws
+when it is registered, so a forgotten permission never ships an open tool.
 
 `run` gets the same context as the other adapters (`db`, `auth`, `supabase`,
 `sql`) plus the `request` and an abort `signal`. `defineTool` builds a tool
@@ -501,6 +508,20 @@ const bsb = createMcp(betterSupabase, {
 - Without an authorizer, a tool with a `permission` is hidden and refused,
   so a forgotten setup never opens it. The first `tools/list` logs one
   warning that names the hidden tools.
+- An OAuth client the user granted no scope (only identity scopes such as
+  `openid`) is refused with `INSUFFICIENT_SCOPE` unless you set
+  `requiredScopes`; `requiredScopes: []` lets such a client in.
+- `onDecision` receives a `DecisionEvent` for every tool call: the principal
+  (the user), the actor (the agent or OAuth client acting for them, from the
+  `act` and `client_id` claims), the permission, the outcome (`granted`,
+  `denied` or `approval-required`) and the reason. A sink that throws never
+  changes the result. `traceTool` wraps each call, for example in
+  `traceToolCalls()` from `better-supabase/otel`, which opens an
+  `execute_tool <name>` span; `traceDecisions()` adds each decision to it.
+- A failed call returns `problemResult(error)`, an RFC 9457 problem as an MCP
+  error result. It is exported from `better-supabase/mcp` for your own tools.
+- With `resource` set and `auth.audience` left at its default, createMcp
+  warns once: a token minted for another resource would pass.
 
 Pass the provider's operations table as `operations` and an entry
 `mcp.tool.<name>` replaces that tool's `permission`, or gates a tool that
