@@ -1147,6 +1147,7 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "LEASE_TERMS_INVALID": "A lease needs starts_on.",
   "LEASE_UNIT_INVALID": "The unit is unknown, retired or not in this organization.",
   "LEAVE_BALANCE_EXCEEDED": "This request is more than the available balance.",
+  "LEAVE_CALENDAR_RANGE": "The leave calendar needs a range of at most 400 days.",
   "LEAVE_FORBIDDEN": "Not allowed to read this member's leave balance.",
   "LEAVE_INVALID": "Name user_id.",
   "LEAVE_OVERLAP": "This overlaps another leave request.",

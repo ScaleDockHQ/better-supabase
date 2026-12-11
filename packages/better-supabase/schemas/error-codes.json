@@ -3824,6 +3824,10 @@
     "message": "this leave balances table has no expiry column"
   },
   {
+    "code": "LEAVE_FORBIDDEN",
+    "message": "not allowed to read the leave calendar"
+  },
+  {
     "code": "LEAVE_KEY_UNSUPPORTED",
     "message": "this leave balances table has no key column, so it can"
   },

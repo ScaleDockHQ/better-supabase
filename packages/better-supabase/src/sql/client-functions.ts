@@ -191,7 +191,7 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
   rentals:
     "add_rental_line block_rental_asset cancel_rental check_in_rental check_out_rental close_rental confirm_rental create_rental extend_rental get_rental list_available_rental_assets list_rental_lines list_rental_rates list_rentals quote_rental record_rental_payment save_rental_rate",
   leave:
-    "accrue_leave accrue_leave_plan adjust_leave_balance archive_leave_type cancel_leave_request close_leave_year get_leave_request leave_balances leave_ledger_entries leave_working_days list_leave_requests list_leave_types page_leave_requests request_leave restore_leave_type split_leave_request update_leave_request upsert_leave_type",
+    "accrue_leave accrue_leave_plan adjust_leave_balance archive_leave_type cancel_leave_request close_leave_year get_leave_request leave_balances leave_calendar leave_ledger_entries leave_working_days list_leave_requests list_leave_types page_leave_requests request_leave restore_leave_type split_leave_request update_leave_request upsert_leave_type",
   ledger:
     "capture_ledger_hold close_ledger_account get_ledger_transaction ledger_account_entries list_ledger_accounts open_ledger_account place_ledger_hold post_ledger_transaction release_ledger_hold reverse_ledger_transaction",
   "legal-entities":

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
--- @bsb-hash sha256:e4baac2e6aec661237f29c5eade41ba484eaee38238655b700119f4ffdd525be
+-- @bsb-hash sha256:2e28b57191674b8b2b7a9da2bcc2d619ca5b5819b31d68b26ad1537e2de188f0
 -- Leave types, requests that go through approvals, and a balance ledger per member and year with accruals, adjustments and a year-end carryover. With employees, requests carry the employee_id of their member, or belong to an employee with owner "employee". Balances can live in the app's own table of signed amounts instead of the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1095,6 +1095,43 @@ $$;
 revoke execute on function "better_supabase"."split_leave_request"(uuid, date, date) from public, anon;
 grant execute on function "better_supabase"."split_leave_request"(uuid, date, date) to authenticated, service_role;
 
+create or replace function "better_supabase"."leave_calendar"(tenant uuid, starts date, ends date)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_confidential boolean := true;
+  v_rows jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', leave_calendar.tenant, 'leave.read'), false)) then
+    raise exception 'not allowed to read the leave calendar' using errcode = '42501', hint = 'LEAVE_FORBIDDEN';
+  end if;
+  if leave_calendar.starts is null or leave_calendar.ends is null or leave_calendar.ends < leave_calendar.starts or leave_calendar.ends - leave_calendar.starts > 400 then
+    raise exception 'the leave calendar needs a range of at most 400 days' using errcode = '22023', hint = 'LEAVE_CALENDAR_RANGE';
+  end if;
+  select coalesce(jsonb_agg(z.item order by z.starts_on, z.id), '[]'::jsonb) into v_rows
+  from (
+    select jsonb_build_object('id', r."id", 'userId', r."user_id",
+      'typeId', case when false then null else r."type_id"::text end, 'type', case when false then null else t."name" end, 'color', case when false then null else t."color" end,
+      'startsOn', r."starts_on", 'endsOn', r."ends_on", 'partial', r."partial", 'startPart', (case r."partial" when 'afternoon' then 'afternoon' when 'hours' then 'hours' else 'full' end), 'endPart', (case r."partial" when 'morning' then 'morning' when 'hours' then 'hours' else 'full' end)) as item,
+      r."starts_on" as starts_on, r."id" as id
+    from "better_supabase"."leave_requests" r
+    join "better_supabase"."leave_types" t on t."id" = r."type_id"
+    where r."tenant_id" = leave_calendar.tenant and r."approved_at" is not null and r."cancelled_at" is null
+      and r."ends_on" >= leave_calendar.starts and r."starts_on" <= leave_calendar.ends
+    order by r."starts_on", r."id"
+    limit 2000
+  ) z;
+  return v_rows;
+end;
+$$;
+revoke execute on function "better_supabase"."leave_calendar"(uuid, date, date) from public, anon;
+grant execute on function "better_supabase"."leave_calendar"(uuid, date, date) to authenticated, service_role;
+
 -- Requests that overlap a date range, earliest first: the caller's, or
 -- everyone's with the read permission.
 create or replace function "better_supabase"."list_leave_requests"(tenant uuid, user_id uuid default null, status text default null, starts date default null, ends date default null, everyone boolean default false, page_size integer default 100)
@@ -1598,7 +1635,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
--- @bsb-hash sha256:08dfdf0789dc24745d2cedf379b041bdd4a280bae120c8decff242e19d528be0
+-- @bsb-hash sha256:fe0a5c3b71937e72ddcb121082b4be4272cea3872e3577787f6dcc91d817cd44
 -- Leave types, requests that go through approvals, and a balance ledger per member and year with accruals, adjustments and a year-end carryover. With employees, requests carry the employee_id of their member, or belong to an employee with owner "employee". Balances can live in the app's own table of signed amounts instead of the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2926,6 +2963,43 @@ $$;
 revoke all on function "better_supabase"."leave_feed"(text) from public;
 grant execute on function "better_supabase"."leave_feed"(text) to anon, authenticated, service_role;
 
+create or replace function "better_supabase"."leave_calendar"(tenant uuid, starts date, ends date)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_confidential boolean := true;
+  v_rows jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', leave_calendar.tenant, 'leave.read'), false)) then
+    raise exception 'not allowed to read the leave calendar' using errcode = '42501', hint = 'LEAVE_FORBIDDEN';
+  end if;
+  if leave_calendar.starts is null or leave_calendar.ends is null or leave_calendar.ends < leave_calendar.starts or leave_calendar.ends - leave_calendar.starts > 400 then
+    raise exception 'the leave calendar needs a range of at most 400 days' using errcode = '22023', hint = 'LEAVE_CALENDAR_RANGE';
+  end if;
+  select coalesce(jsonb_agg(z.item order by z.starts_on, z.id), '[]'::jsonb) into v_rows
+  from (
+    select jsonb_build_object('id', r."id", 'userId', r."user_id",
+      'typeId', case when false then null else r."type_id"::text end, 'type', case when false then null else t."name" end, 'color', case when false then null else t."color" end,
+      'startsOn', r."starts_on", 'endsOn', r."ends_on", 'partial', r."partial", 'startPart', (case r."partial" when 'afternoon' then 'afternoon' when 'hours' then 'hours' else 'full' end), 'endPart', (case r."partial" when 'morning' then 'morning' when 'hours' then 'hours' else 'full' end)) as item,
+      r."starts_on" as starts_on, r."id" as id
+    from "better_supabase"."leave_requests" r
+    join "better_supabase"."leave_types" t on t."id" = r."type_id"
+    where r."tenant_id" = leave_calendar.tenant and r."approved_at" is not null and r."cancelled_at" is null
+      and r."ends_on" >= leave_calendar.starts and r."starts_on" <= leave_calendar.ends
+    order by r."starts_on", r."id"
+    limit 2000
+  ) z;
+  return v_rows;
+end;
+$$;
+revoke execute on function "better_supabase"."leave_calendar"(uuid, date, date) from public, anon;
+grant execute on function "better_supabase"."leave_calendar"(uuid, date, date) to authenticated, service_role;
+
 -- Requests that overlap a date range, earliest first: the caller's, or
 -- everyone's with the read permission.
 create or replace function "better_supabase"."list_leave_requests"(tenant uuid, user_id uuid default null, status text default null, starts date default null, ends date default null, everyone boolean default false, page_size integer default 100)
@@ -3580,7 +3654,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
--- @bsb-hash sha256:eb5f3f4ef9d16a3cf86162adeff577deae37b46a9cbf8f6d840907f546b48b11
+-- @bsb-hash sha256:dcdd394b02003cf3a7d9b0e546e0e3a89c281730ac5886c275cbe56468193672
 -- Leave types, requests that go through approvals, and a balance ledger per member and year with accruals, adjustments and a year-end carryover. With employees, requests carry the employee_id of their member, or belong to an employee with owner "employee". Balances can live in the app's own table of signed amounts instead of the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4679,6 +4753,43 @@ $$;
 revoke execute on function "app_private"."split_leave_request"(uuid, date, date) from public, anon;
 grant execute on function "app_private"."split_leave_request"(uuid, date, date) to authenticated, service_role;
 
+create or replace function "app_private"."leave_calendar"(tenant uuid, starts date, ends date)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_confidential boolean := true;
+  v_rows jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', leave_calendar.tenant, 'leave.read'), false)) then
+    raise exception 'not allowed to read the leave calendar' using errcode = '42501', hint = 'LEAVE_FORBIDDEN';
+  end if;
+  if leave_calendar.starts is null or leave_calendar.ends is null or leave_calendar.ends < leave_calendar.starts or leave_calendar.ends - leave_calendar.starts > 400 then
+    raise exception 'the leave calendar needs a range of at most 400 days' using errcode = '22023', hint = 'LEAVE_CALENDAR_RANGE';
+  end if;
+  select coalesce(jsonb_agg(z.item order by z.starts_on, z.id), '[]'::jsonb) into v_rows
+  from (
+    select jsonb_build_object('id', r."id", 'userId', r."user_id",
+      'typeId', case when false then null else r."type_id"::text end, 'type', case when false then null else t."name" end, 'color', case when false then null else t."color" end,
+      'startsOn', r."starts_on", 'endsOn', r."ends_on", 'partial', r."partial", 'startPart', (case r."partial" when 'afternoon' then 'afternoon' when 'hours' then 'hours' else 'full' end), 'endPart', (case r."partial" when 'morning' then 'morning' when 'hours' then 'hours' else 'full' end)) as item,
+      r."starts_on" as starts_on, r."id" as id
+    from "app_private"."leave_requests" r
+    join "app_private"."leave_types" t on t."id" = r."type_id"
+    where r."tenant_id" = leave_calendar.tenant and r."approved_at" is not null and r."cancelled_at" is null
+      and r."ends_on" >= leave_calendar.starts and r."starts_on" <= leave_calendar.ends
+    order by r."starts_on", r."id"
+    limit 2000
+  ) z;
+  return v_rows;
+end;
+$$;
+revoke execute on function "app_private"."leave_calendar"(uuid, date, date) from public, anon;
+grant execute on function "app_private"."leave_calendar"(uuid, date, date) to authenticated, service_role;
+
 -- Requests that overlap a date range, earliest first: the caller's, or
 -- everyone's with the read permission.
 create or replace function "app_private"."list_leave_requests"(tenant uuid, user_id uuid default null, status text default null, starts date default null, ends date default null, everyone boolean default false, page_size integer default 100)
@@ -5182,7 +5293,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
--- @bsb-hash sha256:2f439f608a32f3a21cd3529e0d6b08b1e51e03045a0b283ad5408577740107c4
+-- @bsb-hash sha256:0bfe964c9432aae71a9c904019cc9a2675fab63018b6c4d592425041c1cc885d
 -- Leave types, requests that go through approvals, and a balance ledger per member and year with accruals, adjustments and a year-end carryover. With employees, requests carry the employee_id of their member, or belong to an employee with owner "employee". Balances can live in the app's own table of signed amounts instead of the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6276,6 +6387,43 @@ $$;
 revoke execute on function "better_supabase"."split_leave_request"(uuid, date, date) from public, anon;
 grant execute on function "better_supabase"."split_leave_request"(uuid, date, date) to authenticated, service_role;
 
+create or replace function "better_supabase"."leave_calendar"(tenant uuid, starts date, ends date)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_confidential boolean := true;
+  v_rows jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', leave_calendar.tenant, 'leave.read'), false)) then
+    raise exception 'not allowed to read the leave calendar' using errcode = '42501', hint = 'LEAVE_FORBIDDEN';
+  end if;
+  if leave_calendar.starts is null or leave_calendar.ends is null or leave_calendar.ends < leave_calendar.starts or leave_calendar.ends - leave_calendar.starts > 400 then
+    raise exception 'the leave calendar needs a range of at most 400 days' using errcode = '22023', hint = 'LEAVE_CALENDAR_RANGE';
+  end if;
+  select coalesce(jsonb_agg(z.item order by z.starts_on, z.id), '[]'::jsonb) into v_rows
+  from (
+    select jsonb_build_object('id', r."id", 'userId', r."user_id",
+      'typeId', case when false then null else r."type_id"::text end, 'type', case when false then null else t."name" end, 'color', case when false then null else t."color" end,
+      'startsOn', r."starts_on", 'endsOn', r."ends_on", 'partial', r."partial", 'startPart', (case r."partial" when 'afternoon' then 'afternoon' when 'hours' then 'hours' else 'full' end), 'endPart', (case r."partial" when 'morning' then 'morning' when 'hours' then 'hours' else 'full' end)) as item,
+      r."starts_on" as starts_on, r."id" as id
+    from "better_supabase"."leave_requests" r
+    join "better_supabase"."leave_types" t on t."id" = r."type_id"
+    where r."tenant_id" = leave_calendar.tenant and r."approved_at" is not null and r."cancelled_at" is null
+      and r."ends_on" >= leave_calendar.starts and r."starts_on" <= leave_calendar.ends
+    order by r."starts_on", r."id"
+    limit 2000
+  ) z;
+  return v_rows;
+end;
+$$;
+revoke execute on function "better_supabase"."leave_calendar"(uuid, date, date) from public, anon;
+grant execute on function "better_supabase"."leave_calendar"(uuid, date, date) to authenticated, service_role;
+
 -- Requests that overlap a date range, earliest first: the caller's, or
 -- everyone's with the read permission.
 create or replace function "better_supabase"."list_leave_requests"(tenant uuid, user_id uuid default null, status text default null, starts date default null, ends date default null, everyone boolean default false, page_size integer default 100)
@@ -6908,6 +7056,16 @@ as $$ select "better_supabase"."split_leave_request"($1, $2, $3) $$;
 revoke execute on function "api"."split_leave_request"(uuid, date, date) from public, anon;
 grant execute on function "api"."split_leave_request"(uuid, date, date) to authenticated, service_role;
 
+create or replace function "api"."leave_calendar"(tenant uuid, starts date, ends date)
+returns jsonb
+language sql
+stable
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."leave_calendar"($1, $2, $3) $$;
+revoke execute on function "api"."leave_calendar"(uuid, date, date) from public, anon;
+grant execute on function "api"."leave_calendar"(uuid, date, date) to authenticated, service_role;
+
 create or replace function "api"."list_leave_requests"(tenant uuid, user_id uuid default null, status text default null, starts date default null, ends date default null, everyone boolean default false, page_size integer default 100)
 returns jsonb
 language sql
@@ -6964,7 +7122,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
--- @bsb-hash sha256:685c22236a2acb4c10dea5e5f0251950a2db4d7d11978205a60d28ee168cf45f
+-- @bsb-hash sha256:9b8f0c26ebbecab6c8b234ff3beacb76fb4ce3b3bc00e927b3535980f9ca9fa2
 -- Leave types, requests that go through approvals, and a balance ledger per member and year with accruals, adjustments and a year-end carryover. With employees, requests carry the employee_id of their member, or belong to an employee with owner "employee". Balances can live in the app's own table of signed amounts instead of the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -8034,6 +8192,43 @@ $$;
 revoke execute on function "better_supabase"."split_leave_request"(uuid, date, date) from public, anon;
 grant execute on function "better_supabase"."split_leave_request"(uuid, date, date) to authenticated, service_role;
 
+create or replace function "better_supabase"."leave_calendar"(tenant uuid, starts date, ends date)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_confidential boolean := true;
+  v_rows jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', leave_calendar.tenant, 'leave.read'), false)) then
+    raise exception 'not allowed to read the leave calendar' using errcode = '42501', hint = 'LEAVE_FORBIDDEN';
+  end if;
+  if leave_calendar.starts is null or leave_calendar.ends is null or leave_calendar.ends < leave_calendar.starts or leave_calendar.ends - leave_calendar.starts > 400 then
+    raise exception 'the leave calendar needs a range of at most 400 days' using errcode = '22023', hint = 'LEAVE_CALENDAR_RANGE';
+  end if;
+  select coalesce(jsonb_agg(z.item order by z.starts_on, z.id), '[]'::jsonb) into v_rows
+  from (
+    select jsonb_build_object('id', r."id", 'userId', r."user_id",
+      'typeId', case when false then null else r."type_id"::text end, 'type', case when false then null else t."name" end, 'color', case when false then null else t."color" end,
+      'startsOn', r."starts_on", 'endsOn', r."ends_on", 'partial', r."partial", 'startPart', (case r."partial" when 'afternoon' then 'afternoon' when 'hours' then 'hours' else 'full' end), 'endPart', (case r."partial" when 'morning' then 'morning' when 'hours' then 'hours' else 'full' end)) as item,
+      r."starts_on" as starts_on, r."id" as id
+    from "better_supabase"."leave_requests" r
+    join "better_supabase"."leave_types" t on t."id" = r."type_id"
+    where r."tenant_id" = leave_calendar.tenant and r."approved_at" is not null and r."cancelled_at" is null
+      and r."ends_on" >= leave_calendar.starts and r."starts_on" <= leave_calendar.ends
+    order by r."starts_on", r."id"
+    limit 2000
+  ) z;
+  return v_rows;
+end;
+$$;
+revoke execute on function "better_supabase"."leave_calendar"(uuid, date, date) from public, anon;
+grant execute on function "better_supabase"."leave_calendar"(uuid, date, date) to authenticated, service_role;
+
 -- Requests that overlap a date range, earliest first: the caller's, or
 -- everyone's with the read permission.
 create or replace function "better_supabase"."list_leave_requests"(tenant uuid, user_id uuid default null, status text default null, starts date default null, ends date default null, everyone boolean default false, page_size integer default 100)
@@ -8537,7 +8732,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_110_leave.sql
 -- better-supabase module: leave
 -- @bsb-block leave@3 managed
--- @bsb-hash sha256:e442930cc86e221a366f5e6e7b5e55ca15503ef2c2abdd4d7424fbcd8e734e89
+-- @bsb-hash sha256:0201f94f326479eb5bb18eb30a555a8b3544e47c667a6db61b90b3882e53c1fc
 -- Leave types, requests that go through approvals, and a balance ledger per member and year with accruals, adjustments and a year-end carryover. With employees, requests carry the employee_id of their member, or belong to an employee with owner "employee". Balances can live in the app's own table of signed amounts instead of the ledger.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9630,6 +9825,43 @@ end;
 $$;
 revoke execute on function "better_supabase"."split_leave_request"(uuid, date, date) from public, anon;
 grant execute on function "better_supabase"."split_leave_request"(uuid, date, date) to authenticated, service_role;
+
+create or replace function "better_supabase"."leave_calendar"(tenant uuid, starts date, ends date)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_confidential boolean := true;
+  v_rows jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', leave_calendar.tenant, 'leave.read'), false)) then
+    raise exception 'not allowed to read the leave calendar' using errcode = '42501', hint = 'LEAVE_FORBIDDEN';
+  end if;
+  if leave_calendar.starts is null or leave_calendar.ends is null or leave_calendar.ends < leave_calendar.starts or leave_calendar.ends - leave_calendar.starts > 400 then
+    raise exception 'the leave calendar needs a range of at most 400 days' using errcode = '22023', hint = 'LEAVE_CALENDAR_RANGE';
+  end if;
+  select coalesce(jsonb_agg(z.item order by z.starts_on, z.id), '[]'::jsonb) into v_rows
+  from (
+    select jsonb_build_object('id', r."id", 'userId', r."user_id",
+      'typeId', case when false then null else r."type_id"::text end, 'type', case when false then null else t."name" end, 'color', case when false then null else t."color" end,
+      'startsOn', r."starts_on", 'endsOn', r."ends_on", 'partial', r."partial", 'startPart', (case r."partial" when 'afternoon' then 'afternoon' when 'hours' then 'hours' else 'full' end), 'endPart', (case r."partial" when 'morning' then 'morning' when 'hours' then 'hours' else 'full' end)) as item,
+      r."starts_on" as starts_on, r."id" as id
+    from "better_supabase"."leave_requests" r
+    join "better_supabase"."leave_types" t on t."id" = r."type_id"
+    where r."org_id" = leave_calendar.tenant and r."approved_at" is not null and r."cancelled_at" is null
+      and r."ends_on" >= leave_calendar.starts and r."starts_on" <= leave_calendar.ends
+    order by r."starts_on", r."id"
+    limit 2000
+  ) z;
+  return v_rows;
+end;
+$$;
+revoke execute on function "better_supabase"."leave_calendar"(uuid, date, date) from public, anon;
+grant execute on function "better_supabase"."leave_calendar"(uuid, date, date) to authenticated, service_role;
 
 -- Requests that overlap a date range, earliest first: the caller's, or
 -- everyone's with the read permission.

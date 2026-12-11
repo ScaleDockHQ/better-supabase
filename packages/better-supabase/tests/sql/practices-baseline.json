@@ -359,7 +359,7 @@
     "security-definer-functions": 1
   },
   "leave": {
-    "security-definer-functions": 141,
+    "security-definer-functions": 147,
     "row-triggers": 14,
     "fractional-number-column": 6
   },
