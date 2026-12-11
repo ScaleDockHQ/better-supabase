@@ -6526,6 +6526,7 @@
       "AiChatShare",
       "AiChatShareSummary",
       "AiChatsSnapshot",
+      "AiChatSubject",
       "AiChatTreeActions",
       "AiChatTreeController",
       "AiChatTreeControllerOptions",

@@ -268,8 +268,24 @@ function participantRule(ctx: BlockSqlContext, names: AiChatNames): string {
     (${pa.kind} = 'user' and ${pa.user} is not null)
     or (${pa.kind} = 'team' and ${filled("team", pa.team)})
     or (${pa.kind} = 'customer' and ${filled("customerUser", pa.customerUser)})
-    or (${pa.kind} = 'external' and ${filled("email", pa.email)})
+    or (${pa.kind} = 'external' and ${filled("email", pa.email)})${ctx.has("participants", "contact") ? `\n    or (${pa.kind} = 'contact' and ${pa.contact} is not null)` : ""}
   )`;
+}
+
+/**
+ * The participant kinds the `kind` check allows: `contact` only with the
+ * contact column.
+ */
+export function participantKinds(ctx: BlockSqlContext): string {
+  return [
+    "user",
+    "team",
+    "customer",
+    "external",
+    ...(ctx.has("participants", "contact") ? ["contact"] : []),
+  ]
+    .map((kind) => `'${kind}'`)
+    .join(", ");
 }
 
 /**
@@ -302,6 +318,7 @@ function participantKeys(ctx: BlockSqlContext, names: AiChatNames): string {
     unique("team", pa.team, "team"),
     unique("customerUser", pa.customerUser, "customer", "customer"),
     unique("email", `lower(${pa.email})`, "external"),
+    unique("contact", pa.contact, "contact"),
   ]
     .filter((line) => line !== "")
     .join("\n");
@@ -432,7 +449,7 @@ create table if not exists ${t.chats} (
   ${ch.project} uuid references ${t.projects} (${p.id}) on delete set null,${chOpt("agent", (name) => `text check (length(${name}) <= 200)`)}
   ${ch.title} text not null default '' check (length(${ch.title}) <= 300),
   ${ch.model} text check (length(${ch.model}) <= 200),
-  ${ch.visibility} text not null default 'private' check (${ch.visibility} in ('private', 'organization', 'shared')),${chOpt("mode", (name) => `text check (length(${name}) <= 100)`)}${chOpt("pinned", () => "boolean not null default false")}${chOpt("archivedAt", () => "timestamptz")}
+  ${ch.visibility} text not null default 'private' check (${ch.visibility} in ('private', 'organization', 'shared')),${chOpt("mode", (name) => `text check (length(${name}) <= 100)`)}${chOpt("subjectType", (name) => `text check (length(${name}) <= 100)`)}${chOpt("subjectId", (name) => `text check (length(${name}) <= 200)`)}${chOpt("pinned", () => "boolean not null default false")}${chOpt("archivedAt", () => "timestamptz")}
   ${ch.temporary} boolean not null default false,
   ${ch.expiresAt} timestamptz,
   ${ch.leaf} ${mode.idType},
@@ -441,13 +458,18 @@ create table if not exists ${t.chats} (
   ${ch.lastMessageAt} timestamptz not null default clock_timestamp(),${chOpt("createdAt", () => "timestamptz not null default now()")}
   ${ch.updatedAt} timestamptz not null default now(),
   ${ch.search} tsvector generated always as (to_tsvector('simple'::regconfig, ${ch.title})) stored,
-  check (not ${ch.temporary} or ${ch.expiresAt} is not null)
+  check (not ${ch.temporary} or ${ch.expiresAt} is not null)${
+    ctx.has("chats", "subjectType") && ctx.has("chats", "subjectId")
+      ? `,
+  constraint ai_chats_subject_check check ((${ch.subjectType} is null) = (${ch.subjectId} is null))`
+      : ""
+  }
 );
 create index if not exists ${ctx.naming.rename("ai_chats_owner_idx")} on ${t.chats} (${ch.owner}, ${ch.lastMessageAt} desc, ${ch.id} desc);
 create index if not exists ${ctx.naming.rename("ai_chats_tenant_idx")} on ${t.chats} (${ch.tenant});
 create index if not exists ${ctx.naming.rename("ai_chats_project_idx")} on ${t.chats} (${ch.project});
 create index if not exists ${ctx.naming.rename("ai_chats_expires_idx")} on ${t.chats} (${ch.expiresAt}) where ${ch.temporary};
-create index if not exists ${ctx.naming.rename("ai_chats_search_idx")} on ${t.chats} using gin (${ch.search});${nullableTenant(ctx, names, "chats")}${modeConstraint(ctx, names)}
+create index if not exists ${ctx.naming.rename("ai_chats_search_idx")} on ${t.chats} using gin (${ch.search});${ctx.has("chats", "subjectType") && ctx.has("chats", "subjectId") ? `\ncreate index if not exists ${ctx.naming.rename("ai_chats_subject_idx")} on ${t.chats} (${ch.tenant}, ${ch.subjectType}, ${ch.subjectId}) where ${ch.subjectType} is not null;` : ""}${nullableTenant(ctx, names, "chats")}${modeConstraint(ctx, names)}
 ${lockTable(t.chats)}
 grant select on ${t.chats} to authenticated;
 
@@ -457,7 +479,7 @@ grant select on ${t.chats} to authenticated;
 -- user sees only their own rows.
 create table if not exists ${t.participants} (${paOpt("id", () => "uuid primary key default gen_random_uuid()")}
   ${pa.chat} uuid not null references ${t.chats} (${ch.id}) on delete cascade,
-  ${pa.user} uuid references auth.users (id) on delete cascade,${paOpt("kind", (name) => `text not null default 'user' check (${name} in ('user', 'team', 'customer', 'external'))`)}${paOpt("team", () => "uuid")}${paOpt("customerUser", () => "uuid references auth.users (id) on delete cascade")}${paOpt("email", (name) => `text check (length(${name}) <= 320)`)}
+  ${pa.user} uuid references auth.users (id) on delete cascade,${paOpt("kind", (name) => `text not null default 'user' check (${name} in (${participantKinds(ctx)}))`)}${paOpt("team", () => "uuid")}${paOpt("contact", () => "uuid")}${paOpt("customerUser", () => "uuid references auth.users (id) on delete cascade")}${paOpt("email", (name) => `text check (length(${name}) <= 320)`)}
   ${pa.role} text not null default 'viewer' check (${pa.role} in ('viewer', 'editor')),${paOpt("addedBy", () => "uuid references auth.users (id) on delete set null")}${paOpt("createdAt", () => "timestamptz not null default now()")}
   ${participantRule(ctx, names)}
 );

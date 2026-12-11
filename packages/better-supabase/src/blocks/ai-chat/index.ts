@@ -19,6 +19,7 @@ export {
   type AiChatParty,
   type AiChatShare,
   type AiChatShareSummary,
+  type AiChatSubject,
   type AiChatVisibility,
   type AiFeedback,
   type AiMessageSibling,

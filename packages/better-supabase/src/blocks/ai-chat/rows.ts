@@ -5,6 +5,7 @@ import type {
   AiChatParticipant,
   AiChatPatch,
   AiChatRecord,
+  AiChatSubject,
   AiChatShare,
   AiChatShareSummary,
   AiFeedback,
@@ -39,6 +40,15 @@ export const record = (value: unknown): Readonly<Record<string, unknown>> =>
 const optionalNumber = (value: unknown): number | undefined =>
   typeof value === "number" ? value : undefined;
 
+function subjectOf(type: unknown, id: unknown): AiChatSubject | undefined {
+  const subjectType = optionalText(type);
+  const subjectId = optionalText(id);
+
+  return subjectType === undefined || subjectId === undefined
+    ? undefined
+    : { type: subjectType, id: subjectId };
+}
+
 export function chatOf(value: unknown): AiChatRecord {
   const row = recordOf(value, "ai_chat");
 
@@ -48,6 +58,7 @@ export function chatOf(value: unknown): AiChatRecord {
     ownerId: textOf(row["owner_id"]),
     projectId: optionalText(row["project_id"]),
     agentId: optionalText(row["agent_id"]),
+    subject: subjectOf(row["subject_type"], row["subject_id"]),
     title: textOf(row["title"] ?? ""),
     model: optionalText(row["model"]),
     visibility: oneOf(
@@ -294,6 +305,11 @@ export function chatFields(input: AiChatInput): Record<string, unknown> {
     fields["agent_id"] = input.agentId;
   }
 
+  if (input.subject !== undefined) {
+    fields["subject_type"] = input.subject.type;
+    fields["subject_id"] = input.subject.id;
+  }
+
   if (input.visibility !== undefined) {
     fields["visibility"] = input.visibility;
   }
@@ -403,11 +419,16 @@ export function participantOf(value: unknown): AiChatParticipant {
   return {
     id: optionalText(row["id"]),
     chatId: textOf(row["chat_id"]),
-    kind: oneOf(row["kind"], ["user", "team", "customer", "external"], "user"),
+    kind: oneOf(
+      row["kind"],
+      ["user", "team", "customer", "external", "contact"],
+      "user",
+    ),
     userId: optionalText(row["user_id"]),
     teamId: optionalText(row["team_id"]),
     customerUserId: optionalText(row["customer_id"]),
     email: optionalText(row["email"]),
+    contactId: optionalText(row["contact_id"]),
     role: oneOf(row["role"], ["owner", "viewer", "editor"], "viewer"),
     addedBy: optionalText(row["added_by"]),
     createdAt: optionalInstant(row["created_at"]),

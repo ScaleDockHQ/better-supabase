@@ -18,8 +18,8 @@ better-supabase add ai-chat   # adds tenant, access and streams as well
 | Table                  | Holds                                                                                                                                                                               |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ai_projects`          | Folders of chats with shared instructions, per owner and tenant                                                                                                                     |
-| `ai_chats`             | `title`, `model`, `visibility`, `pinned`, `archived_at`, `temporary`, the leaf and the active stream                                                                                |
-| `ai_chat_participants` | Who a chat is shared with: users, teams, customers and external emails, as viewers or editors                                                                                       |
+| `ai_chats`             | `title`, `model`, `visibility`, `pinned`, `archived_at`, `temporary`, the record it is about, the leaf and the active stream                                                        |
+| `ai_chat_participants` | Who a chat is shared with: users, teams, customers and external emails, as viewers or editors, and the contacts it is with                                                          |
 | `ai_chat_links`        | The live link of a chat: one salt per chat, rotatable                                                                                                                               |
 | `ai_messages`          | The tree: `parent_id`, `role`, `author_id`, `parts` in the message format below, `native`, `status`                                                                                 |
 | `ai_runs`              | One row per answer: tenant, model, provider, response model, finish reason, token counts, the gateway's generation id and cost, the engine, the parent run, the actor and the agent |
@@ -149,7 +149,12 @@ Adding and removing someone sends `participant.added` and
 `participants.addParty({ chatId, party, role })` shares a chat with a team
 (`{ kind: "team", teamId }`), a customer (`{ kind: "customer", userId }`) or an
 email address (`{ kind: "external", email }`). Adding a party to a private
-chat makes it `shared`, and so does `participants.add`.
+chat makes it `shared`, and so does `participants.add`. With the
+[contacts](/docs/blocks/contacts) block installed, a party can also be a
+contact (`{ kind: "contact", contactId }`): a person of the chat's
+organization whom the chat is with. A contact reads nothing by taking part
+and leaves the chat's visibility as it is; a person of another organization
+fails with `AI_CHAT_CONTACT_NOT_FOUND`.
 
 | Kind       | Reads the chat through                                                                     |
 | ---------- | ------------------------------------------------------------------------------------------ |
@@ -157,6 +162,7 @@ chat makes it `shared`, and so does `participants.add`.
 | `team`     | membership of the team, checked when they read (the teams module's, or your own)           |
 | `customer` | guest access to the chat (the `guests` module); the customer needs no membership           |
 | `external` | the live link only; the address is stored lowercased and receives nothing from the library |
+| `contact`  | nothing: it records whom the chat is with, as `contact_id`                                 |
 
 The `teamMembership` option names an app function `(team uuid, user uuid)
 returns boolean` that answers whether a user belongs to a team. It defaults to
@@ -175,6 +181,50 @@ await db.aiChat.participants
 const [summary] = await db.aiChat.chats.shareSummaries([chatId]).orThrow();
 // summary.users[0] is the owner
 ```
+
+## Chats about a record
+
+A chat can be about one record, such as a customer or a case: `subject`
+on `chats.create` sets `subject_type` and `subject_id`, once. The chat
+needs an organization (`AI_CHAT_NO_TENANT`). The block's `on` limits the
+record types (`AI_CHAT_SUBJECT_UNSUPPORTED` for another), and for a
+registered record type the caller must read the record in the chat's
+organization (`AI_CHAT_SUBJECT_NOT_FOUND` otherwise; the service role
+skips the check). The chat's own visibility still decides who reads it.
+
+```ts
+export default defineConfig({
+  recordTypes: { customer: { table: "public.customers", idType: "uuid" } },
+  blocks: [
+    {
+      block: "ai-chat",
+      on: ["customer"],
+      // Optional: a typed customer_ref column with a foreign key.
+      subjectColumns: { chats: { customer: "customer_ref" } },
+    },
+  ],
+});
+```
+
+```ts
+const chat = await db.aiChat.chats
+  .create({
+    organizationId,
+    input: { subject: { type: "customer", id: customerId } },
+  })
+  .orThrow();
+const about = await db.aiChat.chats
+  .listForSubject({
+    organizationId,
+    subject: { type: "customer", id: customerId },
+  })
+  .orThrow();
+```
+
+`chats.listForSubject` returns the chats about the record that the caller
+reads, most recent first, without temporary chats. When two records merge,
+their chats move to the record that stays, and so do contact participants
+when the merged table is the contacts block's people.
 
 ## Without a tenant
 

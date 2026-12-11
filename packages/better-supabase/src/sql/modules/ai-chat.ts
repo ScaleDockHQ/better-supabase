@@ -16,6 +16,8 @@ import { aiChatDurable } from "./ai-chat-durable.ts";
 import { aiChatEvidenceUpgrade } from "./ai-chat-evidence.ts";
 import { aiChatFunctions } from "./ai-chat-functions.ts";
 import {
+  HANDOFFS,
+  RUN_EVENTS,
   runEvidenceFunctions,
   runEvidenceTables,
 } from "./ai-chat-run-evidence.ts";
@@ -48,6 +50,8 @@ const CHATS = {
   owner: "owner_id",
   project: "project_id",
   agent: "agent_id",
+  subjectType: "subject_type",
+  subjectId: "subject_id",
   title: "title",
   model: "model",
   visibility: "visibility",
@@ -112,34 +116,6 @@ const RUNS = {
   agent: "agent_id",
   startedAt: "started_at",
   endedAt: "ended_at",
-} as const;
-
-const RUN_EVENTS = {
-  id: "id",
-  run: "run_id",
-  tenant: "tenant_id",
-  chat: "chat_id",
-  owner: "owner_id",
-  seq: "seq",
-  kind: "kind",
-  key: "event_key",
-  agent: "agent_id",
-  tool: "tool",
-  toolCall: "tool_call_id",
-  payload: "payload",
-  createdAt: "created_at",
-} as const;
-
-const HANDOFFS = {
-  id: "id",
-  run: "run_id",
-  tenant: "tenant_id",
-  owner: "owner_id",
-  from: "from_agent_id",
-  to: "to_agent_id",
-  reason: "reason",
-  metadata: "metadata",
-  createdAt: "created_at",
 } as const;
 
 const APPROVALS = {
@@ -292,6 +268,7 @@ const PARTICIPANTS = {
   team: "team_id",
   customerUser: "customer_id",
   email: "email",
+  contact: "contact_id",
   role: "role",
   addedBy: "added_by",
   createdAt: "created_at",
@@ -368,7 +345,15 @@ const NAMES: BlockSqlNames = {
     },
     chats: {
       app: {},
-      optional: ["agent", "mode", "pinned", "archivedAt", "createdAt"],
+      optional: [
+        "agent",
+        "subjectType",
+        "subjectId",
+        "mode",
+        "pinned",
+        "archivedAt",
+        "createdAt",
+      ],
       typed: ["visibility"],
       name: "ai_chats",
       columns: CHATS,
@@ -382,6 +367,7 @@ const NAMES: BlockSqlNames = {
         "team",
         "customerUser",
         "email",
+        "contact",
         "addedBy",
         "createdAt",
       ],
@@ -980,6 +966,7 @@ function contract(): readonly BlockSqlContractFunction[] {
       "text",
       "integer",
     ]),
+    fn("list_ai_chats_for_subject", ["{id}", "text", "text", "integer"]),
     fn("upsert_ai_project", ["uuid", "{id}", "jsonb"]),
     fn("delete_ai_project", ["uuid"], "boolean"),
     fn("list_ai_projects", ["{id}"]),
@@ -1088,6 +1075,7 @@ export const AI_CHAT: BlockSqlDefinition = {
     "teams",
     "usage",
     "agents",
+    "contacts",
   ],
   target: "schema",
   modes: ["managed", "custom"],

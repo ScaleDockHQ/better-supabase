@@ -1320,7 +1320,8 @@ export const PRESET_CATALOG: PresetCatalog = {
         "data-lifecycle",
         "teams",
         "usage",
-        "agents"
+        "agents",
+        "contacts"
       ],
       "manifest": "ai-chat",
       "scopes": [
@@ -1354,6 +1355,8 @@ export const PRESET_CATALOG: PresetCatalog = {
               "owner": "owner_id",
               "project": "project_id",
               "agent": "agent_id",
+              "subjectType": "subject_type",
+              "subjectId": "subject_id",
               "title": "title",
               "model": "model",
               "visibility": "visibility",

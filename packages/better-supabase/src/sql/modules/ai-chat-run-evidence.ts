@@ -19,6 +19,36 @@ import {
   writtenPairs,
 } from "./ai-chat-tables.ts";
 
+/** The logical columns of `ai_run_events`. */
+export const RUN_EVENTS = {
+  id: "id",
+  run: "run_id",
+  tenant: "tenant_id",
+  chat: "chat_id",
+  owner: "owner_id",
+  seq: "seq",
+  kind: "kind",
+  key: "event_key",
+  agent: "agent_id",
+  tool: "tool",
+  toolCall: "tool_call_id",
+  payload: "payload",
+  createdAt: "created_at",
+} as const;
+
+/** The logical columns of `ai_run_handoffs`. */
+export const HANDOFFS = {
+  id: "id",
+  run: "run_id",
+  tenant: "tenant_id",
+  owner: "owner_id",
+  from: "from_agent_id",
+  to: "to_agent_id",
+  reason: "reason",
+  metadata: "metadata",
+  createdAt: "created_at",
+} as const;
+
 const EVENT_KIND = "^[a-z][a-z0-9_.-]{0,99}$";
 
 const serviceOnly = raise(
