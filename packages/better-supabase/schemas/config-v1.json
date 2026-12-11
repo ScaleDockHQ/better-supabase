@@ -8867,6 +8867,10 @@
               "timeZone": {
                 "type": "string",
                 "default": "UTC"
+              },
+              "owner": {
+                "type": "string",
+                "default": "user"
               }
             }
           }

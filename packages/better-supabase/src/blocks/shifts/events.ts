@@ -29,7 +29,10 @@ export interface ShiftAssignmentCreatedEventData {
   readonly organizationId: string;
   readonly shiftId: string;
   readonly assignmentId: string;
-  readonly userId: string;
+  /** Null for an employee without an account (`owner: "employee"`). */
+  readonly userId: string | null;
+  /** With `owner: "employee"`. */
+  readonly employeeId?: string;
   readonly startsAt: string;
   readonly endsAt: string;
 }
@@ -49,8 +52,12 @@ export interface ShiftSwapRequestedEventData {
   readonly swapId: string;
   readonly assignmentId: string;
   readonly shiftId: string;
-  readonly fromUserId: string;
-  readonly toUserId: string;
+  /** Null for an employee without an account (`owner: "employee"`). */
+  readonly fromUserId: string | null;
+  readonly toUserId: string | null;
+  /** With `owner: "employee"`. */
+  readonly fromEmployeeId?: string;
+  readonly toEmployeeId?: string;
 }
 
 /** `shift_swap.decided`: a swap was approved, rejected or withdrawn. */

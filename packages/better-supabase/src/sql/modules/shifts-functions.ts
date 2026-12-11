@@ -10,6 +10,7 @@ import {
 } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import { hideShiftRecord } from "./shifts-guard.ts";
+import { shiftPeople } from "./shifts-owner.ts";
 import {
   assignmentRecord,
   notifyShift,
@@ -175,7 +176,13 @@ export function shiftFunctions(ctx: BlockSqlContext): string {
   const shiftEvent = (event: string, extraPairs: string, summary: string) =>
     shiftRecord(ctx, event, "v_row", extraPairs, summary);
 
-  const assigned = `coalesce((select jsonb_agg(x.${a("user")}) from ${assignments} x where x.${a("shift")} = v_row.${s("id")} and x.${a("status")} = 'assigned'), '[]'::jsonb)`;
+  const people = shiftPeople(ctx);
+
+  // The users to notify: the assigned members, or the assigned employees'
+  // users (an employee without an account hears nothing).
+  const assigned = people.employee
+    ? `coalesce((select jsonb_agg(u.user_id) from (select ${people.userOf(`x.${people.col("assignments")}`)} as user_id from ${assignments} x where x.${a("shift")} = v_row.${s("id")} and x.${a("status")} = 'assigned') u where u.user_id is not null), '[]'::jsonb)`
+    : `coalesce((select jsonb_agg(x.${a("user")}) from ${assignments} x where x.${a("shift")} = v_row.${s("id")} and x.${a("status")} = 'assigned'), '[]'::jsonb)`;
 
   const notifyPublished = notifyShift(ctx, {
     type: "shift.published",

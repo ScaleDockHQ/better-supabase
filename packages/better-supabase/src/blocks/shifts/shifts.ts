@@ -157,7 +157,10 @@ export interface ShiftAssignment {
   readonly id: string;
   readonly organizationId: string;
   readonly shiftId: string;
-  readonly userId: string;
+  /** Missing for an employee without an account (`owner: "employee"`). */
+  readonly userId?: string;
+  /** With `owner: "employee"`. */
+  readonly employeeId?: string;
   readonly status: ShiftAssignmentStatus;
   readonly startsAt: Temporal.Instant;
   readonly endsAt: Temporal.Instant;
@@ -172,8 +175,12 @@ export interface ShiftSwap {
   readonly id: string;
   readonly organizationId: string;
   readonly assignmentId: string;
-  readonly fromUserId: string;
-  readonly toUserId: string;
+  /** Missing for an employee without an account (`owner: "employee"`). */
+  readonly fromUserId?: string;
+  readonly toUserId?: string;
+  /** With `owner: "employee"`. */
+  readonly fromEmployeeId?: string;
+  readonly toEmployeeId?: string;
   readonly status: ShiftSwapStatus;
   /** An approvals request linked when the swap was decided. */
   readonly approvalId?: string;
@@ -186,7 +193,10 @@ export interface ShiftSwap {
 export interface ShiftAvailability {
   readonly id: string;
   readonly organizationId: string;
-  readonly userId: string;
+  /** Missing for an employee without an account (`owner: "employee"`). */
+  readonly userId?: string;
+  /** With `owner: "employee"`. */
+  readonly employeeId?: string;
   readonly onDate: Temporal.PlainDate;
   /** `HH:MM`; missing for the whole day. */
   readonly fromTime?: string;
@@ -205,6 +215,11 @@ export interface ShiftAvailabilityInput {
   readonly note?: string;
   /** Another member; needs `shifts.write`. Default: the caller. */
   readonly userId?: string;
+  /**
+   * Another employee, with `owner: "employee"`; needs `shifts.write` unless it
+   * is the caller's own. Default: the caller's employee.
+   */
+  readonly employeeId?: string;
 }
 
 /** A shift on the roster, with its assigned and requested members. */
@@ -223,7 +238,10 @@ export interface MyShift<
 
 /** A member's planned hours in a week, next to their contract hours. */
 export interface ShiftHours {
-  readonly userId: string;
+  /** Missing for an employee without an account (`owner: "employee"`). */
+  readonly userId?: string;
+  /** With `owner: "employee"`. */
+  readonly employeeId?: string;
   readonly shifts: number;
   readonly plannedHours: number;
   /** From the employee's contract (employees block); missing without one. */
@@ -283,7 +301,10 @@ export interface Shifts<F extends object = Record<never, never>> {
    */
   assign(input: {
     shiftId: string;
-    userId: string;
+    /** With `owner: "employee"`, the employee of this user. */
+    userId?: string;
+    /** With `owner: "employee"`; wins over `userId`. */
+    employeeId?: string;
   }): AsyncResult<ShiftAssignment>;
   /** Needs `shifts.write`. */
   unassign(input: {
@@ -297,10 +318,14 @@ export interface Shifts<F extends object = Record<never, never>> {
     assignmentId: string;
     approve: boolean;
   }): AsyncResult<ShiftAssignment>;
-  /** Offers the caller's shift to another member. */
+  /**
+   * Offers the caller's shift to another member, or with `owner: "employee"` to
+   * another employee (`toEmployeeId`).
+   */
   requestSwap(input: {
     assignmentId: string;
-    toUserId: string;
+    toUserId?: string;
+    toEmployeeId?: string;
     note?: string | undefined;
   }): AsyncResult<ShiftSwap>;
   /**
@@ -319,6 +344,7 @@ export interface Shifts<F extends object = Record<never, never>> {
   clearAvailability(
     input: { organizationId: string; onDate: Temporal.PlainDate } & {
       readonly userId?: string;
+      readonly employeeId?: string;
     },
   ): AsyncResult<void>;
   /** The caller's own, or everyone's with `shifts.write`. */
@@ -327,7 +353,7 @@ export interface Shifts<F extends object = Record<never, never>> {
       organizationId: string;
       from: Temporal.PlainDate;
       until: Temporal.PlainDate;
-    } & { readonly userId?: string },
+    } & { readonly userId?: string; readonly employeeId?: string },
   ): AsyncResult<readonly ShiftAvailability[]>;
   /** Members see published shifts; planners also drafts. */
   roster(
@@ -369,10 +395,14 @@ export interface Shifts<F extends object = Record<never, never>> {
     readonly shifts: readonly Shift<F>[];
     readonly published: number;
   }>;
-  /** Assigns each user to the shift, in order, and stops at the first failure. */
+  /**
+   * Assigns each user, then each employee (`owner: "employee"`), to the shift,
+   * in order, and stops at the first failure.
+   */
   fill(input: {
     shiftId: string;
-    userIds: readonly string[];
+    userIds?: readonly string[];
+    employeeIds?: readonly string[];
   }): AsyncResult<readonly ShiftAssignment[]>;
   /** `decideSwap` with `approve: true`. */
   approveSwap(input: {
@@ -484,6 +514,13 @@ function warningsOf(value: unknown): readonly ShiftAssignmentWarning[] {
     : [];
 }
 
+const person = (
+  row: Record<string, unknown>,
+): { readonly userId?: string; readonly employeeId?: string } => ({
+  ...optional("userId", optionalText(row["userId"])),
+  ...optional("employeeId", optionalText(row["employeeId"])),
+});
+
 function assignmentOf(value: unknown, fn: string): ShiftAssignment {
   const row = recordOf(value, fn);
 
@@ -491,7 +528,7 @@ function assignmentOf(value: unknown, fn: string): ShiftAssignment {
     id: textOf(row["id"]),
     organizationId: textOf(row["organizationId"]),
     shiftId: textOf(row["shiftId"]),
-    userId: textOf(row["userId"]),
+    ...person(row),
     status: enumOrThrow(
       row["status"],
       ASSIGNMENT_STATUSES,
@@ -516,8 +553,10 @@ function swapOf(value: unknown, fn: string): ShiftSwap {
     id: textOf(row["id"]),
     organizationId: textOf(row["organizationId"]),
     assignmentId: textOf(row["assignmentId"]),
-    fromUserId: textOf(row["fromUserId"]),
-    toUserId: textOf(row["toUserId"]),
+    ...optional("fromUserId", optionalText(row["fromUserId"])),
+    ...optional("toUserId", optionalText(row["toUserId"])),
+    ...optional("fromEmployeeId", optionalText(row["fromEmployeeId"])),
+    ...optional("toEmployeeId", optionalText(row["toEmployeeId"])),
     status: enumOrThrow(row["status"], SWAP_STATUSES, "shift swap status"),
     ...optional("approvalId", optionalText(row["approvalId"])),
     ...optional("note", optionalText(row["note"])),
@@ -533,7 +572,7 @@ function availabilityOf(value: unknown, fn: string): ShiftAvailability {
   return {
     id: textOf(row["id"]),
     organizationId: textOf(row["organizationId"]),
-    userId: textOf(row["userId"]),
+    ...person(row),
     onDate: dateOf(row["onDate"]),
     kind: enumOrThrow(row["kind"], AVAILABILITY_KINDS, "availability kind"),
     ...optional("fromTime", optionalText(row["fromTime"])),
@@ -567,7 +606,7 @@ function hoursOf(value: unknown, fn: string): ShiftHours {
   const row = recordOf(value, fn);
 
   return {
-    userId: textOf(row["userId"]),
+    ...person(row),
     shifts: numberOf(row["shifts"]),
     plannedHours: numberOf(row["plannedHours"]),
     ...optional("contractHours", optionalNumber(row["contractHours"])),
@@ -685,10 +724,14 @@ export function createShifts<
         },
         numberOf,
       ),
-    assign: ({ shiftId, userId }) =>
+    assign: ({ shiftId, userId, employeeId }) =>
       call(
         "assign_shift",
-        { shift_id: shiftId, user_id: userId },
+        {
+          shift_id: shiftId,
+          user_id: userId ?? null,
+          ...optional("employee_id", employeeId),
+        },
         one("assign_shift", assignmentOf),
       ),
     unassign: ({ assignmentId, reason }) =>
@@ -709,10 +752,14 @@ export function createShifts<
         { assignment_id: assignmentId, approve },
         one("decide_shift_request", assignmentOf),
       ),
-    requestSwap: ({ assignmentId, toUserId, note }) =>
+    requestSwap: ({ assignmentId, toUserId, toEmployeeId, note }) =>
       call(
         "request_shift_swap",
-        { assignment_id: assignmentId, to_id: toUserId, note: note ?? null },
+        {
+          assignment_id: assignmentId,
+          to_id: toEmployeeId ?? toUserId ?? null,
+          note: note ?? null,
+        },
         one("request_shift_swap", swapOf),
       ),
     decideSwap: ({ swapId, approve, ...decide }) =>
@@ -732,6 +779,7 @@ export function createShifts<
           until_time: input.untilTime ?? null,
           note: input.note ?? null,
           user_id: input.userId ?? null,
+          ...optional("employee_id", input.employeeId),
         },
         one("set_shift_availability", availabilityOf),
       ),
@@ -743,6 +791,7 @@ export function createShifts<
           on_date: onDate.toString(),
           kind: null,
           user_id: clear.userId ?? null,
+          ...optional("employee_id", clear.employeeId),
         },
         () => undefined,
       ),
@@ -754,6 +803,7 @@ export function createShifts<
           from_date: from.toString(),
           until_date: until.toString(),
           user_id: list.userId ?? null,
+          ...optional("employee_id", list.employeeId),
         },
         many("list_shift_availability", availabilityOf),
       ),
@@ -809,12 +859,17 @@ export function createShifts<
             })
             .map((published) => ({ shifts, published }));
         }),
-    fill: ({ shiftId, userIds }) =>
+    fill: ({ shiftId, userIds = [], employeeIds = [] }) =>
       AsyncResult.from(async () => {
         const assignments: ShiftAssignment[] = [];
 
-        for (const userId of userIds) {
-          const assigned = await hooked.assign({ shiftId, userId });
+        const people = [
+          ...userIds.map((userId) => ({ userId })),
+          ...employeeIds.map((employeeId) => ({ employeeId })),
+        ];
+
+        for (const who of people) {
+          const assigned = await hooked.assign({ shiftId, ...who });
 
           if (!assigned.ok) {
             return assigned;

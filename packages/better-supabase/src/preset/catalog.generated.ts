@@ -8577,6 +8577,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "tenant": "tenant_id",
               "shift": "shift_id",
               "user": "user_id",
+              "employee": "employee_id",
               "status": "status",
               "startsAt": "starts_at",
               "endsAt": "ends_at",
@@ -8607,6 +8608,7 @@ export const PRESET_CATALOG: PresetCatalog = {
               "id": "id",
               "tenant": "tenant_id",
               "user": "user_id",
+              "employee": "employee_id",
               "onDate": "on_date",
               "fromTime": "from_time",
               "untilTime": "until_time",
@@ -31405,6 +31407,10 @@ export const PRESET_CATALOG: PresetCatalog = {
               "userId": {
                 "kind": "uuid",
                 "optional": true
+              },
+              "employeeId": {
+                "kind": "uuid",
+                "optional": true
               }
             },
             "jsonSchema": {
@@ -31441,6 +31447,10 @@ export const PRESET_CATALOG: PresetCatalog = {
                   "maxLength": 10000
                 },
                 "userId": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "employeeId": {
                   "type": "string",
                   "format": "uuid"
                 }

@@ -9,6 +9,7 @@ import {
 } from "../shared.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import { hideShiftRecord } from "./shifts-guard.ts";
+import { shiftPeople } from "./shifts-owner.ts";
 import {
   assignmentJson,
   assignmentRecord,
@@ -27,6 +28,7 @@ function onLeave(
   ctx: BlockSqlContext,
   shift: string,
   user: string,
+  employee = false,
 ): string | undefined {
   if (!ctx.installed("leave")) {
     return undefined;
@@ -38,11 +40,30 @@ function onLeave(
   const zone = sqlString(shiftTimeZone(ctx));
   const owners: string[] = [];
 
-  if (leave.has("requests", "user")) {
+  if (employee) {
+    // user is an employee id here: their requests by employee, or by the
+    // employee's user.
+    const employees = ctx.of("employees");
+    const e = (column: string): string => employees.col("employees", column);
+
+    if (leave.has("requests", "employee")) {
+      owners.push(`${r("employee")} = ${user}`);
+    }
+
+    if (leave.has("requests", "user")) {
+      owners.push(
+        `${r("user")} = (select e.${e("user")} from ${employees.table("employees")} e where e.${e("id")} = ${user})`,
+      );
+    }
+  } else if (leave.has("requests", "user")) {
     owners.push(`${r("user")} = ${user}`);
   }
 
-  if (leave.has("requests", "employee") && ctx.installed("employees")) {
+  if (
+    !employee &&
+    leave.has("requests", "employee") &&
+    ctx.installed("employees")
+  ) {
     const employees = ctx.of("employees");
     const e = (column: string): string => employees.col("employees", column);
 
@@ -84,6 +105,13 @@ export function shiftAssignmentFunctions(ctx: BlockSqlContext): string {
   const rest = minRestHours(ctx);
   const warnOnly = qualificationCheck(ctx) === "warn";
   const check = fn("shift_assignment_check");
+  const people = shiftPeople(ctx);
+  const byEmployee = people.employee;
+  const ap = people.col("assignments");
+  // The person argument of the check: a user id, or an employee id.
+  const who = byEmployee ? "employee_id" : "user_id";
+  const person = `shift_assignment_check.${who}`;
+  const noun = byEmployee ? "employee" : "member";
 
   const has = (table: string, column: string): boolean =>
     ctx.has(table, column);
@@ -118,16 +146,18 @@ export function shiftAssignmentFunctions(ctx: BlockSqlContext): string {
   );
 
   const isMember = (tenant: string, user: string): string =>
-    `exists (select 1 from ${members.table("memberships")} mm where mm.${m("tenant")} = ${tenant} and mm.${m("user")} = ${user}${activeMembership(members, "mm")})`;
+    byEmployee
+      ? people.exists(tenant, user)
+      : `exists (select 1 from ${members.table("memberships")} mm where mm.${m("tenant")} = ${tenant} and mm.${m("user")} = ${user}${activeMembership(members, "mm")})`;
 
-  const leave = onLeave(ctx, "v_shift", "shift_assignment_check.user_id");
+  const leave = onLeave(ctx, "v_shift", person, byEmployee);
 
   const leaveCheck =
     leave === undefined
       ? ""
       : `
   if ${leave} then
-    ${fail("SHIFT_ASSIGNMENT_ON_LEAVE", "the member has approved leave on the shift's day", "23P01")}
+    ${fail("SHIFT_ASSIGNMENT_ON_LEAVE", `the ${noun} has approved leave on the shift's day`, "23P01")}
   end if;`;
 
   const qualifications = ctx.installed("qualifications")
@@ -135,7 +165,7 @@ export function shiftAssignmentFunctions(ctx: BlockSqlContext): string {
     : undefined;
 
   const unqualified = (key: string): string =>
-    `not coalesce(${qualifications?.fn("qualified_holders") ?? ""}(v_shift.${s("tenant")}, ${key}, 'member', (v_shift.${s("startsAt")} at time zone ${zone})::date) ? shift_assignment_check.user_id::text, false)`;
+    `not coalesce(${qualifications?.fn("qualified_holders") ?? ""}(v_shift.${s("tenant")}, ${key}, '${people.holderType}', (v_shift.${s("startsAt")} at time zone ${zone})::date) ? ${person}::text, false)`;
 
   const qualificationLoop =
     qualifications === undefined
@@ -148,7 +178,7 @@ export function shiftAssignmentFunctions(ctx: BlockSqlContext): string {
           ? `v_warnings := v_warnings || jsonb_build_array(jsonb_build_object('code', 'SHIFT_ASSIGNMENT_UNQUALIFIED', 'qualification', v_key));`
           : fail(
               "SHIFT_ASSIGNMENT_UNQUALIFIED",
-              "the member doesn't hold a qualification the shift requires",
+              `the ${noun} doesn't hold a qualification the shift requires`,
               "23514",
             )
       }
@@ -161,11 +191,11 @@ export function shiftAssignmentFunctions(ctx: BlockSqlContext): string {
       : `
   if exists (
     select 1 from ${assignments} x
-    where x.${a("tenant")} = v_shift.${s("tenant")} and x.${a("user")} = shift_assignment_check.user_id and x.${a("status")} = 'assigned'
+    where x.${a("tenant")} = v_shift.${s("tenant")} and x.${ap} = ${person} and x.${a("status")} = 'assigned'
       and x.${a("id")} is distinct from shift_assignment_check.assignment_id
       and tstzrange(x.${a("startsAt")}, x.${a("endsAt")}) && tstzrange(v_shift.${s("startsAt")} - interval '${String(rest)} hours', v_shift.${s("endsAt")} + interval '${String(rest)} hours')
   ) then
-    ${fail("SHIFT_ASSIGNMENT_REST_TOO_SHORT", `the member would have less than ${String(rest)} hours between shifts`, "23514")}
+    ${fail("SHIFT_ASSIGNMENT_REST_TOO_SHORT", `the ${noun} would have less than ${String(rest)} hours between shifts`, "23514")}
   end if;`;
 
   const notifyUser = (
@@ -178,7 +208,7 @@ export function shiftAssignmentFunctions(ctx: BlockSqlContext): string {
       type,
       tenant: `${shift}.${s("tenant")}`,
       shift: `${shift}.${s("id")}`,
-      recipients: `jsonb_build_array(${user})`,
+      recipients: people.recipients(user),
       summary: `'${summary}'`,
       key: `${sqlString(`${type}:`)} || ${shift}.${s("id")}::text || ':' || ${user}::text`,
       data: `jsonb_build_object('startsAt', ${shift}.${s("startsAt")}, 'endsAt', ${shift}.${s("endsAt")})`,
@@ -192,22 +222,28 @@ export function shiftAssignmentFunctions(ctx: BlockSqlContext): string {
     ${fail("SHIFT_FULL", "the shift has no open places", "23514")}
   end if;`;
 
+  // In employee mode the row keeps the employee's user too, when it has the
+  // column.
+  const userToo = byEmployee && has("assignments", "user");
+
   const upsert = (user: string, status: string): string =>
-    `insert into ${assignments} (${a("tenant")}, ${a("shift")}, ${a("user")}, ${a("status")}, ${a("startsAt")}, ${a("endsAt")}${insertCol("assignments", "assignedBy")})
-  values (v_shift.${s("tenant")}, v_shift.${s("id")}, ${user}, '${status}', v_shift.${s("startsAt")}, v_shift.${s("endsAt")}${insertVal("assignments", "assignedBy", "(select auth.uid())")})
-  on conflict (${a("shift")}, ${a("user")}) do update set ${a("status")} = '${status}', ${a("startsAt")} = excluded.${a("startsAt")}, ${a("endsAt")} = excluded.${a("endsAt")}${has("assignments", "assignedBy") ? `, ${a("assignedBy")} = excluded.${a("assignedBy")}` : ""}${touch("assignments")}
+    `insert into ${assignments} (${a("tenant")}, ${a("shift")}, ${ap}${userToo ? `, ${a("user")}` : ""}, ${a("status")}, ${a("startsAt")}, ${a("endsAt")}${insertCol("assignments", "assignedBy")})
+  values (v_shift.${s("tenant")}, v_shift.${s("id")}, ${user}${userToo ? `, ${people.userOf(user)}` : ""}, '${status}', v_shift.${s("startsAt")}, v_shift.${s("endsAt")}${insertVal("assignments", "assignedBy", "(select auth.uid())")})
+  on conflict (${a("shift")}, ${ap}) do update set ${a("status")} = '${status}', ${a("startsAt")} = excluded.${a("startsAt")}, ${a("endsAt")} = excluded.${a("endsAt")}${userToo ? `, ${a("user")} = excluded.${a("user")}` : ""}${has("assignments", "assignedBy") ? `, ${a("assignedBy")} = excluded.${a("assignedBy")}` : ""}${touch("assignments")}
   returning * into v_row;`;
 
   const overlap = fail(
     "SHIFT_ASSIGNMENT_OVERLAP",
-    "the member has another shift at that time",
+    `the ${noun} has another shift at that time`,
     "23P01",
   );
 
   const swapRecord = (event: string, extra: string): string =>
     ctx.record({
       type: event,
-      payload: `jsonb_build_object('organizationId', v_swap.${w("tenant")}, 'swapId', v_swap.${w("id")}, 'assignmentId', v_swap.${w("assignment")}, 'shiftId', v_shift.${s("id")}, 'fromUserId', v_swap.${w("fromUser")}, 'toUserId', v_swap.${w("toUser")}${extra})`,
+      payload: byEmployee
+        ? `jsonb_build_object('organizationId', v_swap.${w("tenant")}, 'swapId', v_swap.${w("id")}, 'assignmentId', v_swap.${w("assignment")}, 'shiftId', v_shift.${s("id")}, 'fromUserId', ${people.userOf(`v_swap.${w("fromUser")}`)}, 'toUserId', ${people.userOf(`v_swap.${w("toUser")}`)}${people.swapJson("v_swap")}${extra})`
+        : `jsonb_build_object('organizationId', v_swap.${w("tenant")}, 'swapId', v_swap.${w("id")}, 'assignmentId', v_swap.${w("assignment")}, 'shiftId', v_shift.${s("id")}, 'fromUserId', v_swap.${w("fromUser")}, 'toUserId', v_swap.${w("toUser")}${extra})`,
       subject: `'shifts/' || v_shift.${s("id")}::text`,
       tenant: `v_swap.${w("tenant")}`,
       audit: {
@@ -248,12 +284,24 @@ export function shiftAssignmentFunctions(ctx: BlockSqlContext): string {
     .filter((set) => set !== "")
     .join(", ");
 
+  // assign_shift's person: user_id, or in employee mode employee_id, else the
+  // employee of user_id.
+  const assignee = byEmployee ? "v_person" : "assign_shift.user_id";
+
+  const resolvePerson = byEmployee
+    ? `  v_person := coalesce(assign_shift.employee_id, (select ae.${ctx.of("employees").col("employees", "id")} from ${ctx.of("employees").table("employees")} ae where ae.${ctx.of("employees").col("employees", "tenant")} = v_shift.${s("tenant")} and ae.${ctx.of("employees").col("employees", "user")} = assign_shift.user_id limit 1));
+  if v_person is null then
+    ${assignmentInvalid("pass employee_id, or the user_id of an employee of this organization")}
+  end if;
+`
+    : "";
+
   return `
 -- Checks that a member may work a shift: no other assigned shift overlaps,
 -- no approved leave falls on its day, they hold its required qualifications
 -- and they keep the minimum rest between shifts. Returns warnings (with
 -- qualificationCheck "warn") and raises otherwise.
-create or replace function ${check}(shift_id uuid, user_id uuid, assignment_id uuid default null)
+create or replace function ${check}(shift_id uuid, ${who} uuid, assignment_id uuid default null)
 returns jsonb
 language plpgsql
 security definer
@@ -269,12 +317,12 @@ begin
   if not found then
     ${shiftNotFound}
   end if;
-  if shift_assignment_check.user_id is null or not ${isMember(`v_shift.${s("tenant")}`, "shift_assignment_check.user_id")} then
-    ${assignmentInvalid("the user isn't a member of this organization")}
+  if ${person} is null or not ${isMember(`v_shift.${s("tenant")}`, person)} then
+    ${assignmentInvalid(byEmployee ? "the employee isn't a current employee of this organization" : "the user isn't a member of this organization")}
   end if;
   if exists (
     select 1 from ${assignments} x
-    where x.${a("tenant")} = v_shift.${s("tenant")} and x.${a("user")} = shift_assignment_check.user_id and x.${a("status")} = 'assigned'
+    where x.${a("tenant")} = v_shift.${s("tenant")} and x.${ap} = ${person} and x.${a("status")} = 'assigned'
       and x.${a("id")} is distinct from shift_assignment_check.assignment_id
       and tstzrange(x.${a("startsAt")}, x.${a("endsAt")}) && tstzrange(v_shift.${s("startsAt")}, v_shift.${s("endsAt")})
   ) then
@@ -287,7 +335,7 @@ revoke execute on function ${check}(uuid, uuid, uuid) from public, anon, authent
 
 -- Assigns a member to a shift. Returns the assignment with its warnings.
 -- Assigning someone already on the shift changes nothing.
-create or replace function ${fn("assign_shift")}(shift_id uuid, user_id uuid)
+create or replace function ${fn("assign_shift")}(shift_id uuid, user_id uuid${byEmployee ? " default null, employee_id uuid default null" : ""})
 returns jsonb
 language plpgsql
 security definer
@@ -297,7 +345,7 @@ as $$
 declare
   v_shift ${shifts}%rowtype;
   v_row ${assignments}%rowtype;
-  v_warnings jsonb := '[]'::jsonb;${claims}
+  v_warnings jsonb := '[]'::jsonb;${claims}${byEmployee ? "\n  v_person uuid;" : ""}
 begin
   select * into v_shift from ${shifts} x where x.${s("id")} = assign_shift.shift_id for update;
   if not found then
@@ -310,30 +358,30 @@ begin
   if v_shift.${s("status")} = 'canceled' then
     ${fail("SHIFT_CANCELED", "the shift is canceled", "55000")}
   end if;
-  select * into v_row from ${assignments} x where x.${a("shift")} = v_shift.${s("id")} and x.${a("user")} = assign_shift.user_id;
+${resolvePerson}  select * into v_row from ${assignments} x where x.${a("shift")} = v_shift.${s("id")} and x.${ap} = ${assignee};
   if found and v_row.${a("status")} = 'assigned' then
     return ${assignmentJson(ctx, "v_row")} || jsonb_build_object('warnings', v_warnings);
   end if;
   ${full}
-  v_warnings := ${check}(v_shift.${s("id")}, assign_shift.user_id, v_row.${a("id")});
+  v_warnings := ${check}(v_shift.${s("id")}, ${assignee}, v_row.${a("id")});
   ${ctx.hook("before_shift_assignment_create", [
     ["uuid", `v_shift.${s("id")}`],
-    ["uuid", "assign_shift.user_id"],
+    ["uuid", assignee],
   ])}
   begin
-    ${upsert("assign_shift.user_id", "assigned")}
+    ${upsert(assignee, "assigned")}
   exception when exclusion_violation then
     ${overlap}
   end;
   ${assignmentRecord(ctx, "shift_assignment.created", "v_row", "", "Shift assignment created")}
   if v_shift.${s("status")} = 'published' then
-    ${notifyUser("shift_assignment.created", `v_row.${a("user")}`, "You are on a shift")}
+    ${notifyUser("shift_assignment.created", `v_row.${ap}`, "You are on a shift")}
   end if;
   ${ctx.hook("after_shift_assignment_create", [["uuid", `v_row.${a("id")}`]])}
   return ${assignmentJson(ctx, "v_row")} || jsonb_build_object('warnings', v_warnings);
 end;
 $$;
-${userGrant(`${fn("assign_shift")}(uuid, uuid)`)}
+${userGrant(`${fn("assign_shift")}(uuid, uuid${byEmployee ? ", uuid" : ""})`)}
 
 -- Takes a member off a shift, or turns down their request for it.
 create or replace function ${fn("unassign_shift")}(assignment_id uuid, reason text default null)
@@ -364,7 +412,7 @@ begin
     returning x.* into v_row;
     ${assignmentRecord(ctx, "shift_assignment.released", "v_row", ", 'reason', nullif(trim(unassign_shift.reason), '')", "Shift assignment released")}
     if v_was = 'assigned' and v_shift.${s("status")} = 'published' then
-      ${notifyUser("shift_assignment.released", `v_row.${a("user")}`, "You are off a shift")}
+      ${notifyUser("shift_assignment.released", `v_row.${ap}`, "You are off a shift")}
     end if;
   end if;
   return ${assignmentJson(ctx, "v_row")};
@@ -384,12 +432,12 @@ as $$
 declare
   v_shift ${shifts}%rowtype;
   v_row ${assignments}%rowtype;
-  v_user uuid := (select auth.uid());
+  v_user uuid${byEmployee ? "" : " := (select auth.uid())"};
 begin
   select * into v_shift from ${shifts} x where x.${s("id")} = request_open_shift.shift_id;
   if not found or v_shift.${s("status")} = 'draft' then
     ${shiftNotFound}
-  end if;
+  end if;${byEmployee ? `\n  v_user := ${people.me(`v_shift.${s("tenant")}`)};` : ""}
   if v_user is null or not ${ctx.can("tenant", `v_shift.${s("tenant")}`, request)} then
     ${forbidden("not allowed to request shifts")}
   end if;
@@ -399,7 +447,7 @@ begin
   if v_shift.${s("startsAt")} <= now() then
     ${assignmentInvalid("the shift has started")}
   end if;
-  select * into v_row from ${assignments} x where x.${a("shift")} = v_shift.${s("id")} and x.${a("user")} = v_user;
+  select * into v_row from ${assignments} x where x.${a("shift")} = v_shift.${s("id")} and x.${ap} = v_user;
   if found and v_row.${a("status")} <> 'released' then
     return ${assignmentJson(ctx, "v_row")};
   end if;
@@ -442,10 +490,10 @@ begin
       ${fail("SHIFT_CANCELED", "the shift is canceled", "55000")}
     end if;
     ${full}
-    v_warnings := ${check}(v_shift.${s("id")}, v_row.${a("user")}, v_row.${a("id")});
+    v_warnings := ${check}(v_shift.${s("id")}, v_row.${ap}, v_row.${a("id")});
     ${ctx.hook("before_shift_assignment_create", [
       ["uuid", `v_shift.${s("id")}`],
-      ["uuid", `v_row.${a("user")}`],
+      ["uuid", `v_row.${ap}`],
     ])}
     begin
       update ${assignments} x set ${a("status")} = 'assigned', ${a("startsAt")} = v_shift.${s("startsAt")}, ${a("endsAt")} = v_shift.${s("endsAt")}${has("assignments", "assignedBy") ? `, ${a("assignedBy")} = (select auth.uid())` : ""}${touch("assignments")}
@@ -455,14 +503,14 @@ begin
       ${overlap}
     end;
     ${assignmentRecord(ctx, "shift_assignment.created", "v_row", "", "Shift assignment created")}
-    ${notifyUser("shift_assignment.created", `v_row.${a("user")}`, "Your shift request is approved")}
+    ${notifyUser("shift_assignment.created", `v_row.${ap}`, "Your shift request is approved")}
     ${ctx.hook("after_shift_assignment_create", [["uuid", `v_row.${a("id")}`]])}
   else
     update ${assignments} x set ${a("status")} = 'released'${touch("assignments")}
     where x.${a("id")} = v_row.${a("id")}
     returning x.* into v_row;
     ${assignmentRecord(ctx, "shift_assignment.released", "v_row", ", 'reason', 'request_rejected'", "Shift request rejected")}
-    ${notifyUser("shift_assignment.released", `v_row.${a("user")}`, "Your shift request is turned down")}
+    ${notifyUser("shift_assignment.released", `v_row.${ap}`, "Your shift request is turned down")}
   end if;
   return ${assignmentJson(ctx, "v_row")} || jsonb_build_object('warnings', v_warnings);
 end;
@@ -488,14 +536,14 @@ begin
     ${assignmentNotFound}
   end if;
   ${hideShiftRecord(ctx, "assignment", "v_row", assignmentNotFound)}
-  if not (v_row.${a("user")} = (select auth.uid()) or ${allowed(`v_row.${a("tenant")}`, write)}) then
+  if not (${byEmployee ? people.isMe(`v_row.${ap}`) : `v_row.${ap} = (select auth.uid())`} or ${allowed(`v_row.${a("tenant")}`, write)}) then
     ${forbidden("not allowed to swap this shift")}
   end if;
   select * into v_shift from ${shifts} x where x.${s("id")} = v_row.${a("shift")};
   if v_row.${a("status")} <> 'assigned' or v_shift.${s("status")} = 'canceled' or v_shift.${s("startsAt")} <= now() then
     ${swapInvalid("only an assigned shift that hasn't started can be swapped")}
   end if;
-  if request_shift_swap.to_id is null or request_shift_swap.to_id = v_row.${a("user")} or not ${isMember(`v_row.${a("tenant")}`, "request_shift_swap.to_id")} then
+  if request_shift_swap.to_id is null or request_shift_swap.to_id = v_row.${ap} or not ${isMember(`v_row.${a("tenant")}`, "request_shift_swap.to_id")} then
     ${swapInvalid("the swap goes to another member of this organization")}
   end if;
   if request_shift_swap.note is not null and length(request_shift_swap.note) > 2000 then
@@ -505,7 +553,7 @@ begin
     ${swapInvalid("the shift already has a pending swap")}
   end if;
   insert into ${swaps} (${w("tenant")}, ${w("assignment")}, ${w("fromUser")}, ${w("toUser")}${insertCol("swaps", "note")})
-  values (v_row.${a("tenant")}, v_row.${a("id")}, v_row.${a("user")}, request_shift_swap.to_id${insertVal("swaps", "note", "nullif(trim(request_shift_swap.note), '')")})
+  values (v_row.${a("tenant")}, v_row.${a("id")}, v_row.${ap}, request_shift_swap.to_id${insertVal("swaps", "note", "nullif(trim(request_shift_swap.note), '')")})
   returning * into v_swap;
   ${swapRecord("shift_swap.requested", "")}
   ${notifyUser("shift_swap.requested", `v_swap.${w("toUser")}`, "A shift swap is offered to you")}
@@ -536,7 +584,7 @@ begin
   end if;
   if ${allowed(`v_swap.${w("tenant")}`, manage)} then
     v_status := case when coalesce(decide_shift_swap.approve, false) then 'approved' else 'rejected' end;
-  elsif v_swap.${w("fromUser")} = (select auth.uid()) and not coalesce(decide_shift_swap.approve, false) then
+  elsif ${byEmployee ? people.isMe(`v_swap.${w("fromUser")}`) : `v_swap.${w("fromUser")} = (select auth.uid())`} and not coalesce(decide_shift_swap.approve, false) then
     v_status := 'canceled';
   else
     ${forbidden("not allowed to decide shift swaps")}

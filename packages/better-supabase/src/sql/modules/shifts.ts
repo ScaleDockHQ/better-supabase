@@ -14,6 +14,7 @@ import { lockModuleTable } from "./over-app.ts";
 import { moduleOperations } from "./permissions-model.ts";
 import { shiftAssignmentFunctions } from "./shifts-assignments.ts";
 import { shiftFunctions } from "./shifts-functions.ts";
+import { shiftPeople, shiftsByEmployee } from "./shifts-owner.ts";
 import { shiftReportFunctions, timeEntriesTarget } from "./shifts-reports.ts";
 import {
   ASSIGNMENT_STATUSES,
@@ -88,7 +89,7 @@ const NAMES: BlockSqlNames = {
     "before_shift_assignment_create",
     "after_shift_assignment_create",
   ],
-  options: ["minRestHours", "qualificationCheck", "timeZone"],
+  options: ["minRestHours", "qualificationCheck", "timeZone", "owner"],
   tables: {
     templates: {
       name: "shift_templates",
@@ -139,13 +140,14 @@ const NAMES: BlockSqlNames = {
     },
     assignments: {
       name: "shift_assignments",
-      app: {},
+      app: { unused: (ctx) => (shiftsByEmployee(ctx) ? [] : ["employee"]) },
       lifecycle: { tenant: "tenant", user: "user", export: true },
       columns: {
         id: "id",
         tenant: "tenant_id",
         shift: "shift_id",
         user: "user_id",
+        employee: "employee_id",
         status: "status",
         startsAt: "starts_at",
         endsAt: "ends_at",
@@ -153,7 +155,7 @@ const NAMES: BlockSqlNames = {
         createdAt: "created_at",
         updatedAt: "updated_at",
       },
-      optional: ["assignedBy", "createdAt", "updatedAt"],
+      optional: ["user", "employee", "assignedBy", "createdAt", "updatedAt"],
     },
     swaps: {
       name: "shift_swaps",
@@ -176,12 +178,13 @@ const NAMES: BlockSqlNames = {
     },
     availability: {
       name: "shift_availability",
-      app: {},
+      app: { unused: (ctx) => (shiftsByEmployee(ctx) ? [] : ["employee"]) },
       lifecycle: { tenant: "tenant", user: "user", export: true },
       columns: {
         id: "id",
         tenant: "tenant_id",
         user: "user_id",
+        employee: "employee_id",
         onDate: "on_date",
         fromTime: "from_time",
         untilTime: "until_time",
@@ -189,7 +192,7 @@ const NAMES: BlockSqlNames = {
         note: "note",
         createdAt: "created_at",
       },
-      optional: ["note", "createdAt"],
+      optional: ["user", "employee", "note", "createdAt"],
     },
   },
 };
@@ -212,6 +215,16 @@ function tables(ctx: BlockSqlContext): string {
 
   const teams = ctx.of("teams");
   const team = teamType(ctx);
+  const people = shiftPeople(ctx);
+  const ap = people.col("assignments");
+  const vp = people.col("availability");
+
+  // The person columns: the user, or in employee mode the employee and, when
+  // the table keeps one, the employee's user (null without an account).
+  const person = (logical: "assignments" | "availability"): string =>
+    people.employee
+      ? `${ctx.has(logical, "user") ? `${ctx.col(logical, "user")} uuid,\n  ` : ""}${ctx.col(logical, "employee")} uuid not null`
+      : `${ctx.col(logical, "user")} uuid not null`;
 
   const assets =
     ctx.installed("assets") && ctx.of("assets").owns("assets")
@@ -278,7 +291,7 @@ function tables(ctx: BlockSqlContext): string {
       ? `\ncreate index if not exists ${name(logical, "location_idx")} on ${ctx.table(logical)} (${ctx.col(logical, "location")}) where ${ctx.col(logical, "location")} is not null;`
       : "";
 
-  return `
+  return `${people.helper}
 create extension if not exists btree_gist with schema extensions;
 
 create table if not exists ${templates} (
@@ -332,25 +345,25 @@ create table if not exists ${assignments} (
   ${a("id")} uuid primary key default gen_random_uuid(),
   ${a("tenant")} ${ctx.idType} not null,
   ${a("shift")} uuid not null,
-  ${a("user")} uuid not null,
+  ${person("assignments")},
   -- requested: the member asked for an open shift; released: no longer on it.
   ${a("status")} text not null default 'assigned' check (${a("status")} in ${sqlList(ASSIGNMENT_STATUSES)}),
   -- The shift's times, copied so the exclusion constraint can read them.
   ${a("startsAt")} timestamptz not null,
   ${a("endsAt")} timestamptz not null,${opt("assignments", "assignedBy", () => `${a("assignedBy")} uuid`)}${stamps("assignments", ["createdAt", "updatedAt"])}
-  unique (${a("shift")}, ${a("user")}),
+  unique (${a("shift")}, ${ap}),
   unique (${a("tenant")}, ${a("id")}),
   foreign key (${a("tenant")}, ${a("shift")}) references ${shifts} (${s("tenant")}, ${s("id")}) on delete cascade,
   constraint ${name("assignments", "no_overlap_excl")} exclude using gist (
     ${a("tenant")} with =,
-    ${a("user")} with =,
+    ${ap} with =,
     tstzrange(${a("startsAt")}, ${a("endsAt")}) with &&
   ) where (${a("status")} = 'assigned')
-);${appKey("assignments", "shift_user_key", `${a("shift")}, ${a("user")}`)}${appKey("assignments", "tenant_id", `${a("tenant")}, ${a("id")}`)}
+);${appKey("assignments", "shift_user_key", `${a("shift")}, ${ap}`)}${appKey("assignments", "tenant_id", `${a("tenant")}, ${a("id")}`)}
 create index if not exists ${name("assignments", "tenant_idx")} on ${assignments} (${a("tenant")}, ${a("shift")});
-create index if not exists ${name("assignments", "user_idx")} on ${assignments} (${a("user")}, ${a("startsAt")});
+create index if not exists ${name("assignments", "user_idx")} on ${assignments} (${ap}, ${a("startsAt")});
 ${lockModuleTable(ctx, "assignments", { read: true })}
-${readPolicy("assignments", `${a("user")} = (select auth.uid()) or ${ctx.scope.check(a("tenant"), read)}`)}
+${readPolicy("assignments", `${people.mine("assignments")} or ${ctx.scope.check(a("tenant"), read)}`)}
 
 create table if not exists ${swaps} (
   ${w("id")} uuid primary key default gen_random_uuid(),
@@ -371,12 +384,12 @@ create index if not exists ${name("swaps", "to_user_idx")} on ${swaps} (${w("toU
       : ""
   }
 ${lockModuleTable(ctx, "swaps", { read: true })}
-${readPolicy("swaps", `${w("fromUser")} = (select auth.uid()) or ${w("toUser")} = (select auth.uid()) or ${ctx.scope.check(w("tenant"), manage)}`)}
+${readPolicy("swaps", people.employee ? `${ctx.fn("shift_is_mine")}(${w("tenant")}, ${w("fromUser")}) or ${ctx.fn("shift_is_mine")}(${w("tenant")}, ${w("toUser")}) or ${ctx.scope.check(w("tenant"), manage)}` : `${w("fromUser")} = (select auth.uid()) or ${w("toUser")} = (select auth.uid()) or ${ctx.scope.check(w("tenant"), manage)}`)}
 
 create table if not exists ${availability} (
   ${v("id")} uuid primary key default gen_random_uuid(),
   ${v("tenant")} ${ctx.idType} not null,
-  ${v("user")} uuid not null,
+  ${person("availability")},
   ${v("onDate")} date not null,
   -- Both null: the whole day.
   ${v("fromTime")} time,
@@ -384,11 +397,11 @@ create table if not exists ${availability} (
   ${v("kind")} text not null check (${v("kind")} in ${sqlList(AVAILABILITY_KINDS)}),${opt("availability", "note", () => `${v("note")} text check (${v("note")} is null or length(${v("note")}) <= 500)`)}${stamps("availability", ["createdAt"])}
   check ((${v("fromTime")} is null) = (${v("untilTime")} is null)),
   check (${v("untilTime")} is null or ${v("untilTime")} > ${v("fromTime")}),
-  unique (${v("tenant")}, ${v("user")}, ${v("onDate")})
-);${appKey("availability", "user_day_key", `${v("tenant")}, ${v("user")}, ${v("onDate")}`)}
+  unique (${v("tenant")}, ${vp}, ${v("onDate")})
+);${appKey("availability", "user_day_key", `${v("tenant")}, ${vp}, ${v("onDate")}`)}
 create index if not exists ${name("availability", "day_idx")} on ${availability} (${v("tenant")}, ${v("onDate")});
 ${lockModuleTable(ctx, "availability", { read: true })}
-${readPolicy("availability", `${v("user")} = (select auth.uid()) or ${ctx.scope.check(v("tenant"), write)}`)}
+${readPolicy("availability", `${people.mine("availability")} or ${ctx.scope.check(v("tenant"), write)}`)}
 `;
 }
 
@@ -410,6 +423,7 @@ ${tables(ctx)}${shiftFunctions(ctx)}${shiftAssignmentFunctions(ctx)}${shiftRepor
 
 function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
   const team = teamType(ctx);
+  const byEmployee = shiftsByEmployee(ctx) ? ["uuid"] : [];
 
   const extra = extraFieldsArg(
     ctx.extraColumns("shifts", SHIFT_RESERVED),
@@ -479,7 +493,11 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
       args: ["{id}", "date", "date", team],
       returns: "integer",
     },
-    { name: "assign_shift", args: ["uuid", "uuid"], returns: "jsonb" },
+    {
+      name: "assign_shift",
+      args: ["uuid", "uuid", ...byEmployee],
+      returns: "jsonb",
+    },
     { name: "unassign_shift", args: ["uuid", "text"], returns: "jsonb" },
     { name: "request_open_shift", args: ["uuid"], returns: "jsonb" },
     {
@@ -499,12 +517,21 @@ function contract(ctx: BlockSqlContext): readonly BlockSqlContractFunction[] {
     },
     {
       name: "set_shift_availability",
-      args: ["{id}", "date", "text", "time", "time", "text", "uuid"],
+      args: [
+        "{id}",
+        "date",
+        "text",
+        "time",
+        "time",
+        "text",
+        "uuid",
+        ...byEmployee,
+      ],
       returns: "jsonb",
     },
     {
       name: "list_shift_availability",
-      args: ["{id}", "date", "date", "uuid"],
+      args: ["{id}", "date", "date", "uuid", ...byEmployee],
       returns: "jsonb",
     },
     { name: "roster", args: ["{id}", "date", "date", team], returns: "jsonb" },
