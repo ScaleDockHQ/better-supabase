@@ -163,7 +163,7 @@ export interface SyncRequestInput {
   readonly direction?: SyncDirection;
 }
 
-export interface SyncFailure {
+export interface SyncErrorDetail {
   readonly kind: SyncErrorKind;
   readonly code?: string;
   readonly message?: string;
@@ -332,12 +332,12 @@ export interface Sync<F extends object = Record<never, never>> {
   /** Service role: records a failed attempt; the SQL module schedules the retry. */
   fail(input: {
     readonly state: ClaimedSyncState;
-    readonly failure: SyncFailure;
+    readonly failure: SyncErrorDetail;
   }): AsyncResult<SyncState>;
   /** Service role: a failure of the connection, such as a refused pull. */
   reportError(input: {
     readonly connectionId: string;
-    readonly failure: Omit<SyncFailure, "scope" | "code">;
+    readonly failure: Omit<SyncErrorDetail, "scope" | "code">;
   }): AsyncResult<SyncConnection<F>>;
   /** Service role: the connections that have work to claim now. */
   due(options?: {
@@ -550,7 +550,7 @@ const SUMMARY: SyncRunSummary = {
   skipped: true,
 };
 
-function failureOf(error: unknown): SyncFailure {
+function failureOf(error: unknown): SyncErrorDetail {
   if (error instanceof SyncProviderError) {
     return {
       kind: error.kind,
@@ -828,7 +828,7 @@ export function createSync<S extends StandardSchemaV1 | undefined = undefined>(
 
         const record = async (
           state: ClaimedSyncState,
-          failure: SyncFailure,
+          failure: SyncErrorDetail,
         ): Promise<void> => {
           const failed = await client.fail({ state, failure });
 

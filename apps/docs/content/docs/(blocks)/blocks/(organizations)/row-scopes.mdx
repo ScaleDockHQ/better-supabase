@@ -76,6 +76,18 @@ const own = await db.rowScopes.list({ organizationId }).orThrow();
 await db.rowScopes.revoke({ id: own[0].id }).orThrow();
 ```
 
+Outside `db`, for example in a script or an edge function, create the client
+over a transport:
+
+```ts
+import {
+  createRowScopes,
+  rpcTransport,
+} from "better-supabase/blocks/row-scopes";
+
+const rowScopes = createRowScopes({ transport: rpcTransport(supabase) });
+```
+
 A `link` assignment needs a `valueId` (a uuid). An `owner` assignment has none.
 `assign` takes an `idempotencyKey` when `createRowScopes` gets the `idempotency`
 option (`createIdempotency(...)` from `better-supabase/blocks/queue`). An

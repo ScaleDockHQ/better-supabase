@@ -15,7 +15,7 @@ export {
   type FieldAccessOn,
   type FieldAccessRecordTypes,
   type FieldAccessRule,
-  type FieldAccessSettings,
+  type FieldAccessType,
 } from "../../core/field-access.ts";
 
 export {

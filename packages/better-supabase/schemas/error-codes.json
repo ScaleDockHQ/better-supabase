@@ -1122,7 +1122,7 @@
   },
   {
     "code": "CAMPAIGN_NOT_FOUND",
-    "message": "No campaign in this organization has this id"
+    "message": "No campaign has this id"
   },
   {
     "code": "CAMPAIGN_STATE",
@@ -2440,6 +2440,10 @@
   {
     "code": "DUPLICATE_CANDIDATE_NOT_FOUND",
     "message": "duplicate candidate not found"
+  },
+  {
+    "code": "DUPLICATE_CURSOR_INVALID",
+    "message": "cursor is not a nextCursor of list_duplicate_candidates"
   },
   {
     "code": "DUPLICATE_MERGE_INVALID",

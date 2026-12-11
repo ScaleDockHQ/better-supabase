@@ -15,11 +15,26 @@ import { moduleOperations } from "./permissions-model.ts";
 import { printFormatFunctions } from "./print-formats-functions.ts";
 
 const EVENTS: BlockSqlEvents<PrintFormatsEvents> = {
-  "letterhead.saved": {
+  "letterhead.created": {
     subject: "letterheads",
     payload: ["organizationId", "id", "legalEntityId", "name", "version"],
   },
-  "print_format.saved": {
+  "letterhead.updated": {
+    subject: "letterheads",
+    payload: ["organizationId", "id", "legalEntityId", "name", "version"],
+  },
+  "print_format.created": {
+    subject: "print-formats",
+    payload: [
+      "organizationId",
+      "id",
+      "legalEntityId",
+      "documentType",
+      "locale",
+      "version",
+    ],
+  },
+  "print_format.updated": {
     subject: "print-formats",
     payload: [
       "organizationId",
@@ -54,6 +69,7 @@ const NAMES: BlockSqlNames = {
   tables: {
     letterheads: {
       name: "letterheads",
+      app: {},
       lifecycle: { tenant: "tenant", user: "createdBy", export: true },
       columns: {
         id: "id",
@@ -76,6 +92,7 @@ const NAMES: BlockSqlNames = {
     },
     formats: {
       name: "print_formats",
+      app: {},
       lifecycle: { tenant: "tenant", user: "createdBy", export: true },
       columns: {
         id: "id",
@@ -98,6 +115,7 @@ const NAMES: BlockSqlNames = {
     },
     printed: {
       name: "printed_documents",
+      app: {},
       lifecycle: { tenant: "tenant", user: "printedBy", export: true },
       columns: {
         id: "id",
@@ -201,7 +219,7 @@ create table if not exists ${formats} (
   foreign key (${f("tenant")}, ${f("legalEntity")}) references ${entities} (${e("tenant")}, ${e("id")}) on delete restrict
 );
 create unique index if not exists ${index("formats", "slot_idx")} on ${formats} (${f("tenant")}, ${f("documentType")}, ${f("name")}, coalesce(${f("legalEntity")}, ${zero}), coalesce(${f("locale")}, ''));
-create index if not exists ${index("formats", "letterhead_idx")} on ${formats} (${f("letterhead")}) where ${f("letterhead")} is not null;
+create index if not exists ${index("formats", ctx.naming.rename("letterhead_idx"))} on ${formats} (${f("letterhead")}) where ${f("letterhead")} is not null;
 create index if not exists ${index("formats", "entity_idx")} on ${formats} (${f("tenant")}, ${f("legalEntity")}) where ${f("legalEntity")} is not null;
 create index if not exists ${index("formats", "created_by_idx")} on ${formats} (${f("createdBy")}) where ${f("createdBy")} is not null;
 ${lockTable(formats, { read: true })}

@@ -28,8 +28,9 @@ keeps its addresses with the `addresses` option, one entry per subject type of
 `config.recordTypes`:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  campaigns: {
+blocks: [
+  {
+    block: "campaigns",
     options: {
       addresses: {
         contact: {
@@ -40,7 +41,7 @@ blocks: {
       },
     },
   },
-},
+],
 ```
 
 The values are columns of the subject's table. A record with no address on the

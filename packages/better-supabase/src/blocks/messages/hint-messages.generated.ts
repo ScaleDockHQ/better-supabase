@@ -810,6 +810,7 @@ export const BLOCK_HINT_MESSAGES: Readonly<Record<BlockHint, string>> = {
   "DUPLICATE_ALREADY_MERGED": "One of the records was already merged into another.",
   "DUPLICATE_CANDIDATE_CLOSED": "The candidate was already decided or is stale.",
   "DUPLICATE_CANDIDATE_NOT_FOUND": "Duplicate candidate not found.",
+  "DUPLICATE_CURSOR_INVALID": "Cursor is not a nextCursor of list_duplicate_candidates.",
   "DUPLICATE_FORBIDDEN": "Not allowed to scan for duplicates.",
   "DUPLICATE_MERGE_INVALID": "Keep and drop must be different records.",
   "DUPLICATE_RECORD_NOT_FOUND": "The record to merge away doesn't exist.",

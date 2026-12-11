@@ -30,8 +30,9 @@ live copy of it exists.
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: {
-    "document-lifecycle": {
+  blocks: [
+    {
+      block: "document-lifecycle",
       on: {
         invoice: {},
         order: {
@@ -43,7 +44,7 @@ export default defineConfig({
         },
       },
     },
-  },
+  ],
 });
 ```
 

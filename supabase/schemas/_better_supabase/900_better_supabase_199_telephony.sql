@@ -1,6 +1,6 @@
 -- better-supabase module: telephony
 -- @bsb-block telephony@1 managed
--- @bsb-hash sha256:9b05ec6eef652031bd2b113a4eb755bb5ec3e60ad8d0371e61c4eec71e84bc05
+-- @bsb-hash sha256:8ae720d0f908994622aad093ae870884ecaf26471e1c604ffe49f2213dabe42e
 -- Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -171,7 +171,10 @@ begin
   if v_row."id" is null then
     return false;
   end if;
-  if not coalesce(better_supabase.can('tenant', v_row."tenant_id", 'telephony.manage'), false) then
+  if not (false or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'telephony.read'), false)) then
+    return false;
+  end if;
+  if not (false or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'telephony.manage'), false)) then
     raise exception 'You need telephony.manage to remove a phone number' using errcode = '42501', hint = 'CALL_FORBIDDEN';
   end if;
   delete from "better_supabase"."phone_numbers" x where x."id" = v_row."id";
@@ -384,7 +387,10 @@ begin
   if v_old."id" is null then
     raise exception 'No call has this id' using errcode = 'P0002', hint = 'CALL_NOT_FOUND';
   end if;
-  if not coalesce(better_supabase.can('tenant', v_old."tenant_id", 'telephony.write'), false) then
+  if not (false or coalesce(better_supabase.can('tenant', v_old."tenant_id", 'telephony.read'), false)) then
+    raise exception 'No call has this id' using errcode = 'P0002', hint = 'CALL_NOT_FOUND';
+  end if;
+  if not (false or coalesce(better_supabase.can('tenant', v_old."tenant_id", 'telephony.write'), false)) then
     raise exception 'You need telephony.write to change a call' using errcode = '42501', hint = 'CALL_FORBIDDEN';
   end if;
   -- expectedVersion is the updatedAt the caller read.

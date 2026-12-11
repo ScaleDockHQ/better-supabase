@@ -1747,7 +1747,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_086_forms.sql
 -- better-supabase module: forms
 -- @bsb-block forms@3 managed
--- @bsb-hash sha256:b084180fad0ba0ff3514480b4f485552448e49e0cc43ef5c1e4335fb13b917d5
+-- @bsb-hash sha256:e848e26b8170ffbb77770863b4823959fd521f43d5291b819a639cd9c77e664b
 -- Forms with numbered versions (steps and show or skip logic), a draft-07 JSON Schema per version that validates every submission, drafts, public links through share-links with a rate limit and a bot-check hook, handlers that turn a submission into a record, scoring against an answer key respondents can't read, and NPS rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3088,7 +3088,7 @@ declare
 begin
   select x."id" into v_form_id
   from "better_supabase"."share_links" k
-  join "better_supabase"."forms" x on x."id"::text = k."subject_id" and x."tenant_id" = k."tenant_id"
+  join "better_supabase"."forms" x on x."id" = better_supabase.try_column_type(k."subject_id", (null::"better_supabase"."forms")."id") and x."tenant_id" = k."tenant_id"
   where k."token_hash" = encode(extensions.digest(convert_to(get_public_form.token, 'utf8'), 'sha256'), 'hex')
     and k."subject_type" = 'form'
     and k."revoked_at" is null
@@ -3131,7 +3131,7 @@ declare
 begin
   select x."id" into v_form_id
   from "better_supabase"."share_links" k
-  join "better_supabase"."forms" x on x."id"::text = k."subject_id" and x."tenant_id" = k."tenant_id"
+  join "better_supabase"."forms" x on x."id" = better_supabase.try_column_type(k."subject_id", (null::"better_supabase"."forms")."id") and x."tenant_id" = k."tenant_id"
   where k."token_hash" = encode(extensions.digest(convert_to(submit_public_form.token, 'utf8'), 'sha256'), 'hex')
     and k."subject_type" = 'form'
     and k."revoked_at" is null
@@ -3197,7 +3197,7 @@ declare
 begin
   select x."id" into v_form_id
   from "better_supabase"."share_links" k
-  join "better_supabase"."forms" x on x."id"::text = k."subject_id" and x."tenant_id" = k."tenant_id"
+  join "better_supabase"."forms" x on x."id" = better_supabase.try_column_type(k."subject_id", (null::"better_supabase"."forms")."id") and x."tenant_id" = k."tenant_id"
   where k."token_hash" = encode(extensions.digest(convert_to(start_public_form.token, 'utf8'), 'sha256'), 'hex')
     and k."subject_type" = 'form'
     and k."revoked_at" is null

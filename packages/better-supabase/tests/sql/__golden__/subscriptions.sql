@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:8cf809ab1c2d57196e046ab1fee559e134992ff0afd162fd47e3d8b207c3b641
+-- @bsb-hash sha256:4b262f4a1a24278a7a443e42ef6562d93542eff1bdd17d1f6a213b5d0f4922cd
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -193,7 +193,7 @@ create policy bsb_subscription_periods_read on "better_supabase"."subscription_p
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))));
 
--- The history of a subscription: created, renewed, upsold, paused, resumed,
+-- The history of a subscription: created, renewed, expanded, paused, resumed,
 -- closed, charge failed and the rest. Rows are only ever added.
 create table "better_supabase"."subscription_events" (
   "id" uuid primary key default gen_random_uuid(),
@@ -989,7 +989,7 @@ begin
   values (v_row."tenant_id", v_row."id", 'upsell', v_on, 'applied', v_line || jsonb_build_object('lineId', v_inserted."id"), v_amount, v_invoice_id, auth.uid(), now())
   returning * into v_new;
   insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
-    values (v_row."tenant_id", v_row."id", 'upsold', jsonb_build_object('changeId', v_new."id", 'amount', v_amount::text), auth.uid());
+    values (v_row."tenant_id", v_row."id", 'expanded', jsonb_build_object('changeId', v_new."id", 'amount', v_amount::text), auth.uid());
     null;
   return jsonb_build_object('id', v_new."id", 'organizationId', v_new."tenant_id", 'subscriptionId', v_new."subscription_id", 'kind', v_new."kind",
       'effectiveOn', v_new."effective_on", 'status', v_new."status", 'payload', v_new."payload", 'amount', v_new."amount"::text,
@@ -1976,8 +1976,11 @@ begin
     raise exception 'no such subscription period' using errcode = 'P0002', hint = 'SUBSCRIPTION_PERIOD_NOT_FOUND';
   end if;
   select * into v_row from "better_supabase"."subscriptions" x where x."id" = v_period."subscription_id" for update;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'subscriptions.read'), false)) then
+    raise exception 'no such subscription period' using errcode = 'P0002', hint = 'SUBSCRIPTION_PERIOD_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'subscriptions.collect'), false)) then
-    raise exception 'no such subscription period you can collect' using errcode = 'P0002', hint = 'SUBSCRIPTION_PERIOD_NOT_FOUND';
+    raise exception 'not allowed to record subscription charges' using errcode = '42501', hint = 'SUBSCRIPTIONS_FORBIDDEN';
   end if;
   if v_status is null or v_status not in ('succeeded', 'failed', 'reversed') or v_period."invoice_id" is null then
     raise exception 'a charge came to succeeded, failed or reversed, on a period with an invoice' using errcode = '22023', hint = 'SUBSCRIPTION_CHARGE_INVALID';
@@ -2391,7 +2394,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:ed2a3077b762ed7248ec2245271a372b319fb6b927968037648bfd039acf120d
+-- @bsb-hash sha256:063fbb057acc10fb06945f766664e22298c11696544cf2b0fa8b628327b5fe76
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2583,7 +2586,7 @@ create policy bsb_subscription_periods_read on "better_supabase"."subscription_p
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))));
 
--- The history of a subscription: created, renewed, upsold, paused, resumed,
+-- The history of a subscription: created, renewed, expanded, paused, resumed,
 -- closed, charge failed and the rest. Rows are only ever added.
 create table "better_supabase"."subscription_events" (
   "id" uuid primary key default gen_random_uuid(),
@@ -3479,10 +3482,10 @@ begin
   values (v_row."tenant_id", v_row."id", 'upsell', v_on, 'applied', v_line || jsonb_build_object('lineId', v_inserted."id"), v_amount, v_invoice_id, auth.uid(), now())
   returning * into v_new;
   insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
-    values (v_row."tenant_id", v_row."id", 'upsold', jsonb_build_object('changeId', v_new."id", 'amount', v_amount::text), auth.uid());
-    perform "better_supabase".emit_event('subscription.upsold', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'changeId', v_new."id", 'kind', 'upsell', 'effectiveOn', v_on, 'amount', v_amount::text, 'currency', v_row."currency"), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    values (v_row."tenant_id", v_row."id", 'expanded', jsonb_build_object('changeId', v_new."id", 'amount', v_amount::text), auth.uid());
+    perform "better_supabase".emit_event('subscription.expanded', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'changeId', v_new."id", 'kind', 'upsell', 'effectiveOn', v_on, 'amount', v_amount::text, 'currency', v_row."currency"), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
   perform better_supabase.audit_event(
-    event_type => 'subscription.upsold',
+    event_type => 'subscription.expanded',
     category => 'billing',
     target_type => 'subscription',
     record_id => v_row."id"::text,
@@ -4506,8 +4509,11 @@ begin
     raise exception 'no such subscription period' using errcode = 'P0002', hint = 'SUBSCRIPTION_PERIOD_NOT_FOUND';
   end if;
   select * into v_row from "better_supabase"."subscriptions" x where x."id" = v_period."subscription_id" for update;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'subscriptions.read'), false)) then
+    raise exception 'no such subscription period' using errcode = 'P0002', hint = 'SUBSCRIPTION_PERIOD_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'subscriptions.collect'), false)) then
-    raise exception 'no such subscription period you can collect' using errcode = 'P0002', hint = 'SUBSCRIPTION_PERIOD_NOT_FOUND';
+    raise exception 'not allowed to record subscription charges' using errcode = '42501', hint = 'SUBSCRIPTIONS_FORBIDDEN';
   end if;
   if v_status is null or v_status not in ('succeeded', 'failed', 'reversed') or v_period."invoice_id" is null then
     raise exception 'a charge came to succeeded, failed or reversed, on a period with an invoice' using errcode = '22023', hint = 'SUBSCRIPTION_CHARGE_INVALID';
@@ -4965,7 +4971,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:978561607bbb68c527b7c7b1eecd660517685f68ff21ea4dcd4a68a8fe32d574
+-- @bsb-hash sha256:832803476276db37185086bcdb96d83cb734d6b3e87069cef5d9af82cd528bb5
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5162,7 +5168,7 @@ create policy bsb_subscription_periods_read on "app_private"."subscription_perio
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))));
 
--- The history of a subscription: created, renewed, upsold, paused, resumed,
+-- The history of a subscription: created, renewed, expanded, paused, resumed,
 -- closed, charge failed and the rest. Rows are only ever added.
 create table "app_private"."subscription_events" (
   "id" uuid primary key default gen_random_uuid(),
@@ -5958,7 +5964,7 @@ begin
   values (v_row."tenant_id", v_row."id", 'upsell', v_on, 'applied', v_line || jsonb_build_object('lineId', v_inserted."id"), v_amount, v_invoice_id, auth.uid(), now())
   returning * into v_new;
   insert into "app_private"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
-    values (v_row."tenant_id", v_row."id", 'upsold', jsonb_build_object('changeId', v_new."id", 'amount', v_amount::text), auth.uid());
+    values (v_row."tenant_id", v_row."id", 'expanded', jsonb_build_object('changeId', v_new."id", 'amount', v_amount::text), auth.uid());
     null;
   return jsonb_build_object('id', v_new."id", 'organizationId', v_new."tenant_id", 'subscriptionId', v_new."subscription_id", 'kind', v_new."kind",
       'effectiveOn', v_new."effective_on", 'status', v_new."status", 'payload', v_new."payload", 'amount', v_new."amount"::text,
@@ -6945,8 +6951,11 @@ begin
     raise exception 'no such subscription period' using errcode = 'P0002', hint = 'SUBSCRIPTION_PERIOD_NOT_FOUND';
   end if;
   select * into v_row from "app_private"."subscriptions" x where x."id" = v_period."subscription_id" for update;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'subscriptions.read'), false)) then
+    raise exception 'no such subscription period' using errcode = 'P0002', hint = 'SUBSCRIPTION_PERIOD_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'subscriptions.collect'), false)) then
-    raise exception 'no such subscription period you can collect' using errcode = 'P0002', hint = 'SUBSCRIPTION_PERIOD_NOT_FOUND';
+    raise exception 'not allowed to record subscription charges' using errcode = '42501', hint = 'SUBSCRIPTIONS_FORBIDDEN';
   end if;
   if v_status is null or v_status not in ('succeeded', 'failed', 'reversed') or v_period."invoice_id" is null then
     raise exception 'a charge came to succeeded, failed or reversed, on a period with an invoice' using errcode = '22023', hint = 'SUBSCRIPTION_CHARGE_INVALID';
@@ -7360,7 +7369,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:0fc78909a32ee6749bfcba064e2a8c116e6392975f5c89f0fdd412e350e4582b
+-- @bsb-hash sha256:58a6741fd00d97ac28bcc85d72afbe519dbe8f715f5937d49ee4ac764a29612d
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7552,7 +7561,7 @@ create policy bsb_subscription_periods_read on "better_supabase"."subscription_p
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))));
 
--- The history of a subscription: created, renewed, upsold, paused, resumed,
+-- The history of a subscription: created, renewed, expanded, paused, resumed,
 -- closed, charge failed and the rest. Rows are only ever added.
 create table "better_supabase"."subscription_events" (
   "id" uuid primary key default gen_random_uuid(),
@@ -8348,7 +8357,7 @@ begin
   values (v_row."tenant_id", v_row."id", 'upsell', v_on, 'applied', v_line || jsonb_build_object('lineId', v_inserted."id"), v_amount, v_invoice_id, auth.uid(), now())
   returning * into v_new;
   insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
-    values (v_row."tenant_id", v_row."id", 'upsold', jsonb_build_object('changeId', v_new."id", 'amount', v_amount::text), auth.uid());
+    values (v_row."tenant_id", v_row."id", 'expanded', jsonb_build_object('changeId', v_new."id", 'amount', v_amount::text), auth.uid());
     null;
   return jsonb_build_object('id', v_new."id", 'organizationId', v_new."tenant_id", 'subscriptionId', v_new."subscription_id", 'kind', v_new."kind",
       'effectiveOn', v_new."effective_on", 'status', v_new."status", 'payload', v_new."payload", 'amount', v_new."amount"::text,
@@ -9335,8 +9344,11 @@ begin
     raise exception 'no such subscription period' using errcode = 'P0002', hint = 'SUBSCRIPTION_PERIOD_NOT_FOUND';
   end if;
   select * into v_row from "better_supabase"."subscriptions" x where x."id" = v_period."subscription_id" for update;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'subscriptions.read'), false)) then
+    raise exception 'no such subscription period' using errcode = 'P0002', hint = 'SUBSCRIPTION_PERIOD_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'subscriptions.collect'), false)) then
-    raise exception 'no such subscription period you can collect' using errcode = 'P0002', hint = 'SUBSCRIPTION_PERIOD_NOT_FOUND';
+    raise exception 'not allowed to record subscription charges' using errcode = '42501', hint = 'SUBSCRIPTIONS_FORBIDDEN';
   end if;
   if v_status is null or v_status not in ('succeeded', 'failed', 'reversed') or v_period."invoice_id" is null then
     raise exception 'a charge came to succeeded, failed or reversed, on a period with an invoice' using errcode = '22023', hint = 'SUBSCRIPTION_CHARGE_INVALID';
@@ -10007,7 +10019,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:e37565a33f1d8a950f802d3df295c4a063c91f450a89a761e854287ed1b0a896
+-- @bsb-hash sha256:b2c5242b3cf8e07fd12d0b2099c838fe1e9394067cbc5fa94cc93e7e374c2d78
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10169,7 +10181,7 @@ create policy bsb_subscription_periods_select on "better_supabase"."subscription
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))));
 
--- The history of a subscription: created, renewed, upsold, paused, resumed,
+-- The history of a subscription: created, renewed, expanded, paused, resumed,
 -- closed, charge failed and the rest. Rows are only ever added.
 -- better_supabase.subscription_events is the app's table: this block adds only the columns it needs.
 alter table "better_supabase"."subscription_events" add column if not exists "id" uuid default gen_random_uuid();
@@ -10959,7 +10971,7 @@ begin
   values (v_row."tenant_id", v_row."id", 'upsell', v_on, 'applied', v_line || jsonb_build_object('lineId', v_inserted."id"), v_amount, v_invoice_id, auth.uid(), now())
   returning * into v_new;
   insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
-    values (v_row."tenant_id", v_row."id", 'upsold', jsonb_build_object('changeId', v_new."id", 'amount', v_amount::text), auth.uid());
+    values (v_row."tenant_id", v_row."id", 'expanded', jsonb_build_object('changeId', v_new."id", 'amount', v_amount::text), auth.uid());
     null;
   return jsonb_build_object('id', v_new."id", 'organizationId', v_new."tenant_id", 'subscriptionId', v_new."subscription_id", 'kind', v_new."kind",
       'effectiveOn', v_new."effective_on", 'status', v_new."status", 'payload', v_new."payload", 'amount', v_new."amount"::text,
@@ -11946,8 +11958,11 @@ begin
     raise exception 'no such subscription period' using errcode = 'P0002', hint = 'SUBSCRIPTION_PERIOD_NOT_FOUND';
   end if;
   select * into v_row from "better_supabase"."subscriptions" x where x."id" = v_period."subscription_id" for update;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'subscriptions.read'), false)) then
+    raise exception 'no such subscription period' using errcode = 'P0002', hint = 'SUBSCRIPTION_PERIOD_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'subscriptions.collect'), false)) then
-    raise exception 'no such subscription period you can collect' using errcode = 'P0002', hint = 'SUBSCRIPTION_PERIOD_NOT_FOUND';
+    raise exception 'not allowed to record subscription charges' using errcode = '42501', hint = 'SUBSCRIPTIONS_FORBIDDEN';
   end if;
   if v_status is null or v_status not in ('succeeded', 'failed', 'reversed') or v_period."invoice_id" is null then
     raise exception 'a charge came to succeeded, failed or reversed, on a period with an invoice' using errcode = '22023', hint = 'SUBSCRIPTION_CHARGE_INVALID';
@@ -12361,7 +12376,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_191_subscriptions.sql
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:bd88dde5ed258c53b3f8b73d155fe684b33a721a716f88d78f5d11a4a3b2ba3d
+-- @bsb-hash sha256:953ff33deea72effb23058cd20a734b9249196901a0dcd8d5cf0c1fa1908bab2
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12553,7 +12568,7 @@ create policy bsb_subscription_periods_read on "better_supabase"."subscription_p
   for select to authenticated
   using ("org_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))));
 
--- The history of a subscription: created, renewed, upsold, paused, resumed,
+-- The history of a subscription: created, renewed, expanded, paused, resumed,
 -- closed, charge failed and the rest. Rows are only ever added.
 create table "better_supabase"."subscription_events" (
   "id" uuid primary key default gen_random_uuid(),
@@ -13349,7 +13364,7 @@ begin
   values (v_row."org_id", v_row."id", 'upsell', v_on, 'applied', v_line || jsonb_build_object('lineId', v_inserted."id"), v_amount, v_invoice_id, auth.uid(), now())
   returning * into v_new;
   insert into "better_supabase"."subscription_events" ("org_id", "subscription_id", "type", "data", "actor_id")
-    values (v_row."org_id", v_row."id", 'upsold', jsonb_build_object('changeId', v_new."id", 'amount', v_amount::text), auth.uid());
+    values (v_row."org_id", v_row."id", 'expanded', jsonb_build_object('changeId', v_new."id", 'amount', v_amount::text), auth.uid());
     null;
   return jsonb_build_object('id', v_new."id", 'organizationId', v_new."org_id", 'subscriptionId', v_new."subscription_id", 'kind', v_new."kind",
       'effectiveOn', v_new."effective_on", 'status', v_new."status", 'payload', v_new."payload", 'amount', v_new."amount"::text,
@@ -14336,8 +14351,11 @@ begin
     raise exception 'no such subscription period' using errcode = 'P0002', hint = 'SUBSCRIPTION_PERIOD_NOT_FOUND';
   end if;
   select * into v_row from "better_supabase"."subscriptions" x where x."id" = v_period."subscription_id" for update;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'subscriptions.read'), false)) then
+    raise exception 'no such subscription period' using errcode = 'P0002', hint = 'SUBSCRIPTION_PERIOD_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'subscriptions.collect'), false)) then
-    raise exception 'no such subscription period you can collect' using errcode = 'P0002', hint = 'SUBSCRIPTION_PERIOD_NOT_FOUND';
+    raise exception 'not allowed to record subscription charges' using errcode = '42501', hint = 'SUBSCRIPTIONS_FORBIDDEN';
   end if;
   if v_status is null or v_status not in ('succeeded', 'failed', 'reversed') or v_period."invoice_id" is null then
     raise exception 'a charge came to succeeded, failed or reversed, on a period with an invoice' using errcode = '22023', hint = 'SUBSCRIPTION_CHARGE_INVALID';

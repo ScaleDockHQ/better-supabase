@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_197_sync.sql
 -- better-supabase module: sync
 -- @bsb-block sync@1 managed
--- @bsb-hash sha256:339a569b3e50ff5cb805b229fec8c0cd11e7b112a794410ead8ef46629c214a0
+-- @bsb-hash sha256:25dc6499ab407ceaeeba45515f8c3cdc1cef16cacae49b61ce7244a244213e3c
 -- Outbound sync to outside systems such as accounting packages: connections with credentials held by reference, id maps between local and remote records, a status per record with leases, retries with backoff and rate limit holds, pull cursors and webhook de-duplication, behind a provider port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -237,7 +237,7 @@ begin
     raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_conn."tenant_id", 'sync.manage'), false)) then
-    raise exception 'changing a sync connection needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
+    raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if set_sync_connection_status.expected_version is not null and v_conn."updated_at" is distinct from set_sync_connection_status.expected_version then
     raise exception 'the connection changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
@@ -281,7 +281,7 @@ begin
     raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_conn."tenant_id", 'sync.manage'), false)) then
-    raise exception 'deleting a sync connection needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
+    raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   delete from "better_supabase"."sync_connections" where "id" = v_conn."id";
   null;
@@ -653,6 +653,9 @@ begin
   if not found then
     raise exception 'no such sync state' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'sync.read'), false)) then
+    raise exception 'no such sync state' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'sync.manage'), false)) then
     raise exception 'resolving a sync state needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
   end if;
@@ -759,7 +762,7 @@ begin
     raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_conn."tenant_id", 'sync.manage'), false)) then
-    raise exception 'linking records needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
+    raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if link_sync_id.entity is null or link_sync_id.entity !~ '^[a-z][a-z0-9_-]{0,62}$' or link_sync_id.local_id is null or length(link_sync_id.local_id) not between 1 and 200
     or link_sync_id.remote_id is null or length(link_sync_id.remote_id) not between 1 and 200 then
@@ -987,7 +990,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_197_sync.sql
 -- better-supabase module: sync
 -- @bsb-block sync@1 managed
--- @bsb-hash sha256:41e0d43e9ffa5b6d8c8072cb3f945420c5fe4c4fcd212ca7e78c4507b645e4b6
+-- @bsb-hash sha256:b470af351c1251c2b7ba31b40518e3f00022b2942726367d64eb50be6b16422e
 -- Outbound sync to outside systems such as accounting packages: connections with credentials held by reference, id maps between local and remote records, a status per record with leases, retries with backoff and rate limit holds, pull cursors and webhook de-duplication, behind a provider port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1241,7 +1244,7 @@ begin
     raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_conn."tenant_id", 'sync.manage'), false)) then
-    raise exception 'changing a sync connection needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
+    raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if set_sync_connection_status.expected_version is not null and v_conn."updated_at" is distinct from set_sync_connection_status.expected_version then
     raise exception 'the connection changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
@@ -1294,7 +1297,7 @@ begin
     raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_conn."tenant_id", 'sync.manage'), false)) then
-    raise exception 'deleting a sync connection needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
+    raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   delete from "better_supabase"."sync_connections" where "id" = v_conn."id";
   perform "better_supabase".emit_event('sync_connection.deleted', jsonb_build_object('organizationId', v_conn."tenant_id", 'id', v_conn."id", 'provider', v_conn."provider"), 'sync-connections/' || v_conn."id"::text, (v_conn."tenant_id")::text, null, 'better-supabase/sync');
@@ -1693,6 +1696,9 @@ begin
   if not found then
     raise exception 'no such sync state' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'sync.read'), false)) then
+    raise exception 'no such sync state' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'sync.manage'), false)) then
     raise exception 'resolving a sync state needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
   end if;
@@ -1799,7 +1805,7 @@ begin
     raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_conn."tenant_id", 'sync.manage'), false)) then
-    raise exception 'linking records needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
+    raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if link_sync_id.entity is null or link_sync_id.entity !~ '^[a-z][a-z0-9_-]{0,62}$' or link_sync_id.local_id is null or length(link_sync_id.local_id) not between 1 and 200
     or link_sync_id.remote_id is null or length(link_sync_id.remote_id) not between 1 and 200 then
@@ -2032,7 +2038,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_197_sync.sql
 -- better-supabase module: sync
 -- @bsb-block sync@1 managed
--- @bsb-hash sha256:bf477a02407af7cf5e5bb60c232e76965e05444f82cfcebaaf9a977c08d4c362
+-- @bsb-hash sha256:f33f9306c62e4426dae27aee52f14dd4013cd1f50fb69bc19580a662afc3630f
 -- Outbound sync to outside systems such as accounting packages: connections with credentials held by reference, id maps between local and remote records, a status per record with leases, retries with backoff and rate limit holds, pull cursors and webhook de-duplication, behind a provider port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2274,7 +2280,7 @@ begin
     raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_conn."tenant_id", 'sync.manage'), false)) then
-    raise exception 'changing a sync connection needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
+    raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if set_sync_connection_status.expected_version is not null and v_conn."updated_at" is distinct from set_sync_connection_status.expected_version then
     raise exception 'the connection changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
@@ -2318,7 +2324,7 @@ begin
     raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_conn."tenant_id", 'sync.manage'), false)) then
-    raise exception 'deleting a sync connection needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
+    raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   delete from "app_private"."sync_connections" where "id" = v_conn."id";
   null;
@@ -2690,6 +2696,9 @@ begin
   if not found then
     raise exception 'no such sync state' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'sync.read'), false)) then
+    raise exception 'no such sync state' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'sync.manage'), false)) then
     raise exception 'resolving a sync state needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
   end if;
@@ -2796,7 +2805,7 @@ begin
     raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_conn."tenant_id", 'sync.manage'), false)) then
-    raise exception 'linking records needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
+    raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if link_sync_id.entity is null or link_sync_id.entity !~ '^[a-z][a-z0-9_-]{0,62}$' or link_sync_id.local_id is null or length(link_sync_id.local_id) not between 1 and 200
     or link_sync_id.remote_id is null or length(link_sync_id.remote_id) not between 1 and 200 then
@@ -3024,7 +3033,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_197_sync.sql
 -- better-supabase module: sync
 -- @bsb-block sync@1 managed
--- @bsb-hash sha256:3453e9216e456cf67f6351544ea9f6d9f06256a11414d178c375b092abb66eda
+-- @bsb-hash sha256:a5bf7f9493c26b15a518557a863a19486660052fdbf21f55a8eb0482af3b7d19
 -- Outbound sync to outside systems such as accounting packages: connections with credentials held by reference, id maps between local and remote records, a status per record with leases, retries with backoff and rate limit holds, pull cursors and webhook de-duplication, behind a provider port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3260,7 +3269,7 @@ begin
     raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_conn."tenant_id", 'sync.manage'), false)) then
-    raise exception 'changing a sync connection needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
+    raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if set_sync_connection_status.expected_version is not null and v_conn."updated_at" is distinct from set_sync_connection_status.expected_version then
     raise exception 'the connection changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
@@ -3304,7 +3313,7 @@ begin
     raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_conn."tenant_id", 'sync.manage'), false)) then
-    raise exception 'deleting a sync connection needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
+    raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   delete from "better_supabase"."sync_connections" where "id" = v_conn."id";
   null;
@@ -3676,6 +3685,9 @@ begin
   if not found then
     raise exception 'no such sync state' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'sync.read'), false)) then
+    raise exception 'no such sync state' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'sync.manage'), false)) then
     raise exception 'resolving a sync state needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
   end if;
@@ -3782,7 +3794,7 @@ begin
     raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_conn."tenant_id", 'sync.manage'), false)) then
-    raise exception 'linking records needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
+    raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if link_sync_id.entity is null or link_sync_id.entity !~ '^[a-z][a-z0-9_-]{0,62}$' or link_sync_id.local_id is null or length(link_sync_id.local_id) not between 1 and 200
     or link_sync_id.remote_id is null or length(link_sync_id.remote_id) not between 1 and 200 then
@@ -4202,7 +4214,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_197_sync.sql
 -- better-supabase module: sync
 -- @bsb-block sync@1 managed
--- @bsb-hash sha256:a9ae45fdd9241d96ead7edfd8629746a7a1c7c80b354c8ae37dc1b3d7e1385ef
+-- @bsb-hash sha256:9185f2e90cd2daf8c23c331eb5ca7d8f24ef03109a5cab83d11cf1d8709e19eb
 -- Outbound sync to outside systems such as accounting packages: connections with credentials held by reference, id maps between local and remote records, a status per record with leases, retries with backoff and rate limit holds, pull cursors and webhook de-duplication, behind a provider port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4422,7 +4434,7 @@ begin
     raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_conn."tenant_id", 'sync.manage'), false)) then
-    raise exception 'changing a sync connection needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
+    raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if set_sync_connection_status.expected_version is not null and v_conn."updated_at" is distinct from set_sync_connection_status.expected_version then
     raise exception 'the connection changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
@@ -4466,7 +4478,7 @@ begin
     raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_conn."tenant_id", 'sync.manage'), false)) then
-    raise exception 'deleting a sync connection needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
+    raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   delete from "better_supabase"."sync_connections" where "id" = v_conn."id";
   null;
@@ -4838,6 +4850,9 @@ begin
   if not found then
     raise exception 'no such sync state' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'sync.read'), false)) then
+    raise exception 'no such sync state' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'sync.manage'), false)) then
     raise exception 'resolving a sync state needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
   end if;
@@ -4944,7 +4959,7 @@ begin
     raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_conn."tenant_id", 'sync.manage'), false)) then
-    raise exception 'linking records needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
+    raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if link_sync_id.entity is null or link_sync_id.entity !~ '^[a-z][a-z0-9_-]{0,62}$' or link_sync_id.local_id is null or length(link_sync_id.local_id) not between 1 and 200
     or link_sync_id.remote_id is null or length(link_sync_id.remote_id) not between 1 and 200 then
@@ -5172,7 +5187,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_197_sync.sql
 -- better-supabase module: sync
 -- @bsb-block sync@1 managed
--- @bsb-hash sha256:d67926801f822d8ed5225517485c099790e3af7af0a3e9bb7d61d9bdd9cbf19c
+-- @bsb-hash sha256:e050d072bc5f57e9637488c3c25efac54021ee48178732f2a8c5b21c2fb1466f
 -- Outbound sync to outside systems such as accounting packages: connections with credentials held by reference, id maps between local and remote records, a status per record with leases, retries with backoff and rate limit holds, pull cursors and webhook de-duplication, behind a provider port.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5408,7 +5423,7 @@ begin
     raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_conn."org_id", 'sync.manage'), false)) then
-    raise exception 'changing a sync connection needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
+    raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if set_sync_connection_status.expected_version is not null and v_conn."updated_at" is distinct from set_sync_connection_status.expected_version then
     raise exception 'the connection changed since it was read' using errcode = 'BS409', hint = 'STALE_WRITE';
@@ -5452,7 +5467,7 @@ begin
     raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_conn."org_id", 'sync.manage'), false)) then
-    raise exception 'deleting a sync connection needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
+    raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   delete from "better_supabase"."sync_connections" where "id" = v_conn."id";
   null;
@@ -5824,6 +5839,9 @@ begin
   if not found then
     raise exception 'no such sync state' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'sync.read'), false)) then
+    raise exception 'no such sync state' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'sync.manage'), false)) then
     raise exception 'resolving a sync state needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
   end if;
@@ -5930,7 +5948,7 @@ begin
     raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_conn."org_id", 'sync.manage'), false)) then
-    raise exception 'linking records needs the sync.manage permission' using errcode = '42501', hint = 'SYNC_FORBIDDEN';
+    raise exception 'no such sync connection' using errcode = 'P0002', hint = 'SYNC_NOT_FOUND';
   end if;
   if link_sync_id.entity is null or link_sync_id.entity !~ '^[a-z][a-z0-9_-]{0,62}$' or link_sync_id.local_id is null or length(link_sync_id.local_id) not between 1 and 200
     or link_sync_id.remote_id is null or length(link_sync_id.remote_id) not between 1 and 200 then

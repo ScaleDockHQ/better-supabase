@@ -119,6 +119,10 @@
     "security-definer-functions": 97,
     "row-triggers": 18
   },
+  "campaigns": {
+    "security-definer-functions": 96,
+    "row-triggers": 12
+  },
   "care-plans": {
     "security-definer-functions": 152,
     "row-triggers": 25
@@ -218,6 +222,15 @@
     "row-triggers": 18,
     "fractional-number-column": 2
   },
+  "document-lifecycle": {
+    "security-definer-functions": 48,
+    "row-triggers": 6
+  },
+  "document-links": {
+    "security-definer-functions": 90,
+    "row-triggers": 12,
+    "fractional-number-column": 2
+  },
   "document-templates": {
     "security-definer-functions": 61,
     "row-triggers": 18
@@ -240,6 +253,9 @@
   "drive": {
     "security-definer-functions": 223,
     "row-triggers": 23
+  },
+  "duplicates": {
+    "security-definer-functions": 42
   },
   "e-prescribing": {
     "security-definer-functions": 48,
@@ -283,7 +299,7 @@
     "security-definer-functions": 30
   },
   "forms": {
-    "security-definer-functions": 104,
+    "security-definer-functions": 111,
     "row-triggers": 12,
     "fractional-number-column": 4
   },
@@ -506,6 +522,10 @@
     "security-definer-functions": 72,
     "row-triggers": 36
   },
+  "print-formats": {
+    "security-definer-functions": 42,
+    "row-triggers": 18
+  },
   "profiles": {
     "security-definer-functions": 30,
     "row-triggers": 6
@@ -577,6 +597,10 @@
     "row-triggers": 12,
     "fractional-number-column": 10
   },
+  "reports": {
+    "security-definer-functions": 30,
+    "row-triggers": 12
+  },
   "reviews": {
     "security-definer-functions": 96,
     "row-triggers": 24
@@ -589,6 +613,9 @@
   "risks": {
     "security-definer-functions": 97,
     "row-triggers": 12
+  },
+  "row-scopes": {
+    "security-definer-functions": 36
   },
   "saved-views": {
     "security-definer-functions": 54,
@@ -669,7 +696,11 @@
     "row-triggers": 12
   },
   "state-machine": {
-    "security-definer-functions": 1,
+    "security-definer-functions": 2,
+    "row-triggers": 6
+  },
+  "stored-value": {
+    "security-definer-functions": 93,
     "row-triggers": 6
   },
   "streams": {
@@ -677,6 +708,15 @@
   },
   "subjects": {
     "security-definer-functions": 55
+  },
+  "subscriptions": {
+    "security-definer-functions": 192,
+    "row-triggers": 30,
+    "fractional-number-column": 2
+  },
+  "sync": {
+    "security-definer-functions": 36,
+    "row-triggers": 18
   },
   "tags": {
     "security-definer-functions": 66,
@@ -694,6 +734,10 @@
   "teams": {
     "security-definer-functions": 61,
     "row-triggers": 7
+  },
+  "telephony": {
+    "security-definer-functions": 60,
+    "row-triggers": 12
   },
   "templates": {
     "security-definer-functions": 77,
@@ -756,14 +800,5 @@
   "workflows": {
     "security-definer-functions": 30,
     "row-triggers": 12
-  },
-  "stored-value": {
-    "security-definer-functions": 93,
-    "row-triggers": 6
-  },
-  "subscriptions": {
-    "security-definer-functions": 192,
-    "row-triggers": 30,
-    "fractional-number-column": 2
   }
 }

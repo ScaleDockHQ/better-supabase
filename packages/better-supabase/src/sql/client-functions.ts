@@ -214,7 +214,7 @@ const CLIENT_FUNCTIONS: Readonly<Record<string, string>> = {
   rentals:
     "add_rental_line block_rental_asset cancel_rental check_in_rental check_out_rental close_rental confirm_rental create_rental extend_rental get_rental list_available_rental_assets list_rental_lines list_rental_rates list_rentals quote_rental record_rental_payment save_rental_rate",
   reports:
-    "check_report_definition delete_report delete_report_dashboard get_report get_report_dashboard get_report_export list_report_dashboards list_reports report_entities request_report_export run_report run_report_dashboard run_saved_report save_report save_report_dashboard",
+    "check_report_definition complete_report_export delete_report delete_report_dashboard fail_report_export get_report get_report_dashboard get_report_export list_report_dashboards list_reports report_entities request_report_export run_report run_report_dashboard run_report_export run_saved_report save_report save_report_dashboard",
   leave:
     "accrue_leave accrue_leave_plan adjust_leave_balance archive_leave_type cancel_leave_request close_leave_year get_leave_request leave_balances leave_ledger_entries leave_working_days list_leave_requests list_leave_types page_leave_requests request_leave restore_leave_type split_leave_request update_leave_request upsert_leave_type",
   "row-scopes":

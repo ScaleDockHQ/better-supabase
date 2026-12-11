@@ -1,6 +1,6 @@
 -- better-supabase module: row-scopes
 -- @bsb-block row-scopes@1 managed
--- @bsb-hash sha256:ad77ec6c81e316a8451fc45304d356b58f2d72e67cf0a3336ad3019229310177
+-- @bsb-hash sha256:474d52a4b4bed7f6d702586031591cd562f93cbc3454d84f9a379c410ead0138
 -- Limits what a user sees inside a tenant by a link value (a branch, a legal entity), by ownership or through a linked record, with a restrictive policy on each scoped record type.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -104,7 +104,7 @@ begin
   if not coalesce(better_supabase.can('tenant', assign_row_scope.tenant, 'row_scopes.manage'), false) then
     raise exception 'You need row_scopes.manage to assign a row scope' using errcode = '42501', hint = 'ROW_SCOPE_FORBIDDEN';
   end if;
-  if assign_row_scope.kind is null or assign_row_scope.kind not in (null) then
+  if assign_row_scope.kind is null or not false then
     raise exception 'kind must be a scope kind declared in blocks.row-scopes.on' using errcode = '22023', hint = 'ROW_SCOPE_KIND_UNKNOWN';
   end if;
   if assign_row_scope.kind in (null) then
@@ -195,7 +195,10 @@ begin
   if v_row."id" is null then
     return false;
   end if;
-  if not coalesce(better_supabase.can('tenant', v_row."tenant_id", 'row_scopes.manage'), false) then
+  if not (false or (v_row."user_id" = (select auth.uid()) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'row_scopes.manage'), false))) then
+    return false;
+  end if;
+  if not (false or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'row_scopes.manage'), false)) then
     raise exception 'You need row_scopes.manage to revoke a row scope' using errcode = '42501', hint = 'ROW_SCOPE_FORBIDDEN';
   end if;
   delete from "better_supabase"."row_scopes" x where x."id" = v_row."id";

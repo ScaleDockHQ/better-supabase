@@ -320,7 +320,7 @@ ${handlers.map(([key, name]) => `        when ${sqlString(key)} then v_link := $
 
     return `select x.${f("id")} into v_form_id
   from ${links.table("links")} k
-  join ${forms} x on x.${f("id")}::text = k.${l("subjectId")} and x.${f("tenant")} = k.${l("tenant")}
+  join ${forms} x on x.${f("id")} = better_supabase.try_column_type(k.${l("subjectId")}, (null::${forms}).${f("id")}) and x.${f("tenant")} = k.${l("tenant")}
   where ${liveShareLink(links, "k", token, sqlString(FORM_SUBJECT))}
     and k.${l("role")} = ${sqlString(FORM_LINK_ROLE)};
   if v_form_id is null then

@@ -495,11 +495,11 @@ end;
 $$;
 ${triggerGrant(`${fn("document_links_cancel_guard")}()`)}
 
-drop trigger if exists ${sqlIdent("bsb_document_links_guard")} on ${links};
-create trigger ${sqlIdent("bsb_document_links_guard")} before update or delete on ${links}
+drop trigger if exists ${ctx.trigger("document_links_guard")} on ${links};
+create trigger ${ctx.trigger("document_links_guard")} before update or delete on ${links}
   for each row execute function ${fn("document_links_guard")}();
-drop trigger if exists ${sqlIdent("bsb_document_links_check")} on ${links};
-create trigger ${sqlIdent("bsb_document_links_check")} before insert on ${links}
+drop trigger if exists ${ctx.trigger("document_links_check")} on ${links};
+create trigger ${ctx.trigger("document_links_check")} before insert on ${links}
   for each row execute function ${fn("document_links_check")}();
 ${cancelTriggers}
 

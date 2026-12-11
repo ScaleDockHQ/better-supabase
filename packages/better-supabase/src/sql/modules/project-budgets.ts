@@ -143,7 +143,6 @@ create table if not exists ${lines} (
   check ((${l("kind")} = 'task' and ${l("task")} is not null and ${l("user")} is null)
     or (${l("kind")} = 'role' and ${l("user")} is not null and ${l("task")} is null))
 );
-create index if not exists ${index("budgetLines", "budget_idx")} on ${lines} (${l("budget")}, ${l("position")});
 ${lockTable(lines, { read: true })}
 ${readPolicy("budgetLines", lines, l("tenant"))}
 `;

@@ -142,9 +142,9 @@ applied runs leave per person, hour type and component, breaks left out.
 ## Pay the hour types
 
 ```ts
-blocks: {
-  "payroll-export": { options: { sources: ["time-rules", "leave"] } },
-},
+blocks: [
+  { block: "payroll-export", options: { sources: ["time-rules", "leave"] } },
+],
 ```
 
 With `time-rules` in the payroll export's `sources`, a payroll run takes its

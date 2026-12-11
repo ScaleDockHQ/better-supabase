@@ -2,7 +2,13 @@ import type { BlockSqlContext } from "../context.ts";
 import type { DuplicateRule } from "./duplicates-rules.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
-import { conflict, fail, SERVICE_CALLER, userGrant } from "../shared.ts";
+import {
+  conflict,
+  fail,
+  pageSize,
+  SERVICE_CALLER,
+  userGrant,
+} from "../shared.ts";
 import { subjectMergeHandler, subjectTableKey } from "../subject-merge-sql.ts";
 import {
   qualifiedTable,
@@ -243,8 +249,9 @@ $$;
 ${userGrant(`${fn("scan_duplicates")}(${idType}, text, integer)`)}
 
 -- The candidate pairs of an organization, newest first, where the caller can
--- read both records. status defaults to open.
-create or replace function ${fn("list_duplicate_candidates")}(tenant ${idType}, subject_type text default null, status text default 'open', page_size integer default 50, page_offset integer default 0)
+-- read both records, a page at a time. status defaults to open. cursor is the
+-- previous page's nextCursor; nextCursor is null on the last page (ADR 1357).
+create or replace function ${fn("list_duplicate_candidates")}(tenant ${idType}, subject_type text default null, status text default 'open', page_size integer default 50, cursor text default null)
 returns jsonb
 language plpgsql
 stable
@@ -252,26 +259,44 @@ security definer
 set search_path = ''
 as $$
 #variable_conflict use_column
+declare
+  v_size integer := ${pageSize("list_duplicate_candidates.page_size", 50, 200)};
+  v_after_at timestamptz;
+  v_after_id uuid;
+  v_items jsonb;
+  v_count integer;
 begin
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", "list_duplicate_candidates.tenant", read)}) then
     ${forbidden("not allowed to read duplicate candidates")}
   end if;
-  return (
-    select coalesce(jsonb_agg(${candidateJson("x")} order by x.${c("createdAt")} desc, x.${c("id")}), '[]'::jsonb)
-    from (
-      select * from ${candidates} y
-      where y.${c("tenant")} = list_duplicate_candidates.tenant
-        and (list_duplicate_candidates.subject_type is null or y.${c("subjectType")} = list_duplicate_candidates.subject_type)
-        and y.${c("status")} = coalesce(list_duplicate_candidates.status, 'open')
-        and (${SERVICE_CALLER} or (${readable(`y.${c("subjectType")}`, `y.${c("recordA")}`, "list_duplicate_candidates.tenant")} and ${readable(`y.${c("subjectType")}`, `y.${c("recordB")}`, "list_duplicate_candidates.tenant")}))
-      order by y.${c("createdAt")} desc, y.${c("id")}
-      limit least(greatest(coalesce(list_duplicate_candidates.page_size, 50), 1), 200)
-      offset greatest(coalesce(list_duplicate_candidates.page_offset, 0), 0)
-    ) x
-  );
+  if nullif(list_duplicate_candidates.cursor, '') is not null then
+    begin
+      v_after_at := split_part(list_duplicate_candidates.cursor, '|', 1)::timestamptz;
+      v_after_id := split_part(list_duplicate_candidates.cursor, '|', 2)::uuid;
+    exception when others then
+      ${fail("DUPLICATE_CURSOR_INVALID", "cursor is not a nextCursor of list_duplicate_candidates", "22023")}
+    end;
+  end if;
+  select coalesce(jsonb_agg(${candidateJson("x")} order by x.${c("createdAt")} desc, x.${c("id")} desc), '[]'::jsonb), count(*)
+  into v_items, v_count
+  from (
+    select * from ${candidates} y
+    where y.${c("tenant")} = list_duplicate_candidates.tenant
+      and (list_duplicate_candidates.subject_type is null or y.${c("subjectType")} = list_duplicate_candidates.subject_type)
+      and y.${c("status")} = coalesce(list_duplicate_candidates.status, 'open')
+      and (v_after_at is null or (y.${c("createdAt")}, y.${c("id")}) < (v_after_at, v_after_id))
+      and (${SERVICE_CALLER} or (${readable(`y.${c("subjectType")}`, `y.${c("recordA")}`, "list_duplicate_candidates.tenant")} and ${readable(`y.${c("subjectType")}`, `y.${c("recordB")}`, "list_duplicate_candidates.tenant")}))
+    order by y.${c("createdAt")} desc, y.${c("id")} desc
+    limit v_size
+  ) x;
+  return jsonb_build_object(
+    'items', v_items,
+    'nextCursor', case when v_count = v_size
+      then (v_items -> -1 ->> 'createdAt') || '|' || (v_items -> -1 ->> 'id')
+      else null end);
 end;
 $$;
-${userGrant(`${fn("list_duplicate_candidates")}(${idType}, text, text, integer, integer)`)}
+${userGrant(`${fn("list_duplicate_candidates")}(${idType}, text, text, integer, text)`)}
 
 -- Marks an open candidate as not a duplicate. A later scan does not queue it again.
 create or replace function ${fn("dismiss_duplicate")}(candidate_id uuid)
@@ -431,9 +456,10 @@ end;
 $$;
 ${userGrant(`${fn("resolve_merged_record")}(${idType}, text, text)`)}
 
--- The merges of an organization, newest first. The snapshot of the merged
--- record shows only to a caller who may merge.
-create or replace function ${fn("list_duplicate_merges")}(tenant ${idType}, subject_type text default null, page_size integer default 50, page_offset integer default 0)
+-- The merges of an organization, newest first, a page at a time. The snapshot
+-- of the merged record shows only to a caller who may merge. cursor is the
+-- previous page's nextCursor; nextCursor is null on the last page (ADR 1357).
+create or replace function ${fn("list_duplicate_merges")}(tenant ${idType}, subject_type text default null, page_size integer default 50, cursor text default null)
 returns jsonb
 language plpgsql
 stable
@@ -443,24 +469,41 @@ as $$
 #variable_conflict use_column
 declare
   v_may boolean;
+  v_size integer := ${pageSize("list_duplicate_merges.page_size", 50, 200)};
+  v_after_at timestamptz;
+  v_after_id uuid;
+  v_items jsonb;
+  v_count integer;
 begin
   if not (${SERVICE_CALLER} or ${ctx.can("tenant", "list_duplicate_merges.tenant", read)}) then
     ${forbidden("not allowed to read merges")}
   end if;
+  if nullif(list_duplicate_merges.cursor, '') is not null then
+    begin
+      v_after_at := split_part(list_duplicate_merges.cursor, '|', 1)::timestamptz;
+      v_after_id := split_part(list_duplicate_merges.cursor, '|', 2)::uuid;
+    exception when others then
+      ${fail("DUPLICATE_CURSOR_INVALID", "cursor is not a nextCursor of list_duplicate_merges", "22023")}
+    end;
+  end if;
   v_may := ${SERVICE_CALLER} or ${ctx.can("tenant", "list_duplicate_merges.tenant", mergeKey)};
-  return (
-    select coalesce(jsonb_agg(${mergeJson("x", `case when v_may then x.${m("snapshot")} end`)} order by x.${m("mergedAt")} desc, x.${m("id")}), '[]'::jsonb)
-    from (
-      select * from ${merges} y
-      where y.${m("tenant")} = list_duplicate_merges.tenant
-        and (list_duplicate_merges.subject_type is null or y.${m("subjectType")} = list_duplicate_merges.subject_type)
-      order by y.${m("mergedAt")} desc, y.${m("id")}
-      limit least(greatest(coalesce(list_duplicate_merges.page_size, 50), 1), 200)
-      offset greatest(coalesce(list_duplicate_merges.page_offset, 0), 0)
-    ) x
-  );
+  select coalesce(jsonb_agg(${mergeJson("x", `case when v_may then x.${m("snapshot")} end`)} order by x.${m("mergedAt")} desc, x.${m("id")} desc), '[]'::jsonb), count(*)
+  into v_items, v_count
+  from (
+    select * from ${merges} y
+    where y.${m("tenant")} = list_duplicate_merges.tenant
+      and (list_duplicate_merges.subject_type is null or y.${m("subjectType")} = list_duplicate_merges.subject_type)
+      and (v_after_at is null or (y.${m("mergedAt")}, y.${m("id")}) < (v_after_at, v_after_id))
+    order by y.${m("mergedAt")} desc, y.${m("id")} desc
+    limit v_size
+  ) x;
+  return jsonb_build_object(
+    'items', v_items,
+    'nextCursor', case when v_count = v_size
+      then (v_items -> -1 ->> 'mergedAt') || '|' || (v_items -> -1 ->> 'id')
+      else null end);
 end;
 $$;
-${userGrant(`${fn("list_duplicate_merges")}(${idType}, text, integer, integer)`)}
+${userGrant(`${fn("list_duplicate_merges")}(${idType}, text, integer, text)`)}
 `;
 }

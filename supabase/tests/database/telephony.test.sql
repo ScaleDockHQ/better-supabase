@@ -56,11 +56,10 @@ select throws_ok(
   null,
   'another organization cannot list the numbers'
 );
-select throws_ok(
-  $$select api.delete_phone_number((select id from ids where name = 'n'))$$,
-  '42501',
-  null,
-  'another organization cannot delete a number'
+select is(
+  api.delete_phone_number((select id from ids where name = 'n')),
+  false,
+  'another organization''s number answers as a missing one'
 );
 
 reset role;

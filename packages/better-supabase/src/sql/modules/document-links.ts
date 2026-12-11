@@ -61,6 +61,7 @@ const NAMES: BlockSqlNames = {
   tables: {
     links: {
       name: "document_links",
+      app: {},
       lifecycle: { tenant: "tenant", user: "createdBy", export: true },
       columns: {
         id: "id",
@@ -82,6 +83,7 @@ const NAMES: BlockSqlNames = {
     },
     closures: {
       name: "document_closures",
+      app: {},
       lifecycle: { tenant: "tenant", user: "closedBy", export: true },
       columns: {
         id: "id",
@@ -111,6 +113,12 @@ function tables(ctx: BlockSqlContext): string {
   const readPolicy = (logical: string, table: string, tenant: string): string =>
     `drop policy if exists ${index(logical, "read")} on ${table};
 ${renderPolicy(makePolicy({ table, name: index(logical, "read"), command: "select", roles: ["authenticated"], using: ctx.scope.check(tenant, read) }), { target: table })}`;
+
+  // close_document upserts on the document, which needs the key the inline
+  // unique gives; the app's table gets it as an index.
+  const closureKey = ctx.owns("closures")
+    ? ""
+    : `\ncreate unique index if not exists ${sqlIdent(`bsb_${ctx.tableName("closures").name}_document_key`)} on ${closures} (${c("documentType")}, ${c("documentId")});`;
 
   const ref = (type: string, id: string): string =>
     `text not null check (${type} ~ '^[a-z][a-z0-9_-]{0,62}$'),
@@ -158,7 +166,7 @@ create table if not exists ${closures} (
   ${c("reopenedAt")} timestamptz,
   ${c("reopenedBy")} uuid,
   unique (${c("documentType")}, ${c("documentId")})
-);
+);${closureKey}
 create index if not exists ${index("closures", "tenant_idx")} on ${closures} (${c("tenant")}, ${c("documentType")});
 ${lockTable(closures, { read: true })}
 ${readPolicy("closures", closures, c("tenant"))}

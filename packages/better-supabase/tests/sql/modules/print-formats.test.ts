@@ -4,8 +4,8 @@ import { renderBlocks } from "../../../src/sql/render.ts";
 
 const BASE = ["memberships", "permissions", "legal-entities", "print-formats"];
 
-const schemaOf = (): string =>
-  renderBlocks(BASE, {})
+const schemaOf = (blocks: readonly string[] = BASE): string =>
+  renderBlocks(blocks, {})
     .filter((file) => file.kind === "schema" && file.module === "print-formats")
     .map((file) => file.contents)
     .join("\n");
@@ -27,6 +27,32 @@ describe("print-formats module", () => {
     ]) {
       expect(sql).toContain(name);
     }
+  });
+
+  it("records created on insert and updated on change, never saved", () => {
+    const sql = schemaOf([...BASE, "outbox"]);
+
+    const letterhead = sql.slice(
+      sql.indexOf(`"upsert_letterhead"(`),
+      sql.indexOf(`"upsert_print_format"(`),
+    );
+
+    const format = sql.slice(
+      sql.indexOf(`"upsert_print_format"(`),
+      sql.indexOf(`"list_letterheads"(`),
+    );
+
+    expect(letterhead).toContain("'letterhead.updated'");
+    expect(letterhead).toContain("'letterhead.created'");
+    expect(letterhead.indexOf("'letterhead.updated'")).toBeLessThan(
+      letterhead.indexOf("insert into"),
+    );
+    expect(format).toContain("'print_format.updated'");
+    expect(format).toContain("'print_format.created'");
+    expect(format.indexOf("'print_format.updated'")).toBeLessThan(
+      format.indexOf("insert into"),
+    );
+    expect(sql).not.toContain(".saved'");
   });
 
   it("enables row level security on every table", () => {

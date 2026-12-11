@@ -74,11 +74,13 @@ await db.duplicates.scan({ organizationId, subjectType: "customer" }).orThrow();
 
 const queue = await db.duplicates.candidates({ organizationId }).orThrow();
 
+const [first] = queue.items;
+
 await db.duplicates
-  .mergeCandidate({ candidateId: queue[0].id, keep: queue[0].recordA })
+  .mergeCandidate({ candidateId: first.id, keep: first.recordA })
   .orThrow();
 
-await db.duplicates.dismiss(queue[1].id).orThrow();
+await db.duplicates.dismiss(queue.items[1].id).orThrow();
 ```
 
 `scan` queues one candidate per pair and returns how many candidates it added
@@ -88,6 +90,20 @@ reopens a decision. `maxPairs` caps what one match column adds in one call
 (1000 by default). `candidates` lists open pairs by default, newest first,
 where the caller can read both records; pass `status` to see the others.
 `reasons` holds the columns that agree.
+
+`candidates` and `merges` return one page, `{ items, nextCursor }`, of 50 rows
+by default and at most 200 (`limit`). Pass `nextCursor` back as `cursor` for
+the next page; it is `null` on the last one. The cursor is opaque, and the lists
+page by keyset, so a row added while you page never shifts the pages you have
+not read yet:
+
+```ts
+if (queue.nextCursor !== null) {
+  const next = await db.duplicates
+    .candidates({ organizationId, cursor: queue.nextCursor })
+    .orThrow();
+}
+```
 
 A candidate is `open`, `rejected` (dismissed), `merged`, or `stale` when
 another merge removed one of its records.

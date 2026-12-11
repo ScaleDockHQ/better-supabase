@@ -184,7 +184,7 @@ function contract(): readonly BlockSqlContractFunction[] {
     },
     {
       name: "list_duplicate_candidates",
-      args: ["{id}", "text", "text", "integer", "integer"],
+      args: ["{id}", "text", "text", "integer", "text"],
       returns: "jsonb",
     },
     { name: "dismiss_duplicate", args: ["uuid"], returns: "jsonb" },
@@ -205,7 +205,7 @@ function contract(): readonly BlockSqlContractFunction[] {
     },
     {
       name: "list_duplicate_merges",
-      args: ["{id}", "text", "integer", "integer"],
+      args: ["{id}", "text", "integer", "text"],
       returns: "jsonb",
     },
   ];

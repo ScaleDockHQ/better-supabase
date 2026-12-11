@@ -10,6 +10,7 @@ import type { BlockSqlDefinition } from "../module-types.ts";
 import { STALE_WRITE, STALE_WRITE_SQLSTATE } from "../../core/stale-write.ts";
 import { createdOrUpdated } from "../event-verbs.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { recordGuard } from "../record-guard.ts";
 import {
   extraFieldsArg,
   extraFieldsJson,
@@ -268,6 +269,26 @@ function build(ctx: BlockSqlContext): string {
     `if not (${SERVICE_CALLER} or ${ctx.scope.can(tenant, key)}) then
     ${fail("SYNC_FORBIDDEN", message)}
   end if;`;
+
+  // After a lookup by id: a caller who can't read the record (connections are
+  // read with sync.manage) gets the not-found error of a missing id, and a
+  // reader without `key` gets SYNC_FORBIDDEN.
+  const guard = (
+    tenant: string,
+    readKey: string,
+    key: string,
+    notFound: string,
+    message: string,
+  ): string =>
+    recordGuard({
+      scope: ctx.scope,
+      tenant,
+      read: readKey,
+      write: key,
+      missing: missing(notFound),
+      forbidden: fail("SYNC_FORBIDDEN", message),
+      service: SERVICE_CALLER,
+    });
 
   const serviceOnly = (message: string): string =>
     `if not ${SERVICE_CALLER} then
@@ -548,7 +569,7 @@ declare
   v_conn ${connections};
 begin
   ${loadConnection("set_sync_connection_status.connection_id")}
-  ${check(`v_conn.${c("tenant")}`, manage, "changing a sync connection needs the sync.manage permission")}
+  ${guard(`v_conn.${c("tenant")}`, manage, manage, "no such sync connection", "changing a sync connection needs the sync.manage permission")}
   if set_sync_connection_status.expected_version is not null and v_conn.${c("updatedAt")} is distinct from set_sync_connection_status.expected_version then
     ${fail(STALE_WRITE, "the connection changed since it was read", STALE_WRITE_SQLSTATE)}
   end if;
@@ -583,7 +604,7 @@ declare
   v_conn ${connections};
 begin
   ${loadConnection("delete_sync_connection.connection_id")}
-  ${check(`v_conn.${c("tenant")}`, manage, "deleting a sync connection needs the sync.manage permission")}
+  ${guard(`v_conn.${c("tenant")}`, manage, manage, "no such sync connection", "deleting a sync connection needs the sync.manage permission")}
   delete from ${connections} where ${c("id")} = v_conn.${c("id")};
   ${ctx.record({
     type: "sync_connection.deleted",
@@ -665,7 +686,9 @@ ${serviceGrant(`${fn("get_sync_credential")}(uuid)`)}
     s,
     u,
     w,
+    read,
     check,
+    guard,
     serviceOnly,
     invalid,
     missing,

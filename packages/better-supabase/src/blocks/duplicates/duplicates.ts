@@ -1,7 +1,7 @@
 import type { BlockHooks } from "../../core/block-hooks.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { AsyncResult } from "../../core/result.ts";
-import type { BlockOptions, RecordRef } from "../shared.ts";
+import type { BlockOptions, CursorPageOptions, RecordRef } from "../shared.ts";
 
 import { withBlockHooks } from "../../core/block-hooks.ts";
 import {
@@ -80,21 +80,29 @@ export interface ScanDuplicatesOptions {
   readonly maxPairs?: number;
 }
 
-/** Options for {@link Duplicates.candidates}. */
-export interface DuplicateCandidatesOptions {
+/**
+ * Options for {@link Duplicates.candidates}. `limit` defaults to 50 and is at
+ * most 200; `cursor` is the previous page's `nextCursor`.
+ */
+export interface DuplicateCandidatesOptions extends CursorPageOptions<string> {
   readonly subjectType?: string;
   /** Default `open`. */
   readonly status?: DuplicateCandidateStatus;
-  /** Default 50, at most 200. */
-  readonly limit?: number;
-  readonly offset?: number;
 }
 
-/** Options for {@link Duplicates.merges}. */
-export interface DuplicateMergesOptions {
+/**
+ * Options for {@link Duplicates.merges}. `limit` defaults to 50 and is at most
+ * 200; `cursor` is the previous page's `nextCursor`.
+ */
+export interface DuplicateMergesOptions extends CursorPageOptions<string> {
   readonly subjectType?: string;
-  readonly limit?: number;
-  readonly offset?: number;
+}
+
+/** One page of a duplicates list, newest first. */
+export interface DuplicatesPage<T> {
+  readonly items: readonly T[];
+  /** The opaque cursor of the next page, or null on the last one. */
+  readonly nextCursor: string | null;
 }
 
 /**
@@ -110,10 +118,10 @@ export interface Duplicates {
   scan(
     input: { organizationId: string } & ScanDuplicatesOptions,
   ): AsyncResult<number>;
-  /** The candidate pairs the caller can read both records of. */
+  /** The candidate pairs the caller can read both records of, a page at a time. */
   candidates(
     input: { organizationId: string } & DuplicateCandidatesOptions,
-  ): AsyncResult<readonly DuplicateCandidate[]>;
+  ): AsyncResult<DuplicatesPage<DuplicateCandidate>>;
   /** Marks a candidate as not a duplicate, so a scan does not queue it again. */
   dismiss(candidateId: string): AsyncResult<DuplicateCandidate>;
   /**
@@ -136,10 +144,10 @@ export interface Duplicates {
     organizationId: string;
     record: RecordRef;
   }): AsyncResult<ResolvedRecord>;
-  /** The merges of an organization, newest first. */
+  /** The merges of an organization, newest first, a page at a time. */
   merges(
     input: { organizationId: string } & DuplicateMergesOptions,
-  ): AsyncResult<readonly DuplicateMerge[]>;
+  ): AsyncResult<DuplicatesPage<DuplicateMerge>>;
 }
 
 const STATUSES: readonly DuplicateCandidateStatus[] = [
@@ -187,6 +195,19 @@ function mergeOf(value: unknown, fn: string): DuplicateMerge {
   };
 }
 
+function pageOf<T>(
+  value: unknown,
+  fn: string,
+  itemOf: (row: unknown) => T,
+): DuplicatesPage<T> {
+  const row = recordOf(value, fn);
+
+  return {
+    items: recordsOf(row["items"], fn).map((item) => itemOf(item)),
+    nextCursor: optionalText(row["nextCursor"]) ?? null,
+  };
+}
+
 /**
  * Creates the `duplicates` client over the module's functions.
  *
@@ -201,7 +222,7 @@ function mergeOf(value: unknown, fn: string): DuplicateMerge {
  *   });
  *   const queue = await duplicates.candidates({ organizationId: orgId });
  *   await duplicates.mergeCandidate({
- *     candidateId: queue.value[0].id,
+ *     candidateId: queue.value.items[0].id,
  *     keep: keepId,
  *   });
  *   ```;
@@ -233,10 +254,10 @@ export function createDuplicates(options: DuplicatesOptions): Duplicates {
           subject_type: list.subjectType ?? null,
           status: list.status ?? null,
           page_size: list.limit ?? null,
-          page_offset: list.offset ?? null,
+          cursor: list.cursor ?? null,
         },
         (value) =>
-          recordsOf(value, "list_duplicate_candidates").map((row) =>
+          pageOf(value, "list_duplicate_candidates", (row) =>
             candidateOf(row, "list_duplicate_candidates"),
           ),
       ),
@@ -289,10 +310,10 @@ export function createDuplicates(options: DuplicatesOptions): Duplicates {
           tenant: organizationId,
           subject_type: list.subjectType ?? null,
           page_size: list.limit ?? null,
-          page_offset: list.offset ?? null,
+          cursor: list.cursor ?? null,
         },
         (value) =>
-          recordsOf(value, "list_duplicate_merges").map((row) =>
+          pageOf(value, "list_duplicate_merges", (row) =>
             mergeOf(row, "list_duplicate_merges"),
           ),
       ),

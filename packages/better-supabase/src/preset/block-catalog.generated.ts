@@ -5749,11 +5749,11 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "subscription.created",
         "subscription.end_scheduled",
         "subscription.exception_cleared",
+        "subscription.expanded",
         "subscription.invoiced",
         "subscription.paused",
         "subscription.renewed",
         "subscription.resumed",
-        "subscription.upsold",
         "subscription_plan.created",
         "subscription_plan.updated"
       ],
@@ -5877,8 +5877,10 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "custom"
       ],
       "events": [
-        "letterhead.saved",
-        "print_format.saved",
+        "letterhead.created",
+        "letterhead.updated",
+        "print_format.created",
+        "print_format.updated",
         "printed_document.created"
       ],
       "subpath": "better-supabase/blocks/print-formats",
@@ -6108,9 +6110,9 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "custom"
       ],
       "events": [
-        "attendance.clocked_in",
-        "attendance.clocked_out",
-        "attendance.corrected"
+        "attendance.corrected",
+        "attendance.ended",
+        "attendance.started"
       ],
       "subpath": "better-supabase/blocks/attendance",
       "react": null,

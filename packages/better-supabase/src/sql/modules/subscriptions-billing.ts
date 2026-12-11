@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
-import { fail, userGrant } from "../shared.ts";
+import { recordGuard } from "../record-guard.ts";
+import { fail, SERVICE_CALLER, userGrant } from "../shared.ts";
 import { subscriptionSql } from "./subscriptions-functions.ts";
 
 /** The SQLSTATE a pro forma run raises to roll its work back. */
@@ -13,13 +14,19 @@ const PRO_FORMA = "BS204";
 export function subscriptionsBilling(ctx: BlockSqlContext): string {
   const k = subscriptionSql(ctx);
   const { subs, plans, lines, periods, changes } = k;
-  const { s, p, l, d, c, fn, can, read, collect } = k;
+  const { s, p, l, d, c, fn, can, read, collect, subscriptionId } = k;
   const idType = ctx.idType;
   const invoices = ctx.of("invoices");
   const iv = (column: string): string => invoices.col("invoices", column);
   const ivTable = invoices.table("invoices");
   const maxCatchUp = Math.max(1, Math.trunc(ctx.number("maxCatchUp", 24)));
   const issueDefault = ctx.flag("issue", true);
+
+  const periodMissing = fail(
+    "SUBSCRIPTION_PERIOD_NOT_FOUND",
+    "no such subscription period",
+    "P0002",
+  );
 
   const hooks = (
     name: string,
@@ -325,7 +332,7 @@ declare
   v_skipped jsonb;
   v_count integer;
 begin
-  select coalesce(jsonb_agg(jsonb_build_object('subscriptionId', x.${s("id")}, 'reason', 'in_exception') order by x.${s("id")}), '[]'::jsonb) into v_skipped
+  select coalesce(jsonb_agg(jsonb_build_object(${subscriptionId}, x.${s("id")}, 'reason', 'in_exception') order by x.${s("id")}), '[]'::jsonb) into v_skipped
     from ${subs} x
     where x.${s("tenant")} = subscription_bill_all.tenant and x.${s("status")} = 'active' and x.${s("inException")}
       and x.${s("nextInvoiceDate")} <= subscription_bill_all.as_of
@@ -387,7 +394,7 @@ begin
             },
           }),
         )}
-        v_billed := v_billed || jsonb_build_array(jsonb_build_object('subscriptionId', v_sub.${s("id")}, 'periodId', case when subscription_bill_all.preview then null else v_period.${d("id")} end,
+        v_billed := v_billed || jsonb_build_array(jsonb_build_object(${subscriptionId}, v_sub.${s("id")}, 'periodId', case when subscription_bill_all.preview then null else v_period.${d("id")} end,
           'periodStart', v_period.${d("periodStart")}, 'periodEnd', v_period.${d("periodEnd")}, 'invoiceId', case when subscription_bill_all.preview then null else v_period.${d("invoice")} end,
           'amount', v_period.${d("amount")}::text, 'currency', v_period.${d("currency")}, 'autopay', v_sub.${s("autopay")}));
         ${hooks("after_subscription_bill", ["uuid", "v_inserted"])}
@@ -453,7 +460,7 @@ begin
   end if;
   return (
     select coalesce(jsonb_agg(z.item order by z.invoiced_on, z.id), '[]'::jsonb) from (
-      select y.${d("id")} as id, y.${d("invoicedOn")} as invoiced_on, jsonb_build_object('periodId', y.${d("id")}, 'subscriptionId', x.${s("id")}, 'invoiceId', y.${d("invoice")},
+      select y.${d("id")} as id, y.${d("invoicedOn")} as invoiced_on, jsonb_build_object('periodId', y.${d("id")}, ${subscriptionId}, x.${s("id")}, 'invoiceId', y.${d("invoice")},
         'amount', (i.${iv("total")} - i.${iv("paidTotal")} - i.${iv("creditedTotal")})::text, 'currency', y.${d("currency")}, 'attempt', y.${d("attempts")} + 1,
         'customerRef', x.${s("customerRef")}, 'paymentMethodRef', x.${s("paymentMethodRef")}, 'periodStart', y.${d("periodStart")}, 'periodEnd', y.${d("periodEnd")}, 'title', x.${s("title")}) as item
       from ${periods} y
@@ -496,12 +503,18 @@ declare
 begin
   select * into v_period from ${periods} y where y.${d("id")} = record_subscription_charge.period_id for update;
   if not found then
-    ${fail("SUBSCRIPTION_PERIOD_NOT_FOUND", "no such subscription period", "P0002")}
+    ${periodMissing}
   end if;
   select * into v_row from ${subs} x where x.${s("id")} = v_period.${d("subscription")} for update;
-  if not ${can(`v_row.${s("tenant")}`, collect)} then
-    ${fail("SUBSCRIPTION_PERIOD_NOT_FOUND", "no such subscription period you can collect", "P0002")}
-  end if;
+  ${recordGuard({
+    scope: ctx.scope,
+    tenant: `v_row.${s("tenant")}`,
+    read,
+    write: collect,
+    missing: periodMissing,
+    forbidden: k.forbidden("not allowed to record subscription charges"),
+    service: SERVICE_CALLER,
+  })}
   if v_status is null or v_status not in ('succeeded', 'failed', 'reversed') or v_period.${d("invoice")} is null then
     ${k.invalid("SUBSCRIPTION_CHARGE_INVALID", "a charge came to succeeded, failed or reversed, on a period with an invoice")}
   end if;

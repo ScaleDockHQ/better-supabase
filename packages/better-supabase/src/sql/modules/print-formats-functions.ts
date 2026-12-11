@@ -56,7 +56,7 @@ export function printFormatFunctions(ctx: BlockSqlContext): string {
       'pdfHash', ${row}.${p("pdfHash")}, 'byteSize', ${row}.${p("byteSize")}::text, 'renderer', ${row}.${p("renderer")},
       'printedBy', ${row}.${p("printedBy")}, 'printedAt', ${row}.${p("printedAt")})`;
 
-  const recordHead = (type: "saved", row: string): string =>
+  const recordHead = (type: "created" | "updated", row: string): string =>
     ctx.record({
       type: `letterhead.${type}`,
       payload: `jsonb_build_object('organizationId', ${row}.${h("tenant")}, 'id', ${row}.${h("id")}, 'legalEntityId', ${row}.${h("legalEntity")}, 'name', ${row}.${h("name")}, 'version', ${row}.${h("version")})`,
@@ -67,11 +67,11 @@ export function printFormatFunctions(ctx: BlockSqlContext): string {
         targetType: "letterhead",
         recordId: `${row}.${h("id")}::text`,
         targetLabel: `${row}.${h("name")}`,
-        summary: `'saved letterhead ' || ${row}.${h("name")}`,
+        summary: `'${type} letterhead ' || ${row}.${h("name")}`,
       },
     });
 
-  const recordFormat = (type: "saved", row: string): string =>
+  const recordFormat = (type: "created" | "updated", row: string): string =>
     ctx.record({
       type: `print_format.${type}`,
       payload: `jsonb_build_object('organizationId', ${row}.${f("tenant")}, 'id', ${row}.${f("id")}, 'legalEntityId', ${row}.${f("legalEntity")}, 'documentType', ${row}.${f("documentType")}, 'locale', ${row}.${f("locale")}, 'version', ${row}.${f("version")})`,
@@ -82,7 +82,7 @@ export function printFormatFunctions(ctx: BlockSqlContext): string {
         targetType: "print_format",
         recordId: `${row}.${f("id")}::text`,
         targetLabel: `${row}.${f("documentType")}`,
-        summary: `'saved print format for ' || ${row}.${f("documentType")}`,
+        summary: `'${type} print format for ' || ${row}.${f("documentType")}`,
       },
     });
 
@@ -152,14 +152,15 @@ begin
       ${h("version")} = x.${h("version")} + 1, ${h("updatedAt")} = now()
     where x.${h("id")} = v_row.${h("id")}
     returning * into v_row;
+    ${recordHead("updated", "v_row")}
   else
     insert into ${heads} (${h("tenant")}, ${h("legalEntity")}, ${h("name")}, ${h("logoPath")}, ${h("senderName")}, ${h("address")}, ${h("registration")}, ${h("taxId")}, ${h("bank")}, ${h("footer")}, ${h("active")})
     values (upsert_letterhead.tenant, upsert_letterhead.legal_entity_id, v_name, nullif(v_fields ->> 'logoPath', ''), nullif(v_fields ->> 'senderName', ''),
       nullif(v_fields ->> 'address', ''), nullif(v_fields ->> 'registration', ''), nullif(v_fields ->> 'taxId', ''), nullif(v_fields ->> 'bank', ''),
       nullif(v_fields ->> 'footer', ''), coalesce((v_fields ->> 'active')::boolean, true))
     returning * into v_row;
+    ${recordHead("created", "v_row")}
   end if;
-  ${recordHead("saved", "v_row")}
   return ${headJson("v_row")};
 end;
 $$;
@@ -214,6 +215,7 @@ begin
       ${f("version")} = x.${f("version")} + 1, ${f("updatedAt")} = now()
     where x.${f("id")} = v_row.${f("id")}
     returning * into v_row;
+    ${recordFormat("updated", "v_row")}
   else
     insert into ${formats} (${f("tenant")}, ${f("legalEntity")}, ${f("documentType")}, ${f("locale")}, ${f("name")}, ${f("letterhead")}, ${f("paper")}, ${f("orientation")}, ${f("margins")}, ${f("css")}, ${f("active")})
     values (upsert_print_format.tenant, upsert_print_format.legal_entity_id, upsert_print_format.document_type, v_locale, v_name,
@@ -221,8 +223,8 @@ begin
       coalesce(v_fields -> 'margins', '{"top":20,"right":20,"bottom":20,"left":20}'::jsonb), nullif(v_fields ->> 'css', ''),
       coalesce((v_fields ->> 'active')::boolean, true))
     returning * into v_row;
+    ${recordFormat("created", "v_row")}
   end if;
-  ${recordFormat("saved", "v_row")}
   return ${formatJson("v_row")};
 end;
 $$;
@@ -389,8 +391,8 @@ begin
 end;
 $$;
 ${triggerGrant(`${fn("printed_documents_guard")}()`)}
-drop trigger if exists bsb_printed_documents_guard on ${printed};
-create trigger bsb_printed_documents_guard before update or delete on ${printed}
+drop trigger if exists ${ctx.trigger("printed_documents_guard")} on ${printed};
+create trigger ${ctx.trigger("printed_documents_guard")} before update or delete on ${printed}
   for each row execute function ${fn("printed_documents_guard")}();
 `;
 }

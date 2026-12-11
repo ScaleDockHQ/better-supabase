@@ -393,6 +393,11 @@ may be your own enum or domain.
   - `better_supabase.dispatch_booking_journals`: `id`, `tenant_id`, `booking_id`, `kind`, `started_at`, `ended_at`, `billable`, `recorded_by`, `created_at`
   - `better_supabase.work_order_postings`: `id`, `tenant_id`, `work_order_id`, `lines`, `billable_seconds`, `posted_by`, `posted_at`
   - `better_supabase.work_order_parts`: `id`, `tenant_id`, `work_order_id`, `name`, `quantity`, `asset_id`, `variant_id`, `location_id`, `recorded_by`, `created_at`
+- `document-lifecycle`
+  - `better_supabase.lifecycle_documents`: `id`, `tenant_id`, `document_type`, `document_id`, `docstatus`, `name`, `root_name`, `amendment`, `amended_from`, `submitted_at`, `submitted_by`, `cancelled_at`, `cancelled_by`, `cancel_reason`, `created_at`, `updated_at`
+- `document-links`
+  - `better_supabase.document_links`: `id`, `tenant_id`, `source_type`, `source_id`, `source_line_id`, `target_type`, `target_id`, `target_line_id`, `quantity`, `amount`, `created_by`, `created_at`, `released_at`, `released_by`, `release_reason`
+  - `better_supabase.document_closures`: `id`, `tenant_id`, `document_type`, `document_id`, `closed_at`, `closed_by`, `close_reason`, `reopened_at`, `reopened_by`
 - `document-templates`
   - `better_supabase.document_templates`: `id`, `tenant_id`, `legal_entity_id`, `document_type`, `language`, `name`, `body`, `version`, `active`, `created_by`, `created_at`, `updated_at`
   - `better_supabase.document_text_blocks`: `id`, `tenant_id`, `legal_entity_id`, `key`, `language`, `body`, `version`, `created_by`, `created_at`, `updated_at`
@@ -723,6 +728,10 @@ may be your own enum or domain.
 - `posts`
   - `better_supabase.post_boards`: `id`, `tenant_id`, `key`, `name`, `kind`, `created_at`; typed: `kind`
   - `better_supabase.posts`: `id`, `tenant_id`, `board_id`, `author_id`, `title`, `body`, `status`, `moderation_status`, `merged_into_id`, `created_at`; typed: `status`, `moderation_status`
+- `print-formats`
+  - `better_supabase.letterheads`: `id`, `tenant_id`, `legal_entity_id`, `name`, `logo_path`, `sender_name`, `address`, `registration`, `tax_id`, `bank`, `footer`, `version`, `active`, `created_by`, `created_at`, `updated_at`
+  - `better_supabase.print_formats`: `id`, `tenant_id`, `legal_entity_id`, `document_type`, `locale`, `name`, `letterhead_id`, `paper`, `orientation`, `margins`, `css`, `version`, `active`, `created_by`, `created_at`, `updated_at`
+  - `better_supabase.printed_documents`: `id`, `tenant_id`, `document_type`, `document_id`, `legal_entity_id`, `locale`, `format_id`, `format_version`, `format`, `letterhead`, `html_hash`, `pdf_hash`, `pdf_path`, `byte_size`, `renderer`, `printed_by`, `printed_at`
 - `profiles`
   - `better_supabase.profiles`: `id`; typed: `locale`
 - `project-budgets`

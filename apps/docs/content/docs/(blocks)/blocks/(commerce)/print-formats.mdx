@@ -24,8 +24,9 @@ import {
 ```
 
 The module requires `tenant`, `access` and `legal-entities`. With `outbox` it
-records the `letterhead.saved`, `print_format.saved` and
-`printed_document.created` events, and with `audit` every change is audited.
+records `letterhead.created` and `print_format.created` when a save inserts a
+row, `letterhead.updated` and `print_format.updated` when it changes one, and
+`printed_document.created`, and with `audit` every change is audited.
 It adds no runtime dependency: the engine renders through the
 `PdfRenderer` port, and you bring the renderer.
 
@@ -191,5 +192,8 @@ functions.
 
 ## Events
 
-`letterhead.saved`, `print_format.saved` and `printed_document.created`. The
+`letterhead.created`, `letterhead.updated`, `print_format.created`,
+`print_format.updated` and `printed_document.created`. A save that inserts a
+row records `.created`, one that changes a row records `.updated`, and one that
+changes nothing records no event. The
 [events page](/docs/extending/events) lists their payloads.

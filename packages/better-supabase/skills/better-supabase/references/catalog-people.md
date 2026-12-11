@@ -228,7 +228,7 @@ Clock in and clock out records per person with breaks, one open record at a time
 - Entities: `attendance_record`
 - Tables: `attendance_records`
 - Permission keys: `attendance.read`, `attendance.record`, `attendance.manage`
-- Events (`AttendanceEvents`): `attendance.clocked_in`, `attendance.clocked_out`, `attendance.corrected`
+- Events (`AttendanceEvents`): `attendance.corrected`, `attendance.ended`, `attendance.started`
 
 ## sick-leave
 

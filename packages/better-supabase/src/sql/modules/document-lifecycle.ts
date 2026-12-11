@@ -53,6 +53,7 @@ const NAMES: BlockSqlNames = {
   tables: {
     states: {
       name: "lifecycle_documents",
+      app: {},
       lifecycle: { tenant: "tenant", user: "submittedBy", export: true },
       columns: {
         id: "id",
@@ -88,6 +89,12 @@ function tables(ctx: BlockSqlContext): string {
   const index = (suffix: string): string =>
     sqlIdent(`${ctx.tableName("states").name}_${suffix}`);
 
+  // The app's table loses the inline unique key, which keeps one row per
+  // record, so the module adds it as an index.
+  const appKey = ctx.owns("states")
+    ? ""
+    : `\ncreate unique index if not exists ${sqlIdent(`bsb_${ctx.tableName("states").name}_document_key`)} on ${states} (${s("documentType")}, ${s("documentId")});`;
+
   return `
 -- One row per record that has left draft: submitted (1), cancelled (2), or a
 -- draft made by amend (0) that remembers the document it amends. A record
@@ -112,7 +119,7 @@ create table if not exists ${states} (
   ${s("createdAt")} timestamptz not null default now(),
   ${s("updatedAt")} timestamptz not null default now(),
   unique (${s("documentType")}, ${s("documentId")})
-);
+);${appKey}
 create index if not exists ${index("tenant_idx")} on ${states} (${s("tenant")}, ${s("documentType")}, ${s("docstatus")});
 -- A cancelled document is amended once at a time: only one live amendment.
 create unique index if not exists ${index("amendment_idx")} on ${states} (${s("amendedFrom")}) where ${s("amendedFrom")} is not null and ${s("docstatus")} <> 2;

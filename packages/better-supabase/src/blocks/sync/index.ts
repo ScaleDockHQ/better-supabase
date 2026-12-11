@@ -7,7 +7,7 @@ export {
   type SyncConnection,
   type SyncConnectionStatus,
   type SyncDirection,
-  type SyncFailure,
+  type SyncErrorDetail,
   type SyncIdMap,
   type SyncOptions,
   type SyncPullOptions,

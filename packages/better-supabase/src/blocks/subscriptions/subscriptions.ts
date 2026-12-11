@@ -31,6 +31,7 @@ import { entityList } from "../../core/entity-list.ts";
 import { dbError } from "../../core/errors.ts";
 import { idempotentCall } from "../../core/idempotent-write.ts";
 import { AsyncResult, err, ok } from "../../core/result.ts";
+import { temporal } from "../../core/temporal-required.ts";
 import { amountText, moneyOf } from "../money-codec.ts";
 import { applyTemporal, blockCall, recordsOf, textOf } from "../shared.ts";
 import { subscriptionListSurface } from "./lists.ts";
@@ -157,7 +158,7 @@ export function createSubscriptions<
       };
     }
 
-    const now = Temporal.Now.instant();
+    const now = temporal().Now.instant();
 
     const charged = await provider.chargeSavedMethod(
       {

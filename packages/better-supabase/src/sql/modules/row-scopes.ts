@@ -14,6 +14,7 @@ import { subjectTypeIdent } from "../../core/subject-type.ts";
 import { sqlIdent, sqlString } from "../../core/template.ts";
 import { createdOrUpdated } from "../event-verbs.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
+import { recordGuard } from "../record-guard.ts";
 import {
   fail,
   lockTable,
@@ -350,7 +351,10 @@ function functions(ctx: BlockSqlContext, all: readonly Binding[]): string {
   }
 
   const kindList = [...kinds.keys()].map((kind) => sqlString(kind));
-  const known = kindList.length === 0 ? "(null)" : `(${kindList.join(", ")})`;
+
+  // `x not in (null)` is null, not true, so with no kinds every kind is unknown.
+  const knownKind = (param: string): string =>
+    kindList.length === 0 ? "false" : `${param} in (${kindList.join(", ")})`;
 
   const ownerKinds = [...kinds.entries()]
     .filter(([, entry]) => entry.relation === "owner")
@@ -404,7 +408,7 @@ begin
   if not ${ctx.scope.can("assign_row_scope.tenant", manage)} then
     ${fail("ROW_SCOPE_FORBIDDEN", `You need ${manage.replaceAll("'", "")} to assign a row scope`)}
   end if;
-  if assign_row_scope.kind is null or assign_row_scope.kind not in ${known} then
+  if assign_row_scope.kind is null or not ${knownKind("assign_row_scope.kind")} then
     ${fail("ROW_SCOPE_KIND_UNKNOWN", "kind must be a scope kind declared in blocks.row-scopes.on", "22023")}
   end if;
   if assign_row_scope.kind in ${ownerList} then
@@ -469,9 +473,22 @@ begin
   if v_row.${c("id")} is null then
     return false;
   end if;
-  if not ${ctx.scope.can(`v_row.${c("tenant")}`, manage)} then
-    ${fail("ROW_SCOPE_FORBIDDEN", `You need ${manage.replaceAll("'", "")} to revoke a row scope`)}
-  end if;
+  ${recordGuard({
+    scope: ctx.scope,
+    tenant: `v_row.${c("tenant")}`,
+    // The read policy: the assigned user, or a manager of the tenant.
+    read: {
+      test: (tenant) =>
+        `(v_row.${c("user")} = (select auth.uid()) or ${ctx.scope.can(tenant, manage)})`,
+    },
+    write: manage,
+    missing: "return false;",
+    forbidden: fail(
+      "ROW_SCOPE_FORBIDDEN",
+      `You need ${manage.replaceAll("'", "")} to revoke a row scope`,
+    ),
+    service: "false",
+  })}
   delete from ${t} x where x.${c("id")} = v_row.${c("id")};
   ${record("row_scope.deleted", "v_row")}
   return true;

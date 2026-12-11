@@ -51,11 +51,10 @@ select throws_ok(
   null,
   'another organization cannot list them'
 );
-select throws_ok(
-  $$select api.remove_campaign_suppression((select id from ids where name = 'a'))$$,
-  '42501',
-  null,
-  'another organization cannot remove a suppression'
+select is(
+  api.remove_campaign_suppression((select id from ids where name = 'a')),
+  false,
+  'another organization''s suppression answers as a missing one'
 );
 
 reset role;

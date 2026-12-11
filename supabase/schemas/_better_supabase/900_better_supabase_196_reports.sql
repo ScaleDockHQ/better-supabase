@@ -1,6 +1,6 @@
 -- better-supabase module: reports
 -- @bsb-block reports@1 managed
--- @bsb-hash sha256:fd3ca3216323236d923f3557cb9b6f83a52b654169142d5ea732a9b34d187d37
+-- @bsb-hash sha256:8b04817f2d145827f6f3acfa21e1ab3fe4c27b83843be5227261acbfcf18d2e4
 -- Report definitions as plain JSON over declared entities (filter tree, row and column groupings with date buckets, measures, sort, limit), compiled to SQL that runs with the caller's row level security, pivots, dashboards of number cards and charts, and exports through the queue that run as the requester.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -558,7 +558,7 @@ begin
     if not found then
       raise exception 'no such report' using errcode = 'P0002', hint = 'REPORT_NOT_FOUND';
     end if;
-    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or v_row."owner_id" = auth.uid() or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reports.manage'), false)) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(v_row."owner_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reports.manage'), false)) then
       raise exception 'you cannot change this report' using errcode = '42501', hint = 'REPORT_FORBIDDEN';
     end if;
     -- expected_version is the updatedAt the caller read.
@@ -603,7 +603,7 @@ begin
   if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reports.read'), false)) then
     raise exception 'no such report' using errcode = 'P0002', hint = 'REPORT_NOT_FOUND';
   end if;
-  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or v_row."owner_id" = auth.uid() or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reports.manage'), false)) then
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(v_row."owner_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reports.manage'), false)) then
     raise exception 'you cannot delete this report' using errcode = '42501', hint = 'REPORT_FORBIDDEN';
   end if;
   delete from "better_supabase"."reports" where "id" = v_row."id";
@@ -725,7 +725,7 @@ begin
     if not found then
       raise exception 'no such dashboard' using errcode = 'P0002', hint = 'REPORT_NOT_FOUND';
     end if;
-    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or v_row."owner_id" = auth.uid() or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reports.manage'), false)) then
+    if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(v_row."owner_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reports.manage'), false)) then
       raise exception 'you cannot change this dashboard' using errcode = '42501', hint = 'REPORT_FORBIDDEN';
     end if;
     -- expected_version is the updatedAt the caller read.
@@ -778,7 +778,7 @@ begin
   if not found or not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reports.read'), false)) then
     raise exception 'no such dashboard' using errcode = 'P0002', hint = 'REPORT_NOT_FOUND';
   end if;
-  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or v_row."owner_id" = auth.uid() or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reports.manage'), false)) then
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(v_row."owner_id" = auth.uid(), false) or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'reports.manage'), false)) then
     raise exception 'you cannot delete this dashboard' using errcode = '42501', hint = 'REPORT_FORBIDDEN';
   end if;
   delete from "better_supabase"."report_dashboards" where "id" = v_row."id";

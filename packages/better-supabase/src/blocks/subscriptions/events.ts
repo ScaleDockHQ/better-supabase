@@ -48,7 +48,7 @@ export interface SubscriptionChargeEventData {
 }
 
 /**
- * `subscription.changed`, `subscription.upsold` and
+ * `subscription.changed`, `subscription.expanded` and
  * `subscription.end_scheduled`.
  */
 export interface SubscriptionChangeEventData {
@@ -90,7 +90,7 @@ export type SubscriptionsEvents = {
   readonly "subscription.charged": SubscriptionChargeEventData;
   readonly "subscription.charge_failed": SubscriptionChargeEventData;
   readonly "subscription.changed": SubscriptionChangeEventData;
-  readonly "subscription.upsold": SubscriptionChangeEventData;
+  readonly "subscription.expanded": SubscriptionChangeEventData;
   readonly "subscription.end_scheduled": SubscriptionChangeEventData;
   readonly "subscription_plan.created": SubscriptionPlanEventData;
   readonly "subscription_plan.updated": SubscriptionPlanEventData;
@@ -109,7 +109,7 @@ export const subscriptionsEvents: Events<SubscriptionsEvents> = defineEvents({
   "subscription.charged": event<SubscriptionChargeEventData>(),
   "subscription.charge_failed": event<SubscriptionChargeEventData>(),
   "subscription.changed": event<SubscriptionChangeEventData>(),
-  "subscription.upsold": event<SubscriptionChangeEventData>(),
+  "subscription.expanded": event<SubscriptionChangeEventData>(),
   "subscription.end_scheduled": event<SubscriptionChangeEventData>(),
   "subscription_plan.created": event<SubscriptionPlanEventData>(),
   "subscription_plan.updated": event<SubscriptionPlanEventData>(),

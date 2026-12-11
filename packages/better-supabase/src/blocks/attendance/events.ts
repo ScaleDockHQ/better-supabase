@@ -16,14 +16,14 @@ export interface AttendanceEventData {
 
 /** The events of the `attendance` block: type to data. */
 export type AttendanceEvents = {
-  readonly "attendance.clocked_in": AttendanceEventData;
-  readonly "attendance.clocked_out": AttendanceEventData;
+  readonly "attendance.started": AttendanceEventData;
+  readonly "attendance.ended": AttendanceEventData;
   readonly "attendance.corrected": AttendanceEventData;
 };
 
 /** The `attendance` block's event types, for its manifest and `onBlockEvent`. */
 export const attendanceEvents: Events<AttendanceEvents> = defineEvents({
-  "attendance.clocked_in": event<AttendanceEventData>(),
-  "attendance.clocked_out": event<AttendanceEventData>(),
+  "attendance.started": event<AttendanceEventData>(),
+  "attendance.ended": event<AttendanceEventData>(),
   "attendance.corrected": event<AttendanceEventData>(),
 });

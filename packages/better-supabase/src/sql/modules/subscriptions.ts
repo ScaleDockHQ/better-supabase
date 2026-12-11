@@ -93,7 +93,7 @@ const EVENTS: BlockSqlEvents<SubscriptionsEvents> = {
   "subscription.charged": { subject: "subscriptions", payload: CHARGE },
   "subscription.charge_failed": { subject: "subscriptions", payload: CHARGE },
   "subscription.changed": { subject: "subscriptions", payload: CHANGE },
-  "subscription.upsold": { subject: "subscriptions", payload: CHANGE },
+  "subscription.expanded": { subject: "subscriptions", payload: CHANGE },
   "subscription.end_scheduled": { subject: "subscriptions", payload: CHANGE },
   "subscription_plan.created": { subject: "subscription-plans", payload: PLAN },
   "subscription_plan.updated": { subject: "subscription-plans", payload: PLAN },
@@ -442,7 +442,7 @@ create table if not exists ${lines} (
   ${l("createdAt")} timestamptz not null default now(),
   check (${l("endsOn")} is null or ${l("endsOn")} >= ${l("startsOn")})
 );
-create index if not exists ${index("lines", "subscription_idx")} on ${lines} (${l("subscription")}, ${l("startsOn")});
+create index if not exists ${index("lines", ctx.naming.rename("subscription_idx"))} on ${lines} (${l("subscription")}, ${l("startsOn")});
 create index if not exists ${index("lines", "tenant_idx")} on ${lines} (${l("tenant")});
 ${lockTable(lines, { read: true })}
 ${readPolicy("lines", lines, l("tenant"))}
@@ -479,7 +479,7 @@ create index if not exists ${index("periods", "invoice_idx")} on ${periods} (${d
 ${lockTable(periods, { read: true })}
 ${readPolicy("periods", periods, d("tenant"))}
 
--- The history of a subscription: created, renewed, upsold, paused, resumed,
+-- The history of a subscription: created, renewed, expanded, paused, resumed,
 -- closed, charge failed and the rest. Rows are only ever added.
 create table if not exists ${events} (
   ${e("id")} uuid primary key default gen_random_uuid(),
@@ -490,7 +490,7 @@ create table if not exists ${events} (
   ${e("actor")} uuid,
   ${e("occurredAt")} timestamptz not null default clock_timestamp()
 );
-create index if not exists ${index("events", "subscription_idx")} on ${events} (${e("subscription")}, ${e("occurredAt")});
+create index if not exists ${index("events", ctx.naming.rename("subscription_idx"))} on ${events} (${e("subscription")}, ${e("occurredAt")});
 create index if not exists ${index("events", "tenant_idx")} on ${events} (${e("tenant")}, ${e("type")});
 ${lockTable(events, { read: true })}
 ${readPolicy("events", events, e("tenant"))}
@@ -515,7 +515,7 @@ create table if not exists ${changes} (
   ${c("createdAt")} timestamptz not null default now(),
   ${c("appliedAt")} timestamptz
 );
-create index if not exists ${index("changes", "subscription_idx")} on ${changes} (${c("subscription")}, ${c("effectiveOn")});
+create index if not exists ${index("changes", ctx.naming.rename("subscription_idx"))} on ${changes} (${c("subscription")}, ${c("effectiveOn")});
 create index if not exists ${index("changes", "tenant_idx")} on ${changes} (${c("tenant")}, ${c("status")});
 create index if not exists ${index("changes", "period_idx")} on ${changes} (${c("billedPeriod")}) where ${c("billedPeriod")} is not null;
 ${lockTable(changes, { read: true })}

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
--- @bsb-hash sha256:e663c67a5ca0ef6b9413e65e4b5a4af1382134c3809223b94d1548d8f2b762d6
+-- @bsb-hash sha256:932e3ff7d2837510976c5f0ac97cdefc4a6ec6b303d06a292d1b0a3421899786
 -- Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -57,7 +57,6 @@ create table "better_supabase"."project_budget_lines" (
   constraint bsb_project_budget_lines_check check (("kind" = 'task' and "task_id" is not null and "user_id" is null)
     or ("kind" = 'role' and "user_id" is not null and "task_id" is null))
 );
-create index "project_budget_lines_budget_idx" on "better_supabase"."project_budget_lines" ("budget_id", "position");
 alter table "better_supabase"."project_budget_lines" enable row level security;
 revoke all on "better_supabase"."project_budget_lines" from public, anon, authenticated;
 grant select on "better_supabase"."project_budget_lines" to authenticated;
@@ -657,7 +656,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
--- @bsb-hash sha256:42c6a78f7e055484fd5acb3e9cf3cde0c06f0964dc17d1bfd4e3b6813681e349
+-- @bsb-hash sha256:b603779889995ffb4e2bdc3c4c0a6cdef38bb56a446477f898e805cf518ae4a8
 -- Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -713,7 +712,6 @@ create table "better_supabase"."project_budget_lines" (
   constraint bsb_project_budget_lines_check check (("kind" = 'task' and "task_id" is not null and "user_id" is null)
     or ("kind" = 'role' and "user_id" is not null and "task_id" is null))
 );
-create index "project_budget_lines_budget_idx" on "better_supabase"."project_budget_lines" ("budget_id", "position");
 alter table "better_supabase"."project_budget_lines" enable row level security;
 revoke all on "better_supabase"."project_budget_lines" from public, anon, authenticated;
 grant select on "better_supabase"."project_budget_lines" to authenticated;
@@ -1346,7 +1344,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
--- @bsb-hash sha256:b51361a7be35e7ff501c54736b6ee1216032dc9a77085b733e1fc3def9eeab36
+-- @bsb-hash sha256:01cb0082dedcf7b8ad0bd55360f773b65a61496dd389346824c75a3a89183d12
 -- Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1407,7 +1405,6 @@ create table "app_private"."project_budget_lines" (
   constraint bsb_project_budget_lines_check check (("kind" = 'task' and "task_id" is not null and "user_id" is null)
     or ("kind" = 'role' and "user_id" is not null and "task_id" is null))
 );
-create index "project_budget_lines_budget_idx" on "app_private"."project_budget_lines" ("budget_id", "position");
 alter table "app_private"."project_budget_lines" enable row level security;
 revoke all on "app_private"."project_budget_lines" from public, anon, authenticated;
 grant select on "app_private"."project_budget_lines" to authenticated;
@@ -2007,7 +2004,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
--- @bsb-hash sha256:133da1886c2a72cfb72a99a637f1cef689f2de7f3cdb6c17b466790183462781
+-- @bsb-hash sha256:55d22023523549d6d9478cbedd07faf235ed63675db25905f59b18b49cbb3c34
 -- Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2063,7 +2060,6 @@ create table "better_supabase"."project_budget_lines" (
   constraint bsb_project_budget_lines_check check (("kind" = 'task' and "task_id" is not null and "user_id" is null)
     or ("kind" = 'role' and "user_id" is not null and "task_id" is null))
 );
-create index "project_budget_lines_budget_idx" on "better_supabase"."project_budget_lines" ("budget_id", "position");
 alter table "better_supabase"."project_budget_lines" enable row level security;
 revoke all on "better_supabase"."project_budget_lines" from public, anon, authenticated;
 grant select on "better_supabase"."project_budget_lines" to authenticated;
@@ -2745,7 +2741,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
--- @bsb-hash sha256:9e741e9f05a7c23358219d31e8bbf265fda0436379ef4e8da57ef500eb14da02
+-- @bsb-hash sha256:25a452a46c86117423918eb2fab7a9f95fe6ad5180189fba35df4eecfd881614
 -- Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2793,7 +2789,6 @@ alter table "better_supabase"."project_budget_lines" add column if not exists "t
 alter table "better_supabase"."project_budget_lines" add column if not exists "user_id" uuid;
 alter table "better_supabase"."project_budget_lines" add column if not exists "hours" numeric constraint bsb_project_budget_lines_hours_check check ("hours" is null or "hours" >= 0);
 alter table "better_supabase"."project_budget_lines" add column if not exists "amount" bigint constraint bsb_project_budget_lines_amount_check check ("amount" is null or "amount" >= 0);
-create index if not exists "project_budget_lines_budget_idx" on "better_supabase"."project_budget_lines" ("budget_id", "position");
 alter table "better_supabase"."project_budget_lines" enable row level security;
 grant select on "better_supabase"."project_budget_lines" to authenticated;
 grant all on "better_supabase"."project_budget_lines" to service_role;
@@ -3392,7 +3387,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_206_project_budgets.sql
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
--- @bsb-hash sha256:dd2b8c48308451711068afc79d6b4323ff8eb59b43acb18915750141aa485a4d
+-- @bsb-hash sha256:9d34d3b0dd6354fe8d73629b5708ad5231bef93449bb539681ad21763c70ee9d
 -- Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3448,7 +3443,6 @@ create table "better_supabase"."project_budget_lines" (
   constraint bsb_project_budget_lines_check check (("kind" = 'task' and "task_id" is not null and "user_id" is null)
     or ("kind" = 'role' and "user_id" is not null and "task_id" is null))
 );
-create index "project_budget_lines_budget_idx" on "better_supabase"."project_budget_lines" ("budget_id", "position");
 alter table "better_supabase"."project_budget_lines" enable row level security;
 revoke all on "better_supabase"."project_budget_lines" from public, anon, authenticated;
 grant select on "better_supabase"."project_budget_lines" to authenticated;

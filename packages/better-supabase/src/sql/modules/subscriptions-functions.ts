@@ -1,6 +1,7 @@
 import type { BlockSqlContext } from "../context.ts";
 
 import { STALE_WRITE, STALE_WRITE_SQLSTATE } from "../../core/stale-write.ts";
+import { sqlString } from "../../core/template.ts";
 import {
   filterAny,
   listBody,
@@ -47,6 +48,11 @@ export interface SubscriptionSql {
   readonly invalid: (code: string, message: string) => string;
   readonly statusInvalid: (message: string) => string;
   readonly notFound: string;
+  /**
+   * The `subscriptionId` key of a result, under the subscription's configured
+   * name.
+   */
+  readonly subscriptionId: string;
   readonly subJson: (row: string) => string;
   readonly lineJson: (row: string) => string;
   readonly periodJson: (row: string) => string;
@@ -72,6 +78,11 @@ export function subscriptionSql(ctx: BlockSqlContext): SubscriptionSql {
   const d = (column: string): string => ctx.col("periods", column);
   const e = (column: string): string => ctx.col("events", column);
   const c = (column: string): string => ctx.col("changes", column);
+
+  const subscriptionId = sqlString(
+    ctx.resolved.entityNaming.rename("subscriptionId"),
+  );
+
   const ops = moduleOperations("subscriptions");
   const extras = ctx.extraColumns("subscriptions", SUBSCRIPTION_RESERVED);
   const subs = ctx.table("subscriptions");
@@ -102,23 +113,23 @@ export function subscriptionSql(ctx: BlockSqlContext): SubscriptionSql {
       'metadata', ${row}.${p("metadata")}, 'createdAt', ${row}.${p("createdAt")}, 'updatedAt', ${row}.${p("updatedAt")})`;
 
   const lineJson = (row: string): string =>
-    `jsonb_build_object('id', ${row}.${l("id")}, 'organizationId', ${row}.${l("tenant")}, 'subscriptionId', ${row}.${l("subscription")}, 'kind', ${row}.${l("kind")},
+    `jsonb_build_object('id', ${row}.${l("id")}, 'organizationId', ${row}.${l("tenant")}, ${subscriptionId}, ${row}.${l("subscription")}, 'kind', ${row}.${l("kind")},
       'description', ${row}.${l("description")}, 'quantity', ${row}.${l("quantity")}::text, 'unitPrice', ${row}.${l("unitPrice")}::text,
       'startsOn', ${row}.${l("startsOn")}, 'endsOn', ${row}.${l("endsOn")}, 'createdAt', ${row}.${l("createdAt")})`;
 
   const periodJson = (row: string): string =>
-    `jsonb_build_object('id', ${row}.${d("id")}, 'organizationId', ${row}.${d("tenant")}, 'subscriptionId', ${row}.${d("subscription")}, 'periodNo', ${row}.${d("periodNo")},
+    `jsonb_build_object('id', ${row}.${d("id")}, 'organizationId', ${row}.${d("tenant")}, ${subscriptionId}, ${row}.${d("subscription")}, 'periodNo', ${row}.${d("periodNo")},
       'periodStart', ${row}.${d("periodStart")}, 'periodEnd', ${row}.${d("periodEnd")}, 'nominalDays', ${row}.${d("nominalDays")}, 'invoiceId', ${row}.${d("invoice")},
       'recurringAmount', ${row}.${d("recurringAmount")}::text, 'amount', ${row}.${d("amount")}::text, 'currency', ${row}.${d("currency")}, 'invoicedOn', ${row}.${d("invoicedOn")},
       'chargeStatus', ${row}.${d("chargeStatus")}, 'attempts', ${row}.${d("attempts")}, 'nextAttemptAt', ${row}.${d("nextAttemptAt")}, 'paymentRef', ${row}.${d("paymentRef")},
       'failureReason', ${row}.${d("failureReason")}, 'paidAt', ${row}.${d("paidAt")}, 'createdAt', ${row}.${d("createdAt")})`;
 
   const eventJson = (row: string): string =>
-    `jsonb_build_object('id', ${row}.${e("id")}, 'organizationId', ${row}.${e("tenant")}, 'subscriptionId', ${row}.${e("subscription")}, 'type', ${row}.${e("type")},
+    `jsonb_build_object('id', ${row}.${e("id")}, 'organizationId', ${row}.${e("tenant")}, ${subscriptionId}, ${row}.${e("subscription")}, 'type', ${row}.${e("type")},
       'data', ${row}.${e("data")}, 'actorId', ${row}.${e("actor")}, 'occurredAt', ${row}.${e("occurredAt")})`;
 
   const changeJson = (row: string): string =>
-    `jsonb_build_object('id', ${row}.${c("id")}, 'organizationId', ${row}.${c("tenant")}, 'subscriptionId', ${row}.${c("subscription")}, 'kind', ${row}.${c("kind")},
+    `jsonb_build_object('id', ${row}.${c("id")}, 'organizationId', ${row}.${c("tenant")}, ${subscriptionId}, ${row}.${c("subscription")}, 'kind', ${row}.${c("kind")},
       'effectiveOn', ${row}.${c("effectiveOn")}, 'status', ${row}.${c("status")}, 'payload', ${row}.${c("payload")}, 'amount', ${row}.${c("amount")}::text,
       'currency', (select q.${s("currency")} from ${ctx.table("subscriptions")} q where q.${s("id")} = ${row}.${c("subscription")}),
       'invoiceId', ${row}.${c("invoice")}, 'createdBy', ${row}.${c("createdBy")}, 'createdAt', ${row}.${c("createdAt")}, 'appliedAt', ${row}.${c("appliedAt")})`;
@@ -173,6 +184,7 @@ export function subscriptionSql(ctx: BlockSqlContext): SubscriptionSql {
       "no such subscription you can read",
       "P0002",
     ),
+    subscriptionId,
     subJson,
     lineJson,
     periodJson,
@@ -814,11 +826,11 @@ begin${getSub("upsell_subscription.subscription_id", manage, true)}
   values (v_row.${s("tenant")}, v_row.${s("id")}, 'upsell', v_on, 'applied', v_line || jsonb_build_object('lineId', v_inserted.${l("id")}), v_amount, v_invoice_id, auth.uid(), now())
   returning * into v_new;
   ${k.log(
-    "upsold",
+    "expanded",
     "v_row",
     `jsonb_build_object('changeId', v_new.${c("id")}, 'amount', v_amount::text)`,
     ctx.record({
-      type: "subscription.upsold",
+      type: "subscription.expanded",
       payload: `jsonb_build_object('organizationId', v_row.${s("tenant")}, 'id', v_row.${s("id")}, 'changeId', v_new.${c("id")}, 'kind', 'upsell', 'effectiveOn', v_on, 'amount', v_amount::text, 'currency', v_row.${s("currency")})`,
       subject: `'subscriptions/' || v_row.${s("id")}::text`,
       tenant: `v_row.${s("tenant")}`,

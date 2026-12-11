@@ -89,11 +89,12 @@ Tell the block which columns hold the phone numbers of each subject type with
 the `parties` option:
 
 ```ts title="better-supabase.config.ts"
-blocks: {
-  telephony: {
+blocks: [
+  {
+    block: "telephony",
     options: { parties: { contact: { phone: ["mobile", "phone"] } } },
   },
-},
+],
 ```
 
 When a call is written, the other party's number is compared, as digits with an

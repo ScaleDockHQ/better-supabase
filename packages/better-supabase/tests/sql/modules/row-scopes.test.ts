@@ -192,6 +192,9 @@ begin
   end;
   if jsonb_array_length(better_supabase.row_scope_kinds()) <> 3 then raise exception 'kinds'; end if;
   ${as(BOSS)}
+  -- Another user's scope that the caller can't read answers as a missing one.
+  if better_supabase.revoke_row_scope(v_owner) then raise exception 'revoked a scope it cannot read'; end if;
+  ${as(OWNER_ONLY)}
   begin
     perform better_supabase.revoke_row_scope(v_owner);
     raise exception 'revoked without the permission';

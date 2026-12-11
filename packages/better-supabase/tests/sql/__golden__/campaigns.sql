@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_198_campaigns.sql
 -- better-supabase module: campaigns
 -- @bsb-block campaigns@1 managed
--- @bsb-hash sha256:81bebce8eeda0d332c66eaf589fa615f24dd96f7a9e6860bb08ab1f19d47148f
+-- @bsb-hash sha256:0b245777b99c6f0abbe2000ce89858c5f3aed269e3ba5239c8d68cb1232b14c0
 -- Marketing campaigns to a segment: per-channel consent checked at send time, a suppression list that holds back an address on every channel, throttled batches for your sender, bounce, complaint and one-click unsubscribe feedback, and conversions attributed to the campaign that reached the record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -556,6 +556,9 @@ begin
   if v_row."id" is null then
     raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.read'), false)) then
+    raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.send'), false)) then
     raise exception 'You need campaigns.send to launch a campaign' using errcode = '42501', hint = 'CAMPAIGN_FORBIDDEN';
   end if;
@@ -605,6 +608,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."campaigns" x where x."id" = cancel_campaign.campaign for update;
   if v_row."id" is null then
+    raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.read'), false)) then
     raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.send'), false)) then
@@ -753,7 +759,10 @@ begin
   if v_row."id" is null then
     return false;
   end if;
-  if not coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.manage'), false) then
+  if not (false or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.read'), false)) then
+    return false;
+  end if;
+  if not (false or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.manage'), false)) then
     raise exception 'You need campaigns.manage to lift a suppression' using errcode = '42501', hint = 'CAMPAIGN_FORBIDDEN';
   end if;
   delete from "better_supabase"."campaign_suppressions" x where x."id" = v_row."id";
@@ -1152,7 +1161,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_198_campaigns.sql
 -- better-supabase module: campaigns
 -- @bsb-block campaigns@1 managed
--- @bsb-hash sha256:4c3abc32de9aadc0fb17695f79693e052d5c3b16b201c8964e6a1b9c6a691a4d
+-- @bsb-hash sha256:43c8cd639ae6c8a2d7a336f2020c4b26b641e8a62160cb285d74264948e55530
 -- Marketing campaigns to a segment: per-channel consent checked at send time, a suppression list that holds back an address on every channel, throttled batches for your sender, bounce, complaint and one-click unsubscribe feedback, and conversions attributed to the campaign that reached the record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1725,6 +1734,9 @@ begin
   if v_row."id" is null then
     raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.read'), false)) then
+    raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.send'), false)) then
     raise exception 'You need campaigns.send to launch a campaign' using errcode = '42501', hint = 'CAMPAIGN_FORBIDDEN';
   end if;
@@ -1783,6 +1795,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."campaigns" x where x."id" = cancel_campaign.campaign for update;
   if v_row."id" is null then
+    raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.read'), false)) then
     raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.send'), false)) then
@@ -1940,7 +1955,10 @@ begin
   if v_row."id" is null then
     return false;
   end if;
-  if not coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.manage'), false) then
+  if not (false or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.read'), false)) then
+    return false;
+  end if;
+  if not (false or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.manage'), false)) then
     raise exception 'You need campaigns.manage to lift a suppression' using errcode = '42501', hint = 'CAMPAIGN_FORBIDDEN';
   end if;
   delete from "better_supabase"."campaign_suppressions" x where x."id" = v_row."id";
@@ -2351,7 +2369,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_198_campaigns.sql
 -- better-supabase module: campaigns
 -- @bsb-block campaigns@1 managed
--- @bsb-hash sha256:739dfff239707b72a88d2a520b1770db0cedc2c56ecbf2045b68e50ee04aeaf3
+-- @bsb-hash sha256:d099df769de90d7cefcc24aaf1c7b5cb9c60a10b5cbb7cf7ca21c274ac4d4013
 -- Marketing campaigns to a segment: per-channel consent checked at send time, a suppression list that holds back an address on every channel, throttled batches for your sender, bounce, complaint and one-click unsubscribe feedback, and conversions attributed to the campaign that reached the record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2911,6 +2929,9 @@ begin
   if v_row."id" is null then
     raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.read'), false)) then
+    raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.send'), false)) then
     raise exception 'You need campaigns.send to launch a campaign' using errcode = '42501', hint = 'CAMPAIGN_FORBIDDEN';
   end if;
@@ -2960,6 +2981,9 @@ begin
   end if;
   select * into v_row from "app_private"."campaigns" x where x."id" = cancel_campaign.campaign for update;
   if v_row."id" is null then
+    raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.read'), false)) then
     raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.send'), false)) then
@@ -3108,7 +3132,10 @@ begin
   if v_row."id" is null then
     return false;
   end if;
-  if not coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.manage'), false) then
+  if not (false or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.read'), false)) then
+    return false;
+  end if;
+  if not (false or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.manage'), false)) then
     raise exception 'You need campaigns.manage to lift a suppression' using errcode = '42501', hint = 'CAMPAIGN_FORBIDDEN';
   end if;
   delete from "app_private"."campaign_suppressions" x where x."id" = v_row."id";
@@ -3507,7 +3534,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_198_campaigns.sql
 -- better-supabase module: campaigns
 -- @bsb-block campaigns@1 managed
--- @bsb-hash sha256:fa3323e6144c6e06ac8b680b37c246dfbfad59831d6a37162e8e3ced2092e4ae
+-- @bsb-hash sha256:992c1c5494c623d514bc658d0201d235b194a985e273c57f160253009509bd4e
 -- Marketing campaigns to a segment: per-channel consent checked at send time, a suppression list that holds back an address on every channel, throttled batches for your sender, bounce, complaint and one-click unsubscribe feedback, and conversions attributed to the campaign that reached the record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4062,6 +4089,9 @@ begin
   if v_row."id" is null then
     raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.read'), false)) then
+    raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.send'), false)) then
     raise exception 'You need campaigns.send to launch a campaign' using errcode = '42501', hint = 'CAMPAIGN_FORBIDDEN';
   end if;
@@ -4111,6 +4141,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."campaigns" x where x."id" = cancel_campaign.campaign for update;
   if v_row."id" is null then
+    raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.read'), false)) then
     raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.send'), false)) then
@@ -4259,7 +4292,10 @@ begin
   if v_row."id" is null then
     return false;
   end if;
-  if not coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.manage'), false) then
+  if not (false or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.read'), false)) then
+    return false;
+  end if;
+  if not (false or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.manage'), false)) then
     raise exception 'You need campaigns.manage to lift a suppression' using errcode = '42501', hint = 'CAMPAIGN_FORBIDDEN';
   end if;
   delete from "better_supabase"."campaign_suppressions" x where x."id" = v_row."id";
@@ -4802,7 +4838,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_198_campaigns.sql
 -- better-supabase module: campaigns
 -- @bsb-block campaigns@1 managed
--- @bsb-hash sha256:8f0bd638e669503cfcdb8fa4b08141fc8a3f6f31f63b7515a1509ab53327e168
+-- @bsb-hash sha256:4907ea9d542864e48d9f2750a66049828c185f19d827105a6dfe51184b256fc0
 -- Marketing campaigns to a segment: per-channel consent checked at send time, a suppression list that holds back an address on every channel, throttled batches for your sender, bounce, complaint and one-click unsubscribe feedback, and conversions attributed to the campaign that reached the record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -5345,6 +5381,9 @@ begin
   if v_row."id" is null then
     raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.read'), false)) then
+    raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.send'), false)) then
     raise exception 'You need campaigns.send to launch a campaign' using errcode = '42501', hint = 'CAMPAIGN_FORBIDDEN';
   end if;
@@ -5394,6 +5433,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."campaigns" x where x."id" = cancel_campaign.campaign for update;
   if v_row."id" is null then
+    raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.read'), false)) then
     raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.send'), false)) then
@@ -5542,7 +5584,10 @@ begin
   if v_row."id" is null then
     return false;
   end if;
-  if not coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.manage'), false) then
+  if not (false or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.read'), false)) then
+    return false;
+  end if;
+  if not (false or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'campaigns.manage'), false)) then
     raise exception 'You need campaigns.manage to lift a suppression' using errcode = '42501', hint = 'CAMPAIGN_FORBIDDEN';
   end if;
   delete from "better_supabase"."campaign_suppressions" x where x."id" = v_row."id";
@@ -5941,7 +5986,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_198_campaigns.sql
 -- better-supabase module: campaigns
 -- @bsb-block campaigns@1 managed
--- @bsb-hash sha256:ab748ef5f6b7cfacbfd3901227f0796be559f2a571ddc80f688155d4e07a2d11
+-- @bsb-hash sha256:9d88ddce7096dec8dd7caac082c9d7206b9a675b50f43cfd33891231bd19c4a2
 -- Marketing campaigns to a segment: per-channel consent checked at send time, a suppression list that holds back an address on every channel, throttled batches for your sender, bounce, complaint and one-click unsubscribe feedback, and conversions attributed to the campaign that reached the record.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -6496,6 +6541,9 @@ begin
   if v_row."id" is null then
     raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
   end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'campaigns.read'), false)) then
+    raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'campaigns.send'), false)) then
     raise exception 'You need campaigns.send to launch a campaign' using errcode = '42501', hint = 'CAMPAIGN_FORBIDDEN';
   end if;
@@ -6545,6 +6593,9 @@ begin
   end if;
   select * into v_row from "better_supabase"."campaigns" x where x."id" = cancel_campaign.campaign for update;
   if v_row."id" is null then
+    raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'campaigns.read'), false)) then
     raise exception 'No campaign has this id' using errcode = 'P0002', hint = 'CAMPAIGN_NOT_FOUND';
   end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."org_id", 'campaigns.send'), false)) then
@@ -6693,7 +6744,10 @@ begin
   if v_row."id" is null then
     return false;
   end if;
-  if not coalesce(better_supabase.can('tenant', v_row."org_id", 'campaigns.manage'), false) then
+  if not (false or coalesce(better_supabase.can('tenant', v_row."org_id", 'campaigns.read'), false)) then
+    return false;
+  end if;
+  if not (false or coalesce(better_supabase.can('tenant', v_row."org_id", 'campaigns.manage'), false)) then
     raise exception 'You need campaigns.manage to lift a suppression' using errcode = '42501', hint = 'CAMPAIGN_FORBIDDEN';
   end if;
   delete from "better_supabase"."campaign_suppressions" x where x."id" = v_row."id";

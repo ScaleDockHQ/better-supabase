@@ -7,6 +7,7 @@ export {
   type DuplicateMergesOptions,
   type Duplicates,
   type DuplicatesOptions,
+  type DuplicatesPage,
   type ResolvedRecord,
   type ScanDuplicatesOptions,
 } from "./duplicates.ts";

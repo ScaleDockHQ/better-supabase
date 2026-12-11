@@ -1,6 +1,6 @@
 -- better-supabase module: print-formats
 -- @bsb-block print-formats@1 managed
--- @bsb-hash sha256:ee818e0078b7c939c0c83b96571b1f8b192a28b6e7eef6d5c387d12bb1921f04
+-- @bsb-hash sha256:60f0e4bb0b21fb1bcba38f51a381157172337f8bcc6ec0bc1ae412d898f46bd6
 -- Letterheads per legal entity, print formats per document type, entity and locale with paper, margins and CSS, and a record of every PDF that was made with the format and letterhead as they were, so editing a letterhead never changes a document that was already issued.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -165,24 +165,35 @@ begin
       "version" = x."version" + 1, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
+    perform "better_supabase".emit_event('letterhead.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'legalEntityId', v_row."legal_entity_id", 'name', v_row."name", 'version', v_row."version"), 'letterheads/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/print-formats');
+  perform better_supabase.audit_event(
+    event_type => 'letterhead.updated',
+    category => 'data',
+    target_type => 'letterhead',
+    record_id => v_row."id"::text,
+    target_label => v_row."name",
+    summary => 'updated letterhead ' || v_row."name",
+    tenant => (v_row."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'legalEntityId', v_row."legal_entity_id", 'name', v_row."name", 'version', v_row."version")
+  );
   else
     insert into "better_supabase"."letterheads" ("tenant_id", "legal_entity_id", "name", "logo_path", "sender_name", "address", "registration", "tax_id", "bank", "footer", "active")
     values (upsert_letterhead.tenant, upsert_letterhead.legal_entity_id, v_name, nullif(v_fields ->> 'logoPath', ''), nullif(v_fields ->> 'senderName', ''),
       nullif(v_fields ->> 'address', ''), nullif(v_fields ->> 'registration', ''), nullif(v_fields ->> 'taxId', ''), nullif(v_fields ->> 'bank', ''),
       nullif(v_fields ->> 'footer', ''), coalesce((v_fields ->> 'active')::boolean, true))
     returning * into v_row;
-  end if;
-  perform "better_supabase".emit_event('letterhead.saved', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'legalEntityId', v_row."legal_entity_id", 'name', v_row."name", 'version', v_row."version"), 'letterheads/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/print-formats');
+    perform "better_supabase".emit_event('letterhead.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'legalEntityId', v_row."legal_entity_id", 'name', v_row."name", 'version', v_row."version"), 'letterheads/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/print-formats');
   perform better_supabase.audit_event(
-    event_type => 'letterhead.saved',
+    event_type => 'letterhead.created',
     category => 'data',
     target_type => 'letterhead',
     record_id => v_row."id"::text,
     target_label => v_row."name",
-    summary => 'saved letterhead ' || v_row."name",
+    summary => 'created letterhead ' || v_row."name",
     tenant => (v_row."tenant_id")::uuid,
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'legalEntityId', v_row."legal_entity_id", 'name', v_row."name", 'version', v_row."version")
   );
+  end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'legalEntityId', v_row."legal_entity_id", 'name', v_row."name",
       'logoPath', v_row."logo_path", 'senderName', v_row."sender_name", 'address', v_row."address", 'registration', v_row."registration",
       'taxId', v_row."tax_id", 'bank', v_row."bank", 'footer', v_row."footer", 'version', v_row."version", 'active', v_row."active",
@@ -247,6 +258,17 @@ begin
       "version" = x."version" + 1, "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
+    perform "better_supabase".emit_event('print_format.updated', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'legalEntityId', v_row."legal_entity_id", 'documentType', v_row."document_type", 'locale', v_row."locale", 'version', v_row."version"), 'print-formats/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/print-formats');
+  perform better_supabase.audit_event(
+    event_type => 'print_format.updated',
+    category => 'data',
+    target_type => 'print_format',
+    record_id => v_row."id"::text,
+    target_label => v_row."document_type",
+    summary => 'updated print format for ' || v_row."document_type",
+    tenant => (v_row."tenant_id")::uuid,
+    metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'legalEntityId', v_row."legal_entity_id", 'documentType', v_row."document_type", 'locale', v_row."locale", 'version', v_row."version")
+  );
   else
     insert into "better_supabase"."print_formats" ("tenant_id", "legal_entity_id", "document_type", "locale", "name", "letterhead_id", "paper", "orientation", "margins", "css", "active")
     values (upsert_print_format.tenant, upsert_print_format.legal_entity_id, upsert_print_format.document_type, v_locale, v_name,
@@ -254,18 +276,18 @@ begin
       coalesce(v_fields -> 'margins', '{"top":20,"right":20,"bottom":20,"left":20}'::jsonb), nullif(v_fields ->> 'css', ''),
       coalesce((v_fields ->> 'active')::boolean, true))
     returning * into v_row;
-  end if;
-  perform "better_supabase".emit_event('print_format.saved', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'legalEntityId', v_row."legal_entity_id", 'documentType', v_row."document_type", 'locale', v_row."locale", 'version', v_row."version"), 'print-formats/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/print-formats');
+    perform "better_supabase".emit_event('print_format.created', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'legalEntityId', v_row."legal_entity_id", 'documentType', v_row."document_type", 'locale', v_row."locale", 'version', v_row."version"), 'print-formats/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/print-formats');
   perform better_supabase.audit_event(
-    event_type => 'print_format.saved',
+    event_type => 'print_format.created',
     category => 'data',
     target_type => 'print_format',
     record_id => v_row."id"::text,
     target_label => v_row."document_type",
-    summary => 'saved print format for ' || v_row."document_type",
+    summary => 'created print format for ' || v_row."document_type",
     tenant => (v_row."tenant_id")::uuid,
     metadata => jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'legalEntityId', v_row."legal_entity_id", 'documentType', v_row."document_type", 'locale', v_row."locale", 'version', v_row."version")
   );
+  end if;
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'legalEntityId', v_row."legal_entity_id", 'documentType', v_row."document_type",
       'locale', v_row."locale", 'name', v_row."name", 'letterheadId', v_row."letterhead_id", 'paper', v_row."paper", 'orientation', v_row."orientation",
       'margins', v_row."margins", 'css', v_row."css", 'version', v_row."version", 'active', v_row."active",
@@ -474,7 +496,7 @@ begin
 end;
 $$;
 revoke execute on function "better_supabase"."printed_documents_guard"() from public, anon, authenticated;
-create trigger bsb_printed_documents_guard before update or delete on "better_supabase"."printed_documents"
+create trigger "bsb_printed_documents_guard" before update or delete on "better_supabase"."printed_documents"
   for each row execute function "better_supabase"."printed_documents_guard"();
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one

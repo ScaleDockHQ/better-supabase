@@ -9,6 +9,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { recordGuard } from "../record-guard.ts";
 import {
   fail,
   pageSize,
@@ -131,15 +132,16 @@ export function campaignFunctions(
   n: CampaignNames,
 ): string {
   const { fn, t, c, r, s, v } = n;
+  const campaignId = sqlString(ctx.resolved.entityNaming.rename("campaignId"));
 
   const campaignJson = (row: string): string =>
     `jsonb_build_object('id', ${row}.${c("id")}, 'organizationId', ${row}.${c("tenant")}, 'key', ${row}.${c("key")}, 'name', ${row}.${c("name")}, 'channel', ${row}.${c("channel")}, 'status', ${row}.${c("status")}, 'segmentId', ${row}.${c("segment")}, 'subjectType', ${row}.${c("subjectType")}, 'subjectLine', ${row}.${c("subjectLine")}, 'bodyText', ${row}.${c("bodyText")}, 'bodyHtml', ${row}.${c("bodyHtml")}, 'templateId', ${row}.${c("templateId")}, 'consentPurpose', ${row}.${c("consentPurpose")}, 'throttlePerMinute', ${row}.${c("throttle")}, 'scheduledAt', ${row}.${c("scheduledAt")}, 'launchedAt', ${row}.${c("launchedAt")}, 'completedAt', ${row}.${c("completedAt")}, 'recipientCount', ${row}.${c("recipientCount")}, 'createdBy', ${row}.${c("createdBy")}, 'createdAt', ${row}.${c("createdAt")}, 'updatedAt', ${row}.${c("updatedAt")})`;
 
   const recipientJson = (row: string): string =>
-    `jsonb_build_object('id', ${row}.${r("id")}, 'campaignId', ${row}.${r("campaign")}, 'subjectType', ${row}.${r("subjectType")}, 'subjectId', ${row}.${r("subjectId")}, 'address', ${row}.${r("address")}, 'status', ${row}.${r("status")}, 'reason', ${row}.${r("reason")}, 'provider', ${row}.${r("provider")}, 'providerMessageId', ${row}.${r("providerMessageId")}, 'error', ${row}.${r("error")}, 'sentAt', ${row}.${r("sentAt")}, 'openedAt', ${row}.${r("openedAt")}, 'clickedAt', ${row}.${r("clickedAt")}, 'repliedAt', ${row}.${r("repliedAt")})`;
+    `jsonb_build_object('id', ${row}.${r("id")}, ${campaignId}, ${row}.${r("campaign")}, 'subjectType', ${row}.${r("subjectType")}, 'subjectId', ${row}.${r("subjectId")}, 'address', ${row}.${r("address")}, 'status', ${row}.${r("status")}, 'reason', ${row}.${r("reason")}, 'provider', ${row}.${r("provider")}, 'providerMessageId', ${row}.${r("providerMessageId")}, 'error', ${row}.${r("error")}, 'sentAt', ${row}.${r("sentAt")}, 'openedAt', ${row}.${r("openedAt")}, 'clickedAt', ${row}.${r("clickedAt")}, 'repliedAt', ${row}.${r("repliedAt")})`;
 
   const suppressionJson = (row: string): string =>
-    `jsonb_build_object('id', ${row}.${s("id")}, 'organizationId', ${row}.${s("tenant")}, 'channel', ${row}.${s("channel")}, 'address', ${row}.${s("address")}, 'reason', ${row}.${s("reason")}, 'source', ${row}.${s("source")}, 'campaignId', ${row}.${s("campaign")}, 'createdAt', ${row}.${s("createdAt")})`;
+    `jsonb_build_object('id', ${row}.${s("id")}, 'organizationId', ${row}.${s("tenant")}, 'channel', ${row}.${s("channel")}, 'address', ${row}.${s("address")}, 'reason', ${row}.${s("reason")}, 'source', ${row}.${s("source")}, ${campaignId}, ${row}.${s("campaign")}, 'createdAt', ${row}.${s("createdAt")})`;
 
   const idKey = { expr: `x.${c("id")}`, dir: "desc", type: "uuid" } as const;
 
@@ -182,6 +184,25 @@ export function campaignFunctions(
   } as const;
 
   const settle = `perform ${fn("campaign_settle")}`;
+
+  const campaignMissing = fail(
+    "CAMPAIGN_NOT_FOUND",
+    "No campaign has this id",
+    "P0002",
+  );
+
+  // A caller who can't read the campaign's organization gets the not-found
+  // error of a missing id; a reader without campaigns.send gets forbidden.
+  const campaignGuard = (message: string): string =>
+    recordGuard({
+      scope: ctx.scope,
+      tenant: `v_row.${c("tenant")}`,
+      read: n.read,
+      write: n.send,
+      missing: campaignMissing,
+      forbidden: fail("CAMPAIGN_FORBIDDEN", message),
+      service: SERVICE_CALLER,
+    });
 
   return `
 -- Creates or changes a draft campaign: campaign is { id?, key, name, channel
@@ -363,11 +384,9 @@ declare
 begin
   select * into v_row from ${t("campaigns")} x where x.${c("id")} = launch_campaign.campaign for update;
   if v_row.${c("id")} is null then
-    ${fail("CAMPAIGN_NOT_FOUND", "No campaign has this id", "P0002")}
+    ${campaignMissing}
   end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can(`v_row.${c("tenant")}`, n.send)}) then
-    ${fail("CAMPAIGN_FORBIDDEN", "You need campaigns.send to launch a campaign")}
-  end if;
+  ${campaignGuard("You need campaigns.send to launch a campaign")}
   if v_row.${c("status")} <> 'draft' then
     ${fail("CAMPAIGN_STATE", "Only a draft campaign can launch", "55000")}
   end if;
@@ -410,11 +429,9 @@ declare
 begin
   select * into v_row from ${t("campaigns")} x where x.${c("id")} = cancel_campaign.campaign for update;
   if v_row.${c("id")} is null then
-    ${fail("CAMPAIGN_NOT_FOUND", "No campaign has this id", "P0002")}
+    ${campaignMissing}
   end if;
-  if not (${SERVICE_CALLER} or ${ctx.scope.can(`v_row.${c("tenant")}`, n.send)}) then
-    ${fail("CAMPAIGN_FORBIDDEN", "You need campaigns.send to cancel a campaign")}
-  end if;
+  ${campaignGuard("You need campaigns.send to cancel a campaign")}
   if v_row.${c("status")} not in ('draft', 'scheduled', 'sending') then
     ${fail("CAMPAIGN_STATE", "Only a draft, scheduled or sending campaign can be cancelled", "55000")}
   end if;
@@ -446,7 +463,7 @@ begin
     ${fail("CAMPAIGN_NOT_FOUND", "No campaign you can read has this id", "P0002")}
   end if;
   return jsonb_build_object(
-    'campaignId', v_row.${c("id")},
+    ${campaignId}, v_row.${c("id")},
     'status', v_row.${c("status")},
     'recipients', (select count(*) from ${t("recipients")} y where y.${r("campaign")} = v_row.${c("id")}),
     'byStatus', coalesce((select jsonb_object_agg(z.status, z.n) from (
@@ -548,9 +565,18 @@ begin
   if v_row.${s("id")} is null then
     return false;
   end if;
-  if not ${ctx.scope.can(`v_row.${s("tenant")}`, n.manage)} then
-    ${fail("CAMPAIGN_FORBIDDEN", "You need campaigns.manage to lift a suppression")}
-  end if;
+  ${recordGuard({
+    scope: ctx.scope,
+    tenant: `v_row.${s("tenant")}`,
+    read: n.read,
+    write: n.manage,
+    missing: "return false;",
+    forbidden: fail(
+      "CAMPAIGN_FORBIDDEN",
+      "You need campaigns.manage to lift a suppression",
+    ),
+    service: "false",
+  })}
   delete from ${t("suppressions")} x where x.${s("id")} = v_row.${s("id")};
   ${suppressionRecord(ctx, n, "campaign_suppression.deleted", "v_row")}
   return true;
@@ -853,7 +879,7 @@ begin
       audit: false,
     })}
   end if;
-  return jsonb_build_object('id', v_row.${v("id")}, 'campaignId', v_row.${v("campaign")}, 'recipientId', v_row.${v("recipient")}, 'subjectType', v_row.${v("subjectType")}, 'subjectId', v_row.${v("subjectId")}, 'reference', v_row.${v("reference")}, 'value', v_row.${v("value")}, 'currency', v_row.${v("currency")}, 'occurredAt', v_row.${v("occurredAt")});
+  return jsonb_build_object('id', v_row.${v("id")}, ${campaignId}, v_row.${v("campaign")}, 'recipientId', v_row.${v("recipient")}, 'subjectType', v_row.${v("subjectType")}, 'subjectId', v_row.${v("subjectId")}, 'reference', v_row.${v("reference")}, 'value', v_row.${v("value")}, 'currency', v_row.${v("currency")}, 'occurredAt', v_row.${v("occurredAt")});
 end;
 $$;
 ${userGrant(`${fn("record_campaign_conversion")}(${ctx.idType}, text, text, text, bigint, text, text, integer, jsonb)`)}

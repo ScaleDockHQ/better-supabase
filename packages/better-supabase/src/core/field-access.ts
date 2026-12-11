@@ -40,7 +40,7 @@ export interface FieldAccessRule {
 }
 
 /** `blocks["field-access"].on.<type>`: the guarded columns of one record type. */
-export interface FieldAccessSettings {
+export interface FieldAccessType {
   readonly fields: Readonly<Record<string, FieldAccessRule>>;
 }
 

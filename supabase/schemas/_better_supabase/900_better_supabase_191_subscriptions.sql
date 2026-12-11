@@ -1,6 +1,6 @@
 -- better-supabase module: subscriptions
 -- @bsb-block subscriptions@1 managed
--- @bsb-hash sha256:d475e4f28a5fa115ca4ee6ee4eeac7385788da99ae1fd4af9ee86314ca60d164
+-- @bsb-hash sha256:654a0c0ae29fdeb0c6563ab7da62e7ef181d4c16cc9a7e47dd02ae580b822450
 -- Subscriptions for a tenant's own customers: plans with a billing period of N weeks, months or years, recurring invoices issued once per period through the invoices block, charges to a saved payment method or mandate, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception flag with dunning hooks, and MRR and churn measures.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -192,7 +192,7 @@ create policy bsb_subscription_periods_read on "better_supabase"."subscription_p
   for select to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('subscriptions.read'))));
 
--- The history of a subscription: created, renewed, upsold, paused, resumed,
+-- The history of a subscription: created, renewed, expanded, paused, resumed,
 -- closed, charge failed and the rest. Rows are only ever added.
 create table "better_supabase"."subscription_events" (
   "id" uuid primary key default gen_random_uuid(),
@@ -448,74 +448,74 @@ begin
   end if;
   if create_subscription.party_type is null or create_subscription.party_id is null
     or not (case create_subscription.party_type
-      when 'message' then exists (select 1 from "better_supabase"."messages" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'conversation' then exists (select 1 from "better_supabase"."conversations" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'channel' then exists (select 1 from "better_supabase"."channels" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'company' then exists (select 1 from "better_supabase"."companies" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'person' then exists (select 1 from "better_supabase"."people" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'deal' then exists (select 1 from "better_supabase"."deals" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'course' then exists (select 1 from "better_supabase"."courses" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'post' then exists (select 1 from "better_supabase"."posts" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'activity' then exists (select 1 from "better_supabase"."activities" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'quote' then exists (select 1 from "better_supabase"."quotes" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'work_item' then exists (select 1 from "better_supabase"."work_items" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'work_project' then exists (select 1 from "better_supabase"."work_projects" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'employee' then exists (select 1 from "better_supabase"."employees" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'ledger_account' then exists (select 1 from "better_supabase"."ledger_accounts" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'invoice' then exists (select 1 from "better_supabase"."invoices" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'product' then exists (select 1 from "better_supabase"."products" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'product_variant' then exists (select 1 from "better_supabase"."product_variants" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'rfq' then exists (select 1 from "better_supabase"."rfqs" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'till' then exists (select 1 from "better_supabase"."tills" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'order' then exists (select 1 from "better_supabase"."orders" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'calendar_event' then exists (select 1 from "better_supabase"."calendar_events" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'booking' then exists (select 1 from "better_supabase"."bookings" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'asset' then exists (select 1 from "better_supabase"."assets" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'asset_location' then exists (select 1 from "better_supabase"."asset_locations" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'lease' then exists (select 1 from "better_supabase"."leases" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'rental' then exists (select 1 from "better_supabase"."rentals" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'financing_agreement' then exists (select 1 from "better_supabase"."financing_agreements" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'subscription' then exists (select 1 from "better_supabase"."subscriptions" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'value_wallet' then exists (select 1 from "better_supabase"."value_wallets" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'expense_report' then exists (select 1 from "better_supabase"."expense_reports" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'expense_line' then exists (select 1 from "better_supabase"."expense_lines" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'donation_fund' then exists (select 1 from "better_supabase"."donation_funds" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'warranty_claim' then exists (select 1 from "better_supabase"."warranty_claims" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'work_order' then exists (select 1 from "better_supabase"."work_orders" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'shipment' then exists (select 1 from "better_supabase"."shipments" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'contract' then exists (select 1 from "better_supabase"."contracts" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'control' then exists (select 1 from "better_supabase"."controls" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'compliance_policy' then exists (select 1 from "better_supabase"."compliance_policies" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'qualification_type' then exists (select 1 from "better_supabase"."qualification_types" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'risk' then exists (select 1 from "better_supabase"."risks" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'case' then exists (select 1 from "better_supabase"."cases" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'inspection' then exists (select 1 from "better_supabase"."inspections" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'inspection_program' then exists (select 1 from "better_supabase"."inspection_programs" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'inspection_finding' then exists (select 1 from "better_supabase"."inspection_findings" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'form' then exists (select 1 from "better_supabase"."forms" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'meeting' then exists (select 1 from "better_supabase"."meetings" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'meeting_decision' then exists (select 1 from "better_supabase"."meeting_decisions" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'maintenance_plan' then exists (select 1 from "better_supabase"."maintenance_plans" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'dam_usage_right' then exists (select 1 from "better_supabase"."dam_usage_rights" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'lims_sample' then exists (select 1 from "better_supabase"."lims_samples" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'tax_code' then exists (select 1 from "better_supabase"."tax_codes" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'production_order' then exists (select 1 from "better_supabase"."production_orders" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'work_center' then exists (select 1 from "better_supabase"."work_centers" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'bank_account' then exists (select 1 from "better_supabase"."bank_accounts" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'care_plan' then exists (select 1 from "better_supabase"."care_plans" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'incident' then exists (select 1 from "better_supabase"."incidents" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'advisory' then exists (select 1 from "better_supabase"."advisories" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'advisory_product' then exists (select 1 from "better_supabase"."advisory_products" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'vulnerability' then exists (select 1 from "better_supabase"."vulnerabilities" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'content_entry' then exists (select 1 from "better_supabase"."content_entries" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'document' then exists (select 1 from "better_supabase"."documents" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'customer' then exists (select 1 from "public"."customers" s where s."id" = (create_subscription.party_id)::uuid and s."organization_id"::text = create_subscription.tenant::text)
-      when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = (create_subscription.party_id)::uuid and s."id"::text = create_subscription.tenant::text)
-      when 'application' then exists (select 1 from "better_supabase"."applications" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id"::text = create_subscription.tenant::text)
-      when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = (create_subscription.party_id)::uuid and s."organization_id"::text = create_subscription.tenant::text)
-      when 'project' then exists (select 1 from "public"."projects" s where s."id" = (create_subscription.party_id)::uuid and s."organization_id"::text = create_subscription.tenant::text)
-      when 'task' then exists (select 1 from "public"."tasks" s where s."id" = (create_subscription.party_id)::uuid and s."organization_id"::text = create_subscription.tenant::text)
+      when 'message' then exists (select 1 from "better_supabase"."messages" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."messages")."tenant_id"))
+      when 'conversation' then exists (select 1 from "better_supabase"."conversations" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."conversations")."tenant_id"))
+      when 'channel' then exists (select 1 from "better_supabase"."channels" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."channels")."tenant_id"))
+      when 'company' then exists (select 1 from "better_supabase"."companies" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."companies")."tenant_id"))
+      when 'person' then exists (select 1 from "better_supabase"."people" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."people")."tenant_id"))
+      when 'deal' then exists (select 1 from "better_supabase"."deals" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."deals")."tenant_id"))
+      when 'course' then exists (select 1 from "better_supabase"."courses" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."courses")."tenant_id"))
+      when 'post' then exists (select 1 from "better_supabase"."posts" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."posts")."tenant_id"))
+      when 'activity' then exists (select 1 from "better_supabase"."activities" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."activities")."tenant_id"))
+      when 'quote' then exists (select 1 from "better_supabase"."quotes" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."quotes")."tenant_id"))
+      when 'work_item' then exists (select 1 from "better_supabase"."work_items" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."work_items")."tenant_id"))
+      when 'work_project' then exists (select 1 from "better_supabase"."work_projects" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."work_projects")."tenant_id"))
+      when 'employee' then exists (select 1 from "better_supabase"."employees" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."employees")."tenant_id"))
+      when 'ledger_account' then exists (select 1 from "better_supabase"."ledger_accounts" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."ledger_accounts")."tenant_id"))
+      when 'invoice' then exists (select 1 from "better_supabase"."invoices" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."invoices")."tenant_id"))
+      when 'product' then exists (select 1 from "better_supabase"."products" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."products")."tenant_id"))
+      when 'product_variant' then exists (select 1 from "better_supabase"."product_variants" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."product_variants")."tenant_id"))
+      when 'rfq' then exists (select 1 from "better_supabase"."rfqs" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."rfqs")."tenant_id"))
+      when 'till' then exists (select 1 from "better_supabase"."tills" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."tills")."tenant_id"))
+      when 'order' then exists (select 1 from "better_supabase"."orders" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."orders")."tenant_id"))
+      when 'calendar_event' then exists (select 1 from "better_supabase"."calendar_events" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."calendar_events")."tenant_id"))
+      when 'booking' then exists (select 1 from "better_supabase"."bookings" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."bookings")."tenant_id"))
+      when 'asset' then exists (select 1 from "better_supabase"."assets" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."assets")."tenant_id"))
+      when 'asset_location' then exists (select 1 from "better_supabase"."asset_locations" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."asset_locations")."tenant_id"))
+      when 'lease' then exists (select 1 from "better_supabase"."leases" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."leases")."tenant_id"))
+      when 'rental' then exists (select 1 from "better_supabase"."rentals" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."rentals")."tenant_id"))
+      when 'financing_agreement' then exists (select 1 from "better_supabase"."financing_agreements" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."financing_agreements")."tenant_id"))
+      when 'subscription' then exists (select 1 from "better_supabase"."subscriptions" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."subscriptions")."tenant_id"))
+      when 'value_wallet' then exists (select 1 from "better_supabase"."value_wallets" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."value_wallets")."tenant_id"))
+      when 'expense_report' then exists (select 1 from "better_supabase"."expense_reports" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."expense_reports")."tenant_id"))
+      when 'expense_line' then exists (select 1 from "better_supabase"."expense_lines" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."expense_lines")."tenant_id"))
+      when 'donation_fund' then exists (select 1 from "better_supabase"."donation_funds" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."donation_funds")."tenant_id"))
+      when 'warranty_claim' then exists (select 1 from "better_supabase"."warranty_claims" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."warranty_claims")."tenant_id"))
+      when 'work_order' then exists (select 1 from "better_supabase"."work_orders" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."work_orders")."tenant_id"))
+      when 'shipment' then exists (select 1 from "better_supabase"."shipments" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."shipments")."tenant_id"))
+      when 'contract' then exists (select 1 from "better_supabase"."contracts" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."contracts")."tenant_id"))
+      when 'control' then exists (select 1 from "better_supabase"."controls" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."controls")."tenant_id"))
+      when 'compliance_policy' then exists (select 1 from "better_supabase"."compliance_policies" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."compliance_policies")."tenant_id"))
+      when 'qualification_type' then exists (select 1 from "better_supabase"."qualification_types" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."qualification_types")."tenant_id"))
+      when 'risk' then exists (select 1 from "better_supabase"."risks" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."risks")."tenant_id"))
+      when 'case' then exists (select 1 from "better_supabase"."cases" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."cases")."tenant_id"))
+      when 'inspection' then exists (select 1 from "better_supabase"."inspections" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."inspections")."tenant_id"))
+      when 'inspection_program' then exists (select 1 from "better_supabase"."inspection_programs" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."inspection_programs")."tenant_id"))
+      when 'inspection_finding' then exists (select 1 from "better_supabase"."inspection_findings" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."inspection_findings")."tenant_id"))
+      when 'form' then exists (select 1 from "better_supabase"."forms" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."forms")."tenant_id"))
+      when 'meeting' then exists (select 1 from "better_supabase"."meetings" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."meetings")."tenant_id"))
+      when 'meeting_decision' then exists (select 1 from "better_supabase"."meeting_decisions" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."meeting_decisions")."tenant_id"))
+      when 'maintenance_plan' then exists (select 1 from "better_supabase"."maintenance_plans" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."maintenance_plans")."tenant_id"))
+      when 'dam_usage_right' then exists (select 1 from "better_supabase"."dam_usage_rights" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."dam_usage_rights")."tenant_id"))
+      when 'lims_sample' then exists (select 1 from "better_supabase"."lims_samples" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."lims_samples")."tenant_id"))
+      when 'tax_code' then exists (select 1 from "better_supabase"."tax_codes" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."tax_codes")."tenant_id"))
+      when 'production_order' then exists (select 1 from "better_supabase"."production_orders" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."production_orders")."tenant_id"))
+      when 'work_center' then exists (select 1 from "better_supabase"."work_centers" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."work_centers")."tenant_id"))
+      when 'bank_account' then exists (select 1 from "better_supabase"."bank_accounts" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."bank_accounts")."tenant_id"))
+      when 'care_plan' then exists (select 1 from "better_supabase"."care_plans" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."care_plans")."tenant_id"))
+      when 'incident' then exists (select 1 from "better_supabase"."incidents" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."incidents")."tenant_id"))
+      when 'advisory' then exists (select 1 from "better_supabase"."advisories" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."advisories")."tenant_id"))
+      when 'advisory_product' then exists (select 1 from "better_supabase"."advisory_products" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."advisory_products")."tenant_id"))
+      when 'vulnerability' then exists (select 1 from "better_supabase"."vulnerabilities" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."vulnerabilities")."tenant_id"))
+      when 'content_entry' then exists (select 1 from "better_supabase"."content_entries" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."content_entries")."tenant_id"))
+      when 'document' then exists (select 1 from "better_supabase"."documents" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."documents")."tenant_id"))
+      when 'customer' then exists (select 1 from "public"."customers" s where s."id" = (create_subscription.party_id)::uuid and s."organization_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"public"."customers")."organization_id"))
+      when 'drive_node' then exists (select 1 from "better_supabase"."drive_nodes" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."drive_nodes")."tenant_id"))
+      when 'organization' then exists (select 1 from "public"."organizations" s where s."id" = (create_subscription.party_id)::uuid and s."id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"public"."organizations")."id"))
+      when 'application' then exists (select 1 from "better_supabase"."applications" s where s."id" = (create_subscription.party_id)::uuid and s."tenant_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"better_supabase"."applications")."tenant_id"))
+      when 'change_request' then exists (select 1 from "public"."change_requests" s where s."id" = (create_subscription.party_id)::uuid and s."organization_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"public"."change_requests")."organization_id"))
+      when 'project' then exists (select 1 from "public"."projects" s where s."id" = (create_subscription.party_id)::uuid and s."organization_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"public"."projects")."organization_id"))
+      when 'task' then exists (select 1 from "public"."tasks" s where s."id" = (create_subscription.party_id)::uuid and s."organization_id" = better_supabase.try_column_type(create_subscription.tenant::text, (null::"public"."tasks")."organization_id"))
       else false
     end and "better_supabase"."can_subject"(create_subscription.party_type, create_subscription.party_id, 'read')) then
     raise exception 'the customer is unknown or not in this organization' using errcode = '22023', hint = 'SUBSCRIPTION_PARTY_INVALID';
@@ -1158,10 +1158,10 @@ begin
   values (v_row."tenant_id", v_row."id", 'upsell', v_on, 'applied', v_line || jsonb_build_object('lineId', v_inserted."id"), v_amount, v_invoice_id, auth.uid(), now())
   returning * into v_new;
   insert into "better_supabase"."subscription_events" ("tenant_id", "subscription_id", "type", "data", "actor_id")
-    values (v_row."tenant_id", v_row."id", 'upsold', jsonb_build_object('changeId', v_new."id", 'amount', v_amount::text), auth.uid());
-    perform "better_supabase".emit_event('subscription.upsold', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'changeId', v_new."id", 'kind', 'upsell', 'effectiveOn', v_on, 'amount', v_amount::text, 'currency', v_row."currency"), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
+    values (v_row."tenant_id", v_row."id", 'expanded', jsonb_build_object('changeId', v_new."id", 'amount', v_amount::text), auth.uid());
+    perform "better_supabase".emit_event('subscription.expanded', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'changeId', v_new."id", 'kind', 'upsell', 'effectiveOn', v_on, 'amount', v_amount::text, 'currency', v_row."currency"), 'subscriptions/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/subscriptions');
   perform better_supabase.audit_event(
-    event_type => 'subscription.upsold',
+    event_type => 'subscription.expanded',
     category => 'billing',
     target_type => 'subscription',
     record_id => v_row."id"::text,
@@ -2185,8 +2185,11 @@ begin
     raise exception 'no such subscription period' using errcode = 'P0002', hint = 'SUBSCRIPTION_PERIOD_NOT_FOUND';
   end if;
   select * into v_row from "better_supabase"."subscriptions" x where x."id" = v_period."subscription_id" for update;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'subscriptions.read'), false)) then
+    raise exception 'no such subscription period' using errcode = 'P0002', hint = 'SUBSCRIPTION_PERIOD_NOT_FOUND';
+  end if;
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'subscriptions.collect'), false)) then
-    raise exception 'no such subscription period you can collect' using errcode = 'P0002', hint = 'SUBSCRIPTION_PERIOD_NOT_FOUND';
+    raise exception 'not allowed to record subscription charges' using errcode = '42501', hint = 'SUBSCRIPTIONS_FORBIDDEN';
   end if;
   if v_status is null or v_status not in ('succeeded', 'failed', 'reversed') or v_period."invoice_id" is null then
     raise exception 'a charge came to succeeded, failed or reversed, on a period with an invoice' using errcode = '22023', hint = 'SUBSCRIPTION_CHARGE_INVALID';

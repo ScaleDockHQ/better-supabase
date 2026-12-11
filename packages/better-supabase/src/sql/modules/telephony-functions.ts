@@ -9,6 +9,7 @@ import {
   listDeclare,
   searchPattern,
 } from "../list-template.ts";
+import { recordGuard } from "../record-guard.ts";
 import { fail, pageSize, serviceGrant, userGrant } from "../shared.ts";
 
 /** The `call.*` event of `row`, a calls row. */
@@ -88,6 +89,8 @@ export function telephonyFunctions(
   n: TelephonyNames,
 ): string {
   const { fn, t, c, p } = n;
+
+  const callMissing = fail("CALL_NOT_FOUND", "No call has this id", "P0002");
 
   const callJson = (row: string): string =>
     `jsonb_build_object('id', ${row}.${c("id")}, 'organizationId', ${row}.${c("tenant")}, 'direction', ${row}.${c("direction")}, 'status', ${row}.${c("status")}, 'fromNumber', ${row}.${c("fromNumber")}, 'toNumber', ${row}.${c("toNumber")}, 'numberId', ${row}.${c("number")}, 'subjectType', ${row}.${c("subjectType")}, 'subjectId', ${row}.${c("subjectId")}, 'userId', ${row}.${c("userId")}, 'startedAt', ${row}.${c("startedAt")}, 'answeredAt', ${row}.${c("answeredAt")}, 'endedAt', ${row}.${c("endedAt")}, 'durationSeconds', ${row}.${c("durationSeconds")}, 'recordingPath', ${row}.${c("recordingPath")}, 'recordingConsent', ${row}.${c("recordingConsent")}, 'transcript', ${row}.${c("transcript")}, 'summary', ${row}.${c("summary")}, 'provider', ${row}.${c("provider")}, 'providerCallId', ${row}.${c("providerCallId")}, 'createdAt', ${row}.${c("createdAt")}, 'updatedAt', ${row}.${c("updatedAt")})`;
@@ -214,9 +217,18 @@ begin
   if v_row.${p("id")} is null then
     return false;
   end if;
-  if not ${ctx.scope.can(`v_row.${p("tenant")}`, n.manage)} then
-    ${fail("CALL_FORBIDDEN", "You need telephony.manage to remove a phone number")}
-  end if;
+  ${recordGuard({
+    scope: ctx.scope,
+    tenant: `v_row.${p("tenant")}`,
+    read: n.read,
+    write: n.manage,
+    missing: "return false;",
+    forbidden: fail(
+      "CALL_FORBIDDEN",
+      "You need telephony.manage to remove a phone number",
+    ),
+    service: "false",
+  })}
   delete from ${t("numbers")} x where x.${p("id")} = v_row.${p("id")};
   ${numberRecord(ctx, n, "phone_number.deleted", "v_row")}
   return true;
@@ -409,11 +421,20 @@ declare
 begin
   select * into v_old from ${t("calls")} x where x.${c("id")} = update_call.call for update;
   if v_old.${c("id")} is null then
-    ${fail("CALL_NOT_FOUND", "No call has this id", "P0002")}
+    ${callMissing}
   end if;
-  if not ${ctx.scope.can(`v_old.${c("tenant")}`, n.write)} then
-    ${fail("CALL_FORBIDDEN", "You need telephony.write to change a call")}
-  end if;
+  ${recordGuard({
+    scope: ctx.scope,
+    tenant: `v_old.${c("tenant")}`,
+    read: n.read,
+    write: n.write,
+    missing: callMissing,
+    forbidden: fail(
+      "CALL_FORBIDDEN",
+      "You need telephony.write to change a call",
+    ),
+    service: "false",
+  })}
   -- expectedVersion is the updatedAt the caller read.
   if patch ? 'expectedVersion' and v_old.${c("updatedAt")} is distinct from (patch ->> 'expectedVersion')::timestamptz then
     ${fail(STALE_WRITE, "the call changed since it was read", STALE_WRITE_SQLSTATE)}

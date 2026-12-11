@@ -37,7 +37,10 @@ describe("duplicates client", () => {
   it("scans, lists, dismisses, merges and resolves", async () => {
     const fake = fieldsTransport({
       scan_duplicates: () => ({ added: 4 }),
-      list_duplicate_candidates: () => [CANDIDATE],
+      list_duplicate_candidates: () => ({
+        items: [CANDIDATE],
+        nextCursor: `${AT}|c1`,
+      }),
       dismiss_duplicate: () => ({
         ...CANDIDATE,
         status: "rejected",
@@ -56,7 +59,7 @@ describe("duplicates client", () => {
         merged: true,
         requestedId: "b",
       }),
-      list_duplicate_merges: () => [MERGE],
+      list_duplicate_merges: () => ({ items: [MERGE], nextCursor: null }),
     });
 
     const duplicates = createDuplicates({ transport: fake });
@@ -68,17 +71,18 @@ describe("duplicates client", () => {
     ).toBe(4);
     await duplicates.scan({ organizationId: "o" });
 
-    const [candidate] = await duplicates
+    const page = await duplicates
       .candidates({
         organizationId: "o",
         subjectType: "customer",
         status: "open",
         limit: 5,
-        offset: 10,
+        cursor: "previous",
       })
       .orThrow();
 
-    expect(candidate).toEqual({
+    expect(page.nextCursor).toBe(`${AT}|c1`);
+    expect(page.items[0]).toEqual({
       id: "c1",
       organizationId: "o",
       subjectType: "customer",
@@ -132,16 +136,17 @@ describe("duplicates client", () => {
       requestedId: "b",
     });
 
-    expect(
-      await duplicates
-        .merges({
-          organizationId: "o",
-          subjectType: "customer",
-          limit: 5,
-          offset: 1,
-        })
-        .orThrow(),
-    ).toHaveLength(1);
+    const merges = await duplicates
+      .merges({
+        organizationId: "o",
+        subjectType: "customer",
+        limit: 5,
+        cursor: "previous",
+      })
+      .orThrow();
+
+    expect(merges.items).toHaveLength(1);
+    expect(merges.nextCursor).toBeNull();
     await duplicates.merges({ organizationId: "o" });
 
     expect(fake.calls).toEqual([
@@ -157,7 +162,7 @@ describe("duplicates client", () => {
           subject_type: "customer",
           status: "open",
           page_size: 5,
-          page_offset: 10,
+          cursor: "previous",
         },
       ],
       [
@@ -167,7 +172,7 @@ describe("duplicates client", () => {
           subject_type: null,
           status: null,
           page_size: null,
-          page_offset: null,
+          cursor: null,
         },
       ],
       ["dismiss_duplicate", { candidate_id: "c1" }],
@@ -182,11 +187,16 @@ describe("duplicates client", () => {
       ],
       [
         "list_duplicate_merges",
-        { tenant: "o", subject_type: "customer", page_size: 5, page_offset: 1 },
+        {
+          tenant: "o",
+          subject_type: "customer",
+          page_size: 5,
+          cursor: "previous",
+        },
       ],
       [
         "list_duplicate_merges",
-        { tenant: "o", subject_type: null, page_size: null, page_offset: null },
+        { tenant: "o", subject_type: null, page_size: null, cursor: null },
       ],
     ]);
   });
@@ -195,7 +205,10 @@ describe("duplicates client", () => {
     const duplicates = createDuplicates({
       transport: fieldsTransport({
         scan_duplicates: () => ({ added: "7" }),
-        list_duplicate_candidates: () => [{ ...CANDIDATE, status: "gone" }],
+        list_duplicate_candidates: () => ({
+          items: [{ ...CANDIDATE, status: "gone" }],
+          nextCursor: null,
+        }),
       }),
     });
 

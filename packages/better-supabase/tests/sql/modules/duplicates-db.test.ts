@@ -122,6 +122,8 @@ declare
   v_hint text;
   v_found jsonb;
   v_id uuid;
+  v_page jsonb;
+  v_next jsonb;
 begin
   ${as(ALICE)}
   v_found := better_supabase.scan_duplicates('${TENANT}');
@@ -145,10 +147,27 @@ begin
   if better_supabase.dismiss_duplicate(v_id) ->> 'status' <> 'rejected' then
     raise exception 'dismiss did not reject';
   end if;
-  if jsonb_array_length(better_supabase.list_duplicate_candidates('${TENANT}')) <> 2 then
+  if jsonb_array_length(better_supabase.list_duplicate_candidates('${TENANT}') -> 'items') <> 2 then
     raise exception 'a dismissed pair still lists as open';
   end if;
-  if jsonb_array_length(better_supabase.list_duplicate_candidates('${TENANT}', 'customer', 'rejected')) <> 1 then
+  -- One pair a page: the cursor of the first page leads to the second, and the
+  -- second is the last.
+  v_page := better_supabase.list_duplicate_candidates('${TENANT}', page_size => 1);
+  if jsonb_array_length(v_page -> 'items') <> 1 or v_page ->> 'nextCursor' is null then
+    raise exception 'the first page is %', v_page;
+  end if;
+  v_next := better_supabase.list_duplicate_candidates('${TENANT}', page_size => 1, cursor => v_page ->> 'nextCursor');
+  if jsonb_array_length(v_next -> 'items') <> 1 or v_next -> 'items' -> 0 ->> 'id' = v_page -> 'items' -> 0 ->> 'id' then
+    raise exception 'the second page is %', v_next;
+  end if;
+  if jsonb_array_length(better_supabase.list_duplicate_candidates('${TENANT}', page_size => 1, cursor => v_next ->> 'nextCursor') -> 'items') <> 0 then
+    raise exception 'a page after the last pair is not empty';
+  end if;
+  if better_supabase.list_duplicate_candidates('${TENANT}', page_size => 3) ->> 'nextCursor' is not null then
+    raise exception 'a short last page has a nextCursor';
+  end if;
+  ${refuses(`perform better_supabase.list_duplicate_candidates('${TENANT}', cursor => 'nope');`, "DUPLICATE_CURSOR_INVALID")}
+  if jsonb_array_length(better_supabase.list_duplicate_candidates('${TENANT}', 'customer', 'rejected') -> 'items') <> 1 then
     raise exception 'the dismissed pair is not listed as rejected';
   end if;
   if (better_supabase.scan_duplicates('${TENANT}') ->> 'added')::integer <> 0 then
@@ -205,8 +224,9 @@ begin
   if (better_supabase.resolve_merged_record('${TENANT}', 'customer', '${C}') ->> 'merged')::boolean then
     raise exception 'an untouched record resolved as merged';
   end if;
-  if jsonb_array_length(better_supabase.list_duplicate_merges('${TENANT}')) <> 1
-    or better_supabase.list_duplicate_merges('${TENANT}', 'customer') -> 0 -> 'snapshot' ->> 'email' <> ' PIET@example.nl ' then
+  if jsonb_array_length(better_supabase.list_duplicate_merges('${TENANT}') -> 'items') <> 1
+    or better_supabase.list_duplicate_merges('${TENANT}', 'customer') -> 'items' -> 0 -> 'snapshot' ->> 'email' <> ' PIET@example.nl '
+    or better_supabase.list_duplicate_merges('${TENANT}') ->> 'nextCursor' is not null then
     raise exception 'the merge is not listed with its snapshot';
   end if;
   -- A second merge folds the survivor into another record; B still resolves to the end.

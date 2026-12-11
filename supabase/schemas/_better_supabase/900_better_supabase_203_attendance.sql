@@ -1,6 +1,6 @@
 -- better-supabase module: attendance
 -- @bsb-block attendance@1 managed
--- @bsb-hash sha256:ef58180db4c43c7812a27773f2adb5e0dfa9b1e3b1b482cc331d760467bb2581
+-- @bsb-hash sha256:aa38677fbe120308951af8a3549d17eee428f62976869ce825ea72c3c3c2d691
 -- Clock in and clock out records per person with breaks, one open record at a time, corrections with a reason, and daily hours per person that mark public holidays.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -78,9 +78,9 @@ begin
     when check_violation then
       raise exception 'source is web, mobile, kiosk or manual, and the note is up to 2000 characters' using errcode = '22023', hint = 'ATTENDANCE_INVALID';
   end;
-  perform "better_supabase".emit_event('attendance.clocked_in', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'clockIn', v_row."clock_in_at", 'clockOut', v_row."clock_out_at", 'source', v_row."source"), 'attendance-records/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/attendance');
+  perform "better_supabase".emit_event('attendance.started', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'clockIn', v_row."clock_in_at", 'clockOut', v_row."clock_out_at", 'source', v_row."source"), 'attendance-records/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/attendance');
   perform better_supabase.audit_event(
-    event_type => 'attendance.clocked_in',
+    event_type => 'attendance.started',
     category => 'data',
     target_type => 'attendance_record',
     record_id => v_row."id"::text,
@@ -139,9 +139,9 @@ begin
     when check_violation then
       raise exception 'clock out after clocking in, and take off no more break than the time worked' using errcode = '22023', hint = 'ATTENDANCE_INVALID';
   end;
-  perform "better_supabase".emit_event('attendance.clocked_out', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'clockIn', v_row."clock_in_at", 'clockOut', v_row."clock_out_at", 'source', v_row."source"), 'attendance-records/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/attendance');
+  perform "better_supabase".emit_event('attendance.ended', jsonb_build_object('organizationId', v_row."tenant_id", 'id', v_row."id", 'userId', v_row."user_id", 'clockIn', v_row."clock_in_at", 'clockOut', v_row."clock_out_at", 'source', v_row."source"), 'attendance-records/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'better-supabase/attendance');
   perform better_supabase.audit_event(
-    event_type => 'attendance.clocked_out',
+    event_type => 'attendance.ended',
     category => 'data',
     target_type => 'attendance_record',
     record_id => v_row."id"::text,

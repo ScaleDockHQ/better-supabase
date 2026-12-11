@@ -1,6 +1,6 @@
 -- better-supabase module: project-budgets
 -- @bsb-block project-budgets@1 managed
--- @bsb-hash sha256:cc601b8a26d99e823df50bea204c7d8ac566a53fcd946d1a70b9e4693ff2da0b
+-- @bsb-hash sha256:7c68ade8e9415e22dab5d5f37d4c976c543f846ae5f61892c419093cf7e1cbb6
 -- Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -56,7 +56,6 @@ create table "better_supabase"."project_budget_lines" (
   constraint bsb_project_budget_lines_check check (("kind" = 'task' and "task_id" is not null and "user_id" is null)
     or ("kind" = 'role' and "user_id" is not null and "task_id" is null))
 );
-create index "project_budget_lines_budget_idx" on "better_supabase"."project_budget_lines" ("budget_id", "position");
 alter table "better_supabase"."project_budget_lines" enable row level security;
 revoke all on "better_supabase"."project_budget_lines" from public, anon, authenticated;
 grant select on "better_supabase"."project_budget_lines" to authenticated;

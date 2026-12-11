@@ -13,7 +13,7 @@ import {
   REPORT_MAX_LIMIT,
 } from "../../core/report-definition.ts";
 import { STALE_WRITE, STALE_WRITE_SQLSTATE } from "../../core/stale-write.ts";
-import { sqlIdent } from "../../core/template.ts";
+import { sqlIdent, sqlString } from "../../core/template.ts";
 import { createdOrUpdated } from "../event-verbs.ts";
 import { policy as makePolicy, renderPolicy } from "../policy.ts";
 import {
@@ -250,6 +250,7 @@ function build(ctx: BlockSqlContext): string {
   const d = (column: string): string => ctx.col("dashboards", column);
   const p = (column: string): string => ctx.col("panels", column);
   const x = (column: string): string => ctx.col("exports", column);
+  const reportId = sqlString(ctx.resolved.entityNaming.rename("reportId"));
   const extras = ctx.extraColumns("reports", ["fields"]);
   const extra = extraFieldsArg(extras);
   const required = insertExtraColumns(reports, extras, "save_report.fields");
@@ -262,19 +263,19 @@ function build(ctx: BlockSqlContext): string {
     tenant: string,
     ownerColumn: string,
   ): string =>
-    `(${SERVICE_CALLER} or ${alias}.${ownerColumn} = auth.uid() or ${ctx.scope.can(`${alias}.${tenant}`, manage)})`;
+    `(${SERVICE_CALLER} or coalesce(${alias}.${ownerColumn} = auth.uid(), false) or ${ctx.scope.can(`${alias}.${tenant}`, manage)})`;
 
   const reportJson = (row: string): string =>
     `jsonb_build_object('id', ${row}.${r("id")}, 'organizationId', ${row}.${r("tenant")}, 'name', ${row}.${r("name")}, 'description', ${row}.${r("description")}, 'entity', ${row}.${r("entity")}, 'definition', ${row}.${r("definition")}, 'visibility', ${row}.${r("visibility")}, 'ownerId', ${row}.${r("owner")}, 'createdAt', ${row}.${r("createdAt")}, 'updatedAt', ${row}.${r("updatedAt")}${extraFieldsJson(row, extras)})`;
 
   const panelJson = (row: string): string =>
-    `jsonb_build_object('id', ${row}.${p("id")}, 'position', ${row}.${p("position")}, 'kind', ${row}.${p("kind")}, 'title', ${row}.${p("title")}, 'reportId', ${row}.${p("report")}, 'definition', ${row}.${p("definition")}, 'options', ${row}.${p("options")}, 'width', ${row}.${p("width")})`;
+    `jsonb_build_object('id', ${row}.${p("id")}, 'position', ${row}.${p("position")}, 'kind', ${row}.${p("kind")}, 'title', ${row}.${p("title")}, ${reportId}, ${row}.${p("report")}, 'definition', ${row}.${p("definition")}, 'options', ${row}.${p("options")}, 'width', ${row}.${p("width")})`;
 
   const dashboardJson = (row: string): string =>
     `jsonb_build_object('id', ${row}.${d("id")}, 'organizationId', ${row}.${d("tenant")}, 'name', ${row}.${d("name")}, 'description', ${row}.${d("description")}, 'visibility', ${row}.${d("visibility")}, 'ownerId', ${row}.${d("owner")}, 'createdAt', ${row}.${d("createdAt")}, 'updatedAt', ${row}.${d("updatedAt")}, 'panels', coalesce((select jsonb_agg(${panelJson("y")} order by y.${p("position")}) from ${panels} y where y.${p("dashboard")} = ${row}.${d("id")}), '[]'::jsonb))`;
 
   const exportJson = (row: string): string =>
-    `jsonb_build_object('id', ${row}.${x("id")}, 'organizationId', ${row}.${x("tenant")}, 'reportId', ${row}.${x("report")}, 'format', ${row}.${x("format")}, 'status', ${row}.${x("status")}, 'requestedBy', ${row}.${x("requestedBy")}, 'rowCount', ${row}.${x("rowCount")}, 'filePath', ${row}.${x("filePath")}, 'error', ${row}.${x("error")}, 'createdAt', ${row}.${x("createdAt")}, 'finishedAt', ${row}.${x("finishedAt")})`;
+    `jsonb_build_object('id', ${row}.${x("id")}, 'organizationId', ${row}.${x("tenant")}, ${reportId}, ${row}.${x("report")}, 'format', ${row}.${x("format")}, 'status', ${row}.${x("status")}, 'requestedBy', ${row}.${x("requestedBy")}, 'rowCount', ${row}.${x("rowCount")}, 'filePath', ${row}.${x("filePath")}, 'error', ${row}.${x("error")}, 'createdAt', ${row}.${x("createdAt")}, 'finishedAt', ${row}.${x("finishedAt")})`;
 
   const readPolicy = (
     logical: string,
@@ -347,7 +348,7 @@ create table if not exists ${panels} (
   check ((${p("report")} is not null) <> (${p("definition")} is not null)),
   unique (${p("dashboard")}, ${p("position")})
 );
-create index if not exists ${index("panels", "report_idx")} on ${panels} (${p("report")}) where ${p("report")} is not null;
+create index if not exists ${index("panels", ctx.naming.rename("report_idx"))} on ${panels} (${p("report")}) where ${p("report")} is not null;
 ${lockTable(panels, { read: true })}
 ${readPolicy("panels", panels, p("tenant"), `exists (select 1 from ${dashboards} z where z.${d("id")} = ${p("dashboard")})`)}
 
@@ -370,7 +371,7 @@ create table if not exists ${exports} (
 );
 create index if not exists ${index("exports", "tenant_idx")} on ${exports} (${x("tenant")}, ${x("createdAt")} desc);
 create index if not exists ${index("exports", "requester_idx")} on ${exports} (${x("requestedBy")}) where ${x("requestedBy")} is not null;
-create index if not exists ${index("exports", "report_idx")} on ${exports} (${x("report")}) where ${x("report")} is not null;
+create index if not exists ${index("exports", ctx.naming.rename("report_idx"))} on ${exports} (${x("report")}) where ${x("report")} is not null;
 ${lockTable(exports, { read: true })}
 ${readPolicy("exports", exports, x("tenant"), `${x("requestedBy")} = (select auth.uid())`)}
 `;
@@ -555,11 +556,11 @@ begin
     if jsonb_typeof(v_panel) is distinct from 'object' or coalesce(v_panel ->> 'kind', '') not in (${textList(PANEL_KINDS)}) then
       ${invalid(`a panel needs a kind of ${PANEL_KINDS.join(", ")}`)}
     end if;
-    if (v_panel ->> 'reportId' is not null) = (v_panel -> 'definition' is not null and jsonb_typeof(v_panel -> 'definition') = 'object') then
+    if (v_panel ->> ${reportId} is not null) = (v_panel -> 'definition' is not null and jsonb_typeof(v_panel -> 'definition') = 'object') then
       ${invalid("a panel names a saved report or holds a definition, not both and not neither")}
     end if;
-    if v_panel ->> 'reportId' is not null and not exists (
-      select 1 from ${reports} z where z.${r("id")} = (v_panel ->> 'reportId')::uuid and z.${r("tenant")} = save_report_dashboard.tenant
+    if v_panel ->> ${reportId} is not null and not exists (
+      select 1 from ${reports} z where z.${r("id")} = (v_panel ->> ${reportId})::uuid and z.${r("tenant")} = save_report_dashboard.tenant
         and (z.${r("visibility")} = 'tenant' or z.${r("owner")} = auth.uid() or ${SERVICE_CALLER})
     ) then
       ${fail("REPORT_NOT_FOUND", "a panel names a report you cannot see", "P0002")}
@@ -594,7 +595,7 @@ begin
   end if;
   for v_panel in select e.value from jsonb_array_elements(save_report_dashboard.panels) e loop
     insert into ${panels} (${p("tenant")}, ${p("dashboard")}, ${p("position")}, ${p("kind")}, ${p("title")}, ${p("report")}, ${p("definition")}, ${p("options")}, ${p("width")})
-    values (save_report_dashboard.tenant, v_id, v_position, v_panel ->> 'kind', coalesce(v_panel ->> 'title', ''), (v_panel ->> 'reportId')::uuid,
+    values (save_report_dashboard.tenant, v_id, v_position, v_panel ->> 'kind', coalesce(v_panel ->> 'title', ''), (v_panel ->> ${reportId})::uuid,
       case when jsonb_typeof(v_panel -> 'definition') = 'object' then v_panel -> 'definition' end,
       case when jsonb_typeof(v_panel -> 'options') = 'object' then v_panel -> 'options' else '{}'::jsonb end,
       coalesce((v_panel ->> 'width')::integer, 6));

@@ -35,11 +35,11 @@ const RECORD_PAYLOAD = [
 ] as const;
 
 const EVENTS: BlockSqlEvents<AttendanceEvents> = {
-  "attendance.clocked_in": {
+  "attendance.started": {
     subject: "attendance-records",
     payload: RECORD_PAYLOAD,
   },
-  "attendance.clocked_out": {
+  "attendance.ended": {
     subject: "attendance-records",
     payload: RECORD_PAYLOAD,
   },
@@ -213,7 +213,7 @@ begin${actor("clock_in", "clock_in.tenant")}
     when check_violation then
       ${invalid("ATTENDANCE_INVALID", "source is web, mobile, kiosk or manual, and the note is up to 2000 characters")}
   end;${writeExtraColumns(records, extras, "clock_in.fields", `x.${a("id")} = v_row.${a("id")}`, "v_row")}
-  ${event("attendance.clocked_in", "v_row", "clocked in")}
+  ${event("attendance.started", "v_row", "clocked in")}
   return ${recordJson("v_row")};
 end;
 $$;
@@ -248,7 +248,7 @@ begin${actor("clock_out", "clock_out.tenant")}
     when check_violation then
       ${invalid("ATTENDANCE_INVALID", "clock out after clocking in, and take off no more break than the time worked")}
   end;
-  ${event("attendance.clocked_out", "v_row", "clocked out")}
+  ${event("attendance.ended", "v_row", "clocked out")}
   return ${recordJson("v_row")};
 end;
 $$;

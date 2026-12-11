@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block telephony@1 managed
--- @bsb-hash sha256:cfc09bb59958d30862bd6c7537a93fdf5c3ab6e4ad8c7b1d6fd03ab5bfc3766f
+-- @bsb-hash sha256:838c20081834ccd091c214cf809af6080de6fb556bbf2881269efe7598f46ec9
 -- Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -154,7 +154,10 @@ begin
   if v_row."id" is null then
     return false;
   end if;
-  if not coalesce(better_supabase.can('tenant', v_row."tenant_id", 'telephony.manage'), false) then
+  if not (false or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'telephony.read'), false)) then
+    return false;
+  end if;
+  if not (false or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'telephony.manage'), false)) then
     raise exception 'You need telephony.manage to remove a phone number' using errcode = '42501', hint = 'CALL_FORBIDDEN';
   end if;
   delete from "better_supabase"."phone_numbers" x where x."id" = v_row."id";
@@ -358,7 +361,10 @@ begin
   if v_old."id" is null then
     raise exception 'No call has this id' using errcode = 'P0002', hint = 'CALL_NOT_FOUND';
   end if;
-  if not coalesce(better_supabase.can('tenant', v_old."tenant_id", 'telephony.write'), false) then
+  if not (false or coalesce(better_supabase.can('tenant', v_old."tenant_id", 'telephony.read'), false)) then
+    raise exception 'No call has this id' using errcode = 'P0002', hint = 'CALL_NOT_FOUND';
+  end if;
+  if not (false or coalesce(better_supabase.can('tenant', v_old."tenant_id", 'telephony.write'), false)) then
     raise exception 'You need telephony.write to change a call' using errcode = '42501', hint = 'CALL_FORBIDDEN';
   end if;
   -- expectedVersion is the updatedAt the caller read.
@@ -718,7 +724,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block telephony@1 managed
--- @bsb-hash sha256:eb2ea0bb42de6948ce332278041f320658606d391db1f58eb6195429faaafe5f
+-- @bsb-hash sha256:967add4bb12ab3ef50beb94e48d8cb4f8260a09e995d14d4ae6728fa283f210c
 -- Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -889,7 +895,10 @@ begin
   if v_row."id" is null then
     return false;
   end if;
-  if not coalesce(better_supabase.can('tenant', v_row."tenant_id", 'telephony.manage'), false) then
+  if not (false or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'telephony.read'), false)) then
+    return false;
+  end if;
+  if not (false or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'telephony.manage'), false)) then
     raise exception 'You need telephony.manage to remove a phone number' using errcode = '42501', hint = 'CALL_FORBIDDEN';
   end if;
   delete from "better_supabase"."phone_numbers" x where x."id" = v_row."id";
@@ -1102,7 +1111,10 @@ begin
   if v_old."id" is null then
     raise exception 'No call has this id' using errcode = 'P0002', hint = 'CALL_NOT_FOUND';
   end if;
-  if not coalesce(better_supabase.can('tenant', v_old."tenant_id", 'telephony.write'), false) then
+  if not (false or coalesce(better_supabase.can('tenant', v_old."tenant_id", 'telephony.read'), false)) then
+    raise exception 'No call has this id' using errcode = 'P0002', hint = 'CALL_NOT_FOUND';
+  end if;
+  if not (false or coalesce(better_supabase.can('tenant', v_old."tenant_id", 'telephony.write'), false)) then
     raise exception 'You need telephony.write to change a call' using errcode = '42501', hint = 'CALL_FORBIDDEN';
   end if;
   -- expectedVersion is the updatedAt the caller read.
@@ -1466,7 +1478,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block telephony@1 managed
--- @bsb-hash sha256:501efa78902a1969dd2beb1bc2e91c8d868f6e1216ce03ed5804c048c0e71819
+-- @bsb-hash sha256:b1909f36527d88beac51d7fb3e6dea13d83271dda32b1604177c53bd627a828c
 -- Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1624,7 +1636,10 @@ begin
   if v_row."id" is null then
     return false;
   end if;
-  if not coalesce(better_supabase.can('tenant', v_row."tenant_id", 'telephony.manage'), false) then
+  if not (false or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'telephony.read'), false)) then
+    return false;
+  end if;
+  if not (false or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'telephony.manage'), false)) then
     raise exception 'You need telephony.manage to remove a phone number' using errcode = '42501', hint = 'CALL_FORBIDDEN';
   end if;
   delete from "app_private"."phone_numbers" x where x."id" = v_row."id";
@@ -1828,7 +1843,10 @@ begin
   if v_old."id" is null then
     raise exception 'No call has this id' using errcode = 'P0002', hint = 'CALL_NOT_FOUND';
   end if;
-  if not coalesce(better_supabase.can('tenant', v_old."tenant_id", 'telephony.write'), false) then
+  if not (false or coalesce(better_supabase.can('tenant', v_old."tenant_id", 'telephony.read'), false)) then
+    raise exception 'No call has this id' using errcode = 'P0002', hint = 'CALL_NOT_FOUND';
+  end if;
+  if not (false or coalesce(better_supabase.can('tenant', v_old."tenant_id", 'telephony.write'), false)) then
     raise exception 'You need telephony.write to change a call' using errcode = '42501', hint = 'CALL_FORBIDDEN';
   end if;
   -- expectedVersion is the updatedAt the caller read.
@@ -2188,7 +2206,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block telephony@1 managed
--- @bsb-hash sha256:3dc0f53a8c21a618a1e212f8c8a2b93a3084e4c226c8e291283cddffa4d89c7a
+-- @bsb-hash sha256:409012edfa2ff75c45b8a11643f8b8a47383879ea94166c756fac504498d4804
 -- Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -2341,7 +2359,10 @@ begin
   if v_row."id" is null then
     return false;
   end if;
-  if not coalesce(better_supabase.can('tenant', v_row."tenant_id", 'telephony.manage'), false) then
+  if not (false or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'telephony.read'), false)) then
+    return false;
+  end if;
+  if not (false or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'telephony.manage'), false)) then
     raise exception 'You need telephony.manage to remove a phone number' using errcode = '42501', hint = 'CALL_FORBIDDEN';
   end if;
   delete from "better_supabase"."phone_numbers" x where x."id" = v_row."id";
@@ -2545,7 +2566,10 @@ begin
   if v_old."id" is null then
     raise exception 'No call has this id' using errcode = 'P0002', hint = 'CALL_NOT_FOUND';
   end if;
-  if not coalesce(better_supabase.can('tenant', v_old."tenant_id", 'telephony.write'), false) then
+  if not (false or coalesce(better_supabase.can('tenant', v_old."tenant_id", 'telephony.read'), false)) then
+    raise exception 'No call has this id' using errcode = 'P0002', hint = 'CALL_NOT_FOUND';
+  end if;
+  if not (false or coalesce(better_supabase.can('tenant', v_old."tenant_id", 'telephony.write'), false)) then
     raise exception 'You need telephony.write to change a call' using errcode = '42501', hint = 'CALL_FORBIDDEN';
   end if;
   -- expectedVersion is the updatedAt the caller read.
@@ -2994,7 +3018,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block telephony@1 managed
--- @bsb-hash sha256:dd8fe6fcb8ae92d9ccbc4f19e712644b54440cad51e9260046fd7cbac0be3e75
+-- @bsb-hash sha256:bc2a1e4d0a7436103c2f20dd99112424650d4ea213028030fb9d23aa87f21fa4
 -- Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3140,7 +3164,10 @@ begin
   if v_row."id" is null then
     return false;
   end if;
-  if not coalesce(better_supabase.can('tenant', v_row."tenant_id", 'telephony.manage'), false) then
+  if not (false or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'telephony.read'), false)) then
+    return false;
+  end if;
+  if not (false or coalesce(better_supabase.can('tenant', v_row."tenant_id", 'telephony.manage'), false)) then
     raise exception 'You need telephony.manage to remove a phone number' using errcode = '42501', hint = 'CALL_FORBIDDEN';
   end if;
   delete from "better_supabase"."phone_numbers" x where x."id" = v_row."id";
@@ -3344,7 +3371,10 @@ begin
   if v_old."id" is null then
     raise exception 'No call has this id' using errcode = 'P0002', hint = 'CALL_NOT_FOUND';
   end if;
-  if not coalesce(better_supabase.can('tenant', v_old."tenant_id", 'telephony.write'), false) then
+  if not (false or coalesce(better_supabase.can('tenant', v_old."tenant_id", 'telephony.read'), false)) then
+    raise exception 'No call has this id' using errcode = 'P0002', hint = 'CALL_NOT_FOUND';
+  end if;
+  if not (false or coalesce(better_supabase.can('tenant', v_old."tenant_id", 'telephony.write'), false)) then
     raise exception 'You need telephony.write to change a call' using errcode = '42501', hint = 'CALL_FORBIDDEN';
   end if;
   -- expectedVersion is the updatedAt the caller read.
@@ -3704,7 +3734,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_199_telephony.sql
 -- better-supabase module: telephony
 -- @bsb-block telephony@1 managed
--- @bsb-hash sha256:c39a3315dac06263320bca1396ed117e2abaeb0cd492b1f4ac854f8ce02a0980
+-- @bsb-hash sha256:35ff39d0adbf96317f804ed0eaa0a5ecddbc8e7735982bce67f8d661954e9154
 -- Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -3857,7 +3887,10 @@ begin
   if v_row."id" is null then
     return false;
   end if;
-  if not coalesce(better_supabase.can('tenant', v_row."org_id", 'telephony.manage'), false) then
+  if not (false or coalesce(better_supabase.can('tenant', v_row."org_id", 'telephony.read'), false)) then
+    return false;
+  end if;
+  if not (false or coalesce(better_supabase.can('tenant', v_row."org_id", 'telephony.manage'), false)) then
     raise exception 'You need telephony.manage to remove a phone number' using errcode = '42501', hint = 'CALL_FORBIDDEN';
   end if;
   delete from "better_supabase"."phone_numbers" x where x."id" = v_row."id";
@@ -4061,7 +4094,10 @@ begin
   if v_old."id" is null then
     raise exception 'No call has this id' using errcode = 'P0002', hint = 'CALL_NOT_FOUND';
   end if;
-  if not coalesce(better_supabase.can('tenant', v_old."org_id", 'telephony.write'), false) then
+  if not (false or coalesce(better_supabase.can('tenant', v_old."org_id", 'telephony.read'), false)) then
+    raise exception 'No call has this id' using errcode = 'P0002', hint = 'CALL_NOT_FOUND';
+  end if;
+  if not (false or coalesce(better_supabase.can('tenant', v_old."org_id", 'telephony.write'), false)) then
     raise exception 'You need telephony.write to change a call' using errcode = '42501', hint = 'CALL_FORBIDDEN';
   end if;
   -- expectedVersion is the updatedAt the caller read.

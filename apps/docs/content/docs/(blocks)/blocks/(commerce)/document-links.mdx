@@ -28,8 +28,9 @@ close or cancel a document that has a pending approval.
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: {
-    "document-links": {
+  blocks: [
+    {
+      block: "document-links",
       on: {
         order: {},
         invoice: { build: "app.build_invoice_from" },
@@ -45,7 +46,7 @@ export default defineConfig({
         },
       },
     },
-  },
+  ],
 });
 ```
 

@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block duplicates@1 managed
--- @bsb-hash sha256:585b653445524effe17786f82afd59a598327346fca21f87e0e74c8efaf59961
+-- @bsb-hash sha256:d0c485edf8ba997ad1618776e216b95acc06bd3a111de8d872b15e43c2498b1b
 -- Duplicate detection and merge across record types: matching rules per type on normalized email, phone, identifier and name, a queue of candidate pairs, and a merge that moves every reference to the survivor, keeps an audit record and leaves a redirect from the merged id.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -90,8 +90,9 @@ revoke execute on function "better_supabase"."scan_duplicates"(uuid, text, integ
 grant execute on function "better_supabase"."scan_duplicates"(uuid, text, integer) to authenticated, service_role;
 
 -- The candidate pairs of an organization, newest first, where the caller can
--- read both records. status defaults to open.
-create or replace function "better_supabase"."list_duplicate_candidates"(tenant uuid, subject_type text default null, status text default 'open', page_size integer default 50, page_offset integer default 0)
+-- read both records, a page at a time. status defaults to open. cursor is the
+-- previous page's nextCursor; nextCursor is null on the last page (ADR 1357).
+create or replace function "better_supabase"."list_duplicate_candidates"(tenant uuid, subject_type text default null, status text default 'open', page_size integer default 50, cursor text default null)
 returns jsonb
 language plpgsql
 stable
@@ -99,27 +100,45 @@ security definer
 set search_path = ''
 as $$
 #variable_conflict use_column
+declare
+  v_size integer := least(greatest(coalesce(list_duplicate_candidates.page_size, 50), 1), 200);
+  v_after_at timestamptz;
+  v_after_id uuid;
+  v_items jsonb;
+  v_count integer;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_duplicate_candidates.tenant, 'duplicates.read'), false)) then
     raise exception 'not allowed to read duplicate candidates' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
   end if;
-  return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'recordA', x."record_a", 'recordB', x."record_b", 'reasons', to_jsonb(x."reasons"), 'status', x."status", 'decidedBy', x."decided_by", 'decidedAt', x."decided_at", 'createdAt', x."created_at") order by x."created_at" desc, x."id"), '[]'::jsonb)
-    from (
-      select * from "better_supabase"."duplicate_candidates" y
-      where y."tenant_id" = list_duplicate_candidates.tenant
-        and (list_duplicate_candidates.subject_type is null or y."subject_type" = list_duplicate_candidates.subject_type)
-        and y."status" = coalesce(list_duplicate_candidates.status, 'open')
-        and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true and true))
-      order by y."created_at" desc, y."id"
-      limit least(greatest(coalesce(list_duplicate_candidates.page_size, 50), 1), 200)
-      offset greatest(coalesce(list_duplicate_candidates.page_offset, 0), 0)
-    ) x
-  );
+  if nullif(list_duplicate_candidates.cursor, '') is not null then
+    begin
+      v_after_at := split_part(list_duplicate_candidates.cursor, '|', 1)::timestamptz;
+      v_after_id := split_part(list_duplicate_candidates.cursor, '|', 2)::uuid;
+    exception when others then
+      raise exception 'cursor is not a nextCursor of list_duplicate_candidates' using errcode = '22023', hint = 'DUPLICATE_CURSOR_INVALID';
+    end;
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'recordA', x."record_a", 'recordB', x."record_b", 'reasons', to_jsonb(x."reasons"), 'status', x."status", 'decidedBy', x."decided_by", 'decidedAt', x."decided_at", 'createdAt', x."created_at") order by x."created_at" desc, x."id" desc), '[]'::jsonb), count(*)
+  into v_items, v_count
+  from (
+    select * from "better_supabase"."duplicate_candidates" y
+    where y."tenant_id" = list_duplicate_candidates.tenant
+      and (list_duplicate_candidates.subject_type is null or y."subject_type" = list_duplicate_candidates.subject_type)
+      and y."status" = coalesce(list_duplicate_candidates.status, 'open')
+      and (v_after_at is null or (y."created_at", y."id") < (v_after_at, v_after_id))
+      and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true and true))
+    order by y."created_at" desc, y."id" desc
+    limit v_size
+  ) x;
+  return jsonb_build_object(
+    'items', v_items,
+    'nextCursor', case when v_count = v_size
+      then (v_items -> -1 ->> 'createdAt') || '|' || (v_items -> -1 ->> 'id')
+      else null end);
 end;
 $$;
-revoke execute on function "better_supabase"."list_duplicate_candidates"(uuid, text, text, integer, integer) from public, anon;
-grant execute on function "better_supabase"."list_duplicate_candidates"(uuid, text, text, integer, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_duplicate_candidates"(uuid, text, text, integer, text) from public, anon;
+grant execute on function "better_supabase"."list_duplicate_candidates"(uuid, text, text, integer, text) to authenticated, service_role;
 
 -- Marks an open candidate as not a duplicate. A later scan does not queue it again.
 create or replace function "better_supabase"."dismiss_duplicate"(candidate_id uuid)
@@ -284,9 +303,10 @@ $$;
 revoke execute on function "better_supabase"."resolve_merged_record"(uuid, text, text) from public, anon;
 grant execute on function "better_supabase"."resolve_merged_record"(uuid, text, text) to authenticated, service_role;
 
--- The merges of an organization, newest first. The snapshot of the merged
--- record shows only to a caller who may merge.
-create or replace function "better_supabase"."list_duplicate_merges"(tenant uuid, subject_type text default null, page_size integer default 50, page_offset integer default 0)
+-- The merges of an organization, newest first, a page at a time. The snapshot
+-- of the merged record shows only to a caller who may merge. cursor is the
+-- previous page's nextCursor; nextCursor is null on the last page (ADR 1357).
+create or replace function "better_supabase"."list_duplicate_merges"(tenant uuid, subject_type text default null, page_size integer default 50, cursor text default null)
 returns jsonb
 language plpgsql
 stable
@@ -296,26 +316,43 @@ as $$
 #variable_conflict use_column
 declare
   v_may boolean;
+  v_size integer := least(greatest(coalesce(list_duplicate_merges.page_size, 50), 1), 200);
+  v_after_at timestamptz;
+  v_after_id uuid;
+  v_items jsonb;
+  v_count integer;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_duplicate_merges.tenant, 'duplicates.read'), false)) then
     raise exception 'not allowed to read merges' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
   end if;
+  if nullif(list_duplicate_merges.cursor, '') is not null then
+    begin
+      v_after_at := split_part(list_duplicate_merges.cursor, '|', 1)::timestamptz;
+      v_after_id := split_part(list_duplicate_merges.cursor, '|', 2)::uuid;
+    exception when others then
+      raise exception 'cursor is not a nextCursor of list_duplicate_merges' using errcode = '22023', hint = 'DUPLICATE_CURSOR_INVALID';
+    end;
+  end if;
   v_may := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_duplicate_merges.tenant, 'duplicates.merge'), false);
-  return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'survivorId', x."survivor_id", 'mergedId', x."merged_id", 'snapshot', case when v_may then x."snapshot" end, 'mergedBy', x."merged_by", 'mergedAt', x."merged_at") order by x."merged_at" desc, x."id"), '[]'::jsonb)
-    from (
-      select * from "better_supabase"."duplicate_merges" y
-      where y."tenant_id" = list_duplicate_merges.tenant
-        and (list_duplicate_merges.subject_type is null or y."subject_type" = list_duplicate_merges.subject_type)
-      order by y."merged_at" desc, y."id"
-      limit least(greatest(coalesce(list_duplicate_merges.page_size, 50), 1), 200)
-      offset greatest(coalesce(list_duplicate_merges.page_offset, 0), 0)
-    ) x
-  );
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'survivorId', x."survivor_id", 'mergedId', x."merged_id", 'snapshot', case when v_may then x."snapshot" end, 'mergedBy', x."merged_by", 'mergedAt', x."merged_at") order by x."merged_at" desc, x."id" desc), '[]'::jsonb), count(*)
+  into v_items, v_count
+  from (
+    select * from "better_supabase"."duplicate_merges" y
+    where y."tenant_id" = list_duplicate_merges.tenant
+      and (list_duplicate_merges.subject_type is null or y."subject_type" = list_duplicate_merges.subject_type)
+      and (v_after_at is null or (y."merged_at", y."id") < (v_after_at, v_after_id))
+    order by y."merged_at" desc, y."id" desc
+    limit v_size
+  ) x;
+  return jsonb_build_object(
+    'items', v_items,
+    'nextCursor', case when v_count = v_size
+      then (v_items -> -1 ->> 'mergedAt') || '|' || (v_items -> -1 ->> 'id')
+      else null end);
 end;
 $$;
-revoke execute on function "better_supabase"."list_duplicate_merges"(uuid, text, integer, integer) from public, anon;
-grant execute on function "better_supabase"."list_duplicate_merges"(uuid, text, integer, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_duplicate_merges"(uuid, text, integer, text) from public, anon;
+grant execute on function "better_supabase"."list_duplicate_merges"(uuid, text, integer, text) to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -354,7 +391,7 @@ on conflict (name) do update
 -- ==== with every module: schema supabase/schemas/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block duplicates@1 managed
--- @bsb-hash sha256:ce721557ce68b03dc09696fc1f8426ddd01bd496ac0e857805fe10de1a45a2d0
+-- @bsb-hash sha256:43e960037334666ef94b254e977fa2f21319ef4867ee909d8b359611095c35e6
 -- Duplicate detection and merge across record types: matching rules per type on normalized email, phone, identifier and name, a queue of candidate pairs, and a merge that moves every reference to the survivor, keeps an audit record and leaves a redirect from the merged id.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -443,8 +480,9 @@ revoke execute on function "better_supabase"."scan_duplicates"(uuid, text, integ
 grant execute on function "better_supabase"."scan_duplicates"(uuid, text, integer) to authenticated, service_role;
 
 -- The candidate pairs of an organization, newest first, where the caller can
--- read both records. status defaults to open.
-create or replace function "better_supabase"."list_duplicate_candidates"(tenant uuid, subject_type text default null, status text default 'open', page_size integer default 50, page_offset integer default 0)
+-- read both records, a page at a time. status defaults to open. cursor is the
+-- previous page's nextCursor; nextCursor is null on the last page (ADR 1357).
+create or replace function "better_supabase"."list_duplicate_candidates"(tenant uuid, subject_type text default null, status text default 'open', page_size integer default 50, cursor text default null)
 returns jsonb
 language plpgsql
 stable
@@ -452,27 +490,45 @@ security definer
 set search_path = ''
 as $$
 #variable_conflict use_column
+declare
+  v_size integer := least(greatest(coalesce(list_duplicate_candidates.page_size, 50), 1), 200);
+  v_after_at timestamptz;
+  v_after_id uuid;
+  v_items jsonb;
+  v_count integer;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_duplicate_candidates.tenant, 'duplicates.read'), false)) then
     raise exception 'not allowed to read duplicate candidates' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
   end if;
-  return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'recordA', x."record_a", 'recordB', x."record_b", 'reasons', to_jsonb(x."reasons"), 'status', x."status", 'decidedBy', x."decided_by", 'decidedAt', x."decided_at", 'createdAt', x."created_at") order by x."created_at" desc, x."id"), '[]'::jsonb)
-    from (
-      select * from "better_supabase"."duplicate_candidates" y
-      where y."tenant_id" = list_duplicate_candidates.tenant
-        and (list_duplicate_candidates.subject_type is null or y."subject_type" = list_duplicate_candidates.subject_type)
-        and y."status" = coalesce(list_duplicate_candidates.status, 'open')
-        and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true and true))
-      order by y."created_at" desc, y."id"
-      limit least(greatest(coalesce(list_duplicate_candidates.page_size, 50), 1), 200)
-      offset greatest(coalesce(list_duplicate_candidates.page_offset, 0), 0)
-    ) x
-  );
+  if nullif(list_duplicate_candidates.cursor, '') is not null then
+    begin
+      v_after_at := split_part(list_duplicate_candidates.cursor, '|', 1)::timestamptz;
+      v_after_id := split_part(list_duplicate_candidates.cursor, '|', 2)::uuid;
+    exception when others then
+      raise exception 'cursor is not a nextCursor of list_duplicate_candidates' using errcode = '22023', hint = 'DUPLICATE_CURSOR_INVALID';
+    end;
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'recordA', x."record_a", 'recordB', x."record_b", 'reasons', to_jsonb(x."reasons"), 'status', x."status", 'decidedBy', x."decided_by", 'decidedAt', x."decided_at", 'createdAt', x."created_at") order by x."created_at" desc, x."id" desc), '[]'::jsonb), count(*)
+  into v_items, v_count
+  from (
+    select * from "better_supabase"."duplicate_candidates" y
+    where y."tenant_id" = list_duplicate_candidates.tenant
+      and (list_duplicate_candidates.subject_type is null or y."subject_type" = list_duplicate_candidates.subject_type)
+      and y."status" = coalesce(list_duplicate_candidates.status, 'open')
+      and (v_after_at is null or (y."created_at", y."id") < (v_after_at, v_after_id))
+      and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true and true))
+    order by y."created_at" desc, y."id" desc
+    limit v_size
+  ) x;
+  return jsonb_build_object(
+    'items', v_items,
+    'nextCursor', case when v_count = v_size
+      then (v_items -> -1 ->> 'createdAt') || '|' || (v_items -> -1 ->> 'id')
+      else null end);
 end;
 $$;
-revoke execute on function "better_supabase"."list_duplicate_candidates"(uuid, text, text, integer, integer) from public, anon;
-grant execute on function "better_supabase"."list_duplicate_candidates"(uuid, text, text, integer, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_duplicate_candidates"(uuid, text, text, integer, text) from public, anon;
+grant execute on function "better_supabase"."list_duplicate_candidates"(uuid, text, text, integer, text) to authenticated, service_role;
 
 -- Marks an open candidate as not a duplicate. A later scan does not queue it again.
 create or replace function "better_supabase"."dismiss_duplicate"(candidate_id uuid)
@@ -655,9 +711,10 @@ $$;
 revoke execute on function "better_supabase"."resolve_merged_record"(uuid, text, text) from public, anon;
 grant execute on function "better_supabase"."resolve_merged_record"(uuid, text, text) to authenticated, service_role;
 
--- The merges of an organization, newest first. The snapshot of the merged
--- record shows only to a caller who may merge.
-create or replace function "better_supabase"."list_duplicate_merges"(tenant uuid, subject_type text default null, page_size integer default 50, page_offset integer default 0)
+-- The merges of an organization, newest first, a page at a time. The snapshot
+-- of the merged record shows only to a caller who may merge. cursor is the
+-- previous page's nextCursor; nextCursor is null on the last page (ADR 1357).
+create or replace function "better_supabase"."list_duplicate_merges"(tenant uuid, subject_type text default null, page_size integer default 50, cursor text default null)
 returns jsonb
 language plpgsql
 stable
@@ -667,26 +724,43 @@ as $$
 #variable_conflict use_column
 declare
   v_may boolean;
+  v_size integer := least(greatest(coalesce(list_duplicate_merges.page_size, 50), 1), 200);
+  v_after_at timestamptz;
+  v_after_id uuid;
+  v_items jsonb;
+  v_count integer;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_duplicate_merges.tenant, 'duplicates.read'), false)) then
     raise exception 'not allowed to read merges' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
   end if;
+  if nullif(list_duplicate_merges.cursor, '') is not null then
+    begin
+      v_after_at := split_part(list_duplicate_merges.cursor, '|', 1)::timestamptz;
+      v_after_id := split_part(list_duplicate_merges.cursor, '|', 2)::uuid;
+    exception when others then
+      raise exception 'cursor is not a nextCursor of list_duplicate_merges' using errcode = '22023', hint = 'DUPLICATE_CURSOR_INVALID';
+    end;
+  end if;
   v_may := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_duplicate_merges.tenant, 'duplicates.merge'), false);
-  return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'survivorId', x."survivor_id", 'mergedId', x."merged_id", 'snapshot', case when v_may then x."snapshot" end, 'mergedBy', x."merged_by", 'mergedAt', x."merged_at") order by x."merged_at" desc, x."id"), '[]'::jsonb)
-    from (
-      select * from "better_supabase"."duplicate_merges" y
-      where y."tenant_id" = list_duplicate_merges.tenant
-        and (list_duplicate_merges.subject_type is null or y."subject_type" = list_duplicate_merges.subject_type)
-      order by y."merged_at" desc, y."id"
-      limit least(greatest(coalesce(list_duplicate_merges.page_size, 50), 1), 200)
-      offset greatest(coalesce(list_duplicate_merges.page_offset, 0), 0)
-    ) x
-  );
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'survivorId', x."survivor_id", 'mergedId', x."merged_id", 'snapshot', case when v_may then x."snapshot" end, 'mergedBy', x."merged_by", 'mergedAt', x."merged_at") order by x."merged_at" desc, x."id" desc), '[]'::jsonb), count(*)
+  into v_items, v_count
+  from (
+    select * from "better_supabase"."duplicate_merges" y
+    where y."tenant_id" = list_duplicate_merges.tenant
+      and (list_duplicate_merges.subject_type is null or y."subject_type" = list_duplicate_merges.subject_type)
+      and (v_after_at is null or (y."merged_at", y."id") < (v_after_at, v_after_id))
+    order by y."merged_at" desc, y."id" desc
+    limit v_size
+  ) x;
+  return jsonb_build_object(
+    'items', v_items,
+    'nextCursor', case when v_count = v_size
+      then (v_items -> -1 ->> 'mergedAt') || '|' || (v_items -> -1 ->> 'id')
+      else null end);
 end;
 $$;
-revoke execute on function "better_supabase"."list_duplicate_merges"(uuid, text, integer, integer) from public, anon;
-grant execute on function "better_supabase"."list_duplicate_merges"(uuid, text, integer, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_duplicate_merges"(uuid, text, integer, text) from public, anon;
+grant execute on function "better_supabase"."list_duplicate_merges"(uuid, text, integer, text) to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -729,7 +803,7 @@ on conflict (name) do update
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block duplicates@1 managed
--- @bsb-hash sha256:45ef7e37f8cfa18244b36c25dee751e21703a658f76d87c4020fe6a2a6c6aa65
+-- @bsb-hash sha256:937575a3de75251e87a653a3d39d109ae6d61485b7076becb6a6c11526c001ac
 -- Duplicate detection and merge across record types: matching rules per type on normalized email, phone, identifier and name, a queue of candidate pairs, and a merge that moves every reference to the survivor, keeps an audit record and leaves a redirect from the merged id.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -823,8 +897,9 @@ revoke execute on function "app_private"."scan_duplicates"(uuid, text, integer) 
 grant execute on function "app_private"."scan_duplicates"(uuid, text, integer) to authenticated, service_role;
 
 -- The candidate pairs of an organization, newest first, where the caller can
--- read both records. status defaults to open.
-create or replace function "app_private"."list_duplicate_candidates"(tenant uuid, subject_type text default null, status text default 'open', page_size integer default 50, page_offset integer default 0)
+-- read both records, a page at a time. status defaults to open. cursor is the
+-- previous page's nextCursor; nextCursor is null on the last page (ADR 1357).
+create or replace function "app_private"."list_duplicate_candidates"(tenant uuid, subject_type text default null, status text default 'open', page_size integer default 50, cursor text default null)
 returns jsonb
 language plpgsql
 stable
@@ -832,27 +907,45 @@ security definer
 set search_path = ''
 as $$
 #variable_conflict use_column
+declare
+  v_size integer := least(greatest(coalesce(list_duplicate_candidates.page_size, 50), 1), 200);
+  v_after_at timestamptz;
+  v_after_id uuid;
+  v_items jsonb;
+  v_count integer;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_duplicate_candidates.tenant, 'duplicates.read'), false)) then
     raise exception 'not allowed to read duplicate candidates' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
   end if;
-  return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'recordA', x."record_a", 'recordB', x."record_b", 'reasons', to_jsonb(x."reasons"), 'status', x."status", 'decidedBy', x."decided_by", 'decidedAt', x."decided_at", 'createdAt', x."created_at") order by x."created_at" desc, x."id"), '[]'::jsonb)
-    from (
-      select * from "app_private"."duplicate_candidates" y
-      where y."tenant_id" = list_duplicate_candidates.tenant
-        and (list_duplicate_candidates.subject_type is null or y."subject_type" = list_duplicate_candidates.subject_type)
-        and y."status" = coalesce(list_duplicate_candidates.status, 'open')
-        and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true and true))
-      order by y."created_at" desc, y."id"
-      limit least(greatest(coalesce(list_duplicate_candidates.page_size, 50), 1), 200)
-      offset greatest(coalesce(list_duplicate_candidates.page_offset, 0), 0)
-    ) x
-  );
+  if nullif(list_duplicate_candidates.cursor, '') is not null then
+    begin
+      v_after_at := split_part(list_duplicate_candidates.cursor, '|', 1)::timestamptz;
+      v_after_id := split_part(list_duplicate_candidates.cursor, '|', 2)::uuid;
+    exception when others then
+      raise exception 'cursor is not a nextCursor of list_duplicate_candidates' using errcode = '22023', hint = 'DUPLICATE_CURSOR_INVALID';
+    end;
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'recordA', x."record_a", 'recordB', x."record_b", 'reasons', to_jsonb(x."reasons"), 'status', x."status", 'decidedBy', x."decided_by", 'decidedAt', x."decided_at", 'createdAt', x."created_at") order by x."created_at" desc, x."id" desc), '[]'::jsonb), count(*)
+  into v_items, v_count
+  from (
+    select * from "app_private"."duplicate_candidates" y
+    where y."tenant_id" = list_duplicate_candidates.tenant
+      and (list_duplicate_candidates.subject_type is null or y."subject_type" = list_duplicate_candidates.subject_type)
+      and y."status" = coalesce(list_duplicate_candidates.status, 'open')
+      and (v_after_at is null or (y."created_at", y."id") < (v_after_at, v_after_id))
+      and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true and true))
+    order by y."created_at" desc, y."id" desc
+    limit v_size
+  ) x;
+  return jsonb_build_object(
+    'items', v_items,
+    'nextCursor', case when v_count = v_size
+      then (v_items -> -1 ->> 'createdAt') || '|' || (v_items -> -1 ->> 'id')
+      else null end);
 end;
 $$;
-revoke execute on function "app_private"."list_duplicate_candidates"(uuid, text, text, integer, integer) from public, anon;
-grant execute on function "app_private"."list_duplicate_candidates"(uuid, text, text, integer, integer) to authenticated, service_role;
+revoke execute on function "app_private"."list_duplicate_candidates"(uuid, text, text, integer, text) from public, anon;
+grant execute on function "app_private"."list_duplicate_candidates"(uuid, text, text, integer, text) to authenticated, service_role;
 
 -- Marks an open candidate as not a duplicate. A later scan does not queue it again.
 create or replace function "app_private"."dismiss_duplicate"(candidate_id uuid)
@@ -1017,9 +1110,10 @@ $$;
 revoke execute on function "app_private"."resolve_merged_record"(uuid, text, text) from public, anon;
 grant execute on function "app_private"."resolve_merged_record"(uuid, text, text) to authenticated, service_role;
 
--- The merges of an organization, newest first. The snapshot of the merged
--- record shows only to a caller who may merge.
-create or replace function "app_private"."list_duplicate_merges"(tenant uuid, subject_type text default null, page_size integer default 50, page_offset integer default 0)
+-- The merges of an organization, newest first, a page at a time. The snapshot
+-- of the merged record shows only to a caller who may merge. cursor is the
+-- previous page's nextCursor; nextCursor is null on the last page (ADR 1357).
+create or replace function "app_private"."list_duplicate_merges"(tenant uuid, subject_type text default null, page_size integer default 50, cursor text default null)
 returns jsonb
 language plpgsql
 stable
@@ -1029,26 +1123,43 @@ as $$
 #variable_conflict use_column
 declare
   v_may boolean;
+  v_size integer := least(greatest(coalesce(list_duplicate_merges.page_size, 50), 1), 200);
+  v_after_at timestamptz;
+  v_after_id uuid;
+  v_items jsonb;
+  v_count integer;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_duplicate_merges.tenant, 'duplicates.read'), false)) then
     raise exception 'not allowed to read merges' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
   end if;
+  if nullif(list_duplicate_merges.cursor, '') is not null then
+    begin
+      v_after_at := split_part(list_duplicate_merges.cursor, '|', 1)::timestamptz;
+      v_after_id := split_part(list_duplicate_merges.cursor, '|', 2)::uuid;
+    exception when others then
+      raise exception 'cursor is not a nextCursor of list_duplicate_merges' using errcode = '22023', hint = 'DUPLICATE_CURSOR_INVALID';
+    end;
+  end if;
   v_may := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_duplicate_merges.tenant, 'duplicates.merge'), false);
-  return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'survivorId', x."survivor_id", 'mergedId', x."merged_id", 'snapshot', case when v_may then x."snapshot" end, 'mergedBy', x."merged_by", 'mergedAt', x."merged_at") order by x."merged_at" desc, x."id"), '[]'::jsonb)
-    from (
-      select * from "app_private"."duplicate_merges" y
-      where y."tenant_id" = list_duplicate_merges.tenant
-        and (list_duplicate_merges.subject_type is null or y."subject_type" = list_duplicate_merges.subject_type)
-      order by y."merged_at" desc, y."id"
-      limit least(greatest(coalesce(list_duplicate_merges.page_size, 50), 1), 200)
-      offset greatest(coalesce(list_duplicate_merges.page_offset, 0), 0)
-    ) x
-  );
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'survivorId', x."survivor_id", 'mergedId', x."merged_id", 'snapshot', case when v_may then x."snapshot" end, 'mergedBy', x."merged_by", 'mergedAt', x."merged_at") order by x."merged_at" desc, x."id" desc), '[]'::jsonb), count(*)
+  into v_items, v_count
+  from (
+    select * from "app_private"."duplicate_merges" y
+    where y."tenant_id" = list_duplicate_merges.tenant
+      and (list_duplicate_merges.subject_type is null or y."subject_type" = list_duplicate_merges.subject_type)
+      and (v_after_at is null or (y."merged_at", y."id") < (v_after_at, v_after_id))
+    order by y."merged_at" desc, y."id" desc
+    limit v_size
+  ) x;
+  return jsonb_build_object(
+    'items', v_items,
+    'nextCursor', case when v_count = v_size
+      then (v_items -> -1 ->> 'mergedAt') || '|' || (v_items -> -1 ->> 'id')
+      else null end);
 end;
 $$;
-revoke execute on function "app_private"."list_duplicate_merges"(uuid, text, integer, integer) from public, anon;
-grant execute on function "app_private"."list_duplicate_merges"(uuid, text, integer, integer) to authenticated, service_role;
+revoke execute on function "app_private"."list_duplicate_merges"(uuid, text, integer, text) from public, anon;
+grant execute on function "app_private"."list_duplicate_merges"(uuid, text, integer, text) to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -1087,7 +1198,7 @@ on conflict (name) do update
 -- ==== api schema: schema supabase/schemas/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block duplicates@1 managed
--- @bsb-hash sha256:8a23557d7f4ca324f5c6db057d27ce0e24df3a8efc4870aad8fa486007384151
+-- @bsb-hash sha256:c3c458d9c54a2ee3f6e24b2a77fd36bb15191e15a4152b927883918829bf408e
 -- Duplicate detection and merge across record types: matching rules per type on normalized email, phone, identifier and name, a queue of candidate pairs, and a merge that moves every reference to the survivor, keeps an audit record and leaves a redirect from the merged id.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1176,8 +1287,9 @@ revoke execute on function "better_supabase"."scan_duplicates"(uuid, text, integ
 grant execute on function "better_supabase"."scan_duplicates"(uuid, text, integer) to authenticated, service_role;
 
 -- The candidate pairs of an organization, newest first, where the caller can
--- read both records. status defaults to open.
-create or replace function "better_supabase"."list_duplicate_candidates"(tenant uuid, subject_type text default null, status text default 'open', page_size integer default 50, page_offset integer default 0)
+-- read both records, a page at a time. status defaults to open. cursor is the
+-- previous page's nextCursor; nextCursor is null on the last page (ADR 1357).
+create or replace function "better_supabase"."list_duplicate_candidates"(tenant uuid, subject_type text default null, status text default 'open', page_size integer default 50, cursor text default null)
 returns jsonb
 language plpgsql
 stable
@@ -1185,27 +1297,45 @@ security definer
 set search_path = ''
 as $$
 #variable_conflict use_column
+declare
+  v_size integer := least(greatest(coalesce(list_duplicate_candidates.page_size, 50), 1), 200);
+  v_after_at timestamptz;
+  v_after_id uuid;
+  v_items jsonb;
+  v_count integer;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_duplicate_candidates.tenant, 'duplicates.read'), false)) then
     raise exception 'not allowed to read duplicate candidates' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
   end if;
-  return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'recordA', x."record_a", 'recordB', x."record_b", 'reasons', to_jsonb(x."reasons"), 'status', x."status", 'decidedBy', x."decided_by", 'decidedAt', x."decided_at", 'createdAt', x."created_at") order by x."created_at" desc, x."id"), '[]'::jsonb)
-    from (
-      select * from "better_supabase"."duplicate_candidates" y
-      where y."tenant_id" = list_duplicate_candidates.tenant
-        and (list_duplicate_candidates.subject_type is null or y."subject_type" = list_duplicate_candidates.subject_type)
-        and y."status" = coalesce(list_duplicate_candidates.status, 'open')
-        and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true and true))
-      order by y."created_at" desc, y."id"
-      limit least(greatest(coalesce(list_duplicate_candidates.page_size, 50), 1), 200)
-      offset greatest(coalesce(list_duplicate_candidates.page_offset, 0), 0)
-    ) x
-  );
+  if nullif(list_duplicate_candidates.cursor, '') is not null then
+    begin
+      v_after_at := split_part(list_duplicate_candidates.cursor, '|', 1)::timestamptz;
+      v_after_id := split_part(list_duplicate_candidates.cursor, '|', 2)::uuid;
+    exception when others then
+      raise exception 'cursor is not a nextCursor of list_duplicate_candidates' using errcode = '22023', hint = 'DUPLICATE_CURSOR_INVALID';
+    end;
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'recordA', x."record_a", 'recordB', x."record_b", 'reasons', to_jsonb(x."reasons"), 'status', x."status", 'decidedBy', x."decided_by", 'decidedAt', x."decided_at", 'createdAt', x."created_at") order by x."created_at" desc, x."id" desc), '[]'::jsonb), count(*)
+  into v_items, v_count
+  from (
+    select * from "better_supabase"."duplicate_candidates" y
+    where y."tenant_id" = list_duplicate_candidates.tenant
+      and (list_duplicate_candidates.subject_type is null or y."subject_type" = list_duplicate_candidates.subject_type)
+      and y."status" = coalesce(list_duplicate_candidates.status, 'open')
+      and (v_after_at is null or (y."created_at", y."id") < (v_after_at, v_after_id))
+      and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true and true))
+    order by y."created_at" desc, y."id" desc
+    limit v_size
+  ) x;
+  return jsonb_build_object(
+    'items', v_items,
+    'nextCursor', case when v_count = v_size
+      then (v_items -> -1 ->> 'createdAt') || '|' || (v_items -> -1 ->> 'id')
+      else null end);
 end;
 $$;
-revoke execute on function "better_supabase"."list_duplicate_candidates"(uuid, text, text, integer, integer) from public, anon;
-grant execute on function "better_supabase"."list_duplicate_candidates"(uuid, text, text, integer, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_duplicate_candidates"(uuid, text, text, integer, text) from public, anon;
+grant execute on function "better_supabase"."list_duplicate_candidates"(uuid, text, text, integer, text) to authenticated, service_role;
 
 -- Marks an open candidate as not a duplicate. A later scan does not queue it again.
 create or replace function "better_supabase"."dismiss_duplicate"(candidate_id uuid)
@@ -1370,9 +1500,10 @@ $$;
 revoke execute on function "better_supabase"."resolve_merged_record"(uuid, text, text) from public, anon;
 grant execute on function "better_supabase"."resolve_merged_record"(uuid, text, text) to authenticated, service_role;
 
--- The merges of an organization, newest first. The snapshot of the merged
--- record shows only to a caller who may merge.
-create or replace function "better_supabase"."list_duplicate_merges"(tenant uuid, subject_type text default null, page_size integer default 50, page_offset integer default 0)
+-- The merges of an organization, newest first, a page at a time. The snapshot
+-- of the merged record shows only to a caller who may merge. cursor is the
+-- previous page's nextCursor; nextCursor is null on the last page (ADR 1357).
+create or replace function "better_supabase"."list_duplicate_merges"(tenant uuid, subject_type text default null, page_size integer default 50, cursor text default null)
 returns jsonb
 language plpgsql
 stable
@@ -1382,26 +1513,43 @@ as $$
 #variable_conflict use_column
 declare
   v_may boolean;
+  v_size integer := least(greatest(coalesce(list_duplicate_merges.page_size, 50), 1), 200);
+  v_after_at timestamptz;
+  v_after_id uuid;
+  v_items jsonb;
+  v_count integer;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_duplicate_merges.tenant, 'duplicates.read'), false)) then
     raise exception 'not allowed to read merges' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
   end if;
+  if nullif(list_duplicate_merges.cursor, '') is not null then
+    begin
+      v_after_at := split_part(list_duplicate_merges.cursor, '|', 1)::timestamptz;
+      v_after_id := split_part(list_duplicate_merges.cursor, '|', 2)::uuid;
+    exception when others then
+      raise exception 'cursor is not a nextCursor of list_duplicate_merges' using errcode = '22023', hint = 'DUPLICATE_CURSOR_INVALID';
+    end;
+  end if;
   v_may := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_duplicate_merges.tenant, 'duplicates.merge'), false);
-  return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'survivorId', x."survivor_id", 'mergedId', x."merged_id", 'snapshot', case when v_may then x."snapshot" end, 'mergedBy', x."merged_by", 'mergedAt', x."merged_at") order by x."merged_at" desc, x."id"), '[]'::jsonb)
-    from (
-      select * from "better_supabase"."duplicate_merges" y
-      where y."tenant_id" = list_duplicate_merges.tenant
-        and (list_duplicate_merges.subject_type is null or y."subject_type" = list_duplicate_merges.subject_type)
-      order by y."merged_at" desc, y."id"
-      limit least(greatest(coalesce(list_duplicate_merges.page_size, 50), 1), 200)
-      offset greatest(coalesce(list_duplicate_merges.page_offset, 0), 0)
-    ) x
-  );
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'survivorId', x."survivor_id", 'mergedId', x."merged_id", 'snapshot', case when v_may then x."snapshot" end, 'mergedBy', x."merged_by", 'mergedAt', x."merged_at") order by x."merged_at" desc, x."id" desc), '[]'::jsonb), count(*)
+  into v_items, v_count
+  from (
+    select * from "better_supabase"."duplicate_merges" y
+    where y."tenant_id" = list_duplicate_merges.tenant
+      and (list_duplicate_merges.subject_type is null or y."subject_type" = list_duplicate_merges.subject_type)
+      and (v_after_at is null or (y."merged_at", y."id") < (v_after_at, v_after_id))
+    order by y."merged_at" desc, y."id" desc
+    limit v_size
+  ) x;
+  return jsonb_build_object(
+    'items', v_items,
+    'nextCursor', case when v_count = v_size
+      then (v_items -> -1 ->> 'mergedAt') || '|' || (v_items -> -1 ->> 'id')
+      else null end);
 end;
 $$;
-revoke execute on function "better_supabase"."list_duplicate_merges"(uuid, text, integer, integer) from public, anon;
-grant execute on function "better_supabase"."list_duplicate_merges"(uuid, text, integer, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_duplicate_merges"(uuid, text, integer, text) from public, anon;
+grant execute on function "better_supabase"."list_duplicate_merges"(uuid, text, integer, text) to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -1436,15 +1584,15 @@ as $$ select "better_supabase"."scan_duplicates"($1, $2, $3) $$;
 revoke execute on function "api"."scan_duplicates"(uuid, text, integer) from public, anon;
 grant execute on function "api"."scan_duplicates"(uuid, text, integer) to authenticated, service_role;
 
-create or replace function "api"."list_duplicate_candidates"(tenant uuid, subject_type text default null, status text default 'open', page_size integer default 50, page_offset integer default 0)
+create or replace function "api"."list_duplicate_candidates"(tenant uuid, subject_type text default null, status text default 'open', page_size integer default 50, cursor text default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
 as $$ select "better_supabase"."list_duplicate_candidates"($1, $2, $3, $4, $5) $$;
-revoke execute on function "api"."list_duplicate_candidates"(uuid, text, text, integer, integer) from public, anon;
-grant execute on function "api"."list_duplicate_candidates"(uuid, text, text, integer, integer) to authenticated, service_role;
+revoke execute on function "api"."list_duplicate_candidates"(uuid, text, text, integer, text) from public, anon;
+grant execute on function "api"."list_duplicate_candidates"(uuid, text, text, integer, text) to authenticated, service_role;
 
 create or replace function "api"."dismiss_duplicate"(candidate_id uuid)
 returns jsonb
@@ -1483,15 +1631,15 @@ as $$ select "better_supabase"."resolve_merged_record"($1, $2, $3) $$;
 revoke execute on function "api"."resolve_merged_record"(uuid, text, text) from public, anon;
 grant execute on function "api"."resolve_merged_record"(uuid, text, text) to authenticated, service_role;
 
-create or replace function "api"."list_duplicate_merges"(tenant uuid, subject_type text default null, page_size integer default 50, page_offset integer default 0)
+create or replace function "api"."list_duplicate_merges"(tenant uuid, subject_type text default null, page_size integer default 50, cursor text default null)
 returns jsonb
 language sql
 stable
 security invoker
 set search_path = ''
 as $$ select "better_supabase"."list_duplicate_merges"($1, $2, $3, $4) $$;
-revoke execute on function "api"."list_duplicate_merges"(uuid, text, integer, integer) from public, anon;
-grant execute on function "api"."list_duplicate_merges"(uuid, text, integer, integer) to authenticated, service_role;
+revoke execute on function "api"."list_duplicate_merges"(uuid, text, integer, text) from public, anon;
+grant execute on function "api"."list_duplicate_merges"(uuid, text, integer, text) to authenticated, service_role;
 
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
@@ -1510,7 +1658,7 @@ on conflict (name) do update
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block duplicates@1 managed
--- @bsb-hash sha256:dba220215906840e65a2f235db2a62839f608c9d9ff90906bf7daece12028a08
+-- @bsb-hash sha256:e22c08b7229d18c718057346692da99e61c9a1bc2c64919962a4199243880641
 -- Duplicate detection and merge across record types: matching rules per type on normalized email, phone, identifier and name, a queue of candidate pairs, and a merge that moves every reference to the survivor, keeps an audit record and leaves a redirect from the merged id.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1594,8 +1742,9 @@ revoke execute on function "better_supabase"."scan_duplicates"(uuid, text, integ
 grant execute on function "better_supabase"."scan_duplicates"(uuid, text, integer) to authenticated, service_role;
 
 -- The candidate pairs of an organization, newest first, where the caller can
--- read both records. status defaults to open.
-create or replace function "better_supabase"."list_duplicate_candidates"(tenant uuid, subject_type text default null, status text default 'open', page_size integer default 50, page_offset integer default 0)
+-- read both records, a page at a time. status defaults to open. cursor is the
+-- previous page's nextCursor; nextCursor is null on the last page (ADR 1357).
+create or replace function "better_supabase"."list_duplicate_candidates"(tenant uuid, subject_type text default null, status text default 'open', page_size integer default 50, cursor text default null)
 returns jsonb
 language plpgsql
 stable
@@ -1603,27 +1752,45 @@ security definer
 set search_path = ''
 as $$
 #variable_conflict use_column
+declare
+  v_size integer := least(greatest(coalesce(list_duplicate_candidates.page_size, 50), 1), 200);
+  v_after_at timestamptz;
+  v_after_id uuid;
+  v_items jsonb;
+  v_count integer;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_duplicate_candidates.tenant, 'duplicates.read'), false)) then
     raise exception 'not allowed to read duplicate candidates' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
   end if;
-  return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'recordA', x."record_a", 'recordB', x."record_b", 'reasons', to_jsonb(x."reasons"), 'status', x."status", 'decidedBy', x."decided_by", 'decidedAt', x."decided_at", 'createdAt', x."created_at") order by x."created_at" desc, x."id"), '[]'::jsonb)
-    from (
-      select * from "better_supabase"."duplicate_candidates" y
-      where y."tenant_id" = list_duplicate_candidates.tenant
-        and (list_duplicate_candidates.subject_type is null or y."subject_type" = list_duplicate_candidates.subject_type)
-        and y."status" = coalesce(list_duplicate_candidates.status, 'open')
-        and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true and true))
-      order by y."created_at" desc, y."id"
-      limit least(greatest(coalesce(list_duplicate_candidates.page_size, 50), 1), 200)
-      offset greatest(coalesce(list_duplicate_candidates.page_offset, 0), 0)
-    ) x
-  );
+  if nullif(list_duplicate_candidates.cursor, '') is not null then
+    begin
+      v_after_at := split_part(list_duplicate_candidates.cursor, '|', 1)::timestamptz;
+      v_after_id := split_part(list_duplicate_candidates.cursor, '|', 2)::uuid;
+    exception when others then
+      raise exception 'cursor is not a nextCursor of list_duplicate_candidates' using errcode = '22023', hint = 'DUPLICATE_CURSOR_INVALID';
+    end;
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'recordA', x."record_a", 'recordB', x."record_b", 'reasons', to_jsonb(x."reasons"), 'status', x."status", 'decidedBy', x."decided_by", 'decidedAt', x."decided_at", 'createdAt', x."created_at") order by x."created_at" desc, x."id" desc), '[]'::jsonb), count(*)
+  into v_items, v_count
+  from (
+    select * from "better_supabase"."duplicate_candidates" y
+    where y."tenant_id" = list_duplicate_candidates.tenant
+      and (list_duplicate_candidates.subject_type is null or y."subject_type" = list_duplicate_candidates.subject_type)
+      and y."status" = coalesce(list_duplicate_candidates.status, 'open')
+      and (v_after_at is null or (y."created_at", y."id") < (v_after_at, v_after_id))
+      and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true and true))
+    order by y."created_at" desc, y."id" desc
+    limit v_size
+  ) x;
+  return jsonb_build_object(
+    'items', v_items,
+    'nextCursor', case when v_count = v_size
+      then (v_items -> -1 ->> 'createdAt') || '|' || (v_items -> -1 ->> 'id')
+      else null end);
 end;
 $$;
-revoke execute on function "better_supabase"."list_duplicate_candidates"(uuid, text, text, integer, integer) from public, anon;
-grant execute on function "better_supabase"."list_duplicate_candidates"(uuid, text, text, integer, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_duplicate_candidates"(uuid, text, text, integer, text) from public, anon;
+grant execute on function "better_supabase"."list_duplicate_candidates"(uuid, text, text, integer, text) to authenticated, service_role;
 
 -- Marks an open candidate as not a duplicate. A later scan does not queue it again.
 create or replace function "better_supabase"."dismiss_duplicate"(candidate_id uuid)
@@ -1788,9 +1955,10 @@ $$;
 revoke execute on function "better_supabase"."resolve_merged_record"(uuid, text, text) from public, anon;
 grant execute on function "better_supabase"."resolve_merged_record"(uuid, text, text) to authenticated, service_role;
 
--- The merges of an organization, newest first. The snapshot of the merged
--- record shows only to a caller who may merge.
-create or replace function "better_supabase"."list_duplicate_merges"(tenant uuid, subject_type text default null, page_size integer default 50, page_offset integer default 0)
+-- The merges of an organization, newest first, a page at a time. The snapshot
+-- of the merged record shows only to a caller who may merge. cursor is the
+-- previous page's nextCursor; nextCursor is null on the last page (ADR 1357).
+create or replace function "better_supabase"."list_duplicate_merges"(tenant uuid, subject_type text default null, page_size integer default 50, cursor text default null)
 returns jsonb
 language plpgsql
 stable
@@ -1800,26 +1968,43 @@ as $$
 #variable_conflict use_column
 declare
   v_may boolean;
+  v_size integer := least(greatest(coalesce(list_duplicate_merges.page_size, 50), 1), 200);
+  v_after_at timestamptz;
+  v_after_id uuid;
+  v_items jsonb;
+  v_count integer;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_duplicate_merges.tenant, 'duplicates.read'), false)) then
     raise exception 'not allowed to read merges' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
   end if;
+  if nullif(list_duplicate_merges.cursor, '') is not null then
+    begin
+      v_after_at := split_part(list_duplicate_merges.cursor, '|', 1)::timestamptz;
+      v_after_id := split_part(list_duplicate_merges.cursor, '|', 2)::uuid;
+    exception when others then
+      raise exception 'cursor is not a nextCursor of list_duplicate_merges' using errcode = '22023', hint = 'DUPLICATE_CURSOR_INVALID';
+    end;
+  end if;
   v_may := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_duplicate_merges.tenant, 'duplicates.merge'), false);
-  return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'survivorId', x."survivor_id", 'mergedId', x."merged_id", 'snapshot', case when v_may then x."snapshot" end, 'mergedBy', x."merged_by", 'mergedAt', x."merged_at") order by x."merged_at" desc, x."id"), '[]'::jsonb)
-    from (
-      select * from "better_supabase"."duplicate_merges" y
-      where y."tenant_id" = list_duplicate_merges.tenant
-        and (list_duplicate_merges.subject_type is null or y."subject_type" = list_duplicate_merges.subject_type)
-      order by y."merged_at" desc, y."id"
-      limit least(greatest(coalesce(list_duplicate_merges.page_size, 50), 1), 200)
-      offset greatest(coalesce(list_duplicate_merges.page_offset, 0), 0)
-    ) x
-  );
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."tenant_id", 'subjectType', x."subject_type", 'survivorId', x."survivor_id", 'mergedId', x."merged_id", 'snapshot', case when v_may then x."snapshot" end, 'mergedBy', x."merged_by", 'mergedAt', x."merged_at") order by x."merged_at" desc, x."id" desc), '[]'::jsonb), count(*)
+  into v_items, v_count
+  from (
+    select * from "better_supabase"."duplicate_merges" y
+    where y."tenant_id" = list_duplicate_merges.tenant
+      and (list_duplicate_merges.subject_type is null or y."subject_type" = list_duplicate_merges.subject_type)
+      and (v_after_at is null or (y."merged_at", y."id") < (v_after_at, v_after_id))
+    order by y."merged_at" desc, y."id" desc
+    limit v_size
+  ) x;
+  return jsonb_build_object(
+    'items', v_items,
+    'nextCursor', case when v_count = v_size
+      then (v_items -> -1 ->> 'mergedAt') || '|' || (v_items -> -1 ->> 'id')
+      else null end);
 end;
 $$;
-revoke execute on function "better_supabase"."list_duplicate_merges"(uuid, text, integer, integer) from public, anon;
-grant execute on function "better_supabase"."list_duplicate_merges"(uuid, text, integer, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_duplicate_merges"(uuid, text, integer, text) from public, anon;
+grant execute on function "better_supabase"."list_duplicate_merges"(uuid, text, integer, text) to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
@@ -1858,7 +2043,7 @@ on conflict (name) do update
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_207_duplicates.sql
 -- better-supabase module: duplicates
 -- @bsb-block duplicates@1 managed
--- @bsb-hash sha256:f2f5150ae9646da561396029e9d3c884efe92ed676ee2e561e0c0aeedb0f20e3
+-- @bsb-hash sha256:381a28c149a30cc89055c9ca8c85f2b3024fc6441179b91077901863f9d8d811
 -- Duplicate detection and merge across record types: matching rules per type on normalized email, phone, identifier and name, a queue of candidate pairs, and a merge that moves every reference to the survivor, keeps an audit record and leaves a redirect from the merged id.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1947,8 +2132,9 @@ revoke execute on function "better_supabase"."scan_duplicates"(uuid, text, integ
 grant execute on function "better_supabase"."scan_duplicates"(uuid, text, integer) to authenticated, service_role;
 
 -- The candidate pairs of an organization, newest first, where the caller can
--- read both records. status defaults to open.
-create or replace function "better_supabase"."list_duplicate_candidates"(tenant uuid, subject_type text default null, status text default 'open', page_size integer default 50, page_offset integer default 0)
+-- read both records, a page at a time. status defaults to open. cursor is the
+-- previous page's nextCursor; nextCursor is null on the last page (ADR 1357).
+create or replace function "better_supabase"."list_duplicate_candidates"(tenant uuid, subject_type text default null, status text default 'open', page_size integer default 50, cursor text default null)
 returns jsonb
 language plpgsql
 stable
@@ -1956,27 +2142,45 @@ security definer
 set search_path = ''
 as $$
 #variable_conflict use_column
+declare
+  v_size integer := least(greatest(coalesce(list_duplicate_candidates.page_size, 50), 1), 200);
+  v_after_at timestamptz;
+  v_after_id uuid;
+  v_items jsonb;
+  v_count integer;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_duplicate_candidates.tenant, 'duplicates.read'), false)) then
     raise exception 'not allowed to read duplicate candidates' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
   end if;
-  return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'subjectType', x."subject_type", 'recordA', x."record_a", 'recordB', x."record_b", 'reasons', to_jsonb(x."reasons"), 'status', x."status", 'decidedBy', x."decided_by", 'decidedAt', x."decided_at", 'createdAt', x."created_at") order by x."created_at" desc, x."id"), '[]'::jsonb)
-    from (
-      select * from "better_supabase"."duplicate_candidates" y
-      where y."org_id" = list_duplicate_candidates.tenant
-        and (list_duplicate_candidates.subject_type is null or y."subject_type" = list_duplicate_candidates.subject_type)
-        and y."status" = coalesce(list_duplicate_candidates.status, 'open')
-        and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true and true))
-      order by y."created_at" desc, y."id"
-      limit least(greatest(coalesce(list_duplicate_candidates.page_size, 50), 1), 200)
-      offset greatest(coalesce(list_duplicate_candidates.page_offset, 0), 0)
-    ) x
-  );
+  if nullif(list_duplicate_candidates.cursor, '') is not null then
+    begin
+      v_after_at := split_part(list_duplicate_candidates.cursor, '|', 1)::timestamptz;
+      v_after_id := split_part(list_duplicate_candidates.cursor, '|', 2)::uuid;
+    exception when others then
+      raise exception 'cursor is not a nextCursor of list_duplicate_candidates' using errcode = '22023', hint = 'DUPLICATE_CURSOR_INVALID';
+    end;
+  end if;
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'subjectType', x."subject_type", 'recordA', x."record_a", 'recordB', x."record_b", 'reasons', to_jsonb(x."reasons"), 'status', x."status", 'decidedBy', x."decided_by", 'decidedAt', x."decided_at", 'createdAt', x."created_at") order by x."created_at" desc, x."id" desc), '[]'::jsonb), count(*)
+  into v_items, v_count
+  from (
+    select * from "better_supabase"."duplicate_candidates" y
+    where y."org_id" = list_duplicate_candidates.tenant
+      and (list_duplicate_candidates.subject_type is null or y."subject_type" = list_duplicate_candidates.subject_type)
+      and y."status" = coalesce(list_duplicate_candidates.status, 'open')
+      and (v_after_at is null or (y."created_at", y."id") < (v_after_at, v_after_id))
+      and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or (true and true))
+    order by y."created_at" desc, y."id" desc
+    limit v_size
+  ) x;
+  return jsonb_build_object(
+    'items', v_items,
+    'nextCursor', case when v_count = v_size
+      then (v_items -> -1 ->> 'createdAt') || '|' || (v_items -> -1 ->> 'id')
+      else null end);
 end;
 $$;
-revoke execute on function "better_supabase"."list_duplicate_candidates"(uuid, text, text, integer, integer) from public, anon;
-grant execute on function "better_supabase"."list_duplicate_candidates"(uuid, text, text, integer, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_duplicate_candidates"(uuid, text, text, integer, text) from public, anon;
+grant execute on function "better_supabase"."list_duplicate_candidates"(uuid, text, text, integer, text) to authenticated, service_role;
 
 -- Marks an open candidate as not a duplicate. A later scan does not queue it again.
 create or replace function "better_supabase"."dismiss_duplicate"(candidate_id uuid)
@@ -2141,9 +2345,10 @@ $$;
 revoke execute on function "better_supabase"."resolve_merged_record"(uuid, text, text) from public, anon;
 grant execute on function "better_supabase"."resolve_merged_record"(uuid, text, text) to authenticated, service_role;
 
--- The merges of an organization, newest first. The snapshot of the merged
--- record shows only to a caller who may merge.
-create or replace function "better_supabase"."list_duplicate_merges"(tenant uuid, subject_type text default null, page_size integer default 50, page_offset integer default 0)
+-- The merges of an organization, newest first, a page at a time. The snapshot
+-- of the merged record shows only to a caller who may merge. cursor is the
+-- previous page's nextCursor; nextCursor is null on the last page (ADR 1357).
+create or replace function "better_supabase"."list_duplicate_merges"(tenant uuid, subject_type text default null, page_size integer default 50, cursor text default null)
 returns jsonb
 language plpgsql
 stable
@@ -2153,26 +2358,43 @@ as $$
 #variable_conflict use_column
 declare
   v_may boolean;
+  v_size integer := least(greatest(coalesce(list_duplicate_merges.page_size, 50), 1), 200);
+  v_after_at timestamptz;
+  v_after_id uuid;
+  v_items jsonb;
+  v_count integer;
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_duplicate_merges.tenant, 'duplicates.read'), false)) then
     raise exception 'not allowed to read merges' using errcode = '42501', hint = 'DUPLICATE_FORBIDDEN';
   end if;
+  if nullif(list_duplicate_merges.cursor, '') is not null then
+    begin
+      v_after_at := split_part(list_duplicate_merges.cursor, '|', 1)::timestamptz;
+      v_after_id := split_part(list_duplicate_merges.cursor, '|', 2)::uuid;
+    exception when others then
+      raise exception 'cursor is not a nextCursor of list_duplicate_merges' using errcode = '22023', hint = 'DUPLICATE_CURSOR_INVALID';
+    end;
+  end if;
   v_may := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_duplicate_merges.tenant, 'duplicates.merge'), false);
-  return (
-    select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'subjectType', x."subject_type", 'survivorId', x."survivor_id", 'mergedId', x."merged_id", 'snapshot', case when v_may then x."snapshot" end, 'mergedBy', x."merged_by", 'mergedAt', x."merged_at") order by x."merged_at" desc, x."id"), '[]'::jsonb)
-    from (
-      select * from "better_supabase"."duplicate_merges" y
-      where y."org_id" = list_duplicate_merges.tenant
-        and (list_duplicate_merges.subject_type is null or y."subject_type" = list_duplicate_merges.subject_type)
-      order by y."merged_at" desc, y."id"
-      limit least(greatest(coalesce(list_duplicate_merges.page_size, 50), 1), 200)
-      offset greatest(coalesce(list_duplicate_merges.page_offset, 0), 0)
-    ) x
-  );
+  select coalesce(jsonb_agg(jsonb_build_object('id', x."id", 'organizationId', x."org_id", 'subjectType', x."subject_type", 'survivorId', x."survivor_id", 'mergedId', x."merged_id", 'snapshot', case when v_may then x."snapshot" end, 'mergedBy', x."merged_by", 'mergedAt', x."merged_at") order by x."merged_at" desc, x."id" desc), '[]'::jsonb), count(*)
+  into v_items, v_count
+  from (
+    select * from "better_supabase"."duplicate_merges" y
+    where y."org_id" = list_duplicate_merges.tenant
+      and (list_duplicate_merges.subject_type is null or y."subject_type" = list_duplicate_merges.subject_type)
+      and (v_after_at is null or (y."merged_at", y."id") < (v_after_at, v_after_id))
+    order by y."merged_at" desc, y."id" desc
+    limit v_size
+  ) x;
+  return jsonb_build_object(
+    'items', v_items,
+    'nextCursor', case when v_count = v_size
+      then (v_items -> -1 ->> 'mergedAt') || '|' || (v_items -> -1 ->> 'id')
+      else null end);
 end;
 $$;
-revoke execute on function "better_supabase"."list_duplicate_merges"(uuid, text, integer, integer) from public, anon;
-grant execute on function "better_supabase"."list_duplicate_merges"(uuid, text, integer, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."list_duplicate_merges"(uuid, text, integer, text) from public, anon;
+grant execute on function "better_supabase"."list_duplicate_merges"(uuid, text, integer, text) to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each

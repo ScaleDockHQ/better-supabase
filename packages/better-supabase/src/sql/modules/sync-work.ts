@@ -7,6 +7,7 @@ export interface SyncWorkContext {
   readonly lease: number;
   readonly retryBase: number;
   readonly retryMax: number;
+  readonly read: string;
   readonly manage: string;
   readonly request: string;
   readonly connections: string;
@@ -20,6 +21,14 @@ export interface SyncWorkContext {
   readonly u: (column: string) => string;
   readonly w: (column: string) => string;
   readonly check: (tenant: string, key: string, message: string) => string;
+  /** The guard after a lookup by id; see `recordGuard`. */
+  readonly guard: (
+    tenant: string,
+    readKey: string,
+    key: string,
+    notFound: string,
+    message: string,
+  ) => string;
   readonly serviceOnly: (message: string) => string;
   readonly invalid: (message: string) => string;
   readonly missing: (message: string) => string;
@@ -53,6 +62,7 @@ export function syncWorkFunctions(h: SyncWorkContext): string {
     lease,
     retryBase,
     retryMax,
+    read,
     manage,
     request,
     connections,
@@ -66,6 +76,7 @@ export function syncWorkFunctions(h: SyncWorkContext): string {
     u,
     w,
     check,
+    guard,
     serviceOnly,
     invalid,
     missing,
@@ -362,7 +373,7 @@ begin
   if not found then
     ${missing("no such sync state")}
   end if;
-  ${check(`v_row.${s("tenant")}`, manage, "resolving a sync state needs the sync.manage permission")}
+  ${guard(`v_row.${s("tenant")}`, read, manage, "no such sync state", "resolving a sync state needs the sync.manage permission")}
   if resolve_sync_state.resolution is null or resolve_sync_state.resolution not in ('retry', 'skip') then
     ${invalid("resolution is retry or skip")}
   end if;
@@ -455,7 +466,7 @@ declare
   v_row ${idMaps};
 begin
   ${loadConnection("link_sync_id.connection_id", "for share")}
-  ${check(`v_conn.${c("tenant")}`, manage, "linking records needs the sync.manage permission")}
+  ${guard(`v_conn.${c("tenant")}`, manage, manage, "no such sync connection", "linking records needs the sync.manage permission")}
   if link_sync_id.entity is null or link_sync_id.entity !~ '${SLUG}' or link_sync_id.local_id is null or length(link_sync_id.local_id) not between 1 and 200
     or link_sync_id.remote_id is null or length(link_sync_id.remote_id) not between 1 and 200 then
     ${invalid("an entity, a local id and a remote id are needed")}

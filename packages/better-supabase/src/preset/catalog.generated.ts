@@ -21619,8 +21619,8 @@ export const PRESET_CATALOG: PresetCatalog = {
       "events": {
         "type": "AttendanceEvents",
         "types": [
-          "attendance.clocked_in",
-          "attendance.clocked_out",
+          "attendance.started",
+          "attendance.ended",
           "attendance.corrected"
         ]
       }
@@ -22980,7 +22980,7 @@ export const PRESET_CATALOG: PresetCatalog = {
           "subscription.charged",
           "subscription.charge_failed",
           "subscription.changed",
-          "subscription.upsold",
+          "subscription.expanded",
           "subscription.end_scheduled",
           "subscription_plan.created",
           "subscription_plan.updated"
@@ -34534,8 +34534,10 @@ export const PRESET_CATALOG: PresetCatalog = {
       "events": {
         "type": "PrintFormatsEvents",
         "types": [
-          "letterhead.saved",
-          "print_format.saved",
+          "letterhead.created",
+          "letterhead.updated",
+          "print_format.created",
+          "print_format.updated",
           "printed_document.created"
         ]
       }

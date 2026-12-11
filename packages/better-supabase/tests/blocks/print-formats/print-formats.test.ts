@@ -352,8 +352,10 @@ describe("createPrintFormats", () => {
   it("exposes its manifest and events", () => {
     expect(printFormatsBlock.name).toBe("print-formats");
     expect(printFormatsEvents.types).toEqual([
-      "letterhead.saved",
-      "print_format.saved",
+      "letterhead.created",
+      "letterhead.updated",
+      "print_format.created",
+      "print_format.updated",
       "printed_document.created",
     ]);
   });
