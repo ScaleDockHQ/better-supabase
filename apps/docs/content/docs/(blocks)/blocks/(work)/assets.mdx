@@ -81,12 +81,30 @@ top locations, and `locations({ parentId })` the children of one.
 and no assets in service. `restoreLocation(id)` brings it back, once its
 parent is active, and records `asset_location.restored`.
 
+Locations are optional. With `tables.locations: null` the block has no
+location table: assets carry no `locationId`, and the location functions are
+left out. A location table without `parent` (mapped to `null`) is a flat list,
+such as a customer's addresses: a location takes no `parentId`
+(`ASSETS_PARENT_UNSUPPORTED`), its path is the location alone, and
+`includeSublocations` reads the location itself. Without `archivedAt`,
+`archiveLocation` fails with `ASSETS_ARCHIVE_UNSUPPORTED`.
+
 ## Assets
 
 An asset has a `kind`, a `name`, an optional `locationId`, a `tag` that is
 unique in the organization, a `serialNumber`, a `point` and a `status`:
 `active`, `maintenance` or `retired`. Retiring an asset ends its assignment,
 and a retired asset can't be assigned again.
+
+The `statuses` option adds statuses of your own to the block's table, such as
+a review flow, and `status` returns them as stored:
+
+```ts
+blocks: [{ block: "assets", options: { statuses: ["pending", "declined"] } }],
+```
+
+`kind` is optional: map it to `null` on your own table and assets have no kind
+(`ASSETS_KIND_UNSUPPORTED` for a call that sets one).
 
 `page` lists assets newest first, filtered by location (with
 `includeSublocations` for everything under it), kind, status, assignee or a
@@ -132,6 +150,33 @@ ends the previous assignment. A member must be able to read the
 organization's assets. `release(assetId)` ends the assignment, and
 `assignments(assetId)` lists the history newest first.
 
+A loan records more on the assignment: `assign` takes `expectedReturnOn`, a
+`Temporal.PlainDate`, and `conditionOut`, and `release(assetId, { conditionIn })`
+records the condition the asset came back in. `acknowledge(assetId)` lets the
+holder confirm they received it: it sets `acknowledgedAt` on the open
+assignment once, needs the member who holds it or `assets.assign`, and
+records `asset.acknowledged`. It fails with `ASSETS_NOT_ASSIGNED` when no
+assignment is open.
+
+```ts
+await assets.assign({
+  assetId: drill.id,
+  assignee: { type: "member", id: userId },
+  expectedReturnOn: Temporal.PlainDate.from("2027-01-15"),
+  conditionOut: "New, in its case",
+});
+await assets.acknowledge(drill.id);
+await assets.release(drill.id, { conditionIn: "Chuck worn" });
+```
+
+Assignments over your own table take these as the optional columns
+`expectedReturnOn`, `conditionOut`, `conditionIn` and `acknowledgedAt`; map one
+to `null` and the matching argument fails with `ASSETS_RETURN_DATE_UNSUPPORTED`,
+`ASSETS_CONDITION_UNSUPPORTED` or `ASSETS_ACKNOWLEDGEMENT_UNSUPPORTED`.
+
+Without `assigneeType` and `assigneeId` on the assets table, the holder comes
+from the open assignment.
+
 `assignedTo(subject)` lists the assets a member or record holds; the
 [assets binding](/docs/repository/record-bindings) renders them on the record page. The
 `before_asset_assign` and `after_asset_assign` hooks run around an
@@ -163,6 +208,44 @@ past: the previous owner's assignment ends and the new one starts at that
 instant, and `asset.transferred` carries it as `effectiveAt`. It can't lie
 in the future or before the current owner's start
 (`ASSETS_TRANSFER_DATE_INVALID`).
+
+`ownershipHistory({ assetId })` lists the ownership periods newest first,
+each with its `owner`, `ownership`, `note`, `changedBy`, `startedAt` and
+`endedAt` (absent while open). `ownedBy({ owner, at })` returns the assets an
+owner held at an instant (default now), each with its `period`.
+
+### A typed owner
+
+The `owner` option names one record type that owns assets, such as a
+customer. The assets table gets an `owner_id` column of that type with a
+foreign key, and a separate `asset_ownerships` table keeps one row per
+period with the owner, the ownership kind, the note, who changed it and
+when. A trigger keeps the open period in step with `owner_id` and
+`ownership`, so a direct update from the app opens a period too, and
+`transfer` no longer writes the owner as an assignment.
+
+```ts
+blocks: [
+  {
+    block: "assets",
+    options: {
+      owner: {
+        type: "customer",
+        references: "public.customers",
+        tenant: "organization_id",
+      },
+    },
+  },
+],
+```
+
+`type` is the owner type a transfer names, `references` is the owner table
+and `tenant` its organization column, which a transfer checks
+(`ASSETS_OWNER_NOT_FOUND`). `idType` is `uuid` (the default), `text` or
+`bigint`. A transfer to another owner type fails with `ASSETS_OWNER_INVALID`.
+Installing the option backfills one open period for every asset that has an
+owner or an ownership. Each asset carries `ownerId`, and `ownedBy` needs no
+`owner.type`.
 
 When [contacts](/docs/blocks/contacts) merges two companies, or another
 module merges two records of a registered subject, the assets and the
@@ -282,40 +365,51 @@ against the cost on `fixed_asset`, and the difference to `disposal_gain` or
 
 ## Errors
 
-| Hint                              | Cause                                                                     |
-| --------------------------------- | ------------------------------------------------------------------------- |
-| `ASSETS_FORBIDDEN`                | the caller lacks the permission for this                                  |
-| `ASSETS_LOCATION_NOT_FOUND`       | no location with this id in the organization                              |
-| `ASSETS_NOT_FOUND`                | no asset with this id in the organization                                 |
-| `ASSETS_CODE_TAKEN`               | a location with this code already exists                                  |
-| `ASSETS_TAG_TAKEN`                | an asset with this tag already exists                                     |
-| `ASSETS_LOCATION_CYCLE`           | the parent is one of the location's own sublocations                      |
-| `ASSETS_PARENT_NOT_FOUND`         | no parent asset with this id in the organization                          |
-| `ASSETS_PARENT_CYCLE`             | the parent is the asset itself or one of its own parts                    |
-| `ASSETS_OWNERSHIP_INVALID`        | the ownership isn't known, or stock was given an owner                    |
-| `ASSETS_TRANSFER_DATE_INVALID`    | `effectiveAt` is in the future or before the current owner's start        |
-| `ASSETS_MERGE_SAME`               | the kept and the dropped asset are the same                               |
-| `ASSETS_MERGE_CONFLICT`           | both assets hold the same unique value in a table that points at assets   |
-| `ASSETS_LOCATION_IN_USE`          | the location still holds open sublocations or assets                      |
-| `ASSETS_RETIRED`                  | the asset is retired                                                      |
-| `ASSETS_ASSIGNEE_INVALID`         | the assignee isn't valid, or the member can't read assets                 |
-| `ASSETS_POINT_INVALID`            | a latitude or longitude is missing or out of range                        |
-| `ASSETS_RADIUS_INVALID`           | the radius isn't a positive number of meters                              |
-| `ASSETS_PATCH_INVALID`            | the patch names a key that can't be changed                               |
-| `ASSETS_POSTGIS_REQUIRED`         | `locationsAt` needs the `postgis` option                                  |
-| `ASSETS_LINK_UNSUPPORTED`         | the link target's module isn't installed                                  |
-| `ASSETS_LINK_TARGET_NOT_FOUND`    | no record of the link target's type with this id                          |
-| `ASSETS_DEPRECIATION_INVALID`     | the book value fields don't fit together, such as a method without a cost |
-| `ASSETS_DEPRECIATION_STARTED`     | the cost, currency or acquisition date changed after a month was booked   |
-| `ASSETS_DEPRECIATION_UNSUPPORTED` | the assets table has no book value columns                                |
-| `ASSETS_DISPOSED`                 | the asset is disposed                                                     |
-| `ASSETS_DISPOSAL_INVALID`         | the disposal date or proceeds aren't valid                                |
+| Hint                                 | Cause                                                                     |
+| ------------------------------------ | ------------------------------------------------------------------------- |
+| `ASSETS_FORBIDDEN`                   | the caller lacks the permission for this                                  |
+| `ASSETS_LOCATION_NOT_FOUND`          | no location with this id in the organization                              |
+| `ASSETS_NOT_FOUND`                   | no asset with this id in the organization                                 |
+| `ASSETS_CODE_TAKEN`                  | a location with this code already exists                                  |
+| `ASSETS_TAG_TAKEN`                   | an asset with this tag already exists                                     |
+| `ASSETS_LOCATION_CYCLE`              | the parent is one of the location's own sublocations                      |
+| `ASSETS_PARENT_NOT_FOUND`            | no parent asset with this id in the organization                          |
+| `ASSETS_PARENT_CYCLE`                | the parent is the asset itself or one of its own parts                    |
+| `ASSETS_OWNERSHIP_INVALID`           | the ownership isn't known, or stock was given an owner                    |
+| `ASSETS_TRANSFER_DATE_INVALID`       | `effectiveAt` is in the future or before the current owner's start        |
+| `ASSETS_MERGE_SAME`                  | the kept and the dropped asset are the same                               |
+| `ASSETS_MERGE_CONFLICT`              | both assets hold the same unique value in a table that points at assets   |
+| `ASSETS_LOCATION_IN_USE`             | the location still holds open sublocations or assets                      |
+| `ASSETS_RETIRED`                     | the asset is retired                                                      |
+| `ASSETS_ASSIGNEE_INVALID`            | the assignee isn't valid, or the member can't read assets                 |
+| `ASSETS_POINT_INVALID`               | a latitude or longitude is missing or out of range                        |
+| `ASSETS_RADIUS_INVALID`              | the radius isn't a positive number of meters                              |
+| `ASSETS_PATCH_INVALID`               | the patch names a key that can't be changed                               |
+| `ASSETS_POSTGIS_REQUIRED`            | `locationsAt` needs the `postgis` option                                  |
+| `ASSETS_LINK_UNSUPPORTED`            | the link target's module isn't installed                                  |
+| `ASSETS_LINK_TARGET_NOT_FOUND`       | no record of the link target's type with this id                          |
+| `ASSETS_DEPRECIATION_INVALID`        | the book value fields don't fit together, such as a method without a cost |
+| `ASSETS_DEPRECIATION_STARTED`        | the cost, currency or acquisition date changed after a month was booked   |
+| `ASSETS_DEPRECIATION_UNSUPPORTED`    | the assets table has no book value columns                                |
+| `ASSETS_DISPOSED`                    | the asset is disposed                                                     |
+| `ASSETS_DISPOSAL_INVALID`            | the disposal date or proceeds aren't valid                                |
+| `ASSETS_OWNER_INVALID`               | the owner type isn't the configured one, or a customer has no owner       |
+| `ASSETS_OWNER_NOT_FOUND`             | no owner with this id in the organization                                 |
+| `ASSETS_OWNERSHIP_UNSUPPORTED`       | the assets table has no ownership column                                  |
+| `ASSETS_NOT_ASSIGNED`                | the asset has no open assignment to acknowledge                           |
+| `ASSETS_LOCATION_UNSUPPORTED`        | the block has no location table                                           |
+| `ASSETS_PARENT_UNSUPPORTED`          | the location table has no parent column                                   |
+| `ASSETS_ARCHIVE_UNSUPPORTED`         | the location table has no archive column                                  |
+| `ASSETS_KIND_UNSUPPORTED`            | the assets table has no kind column                                       |
+| `ASSETS_RETURN_DATE_UNSUPPORTED`     | the assignments table has no return date column                           |
+| `ASSETS_CONDITION_UNSUPPORTED`       | the assignments table has no condition column                             |
+| `ASSETS_ACKNOWLEDGEMENT_UNSUPPORTED` | the assignments table has no acknowledgement column                       |
 
 ## Events
 
 `asset_location.created`, `asset_location.updated` and
 `asset_location.archived`, and `asset.created`, `asset.updated`,
-`asset.assigned`, `asset.released`, `asset.transferred`, `asset.merged`, `asset.depreciated` (each booked month)
+`asset.assigned`, `asset.released`, `asset.acknowledged`, `asset.transferred`, `asset.merged`, `asset.depreciated` (each booked month)
 and `asset.disposed`. The
 [events page](/docs/extending/events) lists their payloads.
 
@@ -357,6 +451,68 @@ await assets
   .assign(laptop.id, { type: "member", id: userId }, { note: "New hire" })
   .orThrow();
 ```
+
+## Over your own table
+
+An app that already keeps its assets maps the block onto its tables. This
+one has customer assets with a `customer_id` owner, an enum status with a
+review flow and an `archived` state, and customer addresses as locations
+without a tree, kinds or holder columns:
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  {
+    block: "assets",
+    tables: {
+      assets: "public.customer_assets",
+      locations: "public.customer_locations",
+    },
+    columns: {
+      assets: {
+        tenant: "organization_id",
+        owner: "customer_id",
+        location: "customer_location_id",
+        tag: "asset_tag",
+        serial: "serial_number",
+        kind: null,
+        assigneeType: null,
+        assigneeId: null,
+        parent: null,
+        latitude: null,
+        longitude: null,
+        metadata: null,
+        retiredAt: null,
+      },
+      locations: {
+        tenant: "organization_id",
+        parent: null,
+        code: null,
+        address: null,
+        latitude: null,
+        longitude: null,
+        metadata: null,
+        archivedAt: null,
+      },
+    },
+    values: { assets: { status: { retired: "archived", maintenance: null } } },
+    options: {
+      owner: {
+        type: "customer",
+        references: "public.customers",
+        tenant: "organization_id",
+      },
+    },
+  },
+],
+```
+
+Retiring writes `archived`, `pending` and `declined` read as they are, and
+`ownership` casts to the app's enum. The block keeps `asset_assignments` and
+`asset_ownerships` in its own schema. An optional column you don't map to
+`null`, such as the book value columns, is added to your table, so map every
+one you don't want. The list in
+[Tables a block runs over](/docs/blocks/own-schemas#tables-a-block-runs-over)
+names the columns each table needs.
 
 ## Due checks
 
