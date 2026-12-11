@@ -1,6 +1,6 @@
 -- better-supabase module: webhooks
 -- @bsb-block webhooks@8 managed
--- @bsb-hash sha256:7c09c4f937b2b63fa07d343978905761a0a5e24157b14036d4e7d13f63dc2aae
+-- @bsb-hash sha256:ee09ba361a65074e2e437e598d238ba6a3fa7c8268d010e7010cb2be4d85c104
 -- Outgoing webhooks: endpoints subscribed to event types, a delivery log unique per endpoint and event with leases and retries, direct dispatch, secrets in Vault with overlap while rotating, auto-disable after an endpoint keeps failing and redelivery.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -280,8 +280,9 @@ grant execute on function "better_supabase"."claim_webhook_deliveries"(integer, 
 
 -- Records an attempt for the worker that holds the lease: outcome.attempt
 -- must be the attempt the claim returned, and a delivery claimed again in
--- the meantime returns 'stale' unchanged. 'retrying' retries at retry_at, and
--- an endpoint that keeps failing for disableAfter is disabled.
+-- the meantime returns 'stale' unchanged. 'retrying' retries at retry_at, an
+-- endpoint that keeps failing for disableAfter is disabled, and one whose
+-- receiver answered 410 Gone (outcome.gone) is disabled at once.
 create or replace function "better_supabase"."complete_webhook_delivery"(delivery uuid, outcome jsonb)
 returns text
 language plpgsql
@@ -323,6 +324,24 @@ begin
       return 'stale';
     end if;
     raise exception 'Webhook delivery not found' using errcode = 'P0002', hint = 'WEBHOOK_DELIVERY_NOT_FOUND';
+  end if;
+  if coalesce((complete_webhook_delivery.outcome ->> 'gone')::boolean, false) then
+    update "large_app"."webhook_destinations" d set "enabled" = false, "updated_at" = now()
+    where d."id" = v_endpoint and d."enabled"
+    returning now(), d."organization_id" into v_since, v_tenant;
+    if found then
+      v_result := 'disabled';
+      perform "better_supabase".emit_event('webhook_endpoint.disabled', jsonb_build_object('endpointId', v_endpoint, 'organizationId', v_tenant::text, 'failingSince', v_since), 'webhooks/' || v_endpoint::text, (v_tenant::text)::text, 'webhook_endpoint.disabled:' || v_endpoint::text || ':' || v_since::text, 'domain');
+  perform better_supabase.audit_event(
+    event_type => 'webhook_endpoint.disabled',
+    category => 'integration',
+    target_type => 'webhook_endpoint',
+    record_id => v_endpoint::text,
+    tenant => (v_tenant::text)::uuid,
+    metadata => jsonb_build_object('endpointId', v_endpoint, 'organizationId', v_tenant::text, 'failingSince', v_since),
+    idempotency_key => 'webhook_endpoint.disabled:' || v_endpoint::text || ':' || v_since::text
+  );
+    end if;
   end if;
   declare
     v_hook regprocedure := to_regprocedure('"public"."after_webhook_delivery"(uuid, text)');
@@ -716,3 +735,7 @@ create policy bsb_tenant_scope_update on "large_app"."webhook_deliveries" as res
 create policy bsb_tenant_scope_delete on "large_app"."webhook_deliveries" as restrictive
   for delete to public
   using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
+
+create trigger bsb_updated_at before update on "large_app"."webhook_deliveries"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');

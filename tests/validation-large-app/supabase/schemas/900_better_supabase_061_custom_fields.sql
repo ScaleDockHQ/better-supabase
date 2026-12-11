@@ -1,6 +1,6 @@
 -- better-supabase module: custom-fields
 -- @bsb-block custom-fields@5 managed
--- @bsb-hash sha256:99aec5ae9686956c0ca199489d57a4ae2079b6cefc6c318994418f7dc100a81f
+-- @bsb-hash sha256:aac33d272934475be88dd95667ee8af140ffaa936ea4292d28b2b090cf429eb9
 -- Field definitions, options and typed values. A sensitive value is readable only with the field's permission. Inline layout stores the definition on the value row.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -289,7 +289,7 @@ grant execute on function "better_supabase"."list_field_definitions"(uuid, text)
 -- filters is { entity, type (each a value or a list), sensitive (true keeps
 -- sensitive fields), archived (true adds archived fields), search (key,
 -- label), sort (key, label, type${rank === "" ? "" : ", rank"}), direction, facet, count, limit, after,
--- offset, paged, total, totalCap }.
+-- paged, total, totalCap }.
 create or replace function "better_supabase"."page_field_definitions"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -303,7 +303,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -320,8 +319,8 @@ begin
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', page_field_definitions.tenant, 'custom_fields.read'), false)) then
     raise exception 'not allowed to read custom fields' using errcode = '42501', hint = 'CUSTOM_FIELD_FORBIDDEN';
   end if;
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'CUSTOM_FIELD_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'CUSTOM_FIELD_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('entity', 'type') then
@@ -397,7 +396,7 @@ begin
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
         and (v_after is null or (d."entity", d."key", d."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by d."entity" asc, d."key" asc, d."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) d
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'asc') = 'desc' then
@@ -432,7 +431,7 @@ begin
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
         and (v_after is null or (d."entity" <= (v_after ->> 0)::text and ((d."entity" < (v_after ->> 0)::text) or (d."entity" = (v_after ->> 0)::text and d."key" > (v_after ->> 1)::text) or (d."entity" = (v_after ->> 0)::text and d."key" = (v_after ->> 1)::text and d."id" > (v_after ->> 2)::uuid))))
       order by d."entity" desc, d."key" asc, d."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) d
   ) p;
   elsif v_sort = 'key' and coalesce(v_dir, 'asc') = 'asc' then
@@ -467,7 +466,7 @@ begin
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
         and (v_after is null or (d."entity", d."key", d."id") > ((v_after ->> 0)::text, (v_after ->> 1)::text, (v_after ->> 2)::uuid))
       order by d."entity" asc, d."key" asc, d."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) d
   ) p;
   elsif v_sort = 'key' and coalesce(v_dir, 'asc') = 'desc' then
@@ -502,7 +501,7 @@ begin
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
         and (v_after is null or (d."entity" <= (v_after ->> 0)::text and ((d."entity" < (v_after ->> 0)::text) or (d."entity" = (v_after ->> 0)::text and d."key" > (v_after ->> 1)::text) or (d."entity" = (v_after ->> 0)::text and d."key" = (v_after ->> 1)::text and d."id" > (v_after ->> 2)::uuid))))
       order by d."entity" desc, d."key" asc, d."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) d
   ) p;
   elsif v_sort = 'label' and coalesce(v_dir, 'asc') = 'asc' then
@@ -537,7 +536,7 @@ begin
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
         and (v_after is null or (lower(d."label"), d."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(d."label") asc, d."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) d
   ) p;
   elsif v_sort = 'label' and coalesce(v_dir, 'asc') = 'desc' then
@@ -572,7 +571,7 @@ begin
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
         and (v_after is null or (lower(d."label") <= (v_after ->> 0)::text and ((lower(d."label") < (v_after ->> 0)::text) or (lower(d."label") = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid))))
       order by lower(d."label") desc, d."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) d
   ) p;
   elsif v_sort = 'type' and coalesce(v_dir, 'asc') = 'asc' then
@@ -607,7 +606,7 @@ begin
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
         and (v_after is null or (d."type"::text, d."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by d."type"::text asc, d."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) d
   ) p;
   elsif v_sort = 'type' and coalesce(v_dir, 'asc') = 'desc' then
@@ -642,7 +641,7 @@ begin
         and (v_search is null or d."key" ilike v_search or d."label" ilike v_search)
         and (v_after is null or (d."type"::text <= (v_after ->> 0)::text and ((d."type"::text < (v_after ->> 0)::text) or (d."type"::text = (v_after ->> 0)::text and d."id" > (v_after ->> 1)::uuid))))
       order by d."type"::text desc, d."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) d
   ) p;
   end if;

@@ -1,6 +1,6 @@
 -- better-supabase module: attachments
--- @bsb-block attachments@10 managed
--- @bsb-hash sha256:6a25764ac3a9aa36d3b1a35e10bfaa9ce86031e1cd1fa81381a30580293974f1
+-- @bsb-block attachments@11 managed
+-- @bsb-hash sha256:dd530f8833dd958a4d87142a792b2f3083d289ebf0734c772c29a52996a75721
 -- Files linked to records in a tenant: a record per file, a private bucket whose policies only accept an upload a pending record expects, and reads only for scanned files. confirm_attachment() emits attachment.uploaded for the app's scan job. options.publicBuckets serves chosen buckets by public URL, for media such as product images.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -222,7 +222,7 @@ create table "better_supabase"."attachments" (
   "bucket" text not null default 'attachments',
   "object_path" text,
   "name" text not null constraint bsb_attachments_name_check check (length("name") >= 1 and length("name") <= 255),
-  "mime_type" text not null constraint bsb_attachments_mime_type_check check ("mime_type" ~ '^[a-z0-9.+-]+/[a-z0-9.+-]+$'),
+  "mime_type" text not null,
   "size" bigint not null,
   "status" text not null default 'pending' constraint bsb_attachments_status_check check ("status" in ('pending', 'clean', 'infected', 'failed')),
   "scan_detail" text,
@@ -286,6 +286,37 @@ alter table "better_supabase"."attachments" add constraint "bsb_attachments_buck
   check ("bucket" in ('attachments')) not valid;
 alter table "better_supabase"."attachments" add constraint "bsb_attachments_size"
   check ("size" >= 0 and "size" <= 52428800);
+-- A media type per RFC 6838: type and subtype of registered-name characters,
+-- stored lowercase and without parameters. The check replaces the narrower
+-- inline one of earlier releases.
+
+alter table "better_supabase"."attachments" add constraint "bsb_attachments_media_type"
+  check ("mime_type" ~ '^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$');
+-- The type the scan job read from the file's first bytes (WHATWG MIME
+-- Sniffing), null when they match no pattern or before the scan.
+alter table "better_supabase"."attachments" add column "detected_mime_type" text;
+alter table "better_supabase"."attachments" add constraint "bsb_attachments_detected_media_type"
+  check ("detected_mime_type" ~ '^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$');
+-- Stores the name in NFC and refuses control and format characters (bidi
+-- overrides, zero width spaces), so a file never reads as another type.
+create or replace function "better_supabase"."attachment_name"()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  new."name" := normalize(new."name", NFC);
+  if regexp_replace(regexp_replace(new."name", '(?<=[\u00A9\u00AE\u203C\u2049\u2122\u2139\u2190-\u2BFF\u3030\u303D\u3297\u3299\U0001F000-\U0001FAFF\uFE0F])\u200D(?=[\u00A9\u00AE\u203C\u2049\u2122\u2139\u2190-\u2BFF\u3030\u303D\u3297\u3299\U0001F000-\U0001FAFF])', '', 'g'), '\U0001F3F4[\U000E0020-\U000E007E]+\U000E007F', '', 'g') ~ '[\u0001-\u001F\u007F-\u009F\u00AD\u0600-\u0605\u061C\u06DD\u070F\u0890-\u0891\u08E2\u180E\u200B-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u206F\uFEFF\uFFF9-\uFFFB\U000110BD\U000110CD\U00013430-\U0001343F\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0001\U000E0020-\U000E007F]' then
+    raise exception 'a file name can''t hold control or format characters such as bidi overrides' using errcode = '22023', hint = 'ATTACHMENT_NAME_INVALID';
+  end if;
+  return new;
+end;
+$$;
+revoke execute on function "better_supabase"."attachment_name"() from public, anon, authenticated;
+create trigger bsb_attachments_name
+  before insert or update of "name" on "better_supabase"."attachments"
+  for each row execute function "better_supabase"."attachment_name"();
 create unique index attachments_object_idx on "better_supabase"."attachments" ("bucket", "object_path");
 create index attachments_subject_idx on "better_supabase"."attachments" ("tenant_id", "subject_type", "subject_id");
 create index attachments_subject_lookup_idx on "better_supabase"."attachments" ("subject_type", "subject_id");
@@ -573,7 +604,7 @@ begin
   v_row."tenant_id" := create_attachment.tenant;
   v_row."bucket" := 'attachments';
   v_row."name" := create_attachment.name;
-  v_row."mime_type" := lower(create_attachment.mime_type);
+  v_row."mime_type" := nullif(lower(btrim(split_part(create_attachment.mime_type, ';', 1))), '');
   v_row."size" := create_attachment.size;
   v_row."subject_type" := create_attachment.subject_type;
   v_row."subject_id" := create_attachment.subject_id;
@@ -640,7 +671,7 @@ begin
       or coalesce(confirm_attachment.object ->> 'mimetype', '') !~ '^[^/[:space:]]+/[^[:space:]]+$' then
       raise exception 'object needs a whole size of 0 or more and a MIME type' using errcode = '22023', hint = 'ATTACHMENT_OBJECT_INVALID';
     end if;
-    v_meta := jsonb_build_object('size', confirm_attachment.object -> 'size', 'mimetype', lower(confirm_attachment.object ->> 'mimetype'));
+    v_meta := jsonb_build_object('size', confirm_attachment.object -> 'size', 'mimetype', nullif(lower(btrim(split_part(confirm_attachment.object ->> 'mimetype', ';', 1))), ''));
     if exists (
       select 1 from storage.buckets b
       where b.id = v_row."bucket"
@@ -654,7 +685,7 @@ begin
   update "better_supabase"."attachments" a set
     "uploaded_at" = now(),
     "size" = coalesce((v_meta ->> 'size')::bigint, a."size"),
-    "mime_type" = coalesce(lower(v_meta ->> 'mimetype'), a."mime_type")
+    "mime_type" = coalesce(nullif(lower(btrim(split_part(v_meta ->> 'mimetype', ';', 1))), ''), a."mime_type")
   where a."id" = v_row."id"
   returning * into v_row;
   perform "better_supabase".emit_event('attachment.uploaded', jsonb_build_object('attachmentId', v_row."id", 'organizationId', v_row."tenant_id"::text, 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'uploadedBy', v_row."uploaded_by", 'mimeType', v_row."mime_type", 'size', v_row."size", 'version', v_row."version"), 'attachments/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'domain');
@@ -811,7 +842,7 @@ begin
   if found then
     update "better_supabase"."attachments" a set
       "name" = v_data ->> 'name',
-      "mime_type" = case when a."uploaded_at" is null then lower(coalesce(v_data ->> 'mimeType', a."mime_type")) else a."mime_type" end,
+      "mime_type" = case when a."uploaded_at" is null then coalesce(nullif(lower(btrim(split_part(v_data ->> 'mimeType', ';', 1))), ''), a."mime_type") else a."mime_type" end,
       "size" = case when a."uploaded_at" is null then v_size else a."size" end,
       "subject_type" = v_type,
       "subject_id" = v_subject,
@@ -822,7 +853,7 @@ begin
     where a."id" = v_id;
   else
     insert into "better_supabase"."attachments" ("tenant_id", "name", "mime_type", "size", "subject_type", "subject_id", "document_type_id", "metadata", "source", "external_id", "source_path", "storage_status", "uploaded_by")
-    values (v_tenant, v_data ->> 'name', lower(coalesce(v_data ->> 'mimeType', 'application/octet-stream')), v_size, v_type, v_subject, v_document, v_metadata, v_source, v_key, v_data ->> 'sourcePath', v_status, null)
+    values (v_tenant, v_data ->> 'name', coalesce(nullif(lower(btrim(split_part(v_data ->> 'mimeType', ';', 1))), ''), 'application/octet-stream'), v_size, v_type, v_subject, v_document, v_metadata, v_source, v_key, v_data ->> 'sourcePath', v_status, null)
     returning "id" into v_id;
   end if;
   return jsonb_build_object('subjectId', v_id::text, 'subjectType', 'attachment');
@@ -833,7 +864,8 @@ grant execute on function "better_supabase"."import_attachment"(uuid, jsonb, tex
 
 -- Records a scan result (service role). A clean or infected file keeps its
 -- status, so a replayed job changes nothing.
-create or replace function "better_supabase"."set_attachment_status"(id uuid, status text, detail text default null, sha256 text default null)
+
+create or replace function "better_supabase"."set_attachment_status"(id uuid, status text, detail text default null, sha256 text default null, detected_mime_type text default null)
 returns jsonb
 language plpgsql
 security invoker
@@ -851,12 +883,16 @@ begin
   if set_attachment_status.sha256 is not null and set_attachment_status.sha256 !~ '^[0-9a-f]{64}$' then
     raise exception 'sha256 must be 64 lowercase hex characters' using errcode = '22023', hint = 'ATTACHMENT_HASH_INVALID';
   end if;
+  if set_attachment_status.detected_mime_type is not null and set_attachment_status.detected_mime_type !~ '^[a-z0-9][a-z0-9!#$&^_.+-]{0,126}/[a-z0-9][a-z0-9!#$&^_.+-]{0,126}$' then
+    raise exception 'detected_mime_type must be a lowercase media type without parameters' using errcode = '22023', hint = 'ATTACHMENT_MEDIA_TYPE_INVALID';
+  end if;
   update "better_supabase"."attachments" a set
     "status" = set_attachment_status.status,
     "scan_detail" = set_attachment_status.detail,
     "scanned_at" = now(),
     "sha256" = coalesce(set_attachment_status.sha256, a."sha256"),
-    "hash_verified_at" = case when set_attachment_status.sha256 is null then a."hash_verified_at" else now() end
+    "hash_verified_at" = case when set_attachment_status.sha256 is null then a."hash_verified_at" else now() end,
+    "detected_mime_type" = coalesce(set_attachment_status.detected_mime_type, a."detected_mime_type")
   where a."id" = set_attachment_status.id
     and a."uploaded_at" is not null
     and a."status" in ('pending', 'failed')
@@ -934,7 +970,7 @@ $$;
 -- A keyset page of files, newest first (ADR 1077). Row security decides what
 -- the caller sees. filters is { subjectType, subjectId, status, documentTypeId (each a value
 -- or a list), search, sort (createdAt, name, size), direction, facet, count,
--- limit, after, offset, paged, total, totalCap }.
+-- limit, after, paged, total, totalCap }.
 create or replace function "better_supabase"."page_attachments"(tenant uuid, filters jsonb default '{}')
 returns jsonb
 language plpgsql
@@ -948,7 +984,6 @@ declare
   v_search text := case when nullif(trim(v_filters ->> 'search'), '') is null then null
     else '%' || replace(replace(replace(trim(v_filters ->> 'search'), '\', '\\'), '%', '\%'), '_', '\_') || '%' end;
   v_limit integer := least(greatest(coalesce((v_filters ->> 'limit')::integer, 50), 1), 200);
-  v_offset integer := greatest(coalesce((v_filters ->> 'offset')::integer, 0), 0);
   v_after jsonb := v_filters -> 'after';
   v_paged boolean := coalesce((v_filters ->> 'paged')::boolean, false);
   v_total_cap integer := least(greatest(coalesce((v_filters ->> 'totalCap')::integer, 10000), 1), 100000);
@@ -962,8 +997,8 @@ declare
   v_count boolean := coalesce((v_filters ->> 'count')::boolean, false);
   v_result jsonb;
 begin
-  if v_filters ? 'after' and v_filters ? 'offset' then
-    raise exception 'after and offset are two ways to page; pass one' using errcode = '22023', hint = 'ATTACHMENT_INVALID';
+  if v_filters ? 'offset' then
+    raise exception 'offset paging was removed; pass after, the nextCursor of the previous page' using errcode = '22023', hint = 'ATTACHMENT_INVALID';
   end if;
   if v_facet is not null then
     if v_facet not in ('status', 'subjectType') then
@@ -1027,7 +1062,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort is null and coalesce(v_dir, 'desc') = 'desc' then
@@ -1050,7 +1085,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1073,7 +1108,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."created_at", x."id") > ((v_after ->> 0)::timestamptz, (v_after ->> 1)::uuid))
       order by x."created_at" asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'createdAt' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1096,7 +1131,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (x."created_at" <= (v_after ->> 0)::timestamptz and ((x."created_at" < (v_after ->> 0)::timestamptz) or (x."created_at" = (v_after ->> 0)::timestamptz and x."id" > (v_after ->> 1)::uuid))))
       order by x."created_at" desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'asc' then
@@ -1119,7 +1154,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (lower(x."name"), x."id") > ((v_after ->> 0)::text, (v_after ->> 1)::uuid))
       order by lower(x."name") asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'name' and coalesce(v_dir, 'asc') = 'desc' then
@@ -1142,7 +1177,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (lower(x."name") <= (v_after ->> 0)::text and ((lower(x."name") < (v_after ->> 0)::text) or (lower(x."name") = (v_after ->> 0)::text and x."id" > (v_after ->> 1)::uuid))))
       order by lower(x."name") desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'size' and coalesce(v_dir, 'desc') = 'asc' then
@@ -1165,7 +1200,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (coalesce(x."size", 0), x."id") > ((v_after ->> 0)::bigint, (v_after ->> 1)::uuid))
       order by coalesce(x."size", 0) asc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   elsif v_sort = 'size' and coalesce(v_dir, 'desc') = 'desc' then
@@ -1188,7 +1223,7 @@ begin
         and (v_search is null or x."name" ilike v_search)
         and (v_after is null or (coalesce(x."size", 0) <= (v_after ->> 0)::bigint and ((coalesce(x."size", 0) < (v_after ->> 0)::bigint) or (coalesce(x."size", 0) = (v_after ->> 0)::bigint and x."id" > (v_after ->> 1)::uuid))))
       order by coalesce(x."size", 0) desc, x."id" asc
-      limit v_limit + 1 offset v_offset
+      limit v_limit + 1
     ) x
   ) p;
   end if;
@@ -1267,7 +1302,7 @@ begin
   update "better_supabase"."attachments" a set
     "version" = v_next,
     "name" = replace_attachment.name,
-    "mime_type" = lower(replace_attachment.mime_type),
+    "mime_type" = nullif(lower(btrim(split_part(replace_attachment.mime_type, ';', 1))), ''),
     "size" = replace_attachment.size,
     "width" = replace_attachment.width,
     "height" = replace_attachment.height,
@@ -1278,7 +1313,8 @@ begin
     "uploaded_at" = null,
     "scanned_at" = null,
     "sha256" = null,
-    "hash_verified_at" = null
+    "hash_verified_at" = null,
+    "detected_mime_type" = null
   where a."id" = v_row."id"
   returning * into v_row;
   perform "better_supabase".emit_event('attachment.replaced', jsonb_build_object('attachmentId', v_row."id", 'organizationId', v_row."tenant_id"::text, 'subjectType', v_row."subject_type", 'subjectId', v_row."subject_id", 'uploadedBy', v_row."uploaded_by", 'version', v_row."version"), 'attachments/' || v_row."id"::text, (v_row."tenant_id")::text, null, 'domain');
@@ -1515,13 +1551,13 @@ grant execute on function "better_supabase"."object_scan"(text, text) to service
 grant execute on function "better_supabase"."set_object_scan"(text, text, text, text) to service_role;
 revoke execute on function "better_supabase"."create_attachment"(uuid, text, text, bigint, text, text, jsonb, integer, integer, integer, text, text, text, text) from public, anon;
 revoke execute on function "better_supabase"."confirm_attachment"(uuid, jsonb) from public, anon;
-revoke execute on function "better_supabase"."set_attachment_status"(uuid, text, text, text) from public, anon, authenticated;
+revoke execute on function "better_supabase"."set_attachment_status"(uuid, text, text, text, text) from public, anon, authenticated;
 revoke execute on function "better_supabase"."list_attachments"(uuid, text, text) from public, anon;
 revoke execute on function "better_supabase"."get_attachment"(uuid) from public, anon;
 revoke execute on function "better_supabase"."delete_attachment"(uuid) from public, anon;
 grant execute on function "better_supabase"."create_attachment"(uuid, text, text, bigint, text, text, jsonb, integer, integer, integer, text, text, text, text) to authenticated, service_role;
 grant execute on function "better_supabase"."confirm_attachment"(uuid, jsonb) to authenticated, service_role;
-grant execute on function "better_supabase"."set_attachment_status"(uuid, text, text, text) to service_role;
+grant execute on function "better_supabase"."set_attachment_status"(uuid, text, text, text, text) to service_role;
 grant execute on function "better_supabase"."list_attachments"(uuid, text, text) to authenticated, service_role;
 revoke execute on function "better_supabase"."attachment_counts"(uuid, text, text[]) from public, anon;
 grant execute on function "better_supabase"."attachment_counts"(uuid, text, text[]) to authenticated, service_role;
@@ -1632,6 +1668,10 @@ create policy bsb_tenant_scope_delete on "better_supabase"."attachment_versions"
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "attachment_versions_tenant_idx" on "better_supabase"."attachment_versions" ("tenant_id");
+
+create trigger bsb_updated_at before update on "better_supabase"."attachment_document_types"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.attachments deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"attachment","event_prefix":"attachment"}');
