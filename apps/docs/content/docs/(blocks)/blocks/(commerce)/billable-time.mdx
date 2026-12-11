@@ -224,12 +224,14 @@ prices or invoices work does not approve it by default.
 ```ts
 await db.billableTime
   .saveChargeRule({
-    name: "Annual accounts filed",
-    kind: "fixed_fee",
-    trigger: "completion",
-    ref: { type: "task", id: taskId },
-    subject: { type: "customer", id: customerId },
-    amount: money(120000n, "EUR"),
+    input: {
+      name: "Annual accounts filed",
+      kind: "fixed_fee",
+      trigger: "completion",
+      ref: { type: "task", id: taskId },
+      subject: { type: "customer", id: customerId },
+      amount: money(120000n, "EUR"),
+    },
   })
   .orThrow();
 
@@ -264,7 +266,7 @@ creates no charge. Voiding an invoice returns its charges to `approved`.
 
 Charge states are `pending`, `approved`, `invoiced` and `voided`. Voiding
 needs `billable_time.manage`. A rule that has made charges can't be deleted;
-turn it off with `saveChargeRule(..., { active: false })`. Time still bills
+turn it off with `saveChargeRule({ ruleId, input: { active: false } })`. Time still bills
 through `invoice`; the rate card covers it.
 
 ## Events

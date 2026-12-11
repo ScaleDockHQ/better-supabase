@@ -313,10 +313,10 @@ export interface ChargeInvoice {
 
 export interface BillableTime {
   /** Creates a charge rule, or changes `ruleId`. Needs `billable_time.manage`. */
-  saveChargeRule(
-    input: Partial<ChargeRuleInput>,
-    ruleId?: string,
-  ): AsyncResult<ChargeRule>;
+  saveChargeRule(input: {
+    readonly ruleId?: string;
+    readonly input: Partial<ChargeRuleInput>;
+  }): AsyncResult<ChargeRule>;
   /**
    * Deletes a rule that made no charge; turn others off. Needs
    * `billable_time.manage`.
@@ -666,7 +666,7 @@ export function createBillableTime(options: BillableTimeOptions): BillableTime {
   });
 
   const client: BillableTime = {
-    saveChargeRule: (input, ruleId) =>
+    saveChargeRule: ({ ruleId, input }) =>
       tenant().andThen((organizationId) =>
         call(
           "save_charge_rule",
