@@ -1029,7 +1029,8 @@ export default defineConfig({
       options: { kitchen: true },
       names: { order: { url: "/shop/orders/{id}" } },
     },
-    "promotions",
+    // Promotion codes and labeled discounts on whole quotes and invoices.
+    { block: "promotions", options: { documents: ["quote", "invoice"] } },
     "calendar",
     // Weekly or daily rules book a series one occurrence at a time.
     {

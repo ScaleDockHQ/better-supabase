@@ -96,6 +96,7 @@ import type { PipelinesSqlOptions } from "./pipelines/options.ts";
 import type { PostsSqlOptions } from "./posts/options.ts";
 import type { ProfilesSqlOptions } from "./profiles/options.ts";
 import type { ProjectsSqlOptions } from "./projects/options.ts";
+import type { PromotionsSqlOptions } from "./promotions/options.ts";
 import type { PromptsSqlOptions } from "./prompts/options.ts";
 import type { QualificationsSqlOptions } from "./qualifications/options.ts";
 import type { QueueSqlOptions, RateLimitSqlOptions } from "./queue/options.ts";
@@ -246,6 +247,7 @@ import { pipelinesSqlOptions } from "./pipelines/options.ts";
 import { postsSqlOptions } from "./posts/options.ts";
 import { profilesSqlOptions } from "./profiles/options.ts";
 import { projectsSqlOptions } from "./projects/options.ts";
+import { promotionsSqlOptions } from "./promotions/options.ts";
 import { promptsSqlOptions } from "./prompts/options.ts";
 import { qualificationsSqlOptions } from "./qualifications/options.ts";
 import { queueSqlOptions, rateLimitSqlOptions } from "./queue/options.ts";
@@ -453,7 +455,7 @@ export interface BlockOptionsRegistry {
   readonly shifts: ShiftsSqlOptions;
   readonly medications: MedicationsSqlOptions;
   readonly profiles: ProfilesSqlOptions;
-  readonly promotions: None;
+  readonly promotions: PromotionsSqlOptions;
   readonly push: None;
   readonly queue: QueueSqlOptions;
   readonly quotes: QuotesSqlOptions;
@@ -669,7 +671,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   shifts: shiftsSqlOptions,
   medications: medicationsSqlOptions,
   profiles: profilesSqlOptions,
-  promotions: NO_OPTIONS,
+  promotions: promotionsSqlOptions,
   push: NO_OPTIONS,
   queue: queueSqlOptions,
   quotes: quotesSqlOptions,
