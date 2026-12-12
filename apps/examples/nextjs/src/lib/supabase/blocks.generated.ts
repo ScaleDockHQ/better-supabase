@@ -52,6 +52,7 @@ import type { AttendanceEvents } from "better-supabase/blocks/attendance";
 import type { SickLeaveEvents } from "better-supabase/blocks/sick-leave";
 import type { ProjectBudgetsEvents } from "better-supabase/blocks/project-budgets";
 import type { RentalsEvents } from "better-supabase/blocks/rentals";
+import type { ConnectionsEvents } from "better-supabase/blocks/connections";
 import type { SubscriptionsEvents } from "better-supabase/blocks/subscriptions";
 import type { StoredValueEvents } from "better-supabase/blocks/stored-value";
 import type { ReportsEvents } from "better-supabase/blocks/reports";
@@ -225,6 +226,7 @@ import { attendanceBlock as attendanceBlockInstance } from "better-supabase/bloc
 import { sickLeaveBlock as sickLeaveBlockInstance } from "better-supabase/blocks/sick-leave";
 import { projectBudgetsBlock as projectBudgetsBlockInstance } from "better-supabase/blocks/project-budgets";
 import { rentalsBlock as rentalsBlockInstance } from "better-supabase/blocks/rentals";
+import { connectionsBlock as connectionsBlockInstance } from "better-supabase/blocks/connections";
 import { subscriptionsBlock as subscriptionsBlockInstance } from "better-supabase/blocks/subscriptions";
 import { storedValueBlock as storedValueBlockInstance } from "better-supabase/blocks/stored-value";
 import { reportsBlock as reportsBlockInstance } from "better-supabase/blocks/reports";
@@ -439,6 +441,7 @@ export const blocks = {
   "sick-leave": sickLeaveBlockInstance,
   "project-budgets": projectBudgetsBlockInstance,
   rentals: rentalsBlockInstance,
+  connections: connectionsBlockInstance,
   subscriptions: subscriptionsBlockInstance,
   "stored-value": storedValueBlockInstance,
   reports: reportsBlockInstance,
@@ -596,7 +599,7 @@ export const appTableEventSchemas = {
 } as const;
 
 /** Every installed block's events: type to data. @public */
-export type BlockEvents = AccessRequestsEvents & AccountingEvents & AgentsEvents & AiChatEvents & AiGuardrailsEvents & AiKeysEvents & AnnouncementsEvents & ApiKeysEvents & ApprovalsEvents & AttachmentsEvents & AuditEvents & BillingEvents & BookingsEvents & BulkActionsEvents & CalendarEvents & CarePlansEvents & CatalogEvents & CollectionsEvents & ConnectorsEvents & CustomFieldsEvents & DataLifecycleEvents & DealsEvents & DocumentsEvents & DomainsEvents & DuplicatesEvents & ReviewsEvents & LeaveEvents & LedgerEvents & AssetsEvents & ScoresEvents & ModerationEvents & EnrollmentsEvents & GuestsEvents & PassesEvents & BillableTimeEvents & LeasesEvents & FinancingEvents & TimeRulesEvents & PublicHolidaysEvents & AttendanceEvents & SickLeaveEvents & ProjectBudgetsEvents & RentalsEvents & SubscriptionsEvents & StoredValueEvents & ReportsEvents & SyncEvents & ExpensesEvents & DonationsEvents & DispatchEvents & ShipmentsEvents & ContractsEvents & ComplianceEvents & AcknowledgementsEvents & IncidentsEvents & CoursesEvents & SequencesEvents & PostsEvents & ContentEvents & QualificationsEvents & RisksEvents & CasesEvents & InspectionsEvents & MeetingsEvents & MaintenanceEvents & DamEvents & LimsEvents & AppraisalsEvents & WarehouseEvents & WarrantyEvents & RfqsEvents & TillsEvents & PeriodsEvents & DeadlinesEvents & CommissionsEvents & ReferralsEvents & AgentCheckoutEvents & ClinicalDecisionSupportEvents & EPrescribingEvents & AdvisoriesEvents & ManufacturingEvents & BankingEvents & LegalEntitiesEvents & FundingEvents & PayrollExportEvents & TaxEvents & DocumentTemplatesEvents & DocumentLifecycleEvents & DocumentLinksEvents & PrintFormatsEvents & ShiftsEvents & ConsentsEvents & ObservationsEvents & MedicationsEvents & DriveEvents & EmployeesEvents & ActivitiesEvents & FieldEncryptionEvents & FlagsEvents & FormsEvents & SignaturesEvents & HiringEvents & ImportsEvents & InboxEvents & InventoryEvents & InvoicesEvents & PromptsEvents & MessagingEvents & ChannelsEvents & MailSyncEvents & EnrichmentEvents & ForecastsEvents & NotificationsEvents & NumberingEvents & OrdersEvents & OrganizationsEvents & ContactsEvents & OptionSetsEvents & PipelinesEvents & PromotionsEvents & PushEvents & QuotesEvents & ReactionsEvents & RelationsEvents & RemindersEvents & AutomationsEvents & VercelMarketplaceEvents & SavedViewsEvents & ServiceAccountsEvents & SettingsEvents & ShareLinksEvents & SecurityEventsEvents & SigningKeysEvents & SlaEvents & SsoEvents & StateMachineEvents & SubjectsEvents & ImpersonationEvents & TagsEvents & TeamsEvents & TemplatesEvents & TimeEntriesEvents & TrashEvents & VersionsEvents & WaitlistEvents & IncomingWebhooksEvents & WebhooksEvents & WorkItemsEvents & FacilitiesEvents & WorkflowEditorEvents & WorkflowsEvents;
+export type BlockEvents = AccessRequestsEvents & AccountingEvents & AgentsEvents & AiChatEvents & AiGuardrailsEvents & AiKeysEvents & AnnouncementsEvents & ApiKeysEvents & ApprovalsEvents & AttachmentsEvents & AuditEvents & BillingEvents & BookingsEvents & BulkActionsEvents & CalendarEvents & CarePlansEvents & CatalogEvents & CollectionsEvents & ConnectorsEvents & CustomFieldsEvents & DataLifecycleEvents & DealsEvents & DocumentsEvents & DomainsEvents & DuplicatesEvents & ReviewsEvents & LeaveEvents & LedgerEvents & AssetsEvents & ScoresEvents & ModerationEvents & EnrollmentsEvents & GuestsEvents & PassesEvents & BillableTimeEvents & LeasesEvents & FinancingEvents & TimeRulesEvents & PublicHolidaysEvents & AttendanceEvents & SickLeaveEvents & ProjectBudgetsEvents & RentalsEvents & ConnectionsEvents & SubscriptionsEvents & StoredValueEvents & ReportsEvents & SyncEvents & ExpensesEvents & DonationsEvents & DispatchEvents & ShipmentsEvents & ContractsEvents & ComplianceEvents & AcknowledgementsEvents & IncidentsEvents & CoursesEvents & SequencesEvents & PostsEvents & ContentEvents & QualificationsEvents & RisksEvents & CasesEvents & InspectionsEvents & MeetingsEvents & MaintenanceEvents & DamEvents & LimsEvents & AppraisalsEvents & WarehouseEvents & WarrantyEvents & RfqsEvents & TillsEvents & PeriodsEvents & DeadlinesEvents & CommissionsEvents & ReferralsEvents & AgentCheckoutEvents & ClinicalDecisionSupportEvents & EPrescribingEvents & AdvisoriesEvents & ManufacturingEvents & BankingEvents & LegalEntitiesEvents & FundingEvents & PayrollExportEvents & TaxEvents & DocumentTemplatesEvents & DocumentLifecycleEvents & DocumentLinksEvents & PrintFormatsEvents & ShiftsEvents & ConsentsEvents & ObservationsEvents & MedicationsEvents & DriveEvents & EmployeesEvents & ActivitiesEvents & FieldEncryptionEvents & FlagsEvents & FormsEvents & SignaturesEvents & HiringEvents & ImportsEvents & InboxEvents & InventoryEvents & InvoicesEvents & PromptsEvents & MessagingEvents & ChannelsEvents & MailSyncEvents & EnrichmentEvents & ForecastsEvents & NotificationsEvents & NumberingEvents & OrdersEvents & OrganizationsEvents & ContactsEvents & OptionSetsEvents & PipelinesEvents & PromotionsEvents & PushEvents & QuotesEvents & ReactionsEvents & RelationsEvents & RemindersEvents & AutomationsEvents & VercelMarketplaceEvents & SavedViewsEvents & ServiceAccountsEvents & SettingsEvents & ShareLinksEvents & SecurityEventsEvents & SigningKeysEvents & SlaEvents & SsoEvents & StateMachineEvents & SubjectsEvents & ImpersonationEvents & TagsEvents & TeamsEvents & TemplatesEvents & TimeEntriesEvents & TrashEvents & VersionsEvents & WaitlistEvents & IncomingWebhooksEvents & WebhooksEvents & WorkItemsEvents & FacilitiesEvents & WorkflowEditorEvents & WorkflowsEvents;
 
 /**
  * The installed blocks' event types under the configured names, for
@@ -822,6 +825,9 @@ export const blockEvents: Events<BlockEvents> = {
     "compliance_policy.archived",
     "compliance_policy.published",
     "compliance_policy.restored",
+    "connection.created",
+    "connection.deleted",
+    "connection.updated",
     "connector.created",
     "connector.deleted",
     "connector.fingerprint_decided",
@@ -1904,6 +1910,9 @@ export const blockEventSchemas = {
   "compliance_policy.archived": true,
   "compliance_policy.published": true,
   "compliance_policy.restored": true,
+  "connection.created": true,
+  "connection.deleted": true,
+  "connection.updated": true,
   "connector.created": true,
   "connector.deleted": true,
   "connector.fingerprint_decided": true,

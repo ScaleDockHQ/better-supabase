@@ -63,6 +63,7 @@
   "./blocks/commerce": 144813,
   "./blocks/commissions": 42229,
   "./blocks/compliance": 44210,
+  "./blocks/connections": 39043,
   "./blocks/connectors": 35525,
   "./blocks/consents": 43570,
   "./blocks/contacts": 58731,

@@ -773,6 +773,9 @@ export default defineConfig({
     "memory",
     "agents",
     "connectors",
+    // Google accounts the calendar syncs from, their sync state and the map
+    // from Google event ids to calendar events.
+    "connections",
     "ai-schedules",
     // Device push tokens for the Expo example's push registration.
     "push",
