@@ -274,7 +274,9 @@ describe.skipIf(!live)("SQL modules against the local database", () => {
       select better_supabase.track_slug('${table}');
       select better_supabase.audit('${table}', ignore => '{updated_at}');
     `);
-  });
+    // Installing every schema module in one transaction takes longer than the
+    // 10 second hook default on a loaded runner.
+  }, 120_000);
 
   afterAll(async () => {
     // The suite shares the local database. Installing `tenant` replaces the

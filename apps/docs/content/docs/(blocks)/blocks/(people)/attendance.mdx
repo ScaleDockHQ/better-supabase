@@ -1,0 +1,69 @@
+---
+title: Attendance
+description: Clock in and clock out records with breaks, corrections that keep their reason, and daily hours per person that mark public holidays.
+---
+
+`attendance` is the record of presence: when a person clocked in and out, with
+the break taken off. It is separate from [time entries](/docs/blocks/time-entries),
+which log work against subjects, and from [shifts](/docs/blocks/shifts), which
+plan it.
+
+```bash
+better-supabase add attendance
+```
+
+```ts
+import { createAttendance } from "better-supabase/blocks/attendance";
+```
+
+The module requires `tenant` and `access`, and reads
+[public holidays](/docs/blocks/public-holidays) when that block is installed.
+With `outbox` it records the `attendance.*` events, and with `audit` every
+change is audited.
+
+## Permissions
+
+| Key                 | Lets the caller                                              |
+| ------------------- | ------------------------------------------------------------ |
+| `attendance.read`   | read every person's records and summaries                    |
+| `attendance.record` | clock oneself in and out, and read one's own records         |
+| `attendance.manage` | clock others in and out, choose the time and correct records |
+
+The default `member` role holds `attendance.record`.
+
+## Clock in and out
+
+```ts
+const attendance = createAttendance({ transport, tenant: organizationId });
+
+await attendance.clockIn({ source: "mobile" }).orThrow();
+await attendance.clockOut({ breakSeconds: 1800 }).orThrow();
+```
+
+A person has one open record. Clocking in again while one is open fails with
+`ATTENDANCE_ALREADY_CLOCKED_IN`. The `at` time defaults to now, and choosing
+another time needs `attendance.manage`.
+
+## Corrections
+
+```ts
+await attendance
+  .correct({
+    recordId,
+    clockIn: Temporal.Instant.from("2026-12-25T08:00:00Z"),
+    clockOut: Temporal.Instant.from("2026-12-25T16:00:00Z"),
+    breakSeconds: 1800,
+    reason: "forgot to stop",
+  })
+  .orThrow();
+```
+
+`correct` replaces the times and the break and keeps `correctionReason` and
+`correctedAt` on the record, and the audit log keeps the old values.
+
+## Lists and summaries
+
+`list` returns the records that started between two dates in a time zone,
+newest first. `summary` returns hours per person and day. Pass `country` (and
+`region`) and each day carries the name of the public holiday it falls on.
+A day still open is marked `open` and counts no hours until it closes.

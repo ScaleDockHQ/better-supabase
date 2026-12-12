@@ -4151,6 +4151,9 @@
       "subjects": [
         "RECORD_"
       ],
+      "telephony": [
+        "CALL_"
+      ],
       "usage": [
         "QUOTA_"
       ],

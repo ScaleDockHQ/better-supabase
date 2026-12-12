@@ -21,6 +21,7 @@ import { approvalsBlock } from "./approvals/manifest.ts";
 import { assetsBlock } from "./assets/manifest.ts";
 import { assignmentBlock } from "./assignment/manifest.ts";
 import { attachmentsBlock } from "./attachments/manifest.ts";
+import { attendanceBlock } from "./attendance/manifest.ts";
 import { auditBlock } from "./audit/manifest.ts";
 import { automationsBlock } from "./automations/manifest.ts";
 import { bankingBlock } from "./banking/manifest.ts";
@@ -29,6 +30,7 @@ import { billingBlock } from "./billing/manifest.ts";
 import { bookingsBlock } from "./bookings/manifest.ts";
 import { bulkActionsBlock } from "./bulk-actions/manifest.ts";
 import { calendarBlock } from "./calendar/manifest.ts";
+import { campaignsBlock } from "./campaigns/manifest.ts";
 import { carePlansBlock } from "./care-plans/manifest.ts";
 import { careBlock } from "./care/manifest.ts";
 import { casesBlock } from "./cases/manifest.ts";
@@ -57,11 +59,14 @@ import { dataLifecycleBlock } from "./data-lifecycle/manifest.ts";
 import { deadlinesBlock } from "./deadlines/manifest.ts";
 import { dealsBlock } from "./deals/manifest.ts";
 import { dispatchBlock } from "./dispatch/manifest.ts";
+import { documentLifecycleBlock } from "./document-lifecycle/manifest.ts";
+import { documentLinksBlock } from "./document-links/manifest.ts";
 import { documentTemplatesBlock } from "./document-templates/manifest.ts";
 import { documentsBlock } from "./documents/manifest.ts";
 import { domainsBlock } from "./domains/manifest.ts";
 import { donationsBlock } from "./donations/manifest.ts";
 import { driveBlock } from "./drive/manifest.ts";
+import { duplicatesBlock } from "./duplicates/manifest.ts";
 import { ePrescribingBlock } from "./e-prescribing/manifest.ts";
 import { employeesBlock } from "./employees/manifest.ts";
 import { enrichmentBlock } from "./enrichment/manifest.ts";
@@ -69,6 +74,7 @@ import { enrollmentsBlock } from "./enrollments/manifest.ts";
 import { entitlementsBlock } from "./entitlements/manifest.ts";
 import { eventsBlock } from "./events/manifest.ts";
 import { expensesBlock } from "./expenses/manifest.ts";
+import { fieldAccessBlock } from "./field-access/manifest.ts";
 import { fieldEncryptionBlock } from "./field-encryption/manifest.ts";
 import { fieldHistoryBlock } from "./field-history/manifest.ts";
 import { filespaceBlock } from "./filespace/manifest.ts";
@@ -130,11 +136,14 @@ import { permissionsBlock } from "./permissions/manifest.ts";
 import { pgtapBlock } from "./pgtap/manifest.ts";
 import { pipelinesBlock } from "./pipelines/manifest.ts";
 import { postsBlock } from "./posts/manifest.ts";
+import { printFormatsBlock } from "./print-formats/manifest.ts";
 import { procurementBlock } from "./procurement/manifest.ts";
 import { profilesBlock } from "./profiles/manifest.ts";
+import { projectBudgetsBlock } from "./project-budgets/manifest.ts";
 import { projectsBlock } from "./projects/manifest.ts";
 import { promotionsBlock } from "./promotions/manifest.ts";
 import { promptsBlock } from "./prompts/manifest.ts";
+import { publicHolidaysBlock } from "./public-holidays/manifest.ts";
 import { pushBlock } from "./push/manifest.ts";
 import { qualificationsBlock } from "./qualifications/manifest.ts";
 import {
@@ -153,11 +162,13 @@ import { referralsBlock } from "./referrals/manifest.ts";
 import { relationsBlock } from "./relations/manifest.ts";
 import { remindersBlock } from "./reminders/manifest.ts";
 import { rentalsBlock } from "./rentals/manifest.ts";
+import { reportsBlock } from "./reports/manifest.ts";
 import { reservedSlugsBlock } from "./reserved-slugs/manifest.ts";
 import { reviewsBlock } from "./reviews/manifest.ts";
 import { rfqsBlock } from "./rfqs/manifest.ts";
 import { risksBlock } from "./risks/manifest.ts";
 import { rlsGuardBlock } from "./rls-guard/manifest.ts";
+import { rowScopesBlock } from "./row-scopes/manifest.ts";
 import { saasBlock } from "./saas/manifest.ts";
 import { salesBlock } from "./sales/manifest.ts";
 import { savedViewsBlock } from "./saved-views/manifest.ts";
@@ -174,21 +185,27 @@ import { settingsBlock } from "./settings/manifest.ts";
 import { shareLinksBlock } from "./share-links/manifest.ts";
 import { shiftsBlock } from "./shifts/manifest.ts";
 import { shipmentsBlock } from "./shipments/manifest.ts";
+import { sickLeaveBlock } from "./sick-leave/manifest.ts";
 import { signaturesBlock } from "./signatures/manifest.ts";
 import { signingKeysBlock } from "./signing-keys/manifest.ts";
 import { slaBlock } from "./sla/manifest.ts";
 import { ssoBlock } from "./sso/manifest.ts";
 import { stateMachineBlock } from "./state-machine/manifest.ts";
+import { storedValueBlock } from "./stored-value/manifest.ts";
 import { streamsBlock } from "./streams/manifest.ts";
 import { subjectsBlock } from "./subjects/manifest.ts";
+import { subscriptionsBlock } from "./subscriptions/manifest.ts";
 import { supportBlock } from "./support/manifest.ts";
+import { syncBlock } from "./sync/manifest.ts";
 import { tagsBlock } from "./tags/manifest.ts";
 import { tasksBlock } from "./tasks/manifest.ts";
 import { taxBlock } from "./tax/manifest.ts";
 import { teamsBlock } from "./teams/manifest.ts";
+import { telephonyBlock } from "./telephony/manifest.ts";
 import { templatesBlock } from "./templates/manifest.ts";
 import { tillsBlock } from "./tills/manifest.ts";
 import { timeEntriesBlock } from "./time-entries/manifest.ts";
+import { timeRulesBlock } from "./time-rules/manifest.ts";
 import { timelineBlock } from "./timeline/manifest.ts";
 import { trashBlock } from "./trash/manifest.ts";
 import { undoBlock } from "./undo/manifest.ts";
@@ -261,6 +278,7 @@ export const BLOCK_MANIFESTS: readonly AnyBlock[] = [
   dealsBlock,
   documentsBlock,
   domainsBlock,
+  duplicatesBlock,
   reviewsBlock,
   leaveBlock,
   ledgerBlock,
@@ -273,8 +291,19 @@ export const BLOCK_MANIFESTS: readonly AnyBlock[] = [
   billableTimeBlock,
   leasesBlock,
   financingBlock,
+  timeRulesBlock,
+  publicHolidaysBlock,
+  attendanceBlock,
+  sickLeaveBlock,
+  projectBudgetsBlock,
   rentalsBlock,
   paymentsBlock,
+  subscriptionsBlock,
+  storedValueBlock,
+  reportsBlock,
+  syncBlock,
+  fieldAccessBlock,
+  rowScopesBlock,
   expensesBlock,
   donationsBlock,
   dispatchBlock,
@@ -316,6 +345,9 @@ export const BLOCK_MANIFESTS: readonly AnyBlock[] = [
   payrollExportBlock,
   taxBlock,
   documentTemplatesBlock,
+  documentLifecycleBlock,
+  documentLinksBlock,
+  printFormatsBlock,
   shiftsBlock,
   consentsBlock,
   observationsBlock,
@@ -349,6 +381,8 @@ export const BLOCK_MANIFESTS: readonly AnyBlock[] = [
   timelineBlock,
   mailSyncBlock,
   segmentsBlock,
+  telephonyBlock,
+  campaignsBlock,
   assignmentBlock,
   enrichmentBlock,
   fieldHistoryBlock,

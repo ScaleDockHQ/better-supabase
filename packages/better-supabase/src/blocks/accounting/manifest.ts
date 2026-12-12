@@ -66,6 +66,8 @@ export const accountingBlock: BlockOf<
       mutability: "editable",
       emits: { create: true, update: true },
     },
+    accounting_entity: { mutability: "read-only" },
+    accounting_interentity: { mutability: "read-only" },
   },
   concerns: ["lifecycle"],
   description:

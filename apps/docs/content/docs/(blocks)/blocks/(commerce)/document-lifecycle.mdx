@@ -1,0 +1,140 @@
+---
+title: Document lifecycle
+description: Submit, cancel and amend any record. A submitted document is read-only for every role, a cancelled one can be amended into a copy named after the original, and the original stays linked.
+---
+
+`document-lifecycle` gives your own records, such as invoices, quotes,
+timesheets or payroll runs, a draft, submitted and cancelled state. Once a
+record is submitted, the database refuses changes to it for every role,
+including the service role. To change a submitted document you cancel it and
+amend it: the amendment is a new draft copy named `<original>-1`, then
+`-2`, and so on, and it links back to the cancelled original.
+
+```bash
+better-supabase add document-lifecycle
+```
+
+```ts
+import { createDocumentLifecycle } from "better-supabase/blocks/document-lifecycle";
+```
+
+The module requires `tenant` and `access`. With `outbox` it records the
+`lifecycle_document.*` events, and with `audit` every change is audited. It
+does not change your tables: it keeps its state in its own table and adds
+guard triggers to the tables you name in `blocks.document-lifecycle.on`.
+With [document links](/docs/blocks/document-links) installed, cancelling a
+document hands its quantities back to the source lines, and fails while a
+live copy of it exists.
+
+## Choose the records
+
+```ts title="better-supabase.config.ts"
+export default defineConfig({
+  blocks: [
+    {
+      block: "document-lifecycle",
+      on: {
+        invoice: {},
+        order: {
+          table: "orders",
+          name: "number",
+          freeze: ["total", "customer_id"],
+          children: [{ table: "order_lines", key: "order_id" }],
+          reset: { status: "draft" },
+        },
+      },
+    },
+  ],
+});
+```
+
+Each key is a record type. A type without a `table` reads the installed
+block its name stands for (`invoice`, `quote`, `timesheet`, `payroll_run`)
+or the matching entry in `config.recordTypes`.
+
+| Setting    | Meaning                                                                                            |
+| ---------- | -------------------------------------------------------------------------------------------------- |
+| `table`    | The record's table, as `table` or `schema.table`                                                   |
+| `id`       | The id column. Default `id`                                                                        |
+| `tenant`   | The tenant column. Default the organization column                                                 |
+| `name`     | The column that holds the record's number. An amendment writes `<number>-1` there                  |
+| `freeze`   | Only these columns are locked after submit; every other column stays editable                      |
+| `allow`    | Only these columns can change after submit; every other column is locked. Use `allow` or `freeze`  |
+| `reset`    | Columns that an amendment sets to a text value or to null, such as a status                        |
+| `skip`     | Columns that an amendment does not copy                                                            |
+| `children` | Child tables as `{ table, key }`. Their rows are locked with the parent and copied by an amendment |
+
+A submitted or cancelled record cannot be deleted. A child row cannot be
+inserted, changed or deleted while its parent is submitted or cancelled.
+
+## Submit, cancel and amend
+
+```ts
+const lifecycle = createDocumentLifecycle({
+  transport,
+  tenant: organizationId,
+});
+const ref = { type: "invoice", id: invoiceId };
+
+await lifecycle.submit(ref).orThrow();
+await lifecycle.cancel({ document: ref, reason: "Wrong customer" }).orThrow();
+
+const amended = await lifecycle
+  .amend({ ...ref, idempotencyKey: crypto.randomUUID() })
+  .orThrow();
+// amended.documentId is the new draft; amended.name is "INV-1042-1"
+```
+
+`submit` locks a draft. `cancel` needs a submitted document and keeps the
+row as a record. `amend` needs a cancelled document with no live amendment:
+it copies the record and its children into a new draft, sets `reset`
+columns, writes the new name and links the draft to the cancelled
+original. Amending the amendment after it was submitted and cancelled gives
+`-2`. `amend` takes an `idempotencyKey` when `createDocumentLifecycle` gets the
+`idempotency` option (`createIdempotency(...)` from
+`better-supabase/blocks/queue`), so a retry returns the first draft. A
+lifecycle row changes only through `submit`, `cancel` and `amend`, so it takes
+no `expectedVersion`.
+
+| Method                              | Returns                                                  |
+| ----------------------------------- | -------------------------------------------------------- |
+| `submit(ref)`                       | the lifecycle state, now submitted                       |
+| `cancel({ document, reason })`      | the state, now cancelled                                 |
+| `amend({ ...ref, idempotencyKey })` | the new draft's state; its `documentId` is the copy's id |
+| `get(ref)`                          | the state; a record with no row is a draft with no `id`  |
+| `list({ documentType })`            | states, latest first, capped                             |
+| `lifecycleDocumentPage()`           | one keyset page of states                                |
+| `lifecycleDocumentFacets()`         | the values of each facet and their counts                |
+| `lifecycleDocumentCount()`          | how many states match a page's filters                   |
+
+## Permissions
+
+| Key                         | Lets the caller             |
+| --------------------------- | --------------------------- |
+| `document_lifecycle.read`   | read lifecycle states       |
+| `document_lifecycle.submit` | submit a draft              |
+| `document_lifecycle.cancel` | cancel a submitted document |
+| `document_lifecycle.amend`  | amend a cancelled document  |
+
+The `admin` role holds all of them, and `member` holds `read`.
+
+## Errors
+
+| Hint                               | Cause                                                               |
+| ---------------------------------- | ------------------------------------------------------------------- |
+| `DOCUMENT_LIFECYCLE_FORBIDDEN`     | the caller lacks the permission for the action                      |
+| `DOCUMENT_LIFECYCLE_NOT_FOUND`     | no record of this type and id that the caller can read              |
+| `DOCUMENT_LIFECYCLE_TYPE_UNKNOWN`  | the type isn't in `blocks.document-lifecycle.on`                    |
+| `DOCUMENT_LIFECYCLE_SUBMITTED`     | the record is already submitted                                     |
+| `DOCUMENT_LIFECYCLE_CANCELLED`     | the record is cancelled                                             |
+| `DOCUMENT_LIFECYCLE_NOT_SUBMITTED` | the record is still a draft                                         |
+| `DOCUMENT_LIFECYCLE_NOT_CANCELLED` | only a cancelled record can be amended                              |
+| `DOCUMENT_LIFECYCLE_AMENDED`       | the cancelled record already has a live amendment                   |
+| `DOCUMENT_LIFECYCLE_LOCKED`        | a write touched a locked column, row or child of a submitted record |
+| `DOCUMENT_LIFECYCLE_INVALID`       | a list filter or cursor is invalid                                  |
+
+## Events
+
+`lifecycle_document.submitted`, `lifecycle_document.cancelled` and
+`lifecycle_document.amended`. The [events page](/docs/extending/events)
+lists their payloads.

@@ -6,6 +6,8 @@
     "activities",
     "mail-sync",
     "segments",
+    "campaigns",
+    "telephony",
     "enrichment",
     "sequences",
     "forecasts",

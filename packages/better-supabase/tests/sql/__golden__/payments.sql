@@ -1,4 +1,4 @@
--- ==== alone: schema supabase/schemas/900_better_supabase_191_payments.sql
+-- ==== alone: schema supabase/schemas/900_better_supabase_208_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
 -- @bsb-hash sha256:d523572f08767959923ccf24717bc4792a9e7ed6f05a3521a7e8d644810a2360
@@ -1309,7 +1309,7 @@ create trigger bsb_updated_at before update on "better_supabase"."payment_method
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== alone: data supabase/better-supabase-data/900_better_supabase_191_payments.sql
+-- ==== alone: data supabase/better-supabase-data/900_better_supabase_208_payments.sql
 -- better-supabase module: payments
 -- @bsb-block-data payments
 -- @bsb-hash sha256:c0d648cddf98b9fb8583b47f4b3623eb0479d7d58bb7c2b9083c38089ce573d5
@@ -1323,7 +1323,7 @@ values ('payments', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== with every module: schema supabase/schemas/900_better_supabase_191_payments.sql
+-- ==== with every module: schema supabase/schemas/900_better_supabase_208_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
 -- @bsb-hash sha256:6856d60d181a19334a57ee762653b87c4a663f8796f847a99d68e3c6b3420088
@@ -2736,7 +2736,7 @@ create constraint trigger bsb_audit after insert or update or delete on better_s
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.payment_accounts deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payment_account","event_prefix":"payment_account"}');
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.payment_methods deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"payment_method","event_prefix":"payment_method"}');
 
--- ==== with every module: data supabase/better-supabase-data/900_better_supabase_191_payments.sql
+-- ==== with every module: data supabase/better-supabase-data/900_better_supabase_208_payments.sql
 -- better-supabase module: payments
 -- @bsb-block-data payments
 -- @bsb-hash sha256:c0d648cddf98b9fb8583b47f4b3623eb0479d7d58bb7c2b9083c38089ce573d5
@@ -2750,7 +2750,7 @@ values ('payments', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== schema app_private: schema supabase/schemas/900_better_supabase_191_payments.sql
+-- ==== schema app_private: schema supabase/schemas/900_better_supabase_208_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
 -- @bsb-hash sha256:0fcd985503856d80b7637084695121966952377df90af5a1832cb15115b64993
@@ -4066,7 +4066,7 @@ create trigger bsb_updated_at before update on "app_private"."payment_methods"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_191_payments.sql
+-- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_208_payments.sql
 -- better-supabase module: payments
 -- @bsb-block-data payments
 -- @bsb-hash sha256:c0d648cddf98b9fb8583b47f4b3623eb0479d7d58bb7c2b9083c38089ce573d5
@@ -4080,7 +4080,7 @@ values ('payments', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== api schema: schema supabase/schemas/900_better_supabase_191_payments.sql
+-- ==== api schema: schema supabase/schemas/900_better_supabase_208_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
 -- @bsb-hash sha256:6e494eab591024c2dddbe1c95589002ad34cb1e70c6e98e309b390740871c321
@@ -5527,7 +5527,7 @@ as $$ select "better_supabase"."apply_payment_event"($1, $2) $$;
 revoke execute on function "api"."apply_payment_event"(text, jsonb) from public, anon, authenticated;
 grant execute on function "api"."apply_payment_event"(text, jsonb) to service_role;
 
--- ==== api schema: data supabase/better-supabase-data/900_better_supabase_191_payments.sql
+-- ==== api schema: data supabase/better-supabase-data/900_better_supabase_208_payments.sql
 -- better-supabase module: payments
 -- @bsb-block-data payments
 -- @bsb-hash sha256:c0d648cddf98b9fb8583b47f4b3623eb0479d7d58bb7c2b9083c38089ce573d5
@@ -5541,7 +5541,7 @@ values ('payments', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== over the app's tables: schema supabase/schemas/900_better_supabase_191_payments.sql
+-- ==== over the app's tables: schema supabase/schemas/900_better_supabase_208_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
 -- @bsb-hash sha256:a6da92f8a6e2222512a1da5d001f647751c684b547f784f232a1241f926071b1
@@ -6830,7 +6830,7 @@ create trigger bsb_updated_at before update on "better_supabase"."payment_method
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_191_payments.sql
+-- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_208_payments.sql
 -- better-supabase module: payments
 -- @bsb-block-data payments
 -- @bsb-hash sha256:c0d648cddf98b9fb8583b47f4b3623eb0479d7d58bb7c2b9083c38089ce573d5
@@ -6844,7 +6844,7 @@ values ('payments', 1, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
--- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_191_payments.sql
+-- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_208_payments.sql
 -- better-supabase module: payments
 -- @bsb-block payments@1 managed
 -- @bsb-hash sha256:d2d3ea7e3617e36997ebd43c965c455bc9c0372232f16780048331baf8d0a58f
@@ -8155,7 +8155,7 @@ create trigger bsb_updated_at before update on "better_supabase"."payment_method
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
--- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_191_payments.sql
+-- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_208_payments.sql
 -- better-supabase module: payments
 -- @bsb-block-data payments
 -- @bsb-hash sha256:c0d648cddf98b9fb8583b47f4b3623eb0479d7d58bb7c2b9083c38089ce573d5

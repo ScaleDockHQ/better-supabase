@@ -28,6 +28,7 @@ import type { DataLifecycleEvents } from "better-supabase/blocks/data-lifecycle"
 import type { DealsEvents } from "better-supabase/blocks/deals";
 import type { DocumentsEvents } from "better-supabase/blocks/documents";
 import type { DomainsEvents } from "better-supabase/blocks/domains";
+import type { DuplicatesEvents } from "better-supabase/blocks/duplicates";
 import type { ReviewsEvents } from "better-supabase/blocks/reviews";
 import type { LeaveEvents } from "better-supabase/blocks/leave";
 import type { LedgerEvents } from "better-supabase/blocks/ledger";
@@ -40,8 +41,16 @@ import type { PassesEvents } from "better-supabase/blocks/passes";
 import type { BillableTimeEvents } from "better-supabase/blocks/billable-time";
 import type { LeasesEvents } from "better-supabase/blocks/leases";
 import type { FinancingEvents } from "better-supabase/blocks/financing";
+import type { TimeRulesEvents } from "better-supabase/blocks/time-rules";
+import type { PublicHolidaysEvents } from "better-supabase/blocks/public-holidays";
+import type { AttendanceEvents } from "better-supabase/blocks/attendance";
+import type { SickLeaveEvents } from "better-supabase/blocks/sick-leave";
+import type { ProjectBudgetsEvents } from "better-supabase/blocks/project-budgets";
 import type { RentalsEvents } from "better-supabase/blocks/rentals";
-import type { PaymentsEvents } from "better-supabase/blocks/payments";
+import type { SubscriptionsEvents } from "better-supabase/blocks/subscriptions";
+import type { StoredValueEvents } from "better-supabase/blocks/stored-value";
+import type { ReportsEvents } from "better-supabase/blocks/reports";
+import type { SyncEvents } from "better-supabase/blocks/sync";
 import type { ExpensesEvents } from "better-supabase/blocks/expenses";
 import type { DonationsEvents } from "better-supabase/blocks/donations";
 import type { DispatchEvents } from "better-supabase/blocks/dispatch";
@@ -82,6 +91,9 @@ import type { FundingEvents } from "better-supabase/blocks/funding";
 import type { PayrollExportEvents } from "better-supabase/blocks/payroll-export";
 import type { TaxEvents } from "better-supabase/blocks/tax";
 import type { DocumentTemplatesEvents } from "better-supabase/blocks/document-templates";
+import type { DocumentLifecycleEvents } from "better-supabase/blocks/document-lifecycle";
+import type { DocumentLinksEvents } from "better-supabase/blocks/document-links";
+import type { PrintFormatsEvents } from "better-supabase/blocks/print-formats";
 import type { ShiftsEvents } from "better-supabase/blocks/shifts";
 import type { ConsentsEvents } from "better-supabase/blocks/consents";
 import type { ObservationsEvents } from "better-supabase/blocks/observations";
@@ -193,6 +205,7 @@ import { dataLifecycleBlock as dataLifecycleBlockInstance } from "better-supabas
 import { dealsBlock as dealsBlockInstance } from "better-supabase/blocks/deals";
 import { documentsBlock as documentsBlockInstance } from "better-supabase/blocks/documents";
 import { domainsBlock as domainsBlockInstance } from "better-supabase/blocks/domains";
+import { duplicatesBlock as duplicatesBlockInstance } from "better-supabase/blocks/duplicates";
 import { reviewsBlock as reviewsBlockInstance } from "better-supabase/blocks/reviews";
 import { leaveBlock as leaveBlockInstance } from "better-supabase/blocks/leave";
 import { ledgerBlock as ledgerBlockInstance } from "better-supabase/blocks/ledger";
@@ -205,8 +218,19 @@ import { passesBlock as passesBlockInstance } from "better-supabase/blocks/passe
 import { billableTimeBlock as billableTimeBlockInstance } from "better-supabase/blocks/billable-time";
 import { leasesBlock as leasesBlockInstance } from "better-supabase/blocks/leases";
 import { financingBlock as financingBlockInstance } from "better-supabase/blocks/financing";
+import { timeRulesBlock as timeRulesBlockInstance } from "better-supabase/blocks/time-rules";
+import { publicHolidaysBlock as publicHolidaysBlockInstance } from "better-supabase/blocks/public-holidays";
+import { attendanceBlock as attendanceBlockInstance } from "better-supabase/blocks/attendance";
+import { sickLeaveBlock as sickLeaveBlockInstance } from "better-supabase/blocks/sick-leave";
+import { projectBudgetsBlock as projectBudgetsBlockInstance } from "better-supabase/blocks/project-budgets";
 import { rentalsBlock as rentalsBlockInstance } from "better-supabase/blocks/rentals";
 import { paymentsBlock as paymentsBlockInstance } from "better-supabase/blocks/payments";
+import { subscriptionsBlock as subscriptionsBlockInstance } from "better-supabase/blocks/subscriptions";
+import { storedValueBlock as storedValueBlockInstance } from "better-supabase/blocks/stored-value";
+import { reportsBlock as reportsBlockInstance } from "better-supabase/blocks/reports";
+import { syncBlock as syncBlockInstance } from "better-supabase/blocks/sync";
+import { fieldAccessBlock as fieldAccessBlockInstance } from "better-supabase/blocks/field-access";
+import { rowScopesBlock as rowScopesBlockInstance } from "better-supabase/blocks/row-scopes";
 import { expensesBlock as expensesBlockInstance } from "better-supabase/blocks/expenses";
 import { donationsBlock as donationsBlockInstance } from "better-supabase/blocks/donations";
 import { dispatchBlock as dispatchBlockInstance } from "better-supabase/blocks/dispatch";
@@ -248,6 +272,9 @@ import { fundingBlock as fundingBlockInstance } from "better-supabase/blocks/fun
 import { payrollExportBlock as payrollExportBlockInstance } from "better-supabase/blocks/payroll-export";
 import { taxBlock as taxBlockInstance } from "better-supabase/blocks/tax";
 import { documentTemplatesBlock as documentTemplatesBlockInstance } from "better-supabase/blocks/document-templates";
+import { documentLifecycleBlock as documentLifecycleBlockInstance } from "better-supabase/blocks/document-lifecycle";
+import { documentLinksBlock as documentLinksBlockInstance } from "better-supabase/blocks/document-links";
+import { printFormatsBlock as printFormatsBlockInstance } from "better-supabase/blocks/print-formats";
 import { shiftsBlock as shiftsBlockInstance } from "better-supabase/blocks/shifts";
 import { consentsBlock as consentsBlockInstance } from "better-supabase/blocks/consents";
 import { observationsBlock as observationsBlockInstance } from "better-supabase/blocks/observations";
@@ -278,6 +305,8 @@ import { channelsBlock as channelsBlockInstance } from "better-supabase/blocks/c
 import { timelineBlock as timelineBlockInstance } from "better-supabase/blocks/timeline";
 import { mailSyncBlock as mailSyncBlockInstance } from "better-supabase/blocks/mail-sync";
 import { segmentsBlock as segmentsBlockInstance } from "better-supabase/blocks/segments";
+import { telephonyBlock as telephonyBlockInstance } from "better-supabase/blocks/telephony";
+import { campaignsBlock as campaignsBlockInstance } from "better-supabase/blocks/campaigns";
 import { assignmentBlock as assignmentBlockInstance } from "better-supabase/blocks/assignment";
 import { enrichmentBlock as enrichmentBlockInstance } from "better-supabase/blocks/enrichment";
 import { fieldHistoryBlock as fieldHistoryBlockInstance } from "better-supabase/blocks/field-history";
@@ -393,6 +422,7 @@ export const blocks = {
   deals: dealsBlockInstance,
   documents: documentsBlockInstance,
   domains: domainsBlockInstance,
+  duplicates: duplicatesBlockInstance,
   reviews: reviewsBlockInstance,
   leave: leaveBlockInstance,
   ledger: ledgerBlockInstance,
@@ -405,8 +435,19 @@ export const blocks = {
   "billable-time": billableTimeBlockInstance,
   leases: leasesBlockInstance,
   financing: financingBlockInstance,
+  "time-rules": timeRulesBlockInstance,
+  "public-holidays": publicHolidaysBlockInstance,
+  attendance: attendanceBlockInstance,
+  "sick-leave": sickLeaveBlockInstance,
+  "project-budgets": projectBudgetsBlockInstance,
   rentals: rentalsBlockInstance,
   payments: paymentsBlockInstance,
+  subscriptions: subscriptionsBlockInstance,
+  "stored-value": storedValueBlockInstance,
+  reports: reportsBlockInstance,
+  sync: syncBlockInstance,
+  "field-access": fieldAccessBlockInstance,
+  "row-scopes": rowScopesBlockInstance,
   expenses: expensesBlockInstance,
   donations: donationsBlockInstance,
   dispatch: dispatchBlockInstance,
@@ -448,6 +489,9 @@ export const blocks = {
   "payroll-export": payrollExportBlockInstance,
   tax: taxBlockInstance,
   "document-templates": documentTemplatesBlockInstance,
+  "document-lifecycle": documentLifecycleBlockInstance,
+  "document-links": documentLinksBlockInstance,
+  "print-formats": printFormatsBlockInstance,
   shifts: shiftsBlockInstance,
   consents: consentsBlockInstance,
   observations: observationsBlockInstance,
@@ -478,6 +522,8 @@ export const blocks = {
   timeline: timelineBlockInstance,
   "mail-sync": mailSyncBlockInstance,
   segments: segmentsBlockInstance,
+  telephony: telephonyBlockInstance,
+  campaigns: campaignsBlockInstance,
   assignment: assignmentBlockInstance,
   enrichment: enrichmentBlockInstance,
   "field-history": fieldHistoryBlockInstance,
@@ -537,7 +583,7 @@ export const blocks = {
 export type RoleName = "admin" | "member" | "owner" | "viewer";
 
 /** Every installed block's events: type to data. @public */
-export type BlockEvents = AccessRequestsEvents & AccountingEvents & AgentsEvents & AiChatEvents & AiGuardrailsEvents & AiKeysEvents & AnnouncementsEvents & ApiKeysEvents & ApprovalsEvents & AttachmentsEvents & AuditEvents & BillingEvents & BookingsEvents & BulkActionsEvents & CalendarEvents & CarePlansEvents & CatalogEvents & CollectionsEvents & ConnectorsEvents & CustomFieldsEvents & DataLifecycleEvents & DealsEvents & DocumentsEvents & DomainsEvents & ReviewsEvents & LeaveEvents & LedgerEvents & AssetsEvents & ScoresEvents & ModerationEvents & EnrollmentsEvents & GuestsEvents & PassesEvents & BillableTimeEvents & LeasesEvents & FinancingEvents & RentalsEvents & PaymentsEvents & ExpensesEvents & DonationsEvents & DispatchEvents & ShipmentsEvents & ContractsEvents & ComplianceEvents & AcknowledgementsEvents & IncidentsEvents & CoursesEvents & SequencesEvents & PostsEvents & ContentEvents & QualificationsEvents & RisksEvents & CasesEvents & InspectionsEvents & MeetingsEvents & MaintenanceEvents & DamEvents & LimsEvents & AppraisalsEvents & WarehouseEvents & WarrantyEvents & RfqsEvents & TillsEvents & PeriodsEvents & DeadlinesEvents & CommissionsEvents & ReferralsEvents & AgentCheckoutEvents & ClinicalDecisionSupportEvents & EPrescribingEvents & AdvisoriesEvents & ManufacturingEvents & BankingEvents & LegalEntitiesEvents & FundingEvents & PayrollExportEvents & TaxEvents & DocumentTemplatesEvents & ShiftsEvents & ConsentsEvents & ObservationsEvents & MedicationsEvents & DriveEvents & EmployeesEvents & ActivitiesEvents & FieldEncryptionEvents & FlagsEvents & FormsEvents & SignaturesEvents & HiringEvents & ImportsEvents & InboxEvents & InventoryEvents & InvoicesEvents & PromptsEvents & MessagingEvents & ChannelsEvents & MailSyncEvents & EnrichmentEvents & ForecastsEvents & NotificationsEvents & NumberingEvents & OauthServerEvents & OrdersEvents & OrganizationsEvents & ContactsEvents & OptionSetsEvents & PipelinesEvents & PromotionsEvents & PushEvents & QuotesEvents & ReactionsEvents & RelationsEvents & RemindersEvents & AutomationsEvents & VercelMarketplaceEvents & SavedViewsEvents & ServiceAccountsEvents & SettingsEvents & ShareLinksEvents & SecurityEventsEvents & SigningKeysEvents & SlaEvents & SsoEvents & StateMachineEvents & SubjectsEvents & ImpersonationEvents & PartnersEvents & TagsEvents & TeamsEvents & TemplatesEvents & TimeEntriesEvents & TrashEvents & VersionsEvents & WaitlistEvents & IncomingWebhooksEvents & WebhooksEvents & TasksEvents & WorkflowEditorEvents & WorkflowsEvents;
+export type BlockEvents = AccessRequestsEvents & AccountingEvents & AgentsEvents & AiChatEvents & AiGuardrailsEvents & AiKeysEvents & AnnouncementsEvents & ApiKeysEvents & ApprovalsEvents & AttachmentsEvents & AuditEvents & BillingEvents & BookingsEvents & BulkActionsEvents & CalendarEvents & CarePlansEvents & CatalogEvents & CollectionsEvents & ConnectorsEvents & CustomFieldsEvents & DataLifecycleEvents & DealsEvents & DocumentsEvents & DomainsEvents & DuplicatesEvents & ReviewsEvents & LeaveEvents & LedgerEvents & AssetsEvents & ScoresEvents & ModerationEvents & EnrollmentsEvents & GuestsEvents & PassesEvents & BillableTimeEvents & LeasesEvents & FinancingEvents & TimeRulesEvents & PublicHolidaysEvents & AttendanceEvents & SickLeaveEvents & ProjectBudgetsEvents & RentalsEvents & SubscriptionsEvents & StoredValueEvents & ReportsEvents & SyncEvents & ExpensesEvents & DonationsEvents & DispatchEvents & ShipmentsEvents & ContractsEvents & ComplianceEvents & AcknowledgementsEvents & IncidentsEvents & CoursesEvents & SequencesEvents & PostsEvents & ContentEvents & QualificationsEvents & RisksEvents & CasesEvents & InspectionsEvents & MeetingsEvents & MaintenanceEvents & DamEvents & LimsEvents & AppraisalsEvents & WarehouseEvents & WarrantyEvents & RfqsEvents & TillsEvents & PeriodsEvents & DeadlinesEvents & CommissionsEvents & ReferralsEvents & AgentCheckoutEvents & ClinicalDecisionSupportEvents & EPrescribingEvents & AdvisoriesEvents & ManufacturingEvents & BankingEvents & LegalEntitiesEvents & FundingEvents & PayrollExportEvents & TaxEvents & DocumentTemplatesEvents & DocumentLifecycleEvents & DocumentLinksEvents & PrintFormatsEvents & ShiftsEvents & ConsentsEvents & ObservationsEvents & MedicationsEvents & DriveEvents & EmployeesEvents & ActivitiesEvents & FieldEncryptionEvents & FlagsEvents & FormsEvents & SignaturesEvents & HiringEvents & ImportsEvents & InboxEvents & InventoryEvents & InvoicesEvents & PromptsEvents & MessagingEvents & ChannelsEvents & MailSyncEvents & EnrichmentEvents & ForecastsEvents & NotificationsEvents & NumberingEvents & OauthServerEvents & OrdersEvents & OrganizationsEvents & ContactsEvents & OptionSetsEvents & PipelinesEvents & PromotionsEvents & PushEvents & QuotesEvents & ReactionsEvents & RelationsEvents & RemindersEvents & AutomationsEvents & VercelMarketplaceEvents & SavedViewsEvents & ServiceAccountsEvents & SettingsEvents & ShareLinksEvents & SecurityEventsEvents & SigningKeysEvents & SlaEvents & SsoEvents & StateMachineEvents & SubjectsEvents & ImpersonationEvents & PartnersEvents & TagsEvents & TeamsEvents & TemplatesEvents & TimeEntriesEvents & TrashEvents & VersionsEvents & WaitlistEvents & IncomingWebhooksEvents & WebhooksEvents & TasksEvents & WorkflowEditorEvents & WorkflowsEvents;
 
 /**
  * The installed blocks' event types under the configured names, for
@@ -557,6 +603,7 @@ export const blockEvents: Events<BlockEvents> = {
     "accounting_budget.updated",
     "accounting_entry.posted",
     "accounting_entry.reversed",
+    "accounting_interentity.posted",
     "accounting_period.closed",
     "accounting_period.locked",
     "accounting_period.reopened",
@@ -652,6 +699,9 @@ export const blockEvents: Events<BlockEvents> = {
     "attachment.restored",
     "attachment.scanned",
     "attachment.uploaded",
+    "attendance.corrected",
+    "attendance.ended",
+    "attendance.started",
     "audit.revealed",
     "automation.created",
     "automation.deleted",
@@ -842,6 +892,10 @@ export const blockEvents: Events<BlockEvents> = {
     "document.suggested",
     "document.suggestion_accepted",
     "document.suggestion_rejected",
+    "document_closure.closed",
+    "document_closure.reopened",
+    "document_link.created",
+    "document_link.released",
     "document_snapshot.created",
     "document_template.created",
     "document_template.updated",
@@ -883,6 +937,8 @@ export const blockEvents: Events<BlockEvents> = {
     "drive_node.submitted",
     "drive_node.unlocked",
     "drive_node.unshared",
+    "duplicate_candidate.rejected",
+    "duplicate_merge.created",
     "employee.created",
     "employee.manager_changed",
     "employee.offboarded",
@@ -966,6 +1022,8 @@ export const blockEvents: Events<BlockEvents> = {
     "guest.revoked",
     "guest_grant.created",
     "guest_grant.revoked",
+    "holiday_calendar.created",
+    "holiday_calendar.seeded",
     "hostname.added",
     "hostname.deleted",
     "hostname.primary_changed",
@@ -1084,6 +1142,11 @@ export const blockEvents: Events<BlockEvents> = {
     "legal_entity.updated",
     "legal_hold.placed",
     "legal_hold.released",
+    "letterhead.created",
+    "letterhead.updated",
+    "lifecycle_document.amended",
+    "lifecycle_document.cancelled",
+    "lifecycle_document.submitted",
     "lims_method.archived",
     "lims_method.created",
     "lims_method.restored",
@@ -1214,24 +1277,9 @@ export const blockEvents: Events<BlockEvents> = {
     "pass.issued",
     "pass.rejected",
     "pass.revoked",
-    "payment.authorized",
-    "payment.cancelled",
-    "payment.created",
-    "payment.failed",
-    "payment.succeeded",
-    "payment_account.created",
-    "payment_account.updated",
     "payment_batch.cancelled",
     "payment_batch.created",
     "payment_batch.posted",
-    "payment_dispute.closed",
-    "payment_dispute.created",
-    "payment_dispute.updated",
-    "payment_method.created",
-    "payment_method.deleted",
-    "payment_refund.created",
-    "payment_refund.failed",
-    "payment_refund.succeeded",
     "payroll_run.created",
     "payroll_run.exported",
     "period.close_started",
@@ -1280,6 +1328,9 @@ export const blockEvents: Events<BlockEvents> = {
     "prescription.dispensed",
     "prescription.sent",
     "prescription.signed",
+    "print_format.created",
+    "print_format.updated",
+    "printed_document.created",
     "product.archived",
     "product.created",
     "product.purged",
@@ -1299,6 +1350,9 @@ export const blockEvents: Events<BlockEvents> = {
     "project.deleted",
     "project.restored",
     "project.updated",
+    "project_budget.created",
+    "project_budget.deleted",
+    "project_budget.updated",
     "project_milestone.created",
     "project_milestone.deleted",
     "project_milestone.updated",
@@ -1350,6 +1404,15 @@ export const blockEvents: Events<BlockEvents> = {
     "rental.started",
     "rental_rate.created",
     "rental_rate.updated",
+    "report.created",
+    "report.deleted",
+    "report.updated",
+    "report_dashboard.created",
+    "report_dashboard.deleted",
+    "report_dashboard.updated",
+    "report_export.completed",
+    "report_export.failed",
+    "report_export.requested",
     "reservation.committed",
     "reservation.created",
     "reservation.released",
@@ -1425,6 +1488,9 @@ export const blockEvents: Events<BlockEvents> = {
     "shipment.restored",
     "shipment.return_received",
     "shipment.status_changed",
+    "sick_leave.recovered",
+    "sick_leave.reported",
+    "sick_leave.updated",
     "signature_request.cancelled",
     "signature_request.completed",
     "signature_request.declined",
@@ -1457,6 +1523,7 @@ export const blockEvents: Events<BlockEvents> = {
     "storefront.unpublished",
     "subject.accessed",
     "subject.linked",
+    "subject.merged",
     "subject.purged",
     "subject.restored",
     "subject.tagged",
@@ -1466,9 +1533,30 @@ export const blockEvents: Events<BlockEvents> = {
     "subject.viewed",
     "subject_member.added",
     "subject_member.ended",
+    "subscription.activated",
+    "subscription.changed",
+    "subscription.charge_failed",
+    "subscription.charged",
+    "subscription.closed",
+    "subscription.created",
+    "subscription.end_scheduled",
+    "subscription.exception_cleared",
+    "subscription.expanded",
+    "subscription.invoiced",
+    "subscription.paused",
+    "subscription.renewed",
+    "subscription.resumed",
+    "subscription_plan.created",
+    "subscription_plan.updated",
     "support_session.denied",
     "support_session.ended",
     "support_session.started",
+    "sync_connection.created",
+    "sync_connection.deleted",
+    "sync_connection.updated",
+    "sync_state.conflicted",
+    "sync_state.failed",
+    "sync_state.synced",
     "tag.created",
     "tag.deleted",
     "tag.updated",
@@ -1515,6 +1603,10 @@ export const blockEvents: Events<BlockEvents> = {
     "time_entry.restored",
     "time_entry.started",
     "time_entry.updated",
+    "time_rule_profile.deleted",
+    "time_rule_profile.updated",
+    "time_rule_run.applied",
+    "time_rule_run.reversed",
     "timesheet.approved",
     "timesheet.rejected",
     "timesheet.reopened",
@@ -1523,6 +1615,13 @@ export const blockEvents: Events<BlockEvents> = {
     "transfer.cancelled",
     "transfer.received",
     "transfer.shipped",
+    "value_movement.consumed",
+    "value_movement.expired",
+    "value_movement.issued",
+    "value_movement.refunded",
+    "value_movement.restored",
+    "value_wallet.closed",
+    "value_wallet.opened",
     "version.created",
     "version.deleted",
     "version.restored",
@@ -1572,6 +1671,7 @@ export const blockEventSchemas = {
   "accounting_budget.updated": true,
   "accounting_entry.posted": true,
   "accounting_entry.reversed": true,
+  "accounting_interentity.posted": true,
   "accounting_period.closed": true,
   "accounting_period.locked": true,
   "accounting_period.reopened": true,
@@ -1667,6 +1767,9 @@ export const blockEventSchemas = {
   "attachment.restored": true,
   "attachment.scanned": true,
   "attachment.uploaded": true,
+  "attendance.corrected": true,
+  "attendance.ended": true,
+  "attendance.started": true,
   "audit.revealed": true,
   "automation.created": true,
   "automation.deleted": true,
@@ -1857,6 +1960,10 @@ export const blockEventSchemas = {
   "document.suggested": true,
   "document.suggestion_accepted": true,
   "document.suggestion_rejected": true,
+  "document_closure.closed": true,
+  "document_closure.reopened": true,
+  "document_link.created": true,
+  "document_link.released": true,
   "document_snapshot.created": true,
   "document_template.created": true,
   "document_template.updated": true,
@@ -1898,6 +2005,8 @@ export const blockEventSchemas = {
   "drive_node.submitted": true,
   "drive_node.unlocked": true,
   "drive_node.unshared": true,
+  "duplicate_candidate.rejected": true,
+  "duplicate_merge.created": true,
   "employee.created": true,
   "employee.manager_changed": true,
   "employee.offboarded": true,
@@ -1981,6 +2090,8 @@ export const blockEventSchemas = {
   "guest.revoked": true,
   "guest_grant.created": true,
   "guest_grant.revoked": true,
+  "holiday_calendar.created": true,
+  "holiday_calendar.seeded": true,
   "hostname.added": true,
   "hostname.deleted": true,
   "hostname.primary_changed": true,
@@ -2099,6 +2210,11 @@ export const blockEventSchemas = {
   "legal_entity.updated": true,
   "legal_hold.placed": true,
   "legal_hold.released": true,
+  "letterhead.created": true,
+  "letterhead.updated": true,
+  "lifecycle_document.amended": true,
+  "lifecycle_document.cancelled": true,
+  "lifecycle_document.submitted": true,
   "lims_method.archived": true,
   "lims_method.created": true,
   "lims_method.restored": true,
@@ -2229,24 +2345,9 @@ export const blockEventSchemas = {
   "pass.issued": true,
   "pass.rejected": true,
   "pass.revoked": true,
-  "payment.authorized": true,
-  "payment.cancelled": true,
-  "payment.created": true,
-  "payment.failed": true,
-  "payment.succeeded": true,
-  "payment_account.created": true,
-  "payment_account.updated": true,
   "payment_batch.cancelled": true,
   "payment_batch.created": true,
   "payment_batch.posted": true,
-  "payment_dispute.closed": true,
-  "payment_dispute.created": true,
-  "payment_dispute.updated": true,
-  "payment_method.created": true,
-  "payment_method.deleted": true,
-  "payment_refund.created": true,
-  "payment_refund.failed": true,
-  "payment_refund.succeeded": true,
   "payroll_run.created": true,
   "payroll_run.exported": true,
   "period.close_started": true,
@@ -2295,6 +2396,9 @@ export const blockEventSchemas = {
   "prescription.dispensed": true,
   "prescription.sent": true,
   "prescription.signed": true,
+  "print_format.created": true,
+  "print_format.updated": true,
+  "printed_document.created": true,
   "product.archived": true,
   "product.created": true,
   "product.purged": true,
@@ -2314,6 +2418,9 @@ export const blockEventSchemas = {
   "project.deleted": true,
   "project.restored": true,
   "project.updated": true,
+  "project_budget.created": true,
+  "project_budget.deleted": true,
+  "project_budget.updated": true,
   "project_milestone.created": true,
   "project_milestone.deleted": true,
   "project_milestone.updated": true,
@@ -2365,6 +2472,15 @@ export const blockEventSchemas = {
   "rental.started": true,
   "rental_rate.created": true,
   "rental_rate.updated": true,
+  "report.created": true,
+  "report.deleted": true,
+  "report.updated": true,
+  "report_dashboard.created": true,
+  "report_dashboard.deleted": true,
+  "report_dashboard.updated": true,
+  "report_export.completed": true,
+  "report_export.failed": true,
+  "report_export.requested": true,
   "reservation.committed": true,
   "reservation.created": true,
   "reservation.released": true,
@@ -2440,6 +2556,9 @@ export const blockEventSchemas = {
   "shipment.restored": true,
   "shipment.return_received": true,
   "shipment.status_changed": true,
+  "sick_leave.recovered": true,
+  "sick_leave.reported": true,
+  "sick_leave.updated": true,
   "signature_request.cancelled": true,
   "signature_request.completed": true,
   "signature_request.declined": true,
@@ -2472,6 +2591,7 @@ export const blockEventSchemas = {
   "storefront.unpublished": true,
   "subject.accessed": true,
   "subject.linked": true,
+  "subject.merged": true,
   "subject.purged": true,
   "subject.restored": true,
   "subject.tagged": true,
@@ -2481,9 +2601,30 @@ export const blockEventSchemas = {
   "subject.viewed": true,
   "subject_member.added": true,
   "subject_member.ended": true,
+  "subscription.activated": true,
+  "subscription.changed": true,
+  "subscription.charge_failed": true,
+  "subscription.charged": true,
+  "subscription.closed": true,
+  "subscription.created": true,
+  "subscription.end_scheduled": true,
+  "subscription.exception_cleared": true,
+  "subscription.expanded": true,
+  "subscription.invoiced": true,
+  "subscription.paused": true,
+  "subscription.renewed": true,
+  "subscription.resumed": true,
+  "subscription_plan.created": true,
+  "subscription_plan.updated": true,
   "support_session.denied": true,
   "support_session.ended": true,
   "support_session.started": true,
+  "sync_connection.created": true,
+  "sync_connection.deleted": true,
+  "sync_connection.updated": true,
+  "sync_state.conflicted": true,
+  "sync_state.failed": true,
+  "sync_state.synced": true,
   "tag.created": true,
   "tag.deleted": true,
   "tag.updated": true,
@@ -2530,6 +2671,10 @@ export const blockEventSchemas = {
   "time_entry.restored": true,
   "time_entry.started": true,
   "time_entry.updated": true,
+  "time_rule_profile.deleted": true,
+  "time_rule_profile.updated": true,
+  "time_rule_run.applied": true,
+  "time_rule_run.reversed": true,
   "timesheet.approved": true,
   "timesheet.rejected": true,
   "timesheet.reopened": true,
@@ -2538,6 +2683,13 @@ export const blockEventSchemas = {
   "transfer.cancelled": true,
   "transfer.received": true,
   "transfer.shipped": true,
+  "value_movement.consumed": true,
+  "value_movement.expired": true,
+  "value_movement.issued": true,
+  "value_movement.refunded": true,
+  "value_movement.restored": true,
+  "value_wallet.closed": true,
+  "value_wallet.opened": true,
   "version.created": true,
   "version.deleted": true,
   "version.restored": true,

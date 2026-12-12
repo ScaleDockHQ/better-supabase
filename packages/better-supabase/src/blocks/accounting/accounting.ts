@@ -21,6 +21,7 @@ import type { ErrorMapper } from "../../core/errors.ts";
 import type { Logger } from "../../core/logger.ts";
 import type { StandardSchemaV1 } from "../../core/standard.ts";
 import type { BlockTemporalOptions } from "../shared.ts";
+import type { AccountingConsolidation } from "./consolidation.ts";
 import type { AccountingDimensions, DimensionFilter } from "./dimensions.ts";
 import type { AccountingFx, AccountingFxFeed } from "./fx.ts";
 import type { AccountingLedger } from "./ledger.ts";
@@ -34,6 +35,7 @@ import { dbError } from "../../core/errors.ts";
 import { AsyncResult, ok } from "../../core/result.ts";
 import { temporal } from "../../core/temporal-required.ts";
 import { applyTemporal, blockCall, recordOf, textOf } from "../shared.ts";
+import { accountingConsolidation } from "./consolidation.ts";
 import {
   accountOf,
   balanceSheetOf,
@@ -477,6 +479,7 @@ export interface Accounting<F extends object = Record<never, never>>
     AccountingPostingSetup,
     AccountingLedger,
     AccountingFx,
+    AccountingConsolidation,
     AccountingDimensions {
   /**
    * Sets the functional currency and fiscal year start, and with the `generic`
@@ -750,6 +753,7 @@ export function createAccounting<
     ...accountingPostings(call),
     ...accountingDimensions(call),
     ...accountingPostingSetup(call),
+    ...accountingConsolidation(call),
     ...accountingLedger(call),
     ...accountingFx(call, options.fxRates),
     setup: ({ organizationId, input = {} }) =>

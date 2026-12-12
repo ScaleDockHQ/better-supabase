@@ -126,6 +126,9 @@ describe("blocks.<name>.entities in the SQL", () => {
     inventory: ["'purchaseOrderId'"],
     // The submission list filters by `formId`, a key the client sends.
     forms: ["'formId'"],
+    // A print format's `fields` carry `letterheadId`, a key the client sends
+    // under `fields`, which the transport passes through unrenamed.
+    "print-formats": ["'letterheadId'"],
     manufacturing: [
       "'bomId'",
       "'workCenterId'",

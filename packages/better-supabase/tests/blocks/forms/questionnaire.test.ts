@@ -14,6 +14,7 @@ import {
   pruneAnswers,
   questionnaireReducer,
   questionnaireSteps,
+  secondsLeft,
   stepIssues,
   visibleFields,
   visibleSteps,
@@ -293,5 +294,14 @@ describe("questionnaire views", () => {
     const failed = finishQuestionnaire(form, initialQuestionnaire(form));
     expect(failed.ok).toBe(false);
     expect(!failed.ok && failed.issues).toHaveLength(2);
+  });
+});
+
+describe("secondsLeft", () => {
+  it("counts down in whole seconds and stops at zero", () => {
+    expect(secondsLeft(600, 0, 0)).toBe(600);
+    expect(secondsLeft(600, 0, 90_500)).toBe(510);
+    expect(secondsLeft(600, 0, 600_000)).toBe(0);
+    expect(secondsLeft(600, 0, 700_000)).toBe(0);
   });
 });

@@ -297,6 +297,9 @@ export function accessProviderMode(
       ...(provider.fieldWrites === undefined
         ? {}
         : { fieldWrites: provider.fieldWrites }),
+      ...(provider.fieldViews === undefined
+        ? {}
+        : { fieldViews: provider.fieldViews }),
       ...(provider.readLogged === undefined
         ? {}
         : { readLogged: Object.keys(provider.readLogged) }),

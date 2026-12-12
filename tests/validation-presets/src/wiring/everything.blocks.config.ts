@@ -227,6 +227,10 @@ export const blockConfig = {
     schema: "better_supabase",
     options: {},
   },
+  duplicates: {
+    schema: "better_supabase",
+    options: {},
+  },
   reviews: {
     schema: "better_supabase",
     options: {},
@@ -275,11 +279,55 @@ export const blockConfig = {
     schema: "better_supabase",
     options: {},
   },
+  "time-rules": {
+    schema: "better_supabase",
+    options: {},
+  },
+  "public-holidays": {
+    schema: "better_supabase",
+    options: {},
+  },
+  attendance: {
+    schema: "better_supabase",
+    options: {},
+  },
+  "sick-leave": {
+    schema: "better_supabase",
+    options: {},
+  },
+  "project-budgets": {
+    schema: "better_supabase",
+    options: {},
+  },
   rentals: {
     schema: "better_supabase",
     options: {},
   },
   payments: {
+    schema: "better_supabase",
+    options: {},
+  },
+  subscriptions: {
+    schema: "better_supabase",
+    options: {},
+  },
+  "stored-value": {
+    schema: "better_supabase",
+    options: {},
+  },
+  reports: {
+    schema: "better_supabase",
+    options: {},
+  },
+  sync: {
+    schema: "better_supabase",
+    options: {},
+  },
+  "field-access": {
+    schema: "better_supabase",
+    options: {},
+  },
+  "row-scopes": {
     schema: "better_supabase",
     options: {},
   },
@@ -449,6 +497,18 @@ export const blockConfig = {
     schema: "better_supabase",
     options: {},
   },
+  "document-lifecycle": {
+    schema: "better_supabase",
+    options: {},
+  },
+  "document-links": {
+    schema: "better_supabase",
+    options: {},
+  },
+  "print-formats": {
+    schema: "better_supabase",
+    options: {},
+  },
   shifts: {
     schema: "better_supabase",
     options: {},
@@ -582,6 +642,14 @@ export const blockConfig = {
     options: {},
   },
   segments: {
+    schema: "better_supabase",
+    options: {},
+  },
+  telephony: {
+    schema: "better_supabase",
+    options: {},
+  },
+  campaigns: {
     schema: "better_supabase",
     options: {},
   },
@@ -872,6 +940,7 @@ export const permissions = {
     post: "accounting.post",
     close: "accounting.close",
     manage: "accounting.manage",
+    consolidate: "accounting.consolidate",
   },
   acknowledgements: {
     read: "acknowledgements.read",
@@ -971,6 +1040,11 @@ export const permissions = {
     upload: "attachments.upload",
     manage: "attachments.manage",
   },
+  attendance: {
+    read: "attendance.read",
+    record: "attendance.record",
+    manage: "attendance.manage",
+  },
   audit: {
     read: "audit.read",
     readAll: "audit.read",
@@ -1026,6 +1100,12 @@ export const permissions = {
   calendar_event: {
     read: "calendar.read",
     write: "calendar.write",
+  },
+  campaigns: {
+    read: "campaigns.read",
+    write: "campaigns.write",
+    send: "campaigns.send",
+    manage: "campaigns.manage",
   },
   care_plan: {
     read: "care_plans.read",
@@ -1190,6 +1270,17 @@ export const permissions = {
     read: "documents.read",
     write: "documents.write",
   },
+  "document-lifecycle": {
+    read: "document_lifecycle.read",
+    submit: "document_lifecycle.submit",
+    cancel: "document_lifecycle.cancel",
+    amend: "document_lifecycle.amend",
+  },
+  "document-links": {
+    read: "document_links.read",
+    link: "document_links.link",
+    close: "document_links.close",
+  },
   "document-templates": {
     read: "document_templates.read",
     manage: "document_templates.manage",
@@ -1216,6 +1307,11 @@ export const permissions = {
     read: "drive.read",
     create: "drive.create",
     manage: "drive.manage",
+  },
+  duplicates: {
+    read: "duplicates.read",
+    manage: "duplicates.manage",
+    merge: "duplicates.merge",
   },
   "e-prescribing": {
     read: "e_prescribing.read",
@@ -1575,6 +1671,11 @@ export const permissions = {
     moderate: "posts.moderate",
     manage: "posts.manage",
   },
+  "print-formats": {
+    read: "print_formats.read",
+    manage: "print_formats.manage",
+    print: "print_formats.print",
+  },
   product: {
     read: "catalog.read",
     write: "catalog.manage",
@@ -1596,6 +1697,10 @@ export const permissions = {
     read: "initiatives.read",
     write: "initiatives.manage",
   },
+  "project-budgets": {
+    read: "project_budgets.read",
+    manage: "project_budgets.manage",
+  },
   projects: {
     read: "initiatives.read",
     manage: "initiatives.manage",
@@ -1603,6 +1708,10 @@ export const permissions = {
   promotions: {
     manage: "promotions.manage",
     read: "promotions.read",
+  },
+  "public-holidays": {
+    read: "public_holidays.read",
+    manage: "public_holidays.manage",
   },
   qualification_type: {
     read: "qualifications.read",
@@ -1648,6 +1757,12 @@ export const permissions = {
     read: "rentals.read",
     manage: "rentals.manage",
   },
+  reports: {
+    read: "reports.read",
+    write: "reports.write",
+    manage: "reports.manage",
+    export: "reports.export",
+  },
   reviews: {
     manage: "reviews.manage",
   },
@@ -1669,6 +1784,9 @@ export const permissions = {
     write: "risks.write",
     assess: "risks.assess",
     manage: "risks.manage",
+  },
+  "row-scopes": {
+    manage: "row_scopes.manage",
   },
   "saved-views": {
     read: "saved_views.read",
@@ -1719,6 +1837,11 @@ export const permissions = {
     read: "shipments.read",
     manage: "shipments.manage",
   },
+  "sick-leave": {
+    read: "sick_leave.read",
+    report: "sick_leave.report",
+    manage: "sick_leave.manage",
+  },
   signatures: {
     read: "signatures.read",
     request: "signatures.request",
@@ -1731,8 +1854,27 @@ export const permissions = {
   sso: {
     manage: "sso.manage",
   },
+  "stored-value": {
+    read: "stored_value.read",
+    manage: "stored_value.manage",
+    redeem: "stored_value.redeem",
+  },
   subjects: {
     manage: "subjects.manage",
+  },
+  subscription: {
+    read: "subscriptions.read",
+    write: "subscriptions.manage",
+  },
+  subscriptions: {
+    read: "subscriptions.read",
+    manage: "subscriptions.manage",
+    collect: "subscriptions.collect",
+  },
+  sync: {
+    read: "sync.read",
+    request: "sync.request",
+    manage: "sync.manage",
   },
   tags: {
     manage: "tags.manage",
@@ -1762,6 +1904,11 @@ export const permissions = {
     manage: "teams.manage",
     read: "teams.read",
   },
+  telephony: {
+    read: "telephony.read",
+    write: "telephony.write",
+    manage: "telephony.manage",
+  },
   templates: {
     read: "templates.read",
     apply: "templates.apply",
@@ -1782,6 +1929,11 @@ export const permissions = {
     approve: "time_entries.approve",
     manage: "time_entries.manage",
   },
+  "time-rules": {
+    read: "time_rules.read",
+    manage: "time_rules.manage",
+    run: "time_rules.run",
+  },
   timeline: {
     read: "timeline.read",
   },
@@ -1794,6 +1946,10 @@ export const permissions = {
   usage: {
     read: "usage.read",
     record: "usage.record",
+  },
+  value_wallet: {
+    read: "stored_value.read",
+    write: "stored_value.manage",
   },
   versions: {
     read: "versions.read",
@@ -1855,4 +2011,4 @@ export const permissions = {
  * the `permission` of actions and routes.
  * @public
  */
-export type PermissionKey = "access_requests.create" | "access_requests.emergency" | "access_requests.manage" | "access_requests.read" | "access_requests.review" | "accounting.close" | "accounting.manage" | "accounting.post" | "accounting.read" | "accounting.write" | "acknowledgements.acknowledge" | "acknowledgements.manage" | "acknowledgements.read" | "activities.manage" | "activities.read" | "activities.read_restricted" | "activities.write" | "advisories.publish" | "advisories.read" | "advisories.write" | "agent_checkout.manage" | "agent_checkout.read" | "agent_checkout.write" | "agents.moderate" | "agents.publish" | "agents.read" | "agents.write" | "ai_chat.create" | "ai_chat.manage" | "ai_chat.moderate" | "ai_chat.read" | "ai_chat.share" | "ai_files.manage" | "ai_files.upload" | "ai_keys.manage" | "ai_keys.use" | "ai_schedules.manage" | "ai_schedules.write" | "announcements.manage" | "api_keys.manage" | "api_keys.own" | "appraisals.manage" | "appraisals.read" | "appraisals.review" | "approvals.manage" | "approvals.read" | "approvals.request" | "assets.assign" | "assets.manage" | "assets.read" | "assignment.assign" | "assignment.manage" | "assignment.read" | "attachments.manage" | "attachments.read" | "attachments.upload" | "audit.read" | "audit.revert" | "automations.manage" | "automations.publish" | "automations.read" | "automations.write" | "banking.import" | "banking.manage" | "banking.read" | "banking.reconcile" | "billable_time.approve" | "billable_time.invoice" | "billable_time.manage" | "billable_time.read" | "billing.commission.status" | "billing.contracts.accept" | "billing.contracts.offer" | "billing.manage" | "billing.read" | "bookings.create" | "bookings.manage" | "bookings.read" | "bulk_actions.run" | "calendar.manage" | "calendar.read" | "calendar.write" | "care_plans.evaluate" | "care_plans.manage" | "care_plans.publish" | "care_plans.read" | "care_plans.write" | "cases.close" | "cases.create" | "cases.manage" | "cases.read" | "cases.write" | "catalog.manage" | "catalog.read" | "channels.create" | "channels.manage" | "clinical_decision_support.manage" | "clinical_decision_support.read" | "clinical_decision_support.write" | "collections.read" | "collections.share" | "collections.write" | "commissions.manage" | "commissions.read" | "commissions.write" | "compliance.collect" | "compliance.manage" | "compliance.read" | "connectors.manage" | "connectors.read" | "connectors.use" | "consents.manage" | "consents.read" | "consents.record" | "contacts.approve_supplier" | "contacts.manage" | "contacts.read" | "contacts.write" | "content.publish" | "content.read" | "content.write" | "contracts.manage" | "contracts.override" | "contracts.read" | "contracts.revise" | "contracts.write" | "courses.enroll" | "courses.manage" | "courses.read" | "custom_fields.manage" | "custom_fields.read" | "custom_fields.read_sensitive" | "dam.read" | "dam.write" | "data_lifecycle.export" | "deadlines.manage" | "deadlines.read" | "deadlines.write" | "deals.manage" | "deals.read" | "deals.write" | "dispatch.manage" | "dispatch.read" | "dispatch.work" | "document_templates.manage" | "document_templates.read" | "documents.manage" | "documents.read" | "documents.suggest" | "documents.write" | "domains.manage" | "domains.read" | "donations.manage" | "donations.read" | "drive.create" | "drive.manage" | "drive.read" | "e_prescribing.manage" | "e_prescribing.read" | "e_prescribing.sign" | "e_prescribing.write" | "employees.read" | "employees.read_sensitive" | "employees.write" | "enrichment.read" | "enrichment.run" | "enrollments.enroll" | "enrollments.manage" | "enrollments.read" | "expenses.approve" | "expenses.manage" | "expenses.read" | "expenses.submit" | "field_encryption.manage" | "field_history.read" | "financing.manage" | "financing.read" | "flags.manage" | "forecasts.read" | "forecasts.snapshot" | "forms.manage" | "forms.read" | "forms.review" | "forms.submit" | "funding.approve" | "funding.claim" | "funding.manage" | "funding.read" | "funding.register" | "funding.write" | "goals.manage" | "goals.read" | "guests.manage" | "guests.read" | "hiring.manage" | "hiring.read" | "hiring.write" | "impersonation.read" | "impersonation.revoke" | "impersonation.start" | "imports.manage" | "inbox.assign" | "inbox.manage" | "inbox.read" | "inbox.reply" | "incidents.manage" | "incidents.read" | "incidents.write" | "initiatives.manage" | "initiatives.read" | "inspections.manage" | "inspections.read" | "inspections.write" | "inventory.manage" | "inventory.purchase" | "inventory.read" | "inventory.reserve" | "invoices.approve" | "invoices.collect" | "invoices.manage" | "invoices.override_match" | "invoices.purchase" | "invoices.read" | "invoices.send" | "invoices.write" | "knowledge.manage" | "knowledge.read" | "knowledge.write" | "leases.maintain" | "leases.manage" | "leases.read" | "leave.approve" | "leave.manage" | "leave.read" | "leave.request" | "ledger.manage" | "ledger.post" | "ledger.read" | "legal_entities.manage" | "legal_entities.read" | "lims.manage" | "lims.read" | "lims.write" | "mail_sync.connect" | "mail_sync.manage" | "mail_sync.read" | "mail_sync.send" | "maintenance.manage" | "maintenance.read" | "maintenance.record" | "manufacturing.manage" | "manufacturing.produce" | "manufacturing.read" | "manufacturing.write" | "medications.administer" | "medications.manage" | "medications.prescribe" | "medications.read" | "meetings.manage" | "meetings.read" | "meetings.write" | "members.invite" | "members.read" | "members.remove" | "members.update_role" | "memory.manage" | "memory.read" | "messages.moderate" | "messages.read" | "messages.send" | "metrics.manage" | "metrics.read" | "moderation.ban" | "moderation.manage" | "moderation.read" | "moderation.report" | "notifications.read" | "notifications.send" | "numbering.assign" | "numbering.read" | "observations.manage" | "observations.read" | "observations.record" | "onboarding.complete" | "onboarding.read" | "option_sets.manage" | "option_sets.read" | "orders.manage" | "orders.override_credit" | "orders.prepare" | "orders.read" | "organization.delete" | "organization.transfer_ownership" | "organization.update" | "partners.assign" | "partners.disable" | "partners.read" | "passes.check_in" | "passes.manage" | "passes.read" | "payments.manage" | "payments.read" | "payments.write" | "payroll_export.export" | "payroll_export.read" | "periods.manage" | "periods.post_closing" | "periods.read" | "periods.write" | "pipelines.manage" | "pipelines.read" | "posts.manage" | "posts.moderate" | "posts.read" | "posts.write" | "promotions.manage" | "promotions.read" | "qualifications.grant" | "qualifications.manage" | "qualifications.read" | "quotes.manage" | "quotes.read" | "quotes.write" | "reactions.create" | "reactions.manage" | "reactions.read" | "referrals.manage" | "referrals.read" | "referrals.write" | "relations.manage" | "relations.read" | "reminders.manage" | "reminders.read" | "rentals.manage" | "rentals.read" | "reviews.manage" | "rfqs.manage" | "rfqs.read" | "rfqs.write" | "risks.assess" | "risks.manage" | "risks.read" | "risks.write" | "saved_views.publish" | "saved_views.read" | "saved_views.share" | "scores.compute" | "scores.manage" | "scores.read" | "search.read" | "segments.read" | "segments.write" | "sequences.enroll" | "sequences.manage" | "sequences.read" | "service_accounts.manage" | "service_accounts.read" | "settings.manage" | "settings.read" | "settings.update" | "share_links.create" | "share_links.read" | "shifts.manage" | "shifts.read" | "shifts.request" | "shifts.write" | "shipments.manage" | "shipments.read" | "signatures.manage" | "signatures.read" | "signatures.request" | "sla.manage" | "sla.read" | "sso.manage" | "subjects.manage" | "tags.apply" | "tags.manage" | "tags.read" | "tasks.manage" | "tasks.read" | "tasks.share" | "tasks.write" | "tax.manage" | "tax.read" | "teams.manage" | "teams.read" | "templates.apply" | "templates.manage" | "templates.read" | "tills.manage" | "tills.read" | "tills.write" | "time_entries.approve" | "time_entries.manage" | "time_entries.read" | "time_entries.track" | "timeline.read" | "trash.create" | "trash.manage" | "trash.read" | "trash.restore" | "usage.read" | "usage.record" | "versions.create" | "versions.manage" | "versions.read" | "versions.restore" | "waitlist.invite" | "waitlist.manage" | "warehouse.manage" | "warehouse.pick" | "warehouse.read" | "warranty.decide" | "warranty.read" | "warranty.write" | "webhooks.manage" | "webhooks.read" | "workflow_editor.manage" | "workflow_editor.publish" | "workflow_editor.read" | "workflow_editor.run" | "workflow_editor.write" | "workflows.manage" | "workflows.read" | "workflows.run";
+export type PermissionKey = "access_requests.create" | "access_requests.emergency" | "access_requests.manage" | "access_requests.read" | "access_requests.review" | "accounting.close" | "accounting.consolidate" | "accounting.manage" | "accounting.post" | "accounting.read" | "accounting.write" | "acknowledgements.acknowledge" | "acknowledgements.manage" | "acknowledgements.read" | "activities.manage" | "activities.read" | "activities.read_restricted" | "activities.write" | "advisories.publish" | "advisories.read" | "advisories.write" | "agent_checkout.manage" | "agent_checkout.read" | "agent_checkout.write" | "agents.moderate" | "agents.publish" | "agents.read" | "agents.write" | "ai_chat.create" | "ai_chat.manage" | "ai_chat.moderate" | "ai_chat.read" | "ai_chat.share" | "ai_files.manage" | "ai_files.upload" | "ai_keys.manage" | "ai_keys.use" | "ai_schedules.manage" | "ai_schedules.write" | "announcements.manage" | "api_keys.manage" | "api_keys.own" | "appraisals.manage" | "appraisals.read" | "appraisals.review" | "approvals.manage" | "approvals.read" | "approvals.request" | "assets.assign" | "assets.manage" | "assets.read" | "assignment.assign" | "assignment.manage" | "assignment.read" | "attachments.manage" | "attachments.read" | "attachments.upload" | "attendance.manage" | "attendance.read" | "attendance.record" | "audit.read" | "audit.revert" | "automations.manage" | "automations.publish" | "automations.read" | "automations.write" | "banking.import" | "banking.manage" | "banking.read" | "banking.reconcile" | "billable_time.approve" | "billable_time.invoice" | "billable_time.manage" | "billable_time.read" | "billing.commission.status" | "billing.contracts.accept" | "billing.contracts.offer" | "billing.manage" | "billing.read" | "bookings.create" | "bookings.manage" | "bookings.read" | "bulk_actions.run" | "calendar.manage" | "calendar.read" | "calendar.write" | "campaigns.manage" | "campaigns.read" | "campaigns.send" | "campaigns.write" | "care_plans.evaluate" | "care_plans.manage" | "care_plans.publish" | "care_plans.read" | "care_plans.write" | "cases.close" | "cases.create" | "cases.manage" | "cases.read" | "cases.write" | "catalog.manage" | "catalog.read" | "channels.create" | "channels.manage" | "clinical_decision_support.manage" | "clinical_decision_support.read" | "clinical_decision_support.write" | "collections.read" | "collections.share" | "collections.write" | "commissions.manage" | "commissions.read" | "commissions.write" | "compliance.collect" | "compliance.manage" | "compliance.read" | "connectors.manage" | "connectors.read" | "connectors.use" | "consents.manage" | "consents.read" | "consents.record" | "contacts.approve_supplier" | "contacts.manage" | "contacts.read" | "contacts.write" | "content.publish" | "content.read" | "content.write" | "contracts.manage" | "contracts.override" | "contracts.read" | "contracts.revise" | "contracts.write" | "courses.enroll" | "courses.manage" | "courses.read" | "custom_fields.manage" | "custom_fields.read" | "custom_fields.read_sensitive" | "dam.read" | "dam.write" | "data_lifecycle.export" | "deadlines.manage" | "deadlines.read" | "deadlines.write" | "deals.manage" | "deals.read" | "deals.write" | "dispatch.manage" | "dispatch.read" | "dispatch.work" | "document_lifecycle.amend" | "document_lifecycle.cancel" | "document_lifecycle.read" | "document_lifecycle.submit" | "document_links.close" | "document_links.link" | "document_links.read" | "document_templates.manage" | "document_templates.read" | "documents.manage" | "documents.read" | "documents.suggest" | "documents.write" | "domains.manage" | "domains.read" | "donations.manage" | "donations.read" | "drive.create" | "drive.manage" | "drive.read" | "duplicates.manage" | "duplicates.merge" | "duplicates.read" | "e_prescribing.manage" | "e_prescribing.read" | "e_prescribing.sign" | "e_prescribing.write" | "employees.read" | "employees.read_sensitive" | "employees.write" | "enrichment.read" | "enrichment.run" | "enrollments.enroll" | "enrollments.manage" | "enrollments.read" | "expenses.approve" | "expenses.manage" | "expenses.read" | "expenses.submit" | "field_encryption.manage" | "field_history.read" | "financing.manage" | "financing.read" | "flags.manage" | "forecasts.read" | "forecasts.snapshot" | "forms.manage" | "forms.read" | "forms.review" | "forms.submit" | "funding.approve" | "funding.claim" | "funding.manage" | "funding.read" | "funding.register" | "funding.write" | "goals.manage" | "goals.read" | "guests.manage" | "guests.read" | "hiring.manage" | "hiring.read" | "hiring.write" | "impersonation.read" | "impersonation.revoke" | "impersonation.start" | "imports.manage" | "inbox.assign" | "inbox.manage" | "inbox.read" | "inbox.reply" | "incidents.manage" | "incidents.read" | "incidents.write" | "initiatives.manage" | "initiatives.read" | "inspections.manage" | "inspections.read" | "inspections.write" | "inventory.manage" | "inventory.purchase" | "inventory.read" | "inventory.reserve" | "invoices.approve" | "invoices.collect" | "invoices.manage" | "invoices.override_match" | "invoices.purchase" | "invoices.read" | "invoices.send" | "invoices.write" | "knowledge.manage" | "knowledge.read" | "knowledge.write" | "leases.maintain" | "leases.manage" | "leases.read" | "leave.approve" | "leave.manage" | "leave.read" | "leave.request" | "ledger.manage" | "ledger.post" | "ledger.read" | "legal_entities.manage" | "legal_entities.read" | "lims.manage" | "lims.read" | "lims.write" | "mail_sync.connect" | "mail_sync.manage" | "mail_sync.read" | "mail_sync.send" | "maintenance.manage" | "maintenance.read" | "maintenance.record" | "manufacturing.manage" | "manufacturing.produce" | "manufacturing.read" | "manufacturing.write" | "medications.administer" | "medications.manage" | "medications.prescribe" | "medications.read" | "meetings.manage" | "meetings.read" | "meetings.write" | "members.invite" | "members.read" | "members.remove" | "members.update_role" | "memory.manage" | "memory.read" | "messages.moderate" | "messages.read" | "messages.send" | "metrics.manage" | "metrics.read" | "moderation.ban" | "moderation.manage" | "moderation.read" | "moderation.report" | "notifications.read" | "notifications.send" | "numbering.assign" | "numbering.read" | "observations.manage" | "observations.read" | "observations.record" | "onboarding.complete" | "onboarding.read" | "option_sets.manage" | "option_sets.read" | "orders.manage" | "orders.override_credit" | "orders.prepare" | "orders.read" | "organization.delete" | "organization.transfer_ownership" | "organization.update" | "partners.assign" | "partners.disable" | "partners.read" | "passes.check_in" | "passes.manage" | "passes.read" | "payments.manage" | "payments.read" | "payments.write" | "payroll_export.export" | "payroll_export.read" | "periods.manage" | "periods.post_closing" | "periods.read" | "periods.write" | "pipelines.manage" | "pipelines.read" | "posts.manage" | "posts.moderate" | "posts.read" | "posts.write" | "print_formats.manage" | "print_formats.print" | "print_formats.read" | "project_budgets.manage" | "project_budgets.read" | "promotions.manage" | "promotions.read" | "public_holidays.manage" | "public_holidays.read" | "qualifications.grant" | "qualifications.manage" | "qualifications.read" | "quotes.manage" | "quotes.read" | "quotes.write" | "reactions.create" | "reactions.manage" | "reactions.read" | "referrals.manage" | "referrals.read" | "referrals.write" | "relations.manage" | "relations.read" | "reminders.manage" | "reminders.read" | "rentals.manage" | "rentals.read" | "reports.export" | "reports.manage" | "reports.read" | "reports.write" | "reviews.manage" | "rfqs.manage" | "rfqs.read" | "rfqs.write" | "risks.assess" | "risks.manage" | "risks.read" | "risks.write" | "row_scopes.manage" | "saved_views.publish" | "saved_views.read" | "saved_views.share" | "scores.compute" | "scores.manage" | "scores.read" | "search.read" | "segments.read" | "segments.write" | "sequences.enroll" | "sequences.manage" | "sequences.read" | "service_accounts.manage" | "service_accounts.read" | "settings.manage" | "settings.read" | "settings.update" | "share_links.create" | "share_links.read" | "shifts.manage" | "shifts.read" | "shifts.request" | "shifts.write" | "shipments.manage" | "shipments.read" | "sick_leave.manage" | "sick_leave.read" | "sick_leave.report" | "signatures.manage" | "signatures.read" | "signatures.request" | "sla.manage" | "sla.read" | "sso.manage" | "stored_value.manage" | "stored_value.read" | "stored_value.redeem" | "subjects.manage" | "subscriptions.collect" | "subscriptions.manage" | "subscriptions.read" | "sync.manage" | "sync.read" | "sync.request" | "tags.apply" | "tags.manage" | "tags.read" | "tasks.manage" | "tasks.read" | "tasks.share" | "tasks.write" | "tax.manage" | "tax.read" | "teams.manage" | "teams.read" | "telephony.manage" | "telephony.read" | "telephony.write" | "templates.apply" | "templates.manage" | "templates.read" | "tills.manage" | "tills.read" | "tills.write" | "time_entries.approve" | "time_entries.manage" | "time_entries.read" | "time_entries.track" | "time_rules.manage" | "time_rules.read" | "time_rules.run" | "timeline.read" | "trash.create" | "trash.manage" | "trash.read" | "trash.restore" | "usage.read" | "usage.record" | "versions.create" | "versions.manage" | "versions.read" | "versions.restore" | "waitlist.invite" | "waitlist.manage" | "warehouse.manage" | "warehouse.pick" | "warehouse.read" | "warranty.decide" | "warranty.read" | "warranty.write" | "webhooks.manage" | "webhooks.read" | "workflow_editor.manage" | "workflow_editor.publish" | "workflow_editor.read" | "workflow_editor.run" | "workflow_editor.write" | "workflows.manage" | "workflows.read" | "workflows.run";
