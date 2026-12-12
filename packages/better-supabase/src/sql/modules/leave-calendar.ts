@@ -63,6 +63,7 @@ as $$
 declare
   v_confidential boolean := ${confidential ? leaveConfidentialReader(ctx, "leave_calendar.tenant") : "true"};
   v_rows jsonb;
+  v_truncated boolean;
 begin
   if not ${leaveCalendarAccess(ctx, "leave_calendar.tenant", read)} then
     ${fail("LEAVE_FORBIDDEN", "not allowed to read the leave calendar")}
@@ -70,20 +71,21 @@ begin
   if leave_calendar.starts is null or leave_calendar.ends is null or leave_calendar.ends < leave_calendar.starts or leave_calendar.ends - leave_calendar.starts > ${String(LEAVE_CALENDAR_DAYS)} then
     ${fail("LEAVE_CALENDAR_RANGE", "the leave calendar needs a range of at most 400 days", "22023")}
   end if;
-  select coalesce(jsonb_agg(z.item order by z.starts_on, z.id), '[]'::jsonb) into v_rows
+  select coalesce(jsonb_agg(z.item order by z.starts_on, z.id) filter (where z.n <= ${String(LEAVE_CALENDAR_ROWS)}), '[]'::jsonb), count(*) > ${String(LEAVE_CALENDAR_ROWS)}
+  into v_rows, v_truncated
   from (
     select jsonb_build_object('id', ${q("id")}, 'userId', ${leaveRequestUser(ctx, "r")}${leaveByEmployee(ctx) ? `, 'employeeId', ${q("employee")}` : ""},
       'typeId', ${shown(`${q("type")}::text`)}, 'type', ${shown(ty("name"))}${ctx.has("types", "color") ? `, 'color', ${shown(ty("color"))}` : ""},
       'startsOn', ${q("startsOn")}, 'endsOn', ${q("endsOn")}, 'partial', ${leavePartial(ctx, "r")}, 'startPart', ${leaveStartPart(ctx, "r")}, 'endPart', ${leaveEndPart(ctx, "r")}) as item,
-      ${q("startsOn")} as starts_on, ${q("id")} as id
+      ${q("startsOn")} as starts_on, ${q("id")} as id, row_number() over (order by ${q("startsOn")}, ${q("id")}) as n
     from ${ctx.table("requests")} r
     join ${ctx.table("types")} t on ${ty("id")} = ${q("type")}
     where ${q("tenant")} = leave_calendar.tenant and ${q("approvedAt")} is not null and ${q("cancelledAt")} is null
       and ${q("endsOn")} >= leave_calendar.starts and ${q("startsOn")} <= leave_calendar.ends
     order by ${q("startsOn")}, ${q("id")}
-    limit ${String(LEAVE_CALENDAR_ROWS)}
+    limit ${String(LEAVE_CALENDAR_ROWS + 1)}
   ) z;
-  return v_rows;
+  return jsonb_build_object('entries', v_rows, 'truncated', v_truncated);
 end;
 $$;
 ${userGrant(`${fn}(${ctx.idType}, date, date)`)}

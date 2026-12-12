@@ -149,6 +149,10 @@ describe("leave calendar with permissions.calendar", () => {
       run(`
   ${as(DAVE)}
   v_rows := better_supabase.leave_calendar(${WINDOW});
+  if v_rows ->> 'truncated' <> 'false' then
+    raise exception 'two absences should not truncate the calendar: %', v_rows;
+  end if;
+  v_rows := v_rows -> 'entries';
   if jsonb_array_length(v_rows) <> 2 then
     raise exception 'the calendar should list the two approved absences, got %', v_rows;
   end if;
@@ -198,7 +202,7 @@ describe("leave calendar with permissions.calendar", () => {
     await expect(
       run(`
   ${as(CAROL)}
-  if jsonb_array_length(better_supabase.leave_calendar(${WINDOW})) <> 2
+  if jsonb_array_length(better_supabase.leave_calendar(${WINDOW}) -> 'entries') <> 2
     or better_supabase.get_leave_request(v_id) ->> 'note' <> 'dentist' then
     raise exception 'a reader lost the calendar or the details';
   end if;`),
@@ -215,9 +219,29 @@ describe("leave calendar without permissions.calendar", () => {
   ${as(DAVE)}
   ${refused(`better_supabase.leave_calendar(${WINDOW})`, "a key the block does not name")}
   ${as(CAROL)}
-  if jsonb_array_length(better_supabase.leave_calendar(${WINDOW})) <> 2 then
+  if jsonb_array_length(better_supabase.leave_calendar(${WINDOW}) -> 'entries') <> 2 then
     raise exception 'a reader lost the calendar without the calendar key';
   end if;`),
+    ).resolves.toBeUndefined();
+  });
+
+  it("flags a calendar cut at 2,000 requests", async () => {
+    await expect(
+      run(`
+  begin
+    insert into better_supabase.leave_requests (tenant_id, user_id, type_id, starts_on, ends_on, amount, approved_at)
+    select r.tenant_id, r.user_id, r.type_id, r.starts_on, r.ends_on, r.amount, now()
+    from better_supabase.leave_requests r, generate_series(1, 1000)
+    where r.id in (v_id, v_sick_id);
+    ${as(CAROL)}
+    v_rows := better_supabase.leave_calendar(${WINDOW});
+    if v_rows ->> 'truncated' <> 'true' or jsonb_array_length(v_rows -> 'entries') <> 2000 then
+      raise exception 'the calendar should stop at 2000 entries and say so, got % entries, truncated %',
+        jsonb_array_length(v_rows -> 'entries'), v_rows ->> 'truncated';
+    end if;
+    raise exception using errcode = 'P0099';
+  exception when sqlstate 'P0099' then null;
+  end;`),
     ).resolves.toBeUndefined();
   });
 });

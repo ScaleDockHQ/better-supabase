@@ -177,6 +177,12 @@ export interface LeaveCalendarEntry {
   readonly endPart?: LeavePartial;
 }
 
+export interface LeaveCalendar {
+  readonly entries: readonly LeaveCalendarEntry[];
+  /** More than 2,000 requests overlap the range: ask for a shorter one. */
+  readonly truncated: boolean;
+}
+
 /** What a leave feed share link reads. */
 export interface LeaveFeed {
   readonly organizationId: string;
@@ -476,15 +482,16 @@ export interface Leave<F extends object = Record<never, never>> {
   feed(token: string): AsyncResult<LeaveFeed | null>;
   /**
    * The approved leave that overlaps `from` to `to` (at most 400 days),
-   * earliest first, for a team calendar. Needs the read permission or the key
-   * `permissions.calendar` names, and leaves out pending and rejected requests,
-   * notes, amounts and balances.
+   * earliest first, for a team calendar: at most 2,000 requests, with
+   * `truncated` set when more overlap the range. Needs the read permission or
+   * the key `permissions.calendar` names, and leaves out pending and rejected
+   * requests, notes, amounts and balances.
    */
   calendar(input: {
     organizationId: string;
     from: Temporal.PlainDate;
     to: Temporal.PlainDate;
-  }): AsyncResult<readonly LeaveCalendarEntry[]>;
+  }): AsyncResult<LeaveCalendar>;
   /**
    * The leave requests of one owner, earliest first, at most `limit` (default
    * 100, up to 500): the requests of the employee when the subject's `type` is
@@ -973,19 +980,31 @@ export function createLeave<S extends StandardSchemaV1 | undefined = undefined>(
           starts: from.toString(),
           ends: to.toString(),
         },
-        (value) =>
-          recordsOf(value, "leave_calendar").map((entry) => ({
-            id: textOf(entry["id"]),
-            ...owners(entry),
-            ...optional("typeId", optionalText(entry["typeId"])),
-            ...optional("type", optionalText(entry["type"])),
-            ...optional("color", optionalText(entry["color"])),
-            startsOn: dateOf(entry["startsOn"]),
-            endsOn: dateOf(entry["endsOn"]),
-            partial: enumOrThrow(entry["partial"], PARTIALS, "leave partial"),
-            ...optional("startPart", optionalPart(entry["startPart"])),
-            ...optional("endPart", optionalPart(entry["endPart"])),
-          })),
+        (value) => {
+          const row = recordOf(value, "leave_calendar");
+
+          return {
+            entries: recordsOf(row["entries"], "leave_calendar").map(
+              (entry) => ({
+                id: textOf(entry["id"]),
+                ...owners(entry),
+                ...optional("typeId", optionalText(entry["typeId"])),
+                ...optional("type", optionalText(entry["type"])),
+                ...optional("color", optionalText(entry["color"])),
+                startsOn: dateOf(entry["startsOn"]),
+                endsOn: dateOf(entry["endsOn"]),
+                partial: enumOrThrow(
+                  entry["partial"],
+                  PARTIALS,
+                  "leave partial",
+                ),
+                ...optional("startPart", optionalPart(entry["startPart"])),
+                ...optional("endPart", optionalPart(entry["endPart"])),
+              }),
+            ),
+            truncated: row["truncated"] === true,
+          };
+        },
       ),
     list: ({ organizationId, ...list }) =>
       call(
