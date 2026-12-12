@@ -147,6 +147,21 @@ describe("createRetention", () => {
     });
   });
 
+  it("applies record retention and returns the counts per record type", async () => {
+    const { transport, calls } = fakeTransport({
+      apply_record_retention: {
+        applied: { candidate: 2 },
+        skipped: { person: 1 },
+      },
+    });
+
+    const retention = createRetention({ transport });
+    const run = await retention.applyRecordRetention().orThrow();
+
+    expect(calls).toEqual([["apply_record_retention", { batch: 1000 }]]);
+    expect(run).toEqual({ applied: { candidate: 2 }, skipped: { person: 1 } });
+  });
+
   it("returns undefined for a hold that wasn't active", async () => {
     const retention = createRetention({
       transport: fakeTransport({ release_legal_hold: null }).transport,

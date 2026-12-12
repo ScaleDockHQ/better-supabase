@@ -5041,6 +5041,7 @@
       "OrganizationPurger",
       "OrganizationPurgerOptions",
       "PurgeBucket",
+      "RecordRetentionRun",
       "RestoreFile",
       "RestoreOptions",
       "RestoreReport",

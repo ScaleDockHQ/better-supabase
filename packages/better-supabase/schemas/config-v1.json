@@ -6553,7 +6553,8 @@
                 "type": "number",
                 "default": 12
               },
-              "exportRequires": {}
+              "exportRequires": {},
+              "recordRetention": {}
             }
           }
         }
