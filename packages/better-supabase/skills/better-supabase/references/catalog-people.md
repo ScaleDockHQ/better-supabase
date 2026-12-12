@@ -164,7 +164,7 @@ Payroll runs that collect the hours worked, the approved leave and optionally th
 - Client: `payrollExportBlock` from `better-supabase/blocks/payroll-export`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`
-- Works with: `time-entries`, `leave`, `shifts`, `employees`, `outbox`, `audit`
+- Works with: `time-entries`, `leave`, `shifts`, `time-rules`, `employees`, `outbox`, `audit`
 - Entities: `payroll_run`, `payroll_line`
 - Tables: `payroll_runs`, `payroll_lines`
 - Permission keys: `payroll_export.read`, `payroll_export.export`
@@ -199,3 +199,63 @@ Prescriptions over medication orders with the states draft, signed, sent, dispen
 - Tables: `prescriptions`
 - Permission keys: `e_prescribing.read`, `e_prescribing.write`, `e_prescribing.sign`, `e_prescribing.manage`
 - Events (`EPrescribingEvents`): `prescription.cancelled`, `prescription.created`, `prescription.delivery_failed`, `prescription.dispensed`, `prescription.sent`, `prescription.signed`
+
+## public-holidays
+
+Public holiday calendars per country and region, seeded from built-in days for 2026 to 2030 and edited by hand, with a lookup that attendance, sick leave and time rules use to tell a holiday from a working day.
+
+- Title: Public holidays
+- Docs: https://bettersupabase.com/docs/blocks/public-holidays
+- Client: `publicHolidaysBlock` from `better-supabase/blocks/public-holidays`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`
+- Works with: `outbox`, `audit`
+- Entities: `holiday_calendar`
+- Tables: `holiday_calendars`
+- Permission keys: `public_holidays.read`, `public_holidays.manage`
+- Events (`PublicHolidaysEvents`): `holiday_calendar.created`, `holiday_calendar.seeded`
+
+## attendance
+
+Clock in and clock out records per person with breaks, one open record at a time, corrections with a reason, and daily hours per person that mark public holidays.
+
+- Title: Attendance
+- Docs: https://bettersupabase.com/docs/blocks/attendance
+- Client: `attendanceBlock` from `better-supabase/blocks/attendance`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`
+- Works with: `outbox`, `audit`, `public-holidays`
+- Entities: `attendance_record`
+- Tables: `attendance_records`
+- Permission keys: `attendance.read`, `attendance.record`, `attendance.manage`
+- Events (`AttendanceEvents`): `attendance.corrected`, `attendance.ended`, `attendance.started`
+
+## sick-leave
+
+Sick leave cases per person with a partial-sickness share, an expected return, a history of changes and the working days a case covers net of public holidays. No diagnosis is stored.
+
+- Title: Sick leave
+- Docs: https://bettersupabase.com/docs/blocks/sick-leave
+- Client: `sickLeaveBlock` from `better-supabase/blocks/sick-leave`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`
+- Works with: `outbox`, `audit`, `public-holidays`
+- Entities: `sick_leave_case`
+- Tables: `sick_leave_cases`
+- Permission keys: `sick_leave.read`, `sick_leave.report`, `sick_leave.manage`
+- Events (`SickLeaveEvents`): `sick_leave.recovered`, `sick_leave.reported`, `sick_leave.updated`
+
+## time-rules
+
+Profiles of ordered rules that turn logged hours into hour types and wage components by weekday, time band, public holiday and weekly total, with a break rule, a dry run that shows which rule claimed each stretch and how it differs from the last run, reversal by run, and totals that feed payroll export.
+
+- Title: Time rules
+- Docs: https://bettersupabase.com/docs/blocks/time-rules
+- Client: `timeRulesBlock` from `better-supabase/blocks/time-rules`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`, `time-entries`
+- Works with: `outbox`, `audit`, `public-holidays`
+- Entities: `time_rule_profile`, `time_rule_run`
+- Tables: `time_rule_profiles`, `time_rule_runs`
+- Permission keys: `time_rules.read`, `time_rules.manage`, `time_rules.run`
+- Events (`TimeRulesEvents`): `time_rule_profile.deleted`, `time_rule_profile.updated`, `time_rule_run.applied`, `time_rule_run.reversed`

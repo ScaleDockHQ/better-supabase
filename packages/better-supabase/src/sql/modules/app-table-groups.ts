@@ -1,4 +1,7 @@
-import type { AppTableConfig } from "../../config/types/app-tables.ts";
+import type {
+  AppColumnGroup,
+  AppTableConfig,
+} from "../../config/types/app-tables.ts";
 import type { BlockSqlContext } from "../context.ts";
 
 import { sqlIdent, sqlString } from "../../core/template.ts";
@@ -18,6 +21,23 @@ const target = (table: GroupTable): string =>
   `${sqlIdent(SCHEMA)}.${sqlIdent(table.name)}`;
 
 /**
+ * The groups this block guards with a trigger: those the authorization provider
+ * does not already refuse in the database (`fieldWrites`, ADR 1385).
+ */
+function guardedGroups(
+  table: GroupTable,
+): readonly (readonly [string, AppColumnGroup])[] {
+  const provided = table.ctx.fieldWrites(table.name);
+
+  return Object.entries(table.config.columnGroups ?? {}).filter(
+    ([, group]) =>
+      provided === undefined ||
+      (provided.columns !== undefined &&
+        !group.columns.every((column) => provided.columns?.includes(column))),
+  );
+}
+
+/**
  * The `before update` trigger of `columnGroups` (ADR 0216). It raises 42501
  * when a signed-in user (`authenticated` or `anon`) changes a column of a group
  * without the group's permission in the row's tenant. The service role and the
@@ -26,7 +46,7 @@ const target = (table: GroupTable): string =>
  * to a tenant first.
  */
 export function columnGroupsSql(table: GroupTable): string {
-  const groups = Object.entries(table.config.columnGroups ?? {});
+  const groups = guardedGroups(table);
 
   if (groups.length === 0) {
     return "";
@@ -83,7 +103,7 @@ create trigger ${trigger} before update on ${target(table)}
 
 /** PgTAP checks that the column group trigger exists; empty without groups. */
 export function columnGroupChecks(table: GroupTable): readonly string[] {
-  if (Object.keys(table.config.columnGroups ?? {}).length === 0) {
+  if (guardedGroups(table).length === 0) {
     return [];
   }
 

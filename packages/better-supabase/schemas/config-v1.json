@@ -2255,6 +2255,7 @@
               "assets",
               "assignment",
               "attachments",
+              "attendance",
               "audit",
               "automations",
               "banking",
@@ -2263,6 +2264,7 @@
               "bookings",
               "bulk-actions",
               "calendar",
+              "campaigns",
               "care-plans",
               "cases",
               "catalog",
@@ -2287,18 +2289,22 @@
               "deadlines",
               "deals",
               "dispatch",
+              "document-lifecycle",
+              "document-links",
               "document-templates",
               "documents",
               "domains",
               "donations",
               "drive",
               "drive-files",
+              "duplicates",
               "e-prescribing",
               "employees",
               "enrichment",
               "enrollments",
               "entitlements",
               "expenses",
+              "field-access",
               "field-encryption",
               "field-history",
               "financing",
@@ -2358,10 +2364,13 @@
               "pgtap",
               "pipelines",
               "posts",
+              "print-formats",
               "profiles",
+              "project-budgets",
               "projects",
               "promotions",
               "prompts",
+              "public-holidays",
               "push",
               "qualifications",
               "queue",
@@ -2377,11 +2386,13 @@
               "relations",
               "reminders",
               "rentals",
+              "reports",
               "reserved-slugs",
               "reviews",
               "rfqs",
               "risks",
               "rls-guard",
+              "row-scopes",
               "saved-views",
               "scores",
               "search",
@@ -2395,20 +2406,26 @@
               "share-links",
               "shifts",
               "shipments",
+              "sick-leave",
               "signatures",
               "signing-keys",
               "sla",
               "sso",
               "state-machine",
+              "stored-value",
               "streams",
               "subjects",
+              "subscriptions",
+              "sync",
               "tags",
               "tasks",
               "tax",
               "teams",
+              "telephony",
               "templates",
               "tills",
               "time-entries",
+              "time-rules",
               "timeline",
               "trash",
               "updated-at",
@@ -2457,6 +2474,7 @@
                   "assets",
                   "assignment",
                   "attachments",
+                  "attendance",
                   "audit",
                   "automations",
                   "banking",
@@ -2465,6 +2483,7 @@
                   "bookings",
                   "bulk-actions",
                   "calendar",
+                  "campaigns",
                   "care-plans",
                   "cases",
                   "catalog",
@@ -2489,18 +2508,22 @@
                   "deadlines",
                   "deals",
                   "dispatch",
+                  "document-lifecycle",
+                  "document-links",
                   "document-templates",
                   "documents",
                   "domains",
                   "donations",
                   "drive",
                   "drive-files",
+                  "duplicates",
                   "e-prescribing",
                   "employees",
                   "enrichment",
                   "enrollments",
                   "entitlements",
                   "expenses",
+                  "field-access",
                   "field-encryption",
                   "field-history",
                   "financing",
@@ -2560,10 +2583,13 @@
                   "pgtap",
                   "pipelines",
                   "posts",
+                  "print-formats",
                   "profiles",
+                  "project-budgets",
                   "projects",
                   "promotions",
                   "prompts",
+                  "public-holidays",
                   "push",
                   "qualifications",
                   "queue",
@@ -2579,11 +2605,13 @@
                   "relations",
                   "reminders",
                   "rentals",
+                  "reports",
                   "reserved-slugs",
                   "reviews",
                   "rfqs",
                   "risks",
                   "rls-guard",
+                  "row-scopes",
                   "saved-views",
                   "scores",
                   "search",
@@ -2597,20 +2625,26 @@
                   "share-links",
                   "shifts",
                   "shipments",
+                  "sick-leave",
                   "signatures",
                   "signing-keys",
                   "sla",
                   "sso",
                   "state-machine",
+                  "stored-value",
                   "streams",
                   "subjects",
+                  "subscriptions",
+                  "sync",
                   "tags",
                   "tasks",
                   "tax",
                   "teams",
+                  "telephony",
                   "templates",
                   "tills",
                   "time-entries",
+                  "time-rules",
                   "timeline",
                   "trash",
                   "updated-at",
@@ -2694,6 +2728,9 @@
             "attachments": {
               "$ref": "#/$defs/blocks/attachments"
             },
+            "attendance": {
+              "$ref": "#/$defs/blocks/attendance"
+            },
             "audit": {
               "$ref": "#/$defs/blocks/audit"
             },
@@ -2717,6 +2754,9 @@
             },
             "calendar": {
               "$ref": "#/$defs/blocks/calendar"
+            },
+            "campaigns": {
+              "$ref": "#/$defs/blocks/campaigns"
             },
             "care-plans": {
               "$ref": "#/$defs/blocks/care-plans"
@@ -2790,6 +2830,12 @@
             "dispatch": {
               "$ref": "#/$defs/blocks/dispatch"
             },
+            "document-lifecycle": {
+              "$ref": "#/$defs/blocks/document-lifecycle"
+            },
+            "document-links": {
+              "$ref": "#/$defs/blocks/document-links"
+            },
             "document-templates": {
               "$ref": "#/$defs/blocks/document-templates"
             },
@@ -2808,6 +2854,9 @@
             "drive-files": {
               "$ref": "#/$defs/blocks/drive-files"
             },
+            "duplicates": {
+              "$ref": "#/$defs/blocks/duplicates"
+            },
             "e-prescribing": {
               "$ref": "#/$defs/blocks/e-prescribing"
             },
@@ -2825,6 +2874,9 @@
             },
             "expenses": {
               "$ref": "#/$defs/blocks/expenses"
+            },
+            "field-access": {
+              "$ref": "#/$defs/blocks/field-access"
             },
             "field-encryption": {
               "$ref": "#/$defs/blocks/field-encryption"
@@ -3003,8 +3055,14 @@
             "posts": {
               "$ref": "#/$defs/blocks/posts"
             },
+            "print-formats": {
+              "$ref": "#/$defs/blocks/print-formats"
+            },
             "profiles": {
               "$ref": "#/$defs/blocks/profiles"
+            },
+            "project-budgets": {
+              "$ref": "#/$defs/blocks/project-budgets"
             },
             "projects": {
               "$ref": "#/$defs/blocks/projects"
@@ -3014,6 +3072,9 @@
             },
             "prompts": {
               "$ref": "#/$defs/blocks/prompts"
+            },
+            "public-holidays": {
+              "$ref": "#/$defs/blocks/public-holidays"
             },
             "push": {
               "$ref": "#/$defs/blocks/push"
@@ -3060,6 +3121,9 @@
             "rentals": {
               "$ref": "#/$defs/blocks/rentals"
             },
+            "reports": {
+              "$ref": "#/$defs/blocks/reports"
+            },
             "reserved-slugs": {
               "$ref": "#/$defs/blocks/reserved-slugs"
             },
@@ -3074,6 +3138,9 @@
             },
             "rls-guard": {
               "$ref": "#/$defs/blocks/rls-guard"
+            },
+            "row-scopes": {
+              "$ref": "#/$defs/blocks/row-scopes"
             },
             "saved-views": {
               "$ref": "#/$defs/blocks/saved-views"
@@ -3114,6 +3181,9 @@
             "shipments": {
               "$ref": "#/$defs/blocks/shipments"
             },
+            "sick-leave": {
+              "$ref": "#/$defs/blocks/sick-leave"
+            },
             "signatures": {
               "$ref": "#/$defs/blocks/signatures"
             },
@@ -3129,11 +3199,20 @@
             "state-machine": {
               "$ref": "#/$defs/blocks/state-machine"
             },
+            "stored-value": {
+              "$ref": "#/$defs/blocks/stored-value"
+            },
             "streams": {
               "$ref": "#/$defs/blocks/streams"
             },
             "subjects": {
               "$ref": "#/$defs/blocks/subjects"
+            },
+            "subscriptions": {
+              "$ref": "#/$defs/blocks/subscriptions"
+            },
+            "sync": {
+              "$ref": "#/$defs/blocks/sync"
             },
             "tags": {
               "$ref": "#/$defs/blocks/tags"
@@ -3147,6 +3226,9 @@
             "teams": {
               "$ref": "#/$defs/blocks/teams"
             },
+            "telephony": {
+              "$ref": "#/$defs/blocks/telephony"
+            },
             "templates": {
               "$ref": "#/$defs/blocks/templates"
             },
@@ -3155,6 +3237,9 @@
             },
             "time-entries": {
               "$ref": "#/$defs/blocks/time-entries"
+            },
+            "time-rules": {
+              "$ref": "#/$defs/blocks/time-rules"
             },
             "timeline": {
               "$ref": "#/$defs/blocks/timeline"
@@ -5762,6 +5847,17 @@
           }
         }
       },
+      "attendance": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          }
+        }
+      },
       "audit": {
         "$ref": "#/$defs/moduleConfig",
         "type": "object",
@@ -6024,6 +6120,19 @@
                 "type": "boolean",
                 "default": false
               }
+            }
+          }
+        }
+      },
+      "campaigns": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "addresses": {}
             }
           }
         }
@@ -6525,6 +6634,28 @@
           }
         }
       },
+      "document-lifecycle": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          }
+        }
+      },
+      "document-links": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          }
+        }
+      },
       "document-templates": {
         "$ref": "#/$defs/moduleConfig",
         "type": "object",
@@ -6676,6 +6807,17 @@
           }
         }
       },
+      "duplicates": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          }
+        }
+      },
       "e-prescribing": {
         "$ref": "#/$defs/moduleConfig",
         "type": "object",
@@ -6814,6 +6956,17 @@
                 "type": "string"
               }
             }
+          }
+        }
+      },
+      "field-access": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
           }
         }
       },
@@ -8286,6 +8439,17 @@
           }
         }
       },
+      "print-formats": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          }
+        }
+      },
       "profiles": {
         "$ref": "#/$defs/moduleConfig",
         "type": "object",
@@ -8359,6 +8523,17 @@
           }
         }
       },
+      "project-budgets": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          }
+        }
+      },
       "projects": {
         "$ref": "#/$defs/moduleConfig",
         "type": "object",
@@ -8398,6 +8573,17 @@
                 "type": "number"
               }
             }
+          }
+        }
+      },
+      "public-holidays": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
           }
         }
       },
@@ -8700,6 +8886,23 @@
           }
         }
       },
+      "reports": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "entities": {},
+              "maxRows": {
+                "type": "number",
+                "default": 5000
+              }
+            }
+          }
+        }
+      },
       "reserved-slugs": {
         "$ref": "#/$defs/moduleConfig",
         "type": "object",
@@ -8786,6 +8989,17 @@
         }
       },
       "rls-guard": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          }
+        }
+      },
+      "row-scopes": {
         "$ref": "#/$defs/moduleConfig",
         "type": "object",
         "properties": {
@@ -9029,6 +9243,17 @@
           }
         }
       },
+      "sick-leave": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
+          }
+        }
+      },
       "signatures": {
         "$ref": "#/$defs/moduleConfig",
         "type": "object",
@@ -9123,6 +9348,22 @@
           }
         }
       },
+      "stored-value": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "giftCardValidDays": {
+                "type": "number",
+                "default": 0
+              }
+            }
+          }
+        }
+      },
       "streams": {
         "$ref": "#/$defs/moduleConfig",
         "type": "object",
@@ -9157,6 +9398,54 @@
             "properties": {
               "recordTeam": {},
               "reads": {}
+            }
+          }
+        }
+      },
+      "subscriptions": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "maxCatchUp": {
+                "type": "number",
+                "default": 24
+              },
+              "issue": {
+                "type": "boolean",
+                "default": true
+              }
+            }
+          }
+        }
+      },
+      "sync": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "maxAttempts": {
+                "type": "number",
+                "default": 8
+              },
+              "retryBaseSeconds": {
+                "type": "number",
+                "default": 30
+              },
+              "retryMaxSeconds": {
+                "type": "number",
+                "default": 3600
+              },
+              "leaseSeconds": {
+                "type": "number",
+                "default": 300
+              }
             }
           }
         }
@@ -9258,6 +9547,19 @@
           }
         }
       },
+      "telephony": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "parties": {}
+            }
+          }
+        }
+      },
       "templates": {
         "$ref": "#/$defs/moduleConfig",
         "type": "object",
@@ -9346,6 +9648,17 @@
                 }
               }
             }
+          }
+        }
+      },
+      "time-rules": {
+        "$ref": "#/$defs/moduleConfig",
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {}
           }
         }
       },

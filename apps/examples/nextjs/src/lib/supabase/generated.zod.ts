@@ -882,6 +882,56 @@ export const financingAgreementInput: z.ZodType<{ party: Json; kind: "loan" | "h
   fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
 }).meta({ title: "FinancingAgreementInput" });
 
+export const timeRuleProfileInput: z.ZodType<{ name: string; defaultType?: string; breakAfterMinutes?: number; breakMinutes?: number; timeZone?: string; country?: string; region?: string; rules?: Json[]; fields?: Json }> = z.object({
+  name: z.string().min(1).max(200),
+  defaultType: z.string().min(1).max(60).exactOptional(),
+  breakAfterMinutes: z.int().min(1).exactOptional(),
+  breakMinutes: z.int().min(1).exactOptional(),
+  timeZone: z.string().max(100).exactOptional(),
+  country: z.string().min(2).max(2).exactOptional(),
+  region: z.string().min(1).max(6).exactOptional(),
+  rules: z.array(z.json()).meta({ description: "The profile's rules in order: `{ name, hourType, component, multiplierBps, conditions }`. Replaces the ones it had." }).exactOptional(),
+  fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
+}).meta({ title: "TimeRuleProfileInput" });
+
+export const holidayCalendarInput: z.ZodType<{ country: string; region?: string; name?: string; fields?: Json }> = z.object({
+  country: z.string().min(2).max(2),
+  region: z.string().min(1).max(6).exactOptional(),
+  name: z.string().min(1).max(200).exactOptional(),
+  fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
+}).meta({ title: "HolidayCalendarInput" });
+
+export const attendanceRecordInput: z.ZodType<{ userId?: string; at?: Temporal.Instant; source?: "web" | "mobile" | "kiosk" | "manual"; location?: string; note?: string; fields?: Json }> = z.object({
+  userId: z.guid().exactOptional(),
+  at: z.custom<Temporal.Instant>(isInstant).exactOptional(),
+  source: z.enum(["web", "mobile", "kiosk", "manual"]).exactOptional(),
+  location: z.string().max(200).exactOptional(),
+  note: z.string().max(2000).exactOptional(),
+  fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
+}).meta({ title: "ClockInInput" });
+
+export const sickLeaveCaseInput: z.ZodType<{ userId?: string; startedOn?: Temporal.PlainDate; expectedReturnOn?: Temporal.PlainDate; percent?: number; note?: string; fields?: Json }> = z.object({
+  userId: z.guid().exactOptional(),
+  startedOn: z.custom<Temporal.PlainDate>(isPlainDate).exactOptional(),
+  expectedReturnOn: z.custom<Temporal.PlainDate>(isPlainDate).exactOptional(),
+  percent: z.int().min(1).max(100).exactOptional(),
+  note: z.string().max(500).exactOptional(),
+  fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
+}).meta({ title: "ReportSickInput" });
+
+export const projectBudgetInput: z.ZodType<{ projectId: string; name?: string; currency?: string; hours?: number; amount?: unknown; warnBps?: number; stopBps?: number; mode?: "ignore" | "warn" | "stop"; lines?: Json[]; fields?: Json }> = z.object({
+  projectId: z.guid(),
+  name: z.string().min(1).max(200).exactOptional(),
+  currency: z.string().min(3).max(3).exactOptional(),
+  hours: z.number().min(0).exactOptional(),
+  amount: z.unknown().exactOptional(),
+  warnBps: z.int().min(1).max(100000).exactOptional(),
+  stopBps: z.int().min(1).max(100000).exactOptional(),
+  mode: z.enum(["ignore", "warn", "stop"]).exactOptional(),
+  lines: z.array(z.json()).meta({ description: "The budget's lines: `{ kind, label, taskId or userId, hours, amount }`. Replaces the ones it had." }).exactOptional(),
+  fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
+}).meta({ title: "ProjectBudgetInput" });
+
 export const rentalInput: z.ZodType<{ assetId: string; party: Json; startsAt: Temporal.Instant; endsAt: Temporal.Instant; rateId?: string; unitPrice?: unknown; deposit?: unknown; turnoverMinutes?: number; quote?: boolean; title?: string; metadata?: Json; fields?: Json }> = z.object({
   assetId: z.guid().meta({ description: "The asset rented." }),
   party: z.json().meta({ description: "The renter: `{ type, id }`." }),
@@ -917,6 +967,61 @@ export const rentalRateInput: z.ZodType<{ id?: string; assetId?: string; assetKi
   turnoverMinutes: z.int().min(0).exactOptional(),
   active: z.boolean().exactOptional(),
 }).meta({ title: "RentalRateInput" });
+
+export const subscriptionInput: z.ZodType<{ planId: string; idempotencyKey?: string; party: Json; partyRole?: "company" | "contact"; title?: string; startDate?: Temporal.PlainDate; endDate?: Temporal.PlainDate; currency?: string; pricelist?: string; quantity?: number; addons?: Json[]; autopay?: boolean; customerRef?: string; paymentMethodRef?: string; mandateRef?: string; metadata?: Json; fields?: Json }> = z.object({
+  planId: z.guid().meta({ description: "The plan to subscribe to." }),
+  idempotencyKey: z.string().min(1).max(255).meta({ description: "Makes a retry return the first subscription." }).exactOptional(),
+  party: z.json().meta({ description: "The customer: `{ type, id }`." }),
+  partyRole: z.enum(["company", "contact"]).exactOptional(),
+  title: z.string().min(1).max(200).exactOptional(),
+  startDate: z.custom<Temporal.PlainDate>(isPlainDate).exactOptional(),
+  endDate: z.custom<Temporal.PlainDate>(isPlainDate).exactOptional(),
+  currency: z.string().min(3).max(3).exactOptional(),
+  pricelist: z.string().max(100).exactOptional(),
+  quantity: z.number().min(0).exactOptional(),
+  addons: z.array(z.json()).exactOptional(),
+  autopay: z.boolean().exactOptional(),
+  customerRef: z.string().max(200).exactOptional(),
+  paymentMethodRef: z.string().max(200).exactOptional(),
+  mandateRef: z.string().max(200).exactOptional(),
+  metadata: z.json().exactOptional(),
+  fields: z.json().meta({ description: "The extra columns to set." }).exactOptional(),
+}).meta({ title: "SubscriptionInput" });
+
+export const subscriptionPlanInput: z.ZodType<{ id?: string; idempotencyKey?: string; expectedVersion?: Temporal.Instant; code: string; name: string; description?: string; price: unknown; intervalUnit?: "week" | "month" | "year"; intervalCount?: number; billingMode?: "prepaid" | "postpaid"; alignToPeriodStart?: boolean; graceDays?: number; closeAfterDays?: number; termsDays?: number; active?: boolean; metadata?: Json }> = z.object({
+  id: z.guid().exactOptional(),
+  idempotencyKey: z.string().min(1).max(255).meta({ description: "Makes a retry of a create return the first plan." }).exactOptional(),
+  expectedVersion: z.custom<Temporal.Instant>(isInstant).meta({ description: "The plan's `updatedAt` as you read it; a newer plan is a `STALE_WRITE` conflict." }).exactOptional(),
+  code: z.string().min(1).max(100),
+  name: z.string().min(1).max(200),
+  description: z.string().max(2000).exactOptional(),
+  price: z.unknown(),
+  intervalUnit: z.enum(["week", "month", "year"]).exactOptional(),
+  intervalCount: z.int().min(1).exactOptional(),
+  billingMode: z.enum(["prepaid", "postpaid"]).exactOptional(),
+  alignToPeriodStart: z.boolean().exactOptional(),
+  graceDays: z.int().min(0).exactOptional(),
+  closeAfterDays: z.int().min(0).exactOptional(),
+  termsDays: z.int().min(0).exactOptional(),
+  active: z.boolean().exactOptional(),
+  metadata: z.json().exactOptional(),
+}).meta({ title: "SubscriptionPlanInput" });
+
+export const valueWalletInput: z.ZodType<{ walletId?: string; party?: Json; kind?: "credit" | "pack" | "gift_card"; unit?: string; quantity: bigint; expiresAt?: Temporal.Instant; paid?: Json; source?: "purchase" | "grant" | "adjustment" | "migration"; reference?: Json; requestKey?: string; note?: string; name?: string; metadata?: Json }> = z.object({
+  walletId: z.guid().exactOptional(),
+  party: z.json().meta({ description: "The owner: `{ type, id }`." }).exactOptional(),
+  kind: z.enum(["credit", "pack", "gift_card"]).exactOptional(),
+  unit: z.string().min(1).max(41).exactOptional(),
+  quantity: z.bigint().meta({ description: "Above zero, in minor units for money." }),
+  expiresAt: z.custom<Temporal.Instant>(isInstant).exactOptional(),
+  paid: z.json().exactOptional(),
+  source: z.enum(["purchase", "grant", "adjustment", "migration"]).exactOptional(),
+  reference: z.json().exactOptional(),
+  requestKey: z.string().max(200).exactOptional(),
+  note: z.string().max(2000).exactOptional(),
+  name: z.string().min(1).max(200).exactOptional(),
+  metadata: z.json().exactOptional(),
+}).meta({ title: "ValueIssueInput" });
 
 export const expenseReportInput: z.ZodType<{ title: string; currency: string; note?: string; fields?: Json }> = z.object({
   title: z.string().min(1).max(200),
@@ -1800,6 +1905,52 @@ export const segmentInput: z.ZodType<{ id?: string; subjectType?: string; name?:
   description: z.string().max(2000).exactOptional(),
   conditions: z.json().meta({ description: "A FilterQuery over the subject type's rule fields." }).exactOptional(),
 }).meta({ title: "SegmentInput" });
+
+export const callInput: z.ZodType<{ provider?: string; providerCallId?: string; direction: "in" | "out"; status?: "ringing" | "in_progress" | "completed" | "missed" | "busy" | "failed" | "voicemail" | "cancelled"; from: string; to: string; startedAt?: Temporal.Instant; answeredAt?: Temporal.Instant; endedAt?: Temporal.Instant; durationSeconds?: number; recordingPath?: string; recordingConsent?: boolean; transcript?: string; summary?: string; subjectType?: string; subjectId?: string }> = z.object({
+  provider: z.string().min(1).max(100).exactOptional(),
+  providerCallId: z.string().min(1).max(200).exactOptional(),
+  direction: z.enum(["in", "out"]),
+  status: z.enum(["ringing", "in_progress", "completed", "missed", "busy", "failed", "voicemail", "cancelled"]).exactOptional(),
+  from: z.string().min(1).max(40),
+  to: z.string().min(1).max(40),
+  startedAt: z.custom<Temporal.Instant>(isInstant).exactOptional(),
+  answeredAt: z.custom<Temporal.Instant>(isInstant).exactOptional(),
+  endedAt: z.custom<Temporal.Instant>(isInstant).exactOptional(),
+  durationSeconds: z.int().min(0).exactOptional(),
+  recordingPath: z.string().max(1000).exactOptional(),
+  recordingConsent: z.boolean().exactOptional(),
+  transcript: z.string().max(200000).exactOptional(),
+  summary: z.string().max(10000).exactOptional(),
+  subjectType: z.string().max(63).exactOptional(),
+  subjectId: z.string().max(200).exactOptional(),
+}).meta({ title: "CallInput" });
+
+export const phoneNumberInput: z.ZodType<{ id?: string; e164?: string; label?: string | null; provider?: string; providerRef?: string | null; forwardTo?: string | null; recordingMode?: "off" | "consent" | "always"; status?: "active" | "disabled"; expectedVersion?: Temporal.Instant }> = z.object({
+  id: z.guid().exactOptional(),
+  e164: z.string().min(8).max(16).meta({ description: "The number in E.164 form, such as +14155550100." }).exactOptional(),
+  label: z.string().max(200).nullable().exactOptional(),
+  provider: z.string().min(1).max(100).exactOptional(),
+  providerRef: z.string().max(200).nullable().exactOptional(),
+  forwardTo: z.string().min(8).max(16).nullable().exactOptional(),
+  recordingMode: z.enum(["off", "consent", "always"]).exactOptional(),
+  status: z.enum(["active", "disabled"]).exactOptional(),
+  expectedVersion: z.custom<Temporal.Instant>(isInstant).meta({ description: "The number's `updatedAt` as you read it, with `id`; a newer number is a `STALE_WRITE` conflict." }).exactOptional(),
+}).meta({ title: "PhoneNumberInput" });
+
+export const campaignInput: z.ZodType<{ id?: string; key?: string; name?: string; channel?: "email" | "sms" | "whatsapp"; segmentId?: string | null; subjectLine?: string | null; bodyText?: string; bodyHtml?: string | null; templateId?: string | null; consentPurpose?: string | null; throttlePerMinute?: number; scheduledAt?: Temporal.Instant | null }> = z.object({
+  id: z.guid().exactOptional(),
+  key: z.string().min(1).max(63).exactOptional(),
+  name: z.string().min(1).max(200).exactOptional(),
+  channel: z.enum(["email", "sms", "whatsapp"]).exactOptional(),
+  segmentId: z.guid().nullable().exactOptional(),
+  subjectLine: z.string().max(998).nullable().exactOptional(),
+  bodyText: z.string().min(1).max(100000).exactOptional(),
+  bodyHtml: z.string().max(500000).nullable().exactOptional(),
+  templateId: z.guid().nullable().exactOptional(),
+  consentPurpose: z.string().max(63).nullable().exactOptional(),
+  throttlePerMinute: z.int().min(1).max(10000).exactOptional(),
+  scheduledAt: z.custom<Temporal.Instant>(isInstant).nullable().exactOptional(),
+}).meta({ title: "CampaignInput" });
 
 export const assignmentQueueInput: z.ZodType<{ id?: string; name?: string; subjectType?: string; strategy?: "round_robin" | "weighted" | "load" | "field"; conditions?: Json; field?: string; dailyCap?: number; weeklyCap?: number; hours?: Json; rank?: number; enabled?: boolean }> = z.object({
   id: z.guid().exactOptional(),

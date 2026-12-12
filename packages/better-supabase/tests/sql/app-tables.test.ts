@@ -1036,3 +1036,63 @@ describe("appTables encrypted lookups and identifier formats", () => {
     ).not.toContain("bsb_valid_");
   });
 });
+
+const TRANSLATED: NonNullable<BlockSqlLayout["appTables"]> = {
+  products: {
+    columns: {
+      sku: { type: "text", nullable: false },
+      name: {
+        type: "jsonb",
+        translatable: true,
+        locales: ["en", "nl-BE"],
+        default: "'{}'",
+      },
+      notes: { type: "jsonb", translatable: true },
+    },
+    search: true,
+  },
+};
+
+describe("appTables translatable columns", () => {
+  it("renders the golden SQL of translatable columns", async () => {
+    await expect(
+      golden(render(BLOCKS, { appTables: TRANSLATED })),
+    ).toMatchFileSnapshot("__golden__/app-tables/translatable.sql");
+  });
+
+  it("checks the shape, indexes every locale and adds a localized view column", () => {
+    const [schema] = render(BLOCKS, { appTables: TRANSLATED });
+    const text = schema?.contents ?? "";
+
+    expect(text).toContain(
+      `check (public.bsb_valid_translations("name", array['en', 'nl-BE']::text[]))`,
+    );
+    expect(text).toContain(`check (public.bsb_valid_translations("notes"))`);
+    expect(text).toContain(`public.bsb_translations_text("name")`);
+    expect(text).toContain(
+      `public.bsb_translate(t."name", null, 'en') as "name_localized"`,
+    );
+    expect(text).toContain(`create view "public"."products_view"`);
+  });
+
+  it("refuses a column that already has the localized name", () => {
+    expect(() =>
+      render(BLOCKS, {
+        appTables: {
+          products: {
+            columns: {
+              name: { type: "jsonb", translatable: true },
+              name_localized: { type: "text" },
+            },
+          },
+        },
+      }),
+    ).toThrow("name_localized");
+  });
+
+  it("leaves the translation functions out without a translatable column", () => {
+    const [schema] = render(BLOCKS, { appTables: TABLES });
+
+    expect(schema?.contents).not.toContain("bsb_translate");
+  });
+});

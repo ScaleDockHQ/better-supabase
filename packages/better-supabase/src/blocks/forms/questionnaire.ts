@@ -310,3 +310,18 @@ export function finishQuestionnaire(
 
   return issues.length === 0 ? { ok: true, answers } : { ok: false, issues };
 }
+
+/**
+ * The whole seconds left of a timed form, never below 0, for a countdown:
+ * `timeLimit` is the definition's, `startedAt` the attempt's start and `now`
+ * the current time, both in epoch milliseconds. The database allows a few
+ * seconds more (`TIME_LIMIT_GRACE`), so a countdown that reads 0 can still
+ * submit.
+ */
+export function secondsLeft(
+  timeLimit: number,
+  startedAt: number,
+  now: number,
+): number {
+  return Math.max(0, Math.ceil(timeLimit - (now - startedAt) / 1000));
+}

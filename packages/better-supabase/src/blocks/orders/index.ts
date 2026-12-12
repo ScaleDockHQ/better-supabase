@@ -58,6 +58,7 @@ export {
   type CartInput,
   type Checkout,
   type CheckoutInput,
+  type CheckoutOperationHooks,
   type FulfillmentInput,
   type FulfillmentLine,
   type Invoice,
@@ -78,6 +79,16 @@ export {
   type BlockHooks,
   type BlockTransportMiddleware,
 } from "../../core/block-hooks.ts";
+
+export {
+  defineOperationHooks,
+  type Operation,
+  type OperationHook,
+  type OperationHookContext,
+  type OperationHookHandler,
+  type OperationHookInfo,
+  type OperationHooks,
+} from "../../core/block-operations.ts";
 
 export {
   dbTransport,

@@ -1,0 +1,80 @@
+---
+title: Public holidays
+description: Editable public holiday calendars per country and region, seeded with built-in days for 2026 to 2030 and read by attendance and sick leave.
+---
+
+`public-holidays` keeps one calendar per country, or per region of a country,
+and answers whether a date is a public holiday there. It ships the days of
+2026 to 2030 for a set of countries and regions, and every calendar is an
+ordinary table you can edit. [Attendance](/docs/blocks/attendance) and
+[sick leave](/docs/blocks/sick-leave) read it to mark holidays and to count
+working days.
+
+```bash
+better-supabase add public-holidays
+```
+
+```ts
+import { createPublicHolidays } from "better-supabase/blocks/public-holidays";
+```
+
+The module requires `tenant` and `access`. With `outbox` it records the
+`holiday_calendar.*` events, and with `audit` every change is audited. The
+[`calendar`](/docs/blocks/calendar), [`leave`](/docs/blocks/leave),
+[`shifts`](/docs/blocks/shifts) and `sla` blocks keep their own holiday
+handling and do not read these calendars.
+
+## Tables
+
+| Table               | Holds                                           |
+| ------------------- | ----------------------------------------------- |
+| `holiday_calendars` | One calendar per country, and per region of one |
+| `public_holidays`   | The days of a calendar, one row per date        |
+
+## Permissions
+
+| Key                      | Lets the caller                                  |
+| ------------------------ | ------------------------------------------------ |
+| `public_holidays.read`   | read calendars, look a date up and list holidays |
+| `public_holidays.manage` | create and seed calendars and edit their days    |
+
+The default `member` role holds read.
+
+## Seed and edit
+
+```ts
+const holidays = createPublicHolidays({ transport, tenant: organizationId });
+
+await holidays.seed({ country: "DE" }).orThrow();
+await holidays.seed({ country: "DE", region: "BY" }).orThrow();
+
+await holidays
+  .upsertHoliday({
+    calendarId,
+    on: Temporal.PlainDate.from("2026-06-01"),
+    name: "Company day",
+  })
+  .orThrow();
+```
+
+`seed` fills a calendar with the built-in days. For a region it adds the
+region's own days on top of the national ones, so a regional calendar is
+complete by itself. Days already on the calendar keep their names, so seeding
+twice changes nothing. A country the module has no days for gets an empty
+calendar to fill by hand, and a region it does not know fails with
+`PUBLIC_HOLIDAYS_INVALID`. Regions add days to the national calendar; where a
+region replaces a national day, edit the calendar.
+
+## Look a date up
+
+```ts
+const lookup = await holidays
+  .holidayOn({ on: Temporal.PlainDate.from("2026-12-25"), country: "DE" })
+  .orThrow();
+// lookup.isHoliday: true, lookup.name: "1. Weihnachtstag"
+```
+
+A region's calendar wins over its country's when both exist. `holidays` lists
+the days between two dates, oldest first. The SQL functions `public_holiday_on`
+and the internal `public_holiday_name` are what the other blocks call. A
+decision record is in [ADR 1392](https://github.com/ScaleDockHQ/better-supabase/blob/main/docs/decisions/1392-record-attendance-sick-leave-and-holidays-as-three-blocks.md).
