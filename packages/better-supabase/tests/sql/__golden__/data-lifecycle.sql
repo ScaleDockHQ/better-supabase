@@ -1,7 +1,7 @@
 -- ==== alone: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
--- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:bfdb2ab37cb6a9b5e5812fe95493e9a2e21c27980a747e0ac0ecbb4b020ed8c0
+-- @bsb-block data-lifecycle@10 managed
+-- @bsb-hash sha256:8160dbf19568a1222d68dafec168db314b861a8f93c32d39654790977f62b0f8
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1463,6 +1463,7 @@ as $$
     ('organization', 'better_supabase.memberships', '"better_supabase"."memberships"', 'organization_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.permission_overrides', '"better_supabase"."permission_overrides"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.retention_policies', '"better_supabase"."retention_policies"', 'tenant_id', true, '{}'::text[], false),
+    ('organization', 'better_supabase.retention_log', '"better_supabase"."retention_log"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.data_subject_requests', '"better_supabase"."data_subject_requests"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.fiscal_retention_settings', '"better_supabase"."fiscal_retention_settings"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.fiscal_retained', '"better_supabase"."fiscal_retained"', 'tenant_id', true, '{}'::text[], false),
@@ -2152,6 +2153,52 @@ grant execute on function "better_supabase"."organization_deletions_of"(uuid[]) 
 grant execute on function "better_supabase"."due_organization_deletions"(integer) to service_role;
 grant execute on function "better_supabase"."purge_organization"(uuid) to service_role;
 
+-- Evidence of retention bound to a record type: one row per record a rule of
+-- blocks.data-lifecycle.options.recordRetention anonymized or deleted, with
+-- the reference date, the period it kept the record for and what changed.
+-- A record with a row here is never processed again for the same kind.
+create table "better_supabase"."retention_log" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "kind" text not null constraint bsb_retention_log_kind_check check ("kind" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "subject_type" text not null,
+  "subject_id" text not null,
+  "action" text not null constraint bsb_retention_log_action_check check ("action" in ('anonymized', 'deleted')),
+  "reference_at" timestamptz not null,
+  "keep" interval not null,
+  "details" jsonb not null default '{}'::jsonb,
+  "applied_at" timestamptz not null default now()
+);
+create unique index retention_log_subject_idx on "better_supabase"."retention_log" ("tenant_id", "subject_type", "subject_id", "kind");
+alter table "better_supabase"."retention_log" enable row level security;
+revoke all on "better_supabase"."retention_log" from public, anon, authenticated;
+grant all on "better_supabase"."retention_log" to service_role;
+
+-- Applies blocks.data-lifecycle.options.recordRetention (service role): per
+-- rule, at most batch records whose reference date is older than the tenant's
+-- retention policy for the rule's kind (or the rule's keep). A legal hold on
+-- the kind, the record type's held column and a restriction of processing keep
+-- a record. Writes one retention_log row per record. Returns { applied: { type:
+-- records }, skipped: { type: records a constraint stopped } }.
+create or replace function "better_supabase"."apply_record_retention"(batch integer default 1000)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_done jsonb := '{}'::jsonb;
+  v_skipped jsonb := '{}'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role applies record retention' using errcode = '42501', hint = 'DATA_RETENTION_FORBIDDEN';
+  end if;
+  return jsonb_build_object('applied', v_done, 'skipped', v_skipped);
+end;
+$$;
+revoke execute on function "better_supabase"."apply_record_retention"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."apply_record_retention"(integer) to service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -2179,7 +2226,7 @@ create trigger bsb_updated_at before update on "better_supabase"."fiscal_retenti
 -- ==== alone: data supabase/better-supabase-data/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block-data data-lifecycle
--- @bsb-hash sha256:454bffec4b7e024f75d25fd323bc740cda249507fe6ed6669359a9e5e508588c
+-- @bsb-hash sha256:53a326e97651abf107ac00bdca3ab12ce6d175776b0de9230ef4a8fbb459ee15
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -2190,14 +2237,14 @@ values ('data-exports', 'data-exports', false)
 on conflict (id) do nothing;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('data-lifecycle', 9, 'managed')
+values ('data-lifecycle', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== with every module: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
--- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:0a54ec3fc20ecd0e619547e7462edfc576e40dbab3cbcc68da7ece0913e4da9a
+-- @bsb-block data-lifecycle@10 managed
+-- @bsb-hash sha256:1cf22423d04460adb7e6ddd7ff6554dd7a1ea3bc43879a50140125e02fd1ef4c
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -4278,6 +4325,7 @@ as $$
     ('organization', 'better_supabase.attachment_document_types', '"better_supabase"."attachment_document_types"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.attachment_versions', '"better_supabase"."attachment_versions"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.retention_policies', '"better_supabase"."retention_policies"', 'tenant_id', true, '{}'::text[], false),
+    ('organization', 'better_supabase.retention_log', '"better_supabase"."retention_log"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.data_subject_requests', '"better_supabase"."data_subject_requests"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.fiscal_retention_settings', '"better_supabase"."fiscal_retention_settings"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.fiscal_retained', '"better_supabase"."fiscal_retained"', 'tenant_id', true, '{}'::text[], false),
@@ -6020,6 +6068,52 @@ grant execute on function "better_supabase"."organization_deletions_of"(uuid[]) 
 grant execute on function "better_supabase"."due_organization_deletions"(integer) to service_role;
 grant execute on function "better_supabase"."purge_organization"(uuid) to service_role;
 
+-- Evidence of retention bound to a record type: one row per record a rule of
+-- blocks.data-lifecycle.options.recordRetention anonymized or deleted, with
+-- the reference date, the period it kept the record for and what changed.
+-- A record with a row here is never processed again for the same kind.
+create table "better_supabase"."retention_log" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "kind" text not null constraint bsb_retention_log_kind_check check ("kind" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "subject_type" text not null,
+  "subject_id" text not null,
+  "action" text not null constraint bsb_retention_log_action_check check ("action" in ('anonymized', 'deleted')),
+  "reference_at" timestamptz not null,
+  "keep" interval not null,
+  "details" jsonb not null default '{}'::jsonb,
+  "applied_at" timestamptz not null default now()
+);
+create unique index retention_log_subject_idx on "better_supabase"."retention_log" ("tenant_id", "subject_type", "subject_id", "kind");
+alter table "better_supabase"."retention_log" enable row level security;
+revoke all on "better_supabase"."retention_log" from public, anon, authenticated;
+grant all on "better_supabase"."retention_log" to service_role;
+
+-- Applies blocks.data-lifecycle.options.recordRetention (service role): per
+-- rule, at most batch records whose reference date is older than the tenant's
+-- retention policy for the rule's kind (or the rule's keep). A legal hold on
+-- the kind, the record type's held column and a restriction of processing keep
+-- a record. Writes one retention_log row per record. Returns { applied: { type:
+-- records }, skipped: { type: records a constraint stopped } }.
+create or replace function "better_supabase"."apply_record_retention"(batch integer default 1000)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_done jsonb := '{}'::jsonb;
+  v_skipped jsonb := '{}'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role applies record retention' using errcode = '42501', hint = 'DATA_RETENTION_FORBIDDEN';
+  end if;
+  return jsonb_build_object('applied', v_done, 'skipped', v_skipped);
+end;
+$$;
+revoke execute on function "better_supabase"."apply_record_retention"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."apply_record_retention"(integer) to service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -6047,7 +6141,7 @@ create trigger bsb_updated_at before update on "better_supabase"."fiscal_retenti
 -- ==== with every module: data supabase/better-supabase-data/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block-data data-lifecycle
--- @bsb-hash sha256:454bffec4b7e024f75d25fd323bc740cda249507fe6ed6669359a9e5e508588c
+-- @bsb-hash sha256:53a326e97651abf107ac00bdca3ab12ce6d175776b0de9230ef4a8fbb459ee15
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -6058,14 +6152,14 @@ values ('data-exports', 'data-exports', false)
 on conflict (id) do nothing;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('data-lifecycle', 9, 'managed')
+values ('data-lifecycle', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== schema app_private: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
--- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:7e018cb5cc7b48d0cdfbf4b47fe25aff304f46fdd61c316be1a2dc70603a9360
+-- @bsb-block data-lifecycle@10 managed
+-- @bsb-hash sha256:6ee65582e599043fb0028a98ba2e924066b9f3f795965158c1d70362dfead8de
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -7532,6 +7626,7 @@ as $$
     ('organization', 'better_supabase.memberships', '"better_supabase"."memberships"', 'organization_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.permission_overrides', '"better_supabase"."permission_overrides"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'app_private.retention_policies', '"app_private"."retention_policies"', 'tenant_id', true, '{}'::text[], false),
+    ('organization', 'app_private.retention_log', '"app_private"."retention_log"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'app_private.data_subject_requests', '"app_private"."data_subject_requests"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'app_private.fiscal_retention_settings', '"app_private"."fiscal_retention_settings"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'app_private.fiscal_retained', '"app_private"."fiscal_retained"', 'tenant_id', true, '{}'::text[], false),
@@ -8221,6 +8316,52 @@ grant execute on function "app_private"."organization_deletions_of"(uuid[]) to a
 grant execute on function "app_private"."due_organization_deletions"(integer) to service_role;
 grant execute on function "app_private"."purge_organization"(uuid) to service_role;
 
+-- Evidence of retention bound to a record type: one row per record a rule of
+-- blocks.data-lifecycle.options.recordRetention anonymized or deleted, with
+-- the reference date, the period it kept the record for and what changed.
+-- A record with a row here is never processed again for the same kind.
+create table "app_private"."retention_log" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "kind" text not null constraint bsb_retention_log_kind_check check ("kind" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "subject_type" text not null,
+  "subject_id" text not null,
+  "action" text not null constraint bsb_retention_log_action_check check ("action" in ('anonymized', 'deleted')),
+  "reference_at" timestamptz not null,
+  "keep" interval not null,
+  "details" jsonb not null default '{}'::jsonb,
+  "applied_at" timestamptz not null default now()
+);
+create unique index retention_log_subject_idx on "app_private"."retention_log" ("tenant_id", "subject_type", "subject_id", "kind");
+alter table "app_private"."retention_log" enable row level security;
+revoke all on "app_private"."retention_log" from public, anon, authenticated;
+grant all on "app_private"."retention_log" to service_role;
+
+-- Applies blocks.data-lifecycle.options.recordRetention (service role): per
+-- rule, at most batch records whose reference date is older than the tenant's
+-- retention policy for the rule's kind (or the rule's keep). A legal hold on
+-- the kind, the record type's held column and a restriction of processing keep
+-- a record. Writes one retention_log row per record. Returns { applied: { type:
+-- records }, skipped: { type: records a constraint stopped } }.
+create or replace function "app_private"."apply_record_retention"(batch integer default 1000)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_done jsonb := '{}'::jsonb;
+  v_skipped jsonb := '{}'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role applies record retention' using errcode = '42501', hint = 'DATA_RETENTION_FORBIDDEN';
+  end if;
+  return jsonb_build_object('applied', v_done, 'skipped', v_skipped);
+end;
+$$;
+revoke execute on function "app_private"."apply_record_retention"(integer) from public, anon, authenticated;
+grant execute on function "app_private"."apply_record_retention"(integer) to service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -8248,7 +8389,7 @@ create trigger bsb_updated_at before update on "app_private"."fiscal_retention_s
 -- ==== schema app_private: data supabase/better-supabase-data/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block-data data-lifecycle
--- @bsb-hash sha256:454bffec4b7e024f75d25fd323bc740cda249507fe6ed6669359a9e5e508588c
+-- @bsb-hash sha256:53a326e97651abf107ac00bdca3ab12ce6d175776b0de9230ef4a8fbb459ee15
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -8259,14 +8400,14 @@ values ('data-exports', 'data-exports', false)
 on conflict (id) do nothing;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('data-lifecycle', 9, 'managed')
+values ('data-lifecycle', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== api schema: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
--- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:c731e9cb836499f84107f37ae15a90a74f4ae3df3c9dfe0272c314ab06947864
+-- @bsb-block data-lifecycle@10 managed
+-- @bsb-hash sha256:b9355c314825ad0c4e77a2a8f6091c000c0b2826880d3904cedc0d1b88d9d94f
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9728,6 +9869,7 @@ as $$
     ('organization', 'better_supabase.memberships', '"better_supabase"."memberships"', 'organization_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.permission_overrides', '"better_supabase"."permission_overrides"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.retention_policies', '"better_supabase"."retention_policies"', 'tenant_id', true, '{}'::text[], false),
+    ('organization', 'better_supabase.retention_log', '"better_supabase"."retention_log"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.data_subject_requests', '"better_supabase"."data_subject_requests"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.fiscal_retention_settings', '"better_supabase"."fiscal_retention_settings"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.fiscal_retained', '"better_supabase"."fiscal_retained"', 'tenant_id', true, '{}'::text[], false),
@@ -10417,6 +10559,52 @@ grant execute on function "better_supabase"."organization_deletions_of"(uuid[]) 
 grant execute on function "better_supabase"."due_organization_deletions"(integer) to service_role;
 grant execute on function "better_supabase"."purge_organization"(uuid) to service_role;
 
+-- Evidence of retention bound to a record type: one row per record a rule of
+-- blocks.data-lifecycle.options.recordRetention anonymized or deleted, with
+-- the reference date, the period it kept the record for and what changed.
+-- A record with a row here is never processed again for the same kind.
+create table "better_supabase"."retention_log" (
+  "id" uuid primary key default gen_random_uuid(),
+  "tenant_id" uuid not null,
+  "kind" text not null constraint bsb_retention_log_kind_check check ("kind" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "subject_type" text not null,
+  "subject_id" text not null,
+  "action" text not null constraint bsb_retention_log_action_check check ("action" in ('anonymized', 'deleted')),
+  "reference_at" timestamptz not null,
+  "keep" interval not null,
+  "details" jsonb not null default '{}'::jsonb,
+  "applied_at" timestamptz not null default now()
+);
+create unique index retention_log_subject_idx on "better_supabase"."retention_log" ("tenant_id", "subject_type", "subject_id", "kind");
+alter table "better_supabase"."retention_log" enable row level security;
+revoke all on "better_supabase"."retention_log" from public, anon, authenticated;
+grant all on "better_supabase"."retention_log" to service_role;
+
+-- Applies blocks.data-lifecycle.options.recordRetention (service role): per
+-- rule, at most batch records whose reference date is older than the tenant's
+-- retention policy for the rule's kind (or the rule's keep). A legal hold on
+-- the kind, the record type's held column and a restriction of processing keep
+-- a record. Writes one retention_log row per record. Returns { applied: { type:
+-- records }, skipped: { type: records a constraint stopped } }.
+create or replace function "better_supabase"."apply_record_retention"(batch integer default 1000)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_done jsonb := '{}'::jsonb;
+  v_skipped jsonb := '{}'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role applies record retention' using errcode = '42501', hint = 'DATA_RETENTION_FORBIDDEN';
+  end if;
+  return jsonb_build_object('applied', v_done, 'skipped', v_skipped);
+end;
+$$;
+revoke execute on function "better_supabase"."apply_record_retention"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."apply_record_retention"(integer) to service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -10948,10 +11136,19 @@ as $$ select "better_supabase"."purge_organization"($1) $$;
 revoke execute on function "api"."purge_organization"(uuid) from public, anon, authenticated;
 grant execute on function "api"."purge_organization"(uuid) to service_role;
 
+create or replace function "api"."apply_record_retention"(batch integer default 1000)
+returns jsonb
+language sql
+security invoker
+set search_path = ''
+as $$ select "better_supabase"."apply_record_retention"($1) $$;
+revoke execute on function "api"."apply_record_retention"(integer) from public, anon, authenticated;
+grant execute on function "api"."apply_record_retention"(integer) to service_role;
+
 -- ==== api schema: data supabase/better-supabase-data/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block-data data-lifecycle
--- @bsb-hash sha256:454bffec4b7e024f75d25fd323bc740cda249507fe6ed6669359a9e5e508588c
+-- @bsb-hash sha256:53a326e97651abf107ac00bdca3ab12ce6d175776b0de9230ef4a8fbb459ee15
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -10962,14 +11159,14 @@ values ('data-exports', 'data-exports', false)
 on conflict (id) do nothing;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('data-lifecycle', 9, 'managed')
+values ('data-lifecycle', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== over the app's tables: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
--- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:1297e5d108de80084499cd160d87b187f37d98fc9246de5d51a190184d07200e
+-- @bsb-block data-lifecycle@10 managed
+-- @bsb-hash sha256:3bf8dabdd69eee37e752e3c453ee56ecd5b3b1aa4e848a7f22e4992060bcc213
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12402,6 +12599,7 @@ as $$
     ('organization', 'better_supabase.memberships', '"better_supabase"."memberships"', 'organization_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.permission_overrides', '"better_supabase"."permission_overrides"', 'tenant_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.retention_policies', '"better_supabase"."retention_policies"', 'tenant_id', true, '{}'::text[], false),
+    ('organization', 'better_supabase.retention_log', '"better_supabase"."retention_log"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.data_subject_requests', '"better_supabase"."data_subject_requests"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.fiscal_retention_settings', '"better_supabase"."fiscal_retention_settings"', 'tenant_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.fiscal_retained', '"better_supabase"."fiscal_retained"', 'tenant_id', true, '{}'::text[], false),
@@ -13089,6 +13287,50 @@ grant execute on function "better_supabase"."organization_deletions_of"(uuid[]) 
 grant execute on function "better_supabase"."due_organization_deletions"(integer) to service_role;
 grant execute on function "better_supabase"."purge_organization"(uuid) to service_role;
 
+-- Evidence of retention bound to a record type: one row per record a rule of
+-- blocks.data-lifecycle.options.recordRetention anonymized or deleted, with
+-- the reference date, the period it kept the record for and what changed.
+-- A record with a row here is never processed again for the same kind.
+-- better_supabase.retention_log is the app's table: this block adds only the columns it needs.
+alter table "better_supabase"."retention_log" add column if not exists "id" uuid default gen_random_uuid();
+alter table "better_supabase"."retention_log" add column if not exists "tenant_id" uuid;
+alter table "better_supabase"."retention_log" add column if not exists "kind" text constraint bsb_retention_log_kind_check check ("kind" ~ '^[a-z][a-z0-9_]{0,62}$');
+alter table "better_supabase"."retention_log" add column if not exists "subject_type" text;
+alter table "better_supabase"."retention_log" add column if not exists "subject_id" text;
+alter table "better_supabase"."retention_log" add column if not exists "action" text constraint bsb_retention_log_action_check check ("action" in ('anonymized', 'deleted'));
+alter table "better_supabase"."retention_log" add column if not exists "reference_at" timestamptz;
+alter table "better_supabase"."retention_log" add column if not exists "keep" interval;
+alter table "better_supabase"."retention_log" add column if not exists "details" jsonb not null default '{}'::jsonb;
+alter table "better_supabase"."retention_log" add column if not exists "applied_at" timestamptz not null default now();
+create unique index if not exists retention_log_subject_idx on "better_supabase"."retention_log" ("tenant_id", "subject_type", "subject_id", "kind");
+alter table "better_supabase"."retention_log" enable row level security;
+grant all on "better_supabase"."retention_log" to service_role;
+
+-- Applies blocks.data-lifecycle.options.recordRetention (service role): per
+-- rule, at most batch records whose reference date is older than the tenant's
+-- retention policy for the rule's kind (or the rule's keep). A legal hold on
+-- the kind, the record type's held column and a restriction of processing keep
+-- a record. Writes one retention_log row per record. Returns { applied: { type:
+-- records }, skipped: { type: records a constraint stopped } }.
+create or replace function "better_supabase"."apply_record_retention"(batch integer default 1000)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_done jsonb := '{}'::jsonb;
+  v_skipped jsonb := '{}'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role applies record retention' using errcode = '42501', hint = 'DATA_RETENTION_FORBIDDEN';
+  end if;
+  return jsonb_build_object('applied', v_done, 'skipped', v_skipped);
+end;
+$$;
+revoke execute on function "better_supabase"."apply_record_retention"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."apply_record_retention"(integer) to service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -13116,7 +13358,7 @@ create trigger bsb_updated_at before update on "better_supabase"."fiscal_retenti
 -- ==== over the app's tables: data supabase/better-supabase-data/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block-data data-lifecycle
--- @bsb-hash sha256:454bffec4b7e024f75d25fd323bc740cda249507fe6ed6669359a9e5e508588c
+-- @bsb-hash sha256:53a326e97651abf107ac00bdca3ab12ce6d175776b0de9230ef4a8fbb459ee15
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -13127,14 +13369,14 @@ values ('data-exports', 'data-exports', false)
 on conflict (id) do nothing;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('data-lifecycle', 9, 'managed')
+values ('data-lifecycle', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
 
 -- ==== tenant column renamed: schema supabase/schemas/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
--- @bsb-block data-lifecycle@9 managed
--- @bsb-hash sha256:9b0af0bf55d6a93665bffa4cc88e09a7b430c1c177db24cc1d5f6d0990893ce3
+-- @bsb-block data-lifecycle@10 managed
+-- @bsb-hash sha256:65099cbea0c5d3c2e829a519bafea374a4c871345b1fbf908100b27d8480523d
 -- Data exports per user or organization from every installed module's tables and the app's, written to a private bucket by the app's export job, and organization deletion with a grace period that disables the tenant before a purge job deletes its rows.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -14596,6 +14838,7 @@ as $$
     ('organization', 'better_supabase.memberships', '"better_supabase"."memberships"', 'org_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.permission_overrides', '"better_supabase"."permission_overrides"', 'org_id', true, '{}'::text[], true),
     ('organization', 'better_supabase.retention_policies', '"better_supabase"."retention_policies"', 'org_id', true, '{}'::text[], false),
+    ('organization', 'better_supabase.retention_log', '"better_supabase"."retention_log"', 'org_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.data_subject_requests', '"better_supabase"."data_subject_requests"', 'org_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.fiscal_retention_settings', '"better_supabase"."fiscal_retention_settings"', 'org_id', true, '{}'::text[], false),
     ('organization', 'better_supabase.fiscal_retained', '"better_supabase"."fiscal_retained"', 'org_id', true, '{}'::text[], false),
@@ -15285,6 +15528,52 @@ grant execute on function "better_supabase"."organization_deletions_of"(uuid[]) 
 grant execute on function "better_supabase"."due_organization_deletions"(integer) to service_role;
 grant execute on function "better_supabase"."purge_organization"(uuid) to service_role;
 
+-- Evidence of retention bound to a record type: one row per record a rule of
+-- blocks.data-lifecycle.options.recordRetention anonymized or deleted, with
+-- the reference date, the period it kept the record for and what changed.
+-- A record with a row here is never processed again for the same kind.
+create table "better_supabase"."retention_log" (
+  "id" uuid primary key default gen_random_uuid(),
+  "org_id" uuid not null,
+  "kind" text not null constraint bsb_retention_log_kind_check check ("kind" ~ '^[a-z][a-z0-9_]{0,62}$'),
+  "subject_type" text not null,
+  "subject_id" text not null,
+  "action" text not null constraint bsb_retention_log_action_check check ("action" in ('anonymized', 'deleted')),
+  "reference_at" timestamptz not null,
+  "keep" interval not null,
+  "details" jsonb not null default '{}'::jsonb,
+  "applied_at" timestamptz not null default now()
+);
+create unique index retention_log_subject_idx on "better_supabase"."retention_log" ("org_id", "subject_type", "subject_id", "kind");
+alter table "better_supabase"."retention_log" enable row level security;
+revoke all on "better_supabase"."retention_log" from public, anon, authenticated;
+grant all on "better_supabase"."retention_log" to service_role;
+
+-- Applies blocks.data-lifecycle.options.recordRetention (service role): per
+-- rule, at most batch records whose reference date is older than the tenant's
+-- retention policy for the rule's kind (or the rule's keep). A legal hold on
+-- the kind, the record type's held column and a restriction of processing keep
+-- a record. Writes one retention_log row per record. Returns { applied: { type:
+-- records }, skipped: { type: records a constraint stopped } }.
+create or replace function "better_supabase"."apply_record_retention"(batch integer default 1000)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_done jsonb := '{}'::jsonb;
+  v_skipped jsonb := '{}'::jsonb;
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+    raise exception 'Only the service role applies record retention' using errcode = '42501', hint = 'DATA_RETENTION_FORBIDDEN';
+  end if;
+  return jsonb_build_object('applied', v_done, 'skipped', v_skipped);
+end;
+$$;
+revoke execute on function "better_supabase"."apply_record_retention"(integer) from public, anon, authenticated;
+grant execute on function "better_supabase"."apply_record_retention"(integer) to service_role;
+
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
@@ -15312,7 +15601,7 @@ create trigger bsb_updated_at before update on "better_supabase"."fiscal_retenti
 -- ==== tenant column renamed: data supabase/better-supabase-data/900_better_supabase_035_data_lifecycle.sql
 -- better-supabase module: data-lifecycle
 -- @bsb-block-data data-lifecycle
--- @bsb-hash sha256:454bffec4b7e024f75d25fd323bc740cda249507fe6ed6669359a9e5e508588c
+-- @bsb-hash sha256:53a326e97651abf107ac00bdca3ab12ce6d175776b0de9230ef4a8fbb459ee15
 -- Rows and settings a schema diff doesn't capture. Run `better-supabase add --adopt`
 -- after the schema migration to put them in a migration.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
@@ -15323,6 +15612,6 @@ values ('data-exports', 'data-exports', false)
 on conflict (id) do nothing;
 
 insert into better_supabase.blocks (name, version, mode)
-values ('data-lifecycle', 9, 'managed')
+values ('data-lifecycle', 10, 'managed')
 on conflict (name) do update
   set version = excluded.version, mode = excluded.mode, updated_at = now();
