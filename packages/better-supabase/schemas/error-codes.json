@@ -3793,6 +3793,10 @@
     "message": "the bill doesn"
   },
   {
+    "code": "INVOICE_MATERIALS_INVALID",
+    "message": "materials are billed on a sales invoice"
+  },
+  {
     "code": "INVOICE_NOT_APPROVABLE",
     "message": "only an open purchase bill is approved"
   },
@@ -5287,6 +5291,26 @@
     "message": "another promotion uses this code"
   },
   {
+    "code": "PROMOTIONS_DISCOUNT_INVALID",
+    "message": "discounts is a list"
+  },
+  {
+    "code": "PROMOTIONS_DOCUMENT_FORBIDDEN",
+    "message": "you may not change the discounts of this document"
+  },
+  {
+    "code": "PROMOTIONS_DOCUMENT_LOCKED",
+    "message": "the document is locked: only a draft or open document changes its discounts"
+  },
+  {
+    "code": "PROMOTIONS_DOCUMENT_NOT_FOUND",
+    "message": "no such document you can read"
+  },
+  {
+    "code": "PROMOTIONS_DOCUMENT_TYPE",
+    "message": "subject_type is a document type that blocks.promotions.options.documents names"
+  },
+  {
     "code": "PROMOTIONS_FORBIDDEN",
     "message": "not allowed to manage these promotions"
   },
@@ -5301,6 +5325,10 @@
   {
     "code": "PROMOTIONS_LIMIT_REACHED",
     "message": "this code was used up"
+  },
+  {
+    "code": "PROMOTIONS_NOT_APPLICABLE",
+    "message": "a document takes an order-wide percentage or fixed promotion"
   },
   {
     "code": "PROMOTIONS_NOT_FOUND",

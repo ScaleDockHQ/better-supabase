@@ -2292,7 +2292,9 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "orders"
       ],
       "integrates": [
-        "outbox"
+        "outbox",
+        "quotes",
+        "invoices"
       ],
       "modes": [
         "managed",
@@ -2714,6 +2716,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "integrates": [
         "outbox",
+        "promotions",
         "notifications",
         "numbering",
         "legal-entities",
@@ -2760,6 +2763,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
       ],
       "integrates": [
         "outbox",
+        "promotions",
         "audit",
         "catalog",
         "notifications",
@@ -2775,6 +2779,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "shipments",
         "billable-time",
         "templates",
+        "tasks",
         "imports"
       ],
       "modes": [

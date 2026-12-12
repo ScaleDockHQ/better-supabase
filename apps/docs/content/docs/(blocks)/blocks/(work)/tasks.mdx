@@ -417,6 +417,12 @@ The priced columns are optional: map `description`, `unitAmount`, `unitCost`,
 totals, and without `invoicedAt` no marking. Upgrading from `tasks@10` adds the
 columns as nullable, with `billable` true on existing lines.
 
+With the [invoices](/docs/blocks/invoices) block installed,
+`invoice_task_materials(invoice, task, line_ids)` copies the billable,
+uninvoiced lines onto a draft invoice and marks each one with its invoice line
+id, all or nothing. See
+[Bill work item materials](/docs/blocks/invoices#bill-work-item-materials).
+
 ## Assign to yourself
 
 `tasks.assignToMe({ taskId, userId })` adds a user to the item's assignees and keeps the others, where
