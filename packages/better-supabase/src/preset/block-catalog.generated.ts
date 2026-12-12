@@ -1153,7 +1153,9 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "approvals",
         "data-lifecycle",
         "teams",
-        "usage"
+        "usage",
+        "agents",
+        "contacts"
       ],
       "modes": [
         "managed",

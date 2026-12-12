@@ -2,6 +2,7 @@ import type { TokenUsage } from "../../core/contracts/token-usage.ts";
 import type { AsyncResult } from "../../core/result.ts";
 import type { RunState } from "../../core/run-state.ts";
 import type { AiChatOptions, AiToolApproval } from "./ai-chat.ts";
+import type { AiRunActorKind, AiRunEvidence } from "./run-evidence.ts";
 
 import { runStateOf } from "../../core/run-state.ts";
 import {
@@ -18,6 +19,7 @@ import {
   pageOf,
 } from "../shared.ts";
 import { approvalOf } from "./rows.ts";
+import { actorKindOf, aiRunEvidence } from "./run-evidence.ts";
 
 /** Where a run is: written by `runs.claim`, `release` and `stop`. */
 export type AiRunState = Exclude<RunState, "waiting">;
@@ -56,6 +58,15 @@ export interface AiRun {
   readonly error: string | undefined;
   readonly startedAt: Temporal.Instant;
   readonly endedAt: Temporal.Instant | undefined;
+  /** The run this one was started from, such as an orchestrator's run. */
+  readonly parentRunId: string | undefined;
+  /** Who started the run; `undefined` when unset. */
+  readonly actorKind: AiRunActorKind | undefined;
+  readonly actorId: string | undefined;
+  /** The agent that runs it; a handoff changes it. */
+  readonly agentId: string | undefined;
+  /** The agent's name in the agents block's catalog, when installed. */
+  readonly agentName: string | undefined;
 }
 
 export interface AiRunQuery {
@@ -124,8 +135,8 @@ export interface AiPendingApproval extends AiToolApproval {
   readonly chatTitle: string;
 }
 
-/** Run lookups and steps; `AiChat.runs` has all of them. */
-export interface AiRuns {
+/** Run lookups, steps and evidence; `AiChat.runs` has all of them. */
+export interface AiRuns extends AiRunEvidence {
   get(runId: string): AsyncResult<AiRun>;
   list(query?: AiRunQuery): AsyncResult<readonly AiRun[]>;
   /**
@@ -228,6 +239,11 @@ function runOf(value: unknown): AiRun {
     error: optionalText(row["error"]),
     startedAt: toInstant(textOf(row["started_at"])),
     endedAt: optionalInstant(row["ended_at"]),
+    parentRunId: optionalText(row["parent_run_id"]),
+    actorKind: actorKindOf(row["actor_kind"]),
+    actorId: optionalText(row["actor_id"]),
+    agentId: optionalText(row["agent_id"]),
+    agentName: optionalText(row["agent_name"]),
   };
 }
 
@@ -286,6 +302,7 @@ export function aiRunLookups(
   );
 
   return {
+    ...aiRunEvidence(options),
     get: (runId) => call("get_ai_run", { run: runId }, runOf),
     list: (query = {}) =>
       call(

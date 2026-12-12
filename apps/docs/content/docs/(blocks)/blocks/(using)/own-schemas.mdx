@@ -138,6 +138,8 @@ may be your own enum or domain.
   - `better_supabase.ai_model_catalog`: `model_id`, `provider`, `name`, `plans`, `enabled`
   - `better_supabase.ai_moderation_events`: `id`, `tenant_id`, `chat_id`, `user_id`, `stage`, `category`, `action`, `created_at`; typed: `stage`, `action`
   - `better_supabase.ai_run_steps`: `id`, `run_id`, `chat_id`, `owner_id`, `step_key`, `label`, `status`, `started_at`, `ended_at`; typed: `status`
+  - `better_supabase.ai_run_events`: `id`, `run_id`, `owner_id`, `seq`, `kind`, `payload`, `created_at`
+  - `better_supabase.ai_run_handoffs`: `id`, `run_id`, `owner_id`, `to_agent_id`, `created_at`
   - `better_supabase.ai_sandboxes`: `id`, `tenant_id`, `user_id`, `chat_id`, `harness_id`, `provider`, `sandbox_id`, `status`, `idle_seconds`, `last_used_at`, `expires_at`, `stopped_at`, `created_at`, `updated_at`; typed: `status`
   - `better_supabase.ai_harness_sessions`: `chat_id`, `harness_id`, `owner_id`, `resume_state`, `status`, `lock_holder`, `lock_expires_at`, `last_active_at`, `updated_at`; typed: `status`
 - `ai-evals`

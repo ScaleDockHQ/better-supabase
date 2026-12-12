@@ -5550,6 +5550,10 @@
                 "type": "string",
                 "default": "ai.output_tokens"
               },
+              "costMeter": {
+                "type": "string",
+                "default": "ai.cost_micro_usd"
+              },
               "tenant": {
                 "type": "boolean",
                 "default": true
@@ -5557,6 +5561,14 @@
               "messages": {},
               "teamMembership": {
                 "type": "string"
+              },
+              "approvals": {
+                "type": "string",
+                "default": "table"
+              },
+              "approvalSubject": {
+                "type": "string",
+                "default": "ai_tool_approval"
               }
             }
           }
