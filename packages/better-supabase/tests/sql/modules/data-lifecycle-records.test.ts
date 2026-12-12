@@ -252,6 +252,104 @@ $$;`,
     ).toThrow(/set must name/u);
   });
 
+  it("refuses malformed rules, kinds, intervals, conditions, sources and sets", () => {
+    const rules = (value: unknown) =>
+      sqlOf({
+        ...MODULES,
+        "data-lifecycle": { options: { recordRetention: value } },
+      });
+
+    const rule = (value: Readonly<Record<string, unknown>>) => rules([value]);
+    const base = { recordType: "candidate", action: "delete" };
+
+    expect(() => rules("candidate")).toThrow(/must be a list/u);
+    expect(() => rules([null])).toThrow(/must be \{ recordType/u);
+    expect(() => rule({ ...base, kind: "Bad-Kind" })).toThrow(/kind must be/u);
+    expect(() => rules([base, base])).toThrow(/used by an earlier rule/u);
+    expect(() => rule({ ...base, keep: "" })).toThrow(/keep must be/u);
+    expect(() => rule({ ...base, unless: "true" })).toThrow(
+      /unless must be a condition/u,
+    );
+    expect(() => rule({ ...base, from: 7 })).toThrow(/from must be/u);
+    expect(() => rule({ ...base, from: "activity" })).toThrow(
+      /needs the activities block/u,
+    );
+    expect(() => rule({ ...base, set: { name: "Anonymized" } })).toThrow(
+      /only applies to action "anonymize"/u,
+    );
+    expect(() =>
+      rule({ recordType: "candidate", action: "anonymize", set: {} }),
+    ).toThrow(/must name at least one column/u);
+    expect(() =>
+      rule({ recordType: "candidate", action: "anonymize", set: "x" }),
+    ).toThrow(/set must be \{ column: value \}/u);
+    expect(() =>
+      rule({ recordType: "candidate", action: "anonymize", set: { Name: 1 } }),
+    ).toThrow(/lowercase column name/u);
+  });
+
+  it("refuses applications as a source without a hiring candidate", () => {
+    const blocks = ["memberships", "permissions", "data-lifecycle"];
+
+    const modules: AnyBlocksConfig = {
+      "data-lifecycle": {
+        options: {
+          recordRetention: [
+            { recordType: "candidate", action: "delete", from: "applications" },
+          ],
+        },
+      },
+    };
+
+    expect(() =>
+      renderBlocks(blocks, {
+        modules,
+        subjects: withBlockSubjects(SUBJECTS, blocks, modules),
+      }),
+    ).toThrow(/needs a managed hiring block/u);
+  });
+
+  it("counts from a column or an expression on the row", () => {
+    const sql = sqlOf({
+      ...MODULES,
+      "data-lifecycle": {
+        options: {
+          recordRetention: [
+            {
+              recordType: "candidate",
+              action: "delete",
+              from: "created_at",
+              kind: "first",
+            },
+          ],
+        },
+      },
+    });
+
+    expect(sql).toContain("r.created_at");
+
+    const expression = sqlOf({
+      ...MODULES,
+      "data-lifecycle": {
+        options: {
+          recordRetention: [
+            {
+              recordType: "candidate",
+              action: "delete",
+              from: { sql: "{row}.legal_hold_until" },
+              unless: "{row}.email is not null",
+            },
+          ],
+        },
+      },
+    });
+
+    expect(expression).toContain("(r.legal_hold_until)");
+    expect(expression).toContain(
+      "and not coalesce((r.email is not null), false)",
+    );
+  });
+
   it("renders an empty function without rules", () => {
     const sql = sqlOf({ hiring: MODULES["hiring"]! });
 
