@@ -222,18 +222,18 @@
   },
   "readSets": {
     "ts6": {
-      "types": 141770,
-      "instantiations": 238168,
+      "types": 142167,
+      "instantiations": 238819,
       "checkTime": 1.89
     },
     "ts7": {
-      "types": 194998,
-      "instantiations": 310407,
+      "types": 218460,
+      "instantiations": 310699,
       "checkTime": 0.188
     },
     "ts71": {
-      "types": 206055,
-      "instantiations": 288255,
+      "types": 218860,
+      "instantiations": 306811,
       "checkTime": 0.141
     }
   },

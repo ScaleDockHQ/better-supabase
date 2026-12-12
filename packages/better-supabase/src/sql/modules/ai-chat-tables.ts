@@ -18,6 +18,17 @@ const AI_RUN_STATES: string = [
   .map(sqlString)
   .join(", ");
 
+/** Who started a run, as `ai_runs.actor_kind` allows it. */
+export const AI_RUN_ACTOR_KINDS = [
+  "user",
+  "agent",
+  "service",
+  "workflow",
+  "schedule",
+] as const;
+
+const AI_RUN_ACTORS: string = AI_RUN_ACTOR_KINDS.map(sqlString).join(", ");
+
 /** The logical tables that read the app columns their schema files add. */
 export const AI_CHAT_EXTRA_OPTIONS = {
   projects: true,
@@ -250,15 +261,31 @@ function participantRule(ctx: BlockSqlContext, names: AiChatNames): string {
     return `primary key (${pa.chat}, ${pa.user})`;
   }
 
-  const filled = (column: string, field: string): string =>
-    ctx.has("participants", column) ? `${field} is not null` : "false";
+  const filled = (column: string, field: () => string): string =>
+    ctx.has("participants", column) ? `${field()} is not null` : "false";
 
   return `check (
     (${pa.kind} = 'user' and ${pa.user} is not null)
-    or (${pa.kind} = 'team' and ${filled("team", pa.team)})
-    or (${pa.kind} = 'customer' and ${filled("customerUser", pa.customerUser)})
-    or (${pa.kind} = 'external' and ${filled("email", pa.email)})
+    or (${pa.kind} = 'team' and ${filled("team", () => pa.team)})
+    or (${pa.kind} = 'customer' and ${filled("customerUser", () => pa.customerUser)})
+    or (${pa.kind} = 'external' and ${filled("email", () => pa.email)})${ctx.has("participants", "contact") ? `\n    or (${pa.kind} = 'contact' and ${pa.contact} is not null)` : ""}
   )`;
+}
+
+/**
+ * The participant kinds the `kind` check allows: `contact` only with the
+ * contact column.
+ */
+function participantKinds(ctx: BlockSqlContext): string {
+  return [
+    "user",
+    "team",
+    "customer",
+    "external",
+    ...(ctx.has("participants", "contact") ? ["contact"] : []),
+  ]
+    .map((kind) => `'${kind}'`)
+    .join(", ");
 }
 
 /**
@@ -278,19 +305,20 @@ function participantKeys(ctx: BlockSqlContext, names: AiChatNames): string {
 
   const unique = (
     what: string,
-    column: string,
+    column: () => string,
     where: string,
     label = what,
   ): string =>
     ctx.has("participants", what)
-      ? `create unique index if not exists ${name(label)} on ${t} (${pa.chat}, ${column}) where ${pa.kind} = '${where}';`
+      ? `create unique index if not exists ${name(label)} on ${t} (${pa.chat}, ${column()}) where ${pa.kind} = '${where}';`
       : "";
 
   return [
     `create unique index if not exists ${name("user")} on ${t} (${pa.chat}, ${pa.user}) where ${pa.kind} = 'user';`,
-    unique("team", pa.team, "team"),
-    unique("customerUser", pa.customerUser, "customer", "customer"),
-    unique("email", `lower(${pa.email})`, "external"),
+    unique("team", () => pa.team, "team"),
+    unique("customerUser", () => pa.customerUser, "customer", "customer"),
+    unique("email", () => `lower(${pa.email})`, "external"),
+    unique("contact", () => pa.contact, "contact"),
   ]
     .filter((line) => line !== "")
     .join("\n");
@@ -421,7 +449,7 @@ create table if not exists ${t.chats} (
   ${ch.project} uuid references ${t.projects} (${p.id}) on delete set null,${chOpt("agent", (name) => `text check (length(${name}) <= 200)`)}
   ${ch.title} text not null default '' check (length(${ch.title}) <= 300),
   ${ch.model} text check (length(${ch.model}) <= 200),
-  ${ch.visibility} text not null default 'private' check (${ch.visibility} in ('private', 'organization', 'shared')),${chOpt("mode", (name) => `text check (length(${name}) <= 100)`)}${chOpt("pinned", () => "boolean not null default false")}${chOpt("archivedAt", () => "timestamptz")}
+  ${ch.visibility} text not null default 'private' check (${ch.visibility} in ('private', 'organization', 'shared')),${chOpt("mode", (name) => `text check (length(${name}) <= 100)`)}${chOpt("subjectType", (name) => `text check (length(${name}) <= 100)`)}${chOpt("subjectId", (name) => `text check (length(${name}) <= 200)`)}${chOpt("pinned", () => "boolean not null default false")}${chOpt("archivedAt", () => "timestamptz")}
   ${ch.temporary} boolean not null default false,
   ${ch.expiresAt} timestamptz,
   ${ch.leaf} ${mode.idType},
@@ -430,13 +458,18 @@ create table if not exists ${t.chats} (
   ${ch.lastMessageAt} timestamptz not null default clock_timestamp(),${chOpt("createdAt", () => "timestamptz not null default now()")}
   ${ch.updatedAt} timestamptz not null default now(),
   ${ch.search} tsvector generated always as (to_tsvector('simple'::regconfig, ${ch.title})) stored,
-  check (not ${ch.temporary} or ${ch.expiresAt} is not null)
+  check (not ${ch.temporary} or ${ch.expiresAt} is not null)${
+    ctx.has("chats", "subjectType") && ctx.has("chats", "subjectId")
+      ? `,
+  constraint ai_chats_subject_check check ((${ch.subjectType} is null) = (${ch.subjectId} is null))`
+      : ""
+  }
 );
 create index if not exists ${ctx.naming.rename("ai_chats_owner_idx")} on ${t.chats} (${ch.owner}, ${ch.lastMessageAt} desc, ${ch.id} desc);
 create index if not exists ${ctx.naming.rename("ai_chats_tenant_idx")} on ${t.chats} (${ch.tenant});
 create index if not exists ${ctx.naming.rename("ai_chats_project_idx")} on ${t.chats} (${ch.project});
 create index if not exists ${ctx.naming.rename("ai_chats_expires_idx")} on ${t.chats} (${ch.expiresAt}) where ${ch.temporary};
-create index if not exists ${ctx.naming.rename("ai_chats_search_idx")} on ${t.chats} using gin (${ch.search});${nullableTenant(ctx, names, "chats")}${modeConstraint(ctx, names)}
+create index if not exists ${ctx.naming.rename("ai_chats_search_idx")} on ${t.chats} using gin (${ch.search});${ctx.has("chats", "subjectType") && ctx.has("chats", "subjectId") ? `\ncreate index if not exists ${ctx.naming.rename("ai_chats_subject_idx")} on ${t.chats} (${ch.tenant}, ${ch.subjectType}, ${ch.subjectId}) where ${ch.subjectType} is not null;` : ""}${nullableTenant(ctx, names, "chats")}${modeConstraint(ctx, names)}
 ${lockTable(t.chats)}
 grant select on ${t.chats} to authenticated;
 
@@ -446,7 +479,7 @@ grant select on ${t.chats} to authenticated;
 -- user sees only their own rows.
 create table if not exists ${t.participants} (${paOpt("id", () => "uuid primary key default gen_random_uuid()")}
   ${pa.chat} uuid not null references ${t.chats} (${ch.id}) on delete cascade,
-  ${pa.user} uuid references auth.users (id) on delete cascade,${paOpt("kind", (name) => `text not null default 'user' check (${name} in ('user', 'team', 'customer', 'external'))`)}${paOpt("team", () => "uuid")}${paOpt("customerUser", () => "uuid references auth.users (id) on delete cascade")}${paOpt("email", (name) => `text check (length(${name}) <= 320)`)}
+  ${pa.user} uuid references auth.users (id) on delete cascade,${paOpt("kind", (name) => `text not null default 'user' check (${name} in (${participantKinds(ctx)}))`)}${paOpt("team", () => "uuid")}${paOpt("contact", () => "uuid")}${paOpt("customerUser", () => "uuid references auth.users (id) on delete cascade")}${paOpt("email", (name) => `text check (length(${name}) <= 320)`)}
   ${pa.role} text not null default 'viewer' check (${pa.role} in ('viewer', 'editor')),${paOpt("addedBy", () => "uuid references auth.users (id) on delete set null")}${paOpt("createdAt", () => "timestamptz not null default now()")}
   ${participantRule(ctx, names)}
 );
@@ -507,13 +540,13 @@ create table if not exists ${t.runs} (
   ${r.externalRun} text check (length(${r.externalRun}) <= 200),
   ${r.model} text,
   ${r.status} text not null default 'running' check (${r.status} in (${AI_RUN_STATES})),${rOpt("generation", () => "text")}
-  ${r.usage} jsonb not null default '{}' check (jsonb_typeof(${r.usage}) = 'object'),${rOpt("provider", () => "text")}${rOpt("responseModel", () => "text")}${rOpt("finishReason", () => "text")}${RUN_TOKEN_KEYS.map(([column]) => rOpt(column, (name) => `bigint check (${name} >= 0)`)).join("")}${rOpt("cost", (name) => `bigint check (${name} >= 0)`)}${rOpt("error", () => "text")}
+  ${r.usage} jsonb not null default '{}' check (jsonb_typeof(${r.usage}) = 'object'),${rOpt("provider", () => "text")}${rOpt("responseModel", () => "text")}${rOpt("finishReason", () => "text")}${RUN_TOKEN_KEYS.map(([column]) => rOpt(column, (name) => `bigint check (${name} >= 0)`)).join("")}${rOpt("cost", (name) => `bigint check (${name} >= 0)`)}${rOpt("error", () => "text")}${rOpt("parent", () => `uuid references ${t.runs} (${r.id}) on delete set null`)}${rOpt("actorKind", (name) => `text check (${name} in (${AI_RUN_ACTORS}))`)}${rOpt("actor", (name) => `text check (length(${name}) <= 200)`)}${rOpt("agent", (name) => `text check (length(${name}) <= 200)`)}
   ${r.startedAt} timestamptz not null default now(),
   ${r.endedAt} timestamptz
 );
 create index if not exists ai_runs_chat_idx on ${t.runs} (${r.chat}, ${r.startedAt} desc);
 create index if not exists ai_runs_owner_idx on ${t.runs} (${r.owner});${ctx.has("runs", "tenant") ? `\ncreate index if not exists ai_runs_tenant_idx on ${t.runs} (${r.tenant}, ${r.startedAt} desc);` : ""}${ctx.has("runs", "generation") ? `\ncreate index if not exists ai_runs_generation_idx on ${t.runs} (${r.generation}) where ${r.generation} is not null;` : ""}
-create index if not exists ai_runs_external_idx on ${t.runs} (${r.engine}, ${r.externalRun}) where ${r.externalRun} is not null;
+create index if not exists ai_runs_external_idx on ${t.runs} (${r.engine}, ${r.externalRun}) where ${r.externalRun} is not null;${ctx.has("runs", "parent") ? `\ncreate index if not exists ai_runs_parent_idx on ${t.runs} (${r.parent}) where ${r.parent} is not null;` : ""}${ctx.has("runs", "agent") ? `\ncreate index if not exists ai_runs_agent_idx on ${t.runs} (${r.agent}, ${r.startedAt} desc) where ${r.agent} is not null;` : ""}
 ${lockTable(t.runs)}
 grant select on ${t.runs} to authenticated;
 ${renderPolicy(makePolicy({ table: t.runs, name: "ai_runs_owner_read", command: "select", roles: ["authenticated"], using: `${r.owner} = (select auth.uid())` }), { target: t.runs })}${chatTenantTrigger(ctx, names, "runs")}
@@ -528,13 +561,13 @@ create table if not exists ${t.approvals} (
   ${a.run} uuid references ${t.runs} (${r.id}) on delete set null,${aOpt("message", () => mode.idType)}
   ${a.tool} text not null check (length(${a.tool}) between 1 and 200),
   ${a.toolCall} text not null,${aOpt("input", () => "jsonb")}
-  ${a.decision} text check (${a.decision} in ('approved', 'denied')),${aOpt("reason", (name) => `text check (length(${name}) <= 2000)`)}${aOpt("signature", () => "text")}${aOpt("decidedBy", () => "uuid")}
+  ${a.decision} text check (${a.decision} in ('approved', 'denied')),${aOpt("reason", (name) => `text check (length(${name}) <= 2000)`)}${aOpt("signature", () => "text")}${aOpt("decidedBy", () => "uuid")}${aOpt("request", () => "uuid")}${aOpt("consumedAt", () => "timestamptz")}
   ${a.decidedAt} timestamptz,
   ${a.createdAt} timestamptz not null default now()
 );
 create index if not exists ai_tool_approvals_chat_idx on ${t.approvals} (${a.chat});
 create index if not exists ai_tool_approvals_run_idx on ${t.approvals} (${a.run});
-create index if not exists ai_tool_approvals_owner_idx on ${t.approvals} (${a.owner});${ctx.has("approvals", "tenant") ? `\ncreate index if not exists ai_tool_approvals_tenant_idx on ${t.approvals} (${a.tenant}, ${a.createdAt} desc);` : ""}${appKey(ctx, "approvals", "id", ["id"])}
+create index if not exists ai_tool_approvals_owner_idx on ${t.approvals} (${a.owner});${ctx.has("approvals", "request") ? `\ncreate index if not exists ai_tool_approvals_request_idx on ${t.approvals} (${a.request}) where ${a.request} is not null;` : ""}${ctx.has("approvals", "tenant") ? `\ncreate index if not exists ai_tool_approvals_tenant_idx on ${t.approvals} (${a.tenant}, ${a.createdAt} desc);` : ""}${appKey(ctx, "approvals", "id", ["id"])}
 ${lockTable(t.approvals)}
 grant select on ${t.approvals} to authenticated;
 ${renderPolicy(makePolicy({ table: t.approvals, name: "ai_tool_approvals_owner_read", command: "select", roles: ["authenticated"], using: `${a.owner} = (select auth.uid())` }), { target: t.approvals })}${chatTenantTrigger(ctx, names, "approvals")}
