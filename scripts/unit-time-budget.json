@@ -2608,6 +2608,7 @@
       "packages/better-supabase/tests/sql/modules/sla-escalations.test.ts > sla escalations in Postgres > fires each step once, reassigns the owner and rejects bad ladders": 9012,
       "packages/better-supabase/tests/sql/modules/state-machine-insert.test.ts > a state machine's insert check > holds a client to the first statuses and lets trusted SQL through": 8498,
       "packages/better-supabase/tests/sql/modules/tasks-adopt.test.ts > tasks over an app table with its own states > creates, closes and reopens work items through the value map": 8774,
+      "packages/better-supabase/tests/sql/modules/tasks-lines.test.ts > priced task material lines > prices, totals and invoices material lines": 10700,
       "packages/better-supabase/tests/sql/modules/teams-employees-app.test.ts > teams with employees over the app's team_members > removes members and users of a user-only table that have an employee record": 9732,
       "packages/better-supabase/tests/sql/modules/teams-employees.test.ts > teams with employees > backfills, adds employees with or without an account and keeps them through account changes": 11834,
       "packages/better-supabase/tests/sql/modules/teams-employees.test.ts > teams with employees > keeps user-only rows cascading with the membership": 9527,
