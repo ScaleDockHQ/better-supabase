@@ -45,6 +45,18 @@ history and the schema; it runs only for an environment whose
 and its `next` job against supabase-js on the `next` dist-tag; that job may fail
 without turning the run red.
 
+### After merging main into a branch
+
+Several block functions, such as `better_supabase.data_lifecycle_tables`,
+`request_subject_export` and `operation_permission`, are one body built from
+every installed block. Two branches that each add a block produce a third body
+when they meet, so each merge of `main` into a block branch needs a migration
+that recreates them. Generate that migration once, after the last merge and
+right before the push, and check that a second diff reports no schema changes:
+a migration per merge, each pushed, stays in the history for good, because a
+pushed migration never changes. Fourteen `*_merge_feature_blocks.sql` files
+from the 0.109.0 wave, 2.4 MB together, each superseded the one before.
+
 ## What the diff misses
 
 pg-delta captures tables, views, functions, triggers, policies, grants and
