@@ -349,6 +349,7 @@ export interface BlockOptionsRegistry {
   readonly comments: CommentsSqlOptions;
   readonly commissions: CommissionsSqlOptions;
   readonly compliance: None;
+  readonly connections: None;
   readonly connectors: ConnectorsSqlOptions;
   readonly consents: None;
   readonly contacts: ContactsSqlOptions;
@@ -568,6 +569,7 @@ export const BLOCK_OPTION_SCHEMAS: {
   comments: commentsSqlOptions,
   commissions: commissionsSqlOptions,
   compliance: NO_OPTIONS,
+  connections: NO_OPTIONS,
   connectors: connectorsSqlOptions,
   consents: NO_OPTIONS,
   contacts: contactsSqlOptions,

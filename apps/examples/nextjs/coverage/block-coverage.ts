@@ -163,6 +163,7 @@ export const BLOCK_COVERAGE: Readonly<Record<string, CoverageEntry>> = {
   rentals: { planned: "Rental desk: rates, a calendar, check-out and check-in under /property/rentals." },
   financing: { planned: "Finance desk: quote, agreement schedule and payoff under /finance/financing." },
   payments: { planned: "Payments desk: take, refund and follow payments with their disputes under /finance/payments." },
+  connections: { planned: "Connected accounts: list, sync health and reset under /settings/integrations." },
   subscriptions: { planned: "Subscription desk: plans, a customer's subscriptions, billing runs and failed charges under /sales/subscriptions." },
   "stored-value": { planned: "Stored value desk: wallets, lots, gift cards and the liability under /sales/stored-value." },
   "document-lifecycle": { planned: "Submit, cancel and amend buttons on the invoice and quote pages, with the amendment chain." },

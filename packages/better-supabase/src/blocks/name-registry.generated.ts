@@ -711,6 +711,20 @@ export interface BlockNameRegistry {
     };
     readonly primary: "control";
   };
+  readonly "connections": {
+    readonly tables: {
+      readonly "connections": "id" | "tenant" | "user" | "provider" | "accountId" | "label" | "scopes" | "status" | "credentialRef" | "tokenExpiresAt" | "refreshClaim" | "refreshLeaseUntil" | "lastRefreshedAt" | "lastError" | "lastErrorAt" | "metadata" | "createdBy" | "createdAt" | "updatedAt";
+      readonly "syncs": "id" | "tenant" | "connection" | "resource" | "targetType" | "targetId" | "cursor" | "fullResync" | "status" | "claim" | "leaseUntil" | "lastRunAt" | "lastSuccessAt" | "lastError" | "lastErrorAt" | "failures" | "nextAttemptAt" | "disabledAt" | "createdAt" | "updatedAt";
+      readonly "mappings": "id" | "tenant" | "connection" | "resource" | "externalId" | "subjectType" | "subjectId" | "etag" | "lastSeenAt" | "removedAt" | "createdAt" | "updatedAt";
+    };
+    readonly functions: "changed_connection_mappings" | "claim_connection_refresh" | "claim_connection_sync" | "complete_connection_refresh" | "complete_connection_sync" | "delete_connection" | "due_connection_refreshes" | "due_connection_syncs" | "fail_connection_refresh" | "fail_connection_sync" | "find_connection_mappings" | "get_connection" | "list_connection_syncs" | "list_connections" | "reset_connection_sync" | "stale_connection_mappings" | "upsert_connection" | "upsert_connection_mappings";
+    readonly actions: "read" | "manage";
+    readonly hooks: never;
+    readonly entities: {
+      readonly "connection": "id" | "tenant_id" | "user_id" | "provider" | "account_id" | "label" | "scopes" | "status" | "credential_ref" | "expires_at" | "refresh_claim" | "refresh_lease_until" | "last_refreshed_at" | "last_error" | "last_error_at" | "metadata" | "created_by" | "created_at" | "updated_at";
+    };
+    readonly primary: "connection";
+  };
   readonly "connectors": {
     readonly tables: {
       readonly "servers": "id" | "tenant" | "name" | "url" | "transport" | "authType" | "credentialRef" | "scopes" | "clientMetadata" | "enabled" | "createdBy" | "createdAt" | "updatedAt";

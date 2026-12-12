@@ -25,6 +25,7 @@ import {
   Building2Icon,
   BuildingIcon,
   CalculatorIcon,
+  CableIcon,
   CalendarCheck2Icon,
   CalendarCheckIcon,
   CalendarClockIcon,
@@ -361,6 +362,7 @@ export const BLOCK_ICONS = {
   "workflow-sdk": GlobeIcon,
   "workflow-editor": PencilRulerIcon,
   connectors: PlugIcon,
+  connections: CableIcon,
   // Developer platform
   idempotency: Repeat1Icon,
   "webhook-inbox": WebhookIcon,

@@ -1,0 +1,222 @@
+---
+title: Connections
+description: Accounts at external providers with a token refresh lease, the sync state of each resource with backoff, and a map from external ids to local records, with an inbound Google Calendar sync.
+---
+
+The `connections` block holds the accounts an organization, or one of its
+members, connected at an external provider such as Google or Microsoft, and
+the state a sync keeps for them. Tokens never sit in these tables: a
+connection holds a `credential_ref` that a
+[credential provider](/docs/extending/credentials) resolves, and the row only
+keeps when the token expires and which worker refreshes it.
+
+```bash
+better-supabase add connections
+```
+
+| Table                 | Holds                                                                                                    |
+| --------------------- | -------------------------------------------------------------------------------------------------------- |
+| `connections`         | The tenant, the member for a personal account, provider, account id, scopes, status and `credential_ref` |
+| `connection_syncs`    | One row per connection and resource: cursor, full resync flag, lease, health and next attempt            |
+| `connection_mappings` | One row per connection, resource and external id: the local record, etag, last seen and removed at       |
+
+A connection is `active`, `reauthorize` (the provider refused a refresh and a
+person has to connect the account again) or `disabled`. One tenant connects
+one account per provider once; a member's personal connection of the same
+account is a separate row.
+
+Members with `connections.read` see the organization's connections, their
+sync state and mappings; every member sees the ones they connected for
+themselves. Connecting, refreshing, sync runs and mappings go through the
+service role, because the token lives with the credential provider.
+
+| Permission           | Lets a member                                      | Default roles              |
+| -------------------- | -------------------------------------------------- | -------------------------- |
+| `connections.read`   | see the organization's connections and their syncs | `owner`, `admin`, `member` |
+| `connections.manage` | disconnect any account and start a stopped sync    | `owner`, `admin`           |
+
+Rename the keys with `blocks.connections.permissions.read` and `.manage`.
+Exports leave out `credential_ref`, and the organization purge in
+[data lifecycle](/docs/blocks/data-lifecycle#credentials) revokes each
+connection's credential before it deletes the rows.
+
+## Connect and disconnect
+
+```ts title="lib/connections.ts"
+import {
+  tenantCredentialRef,
+  vaultCredentials,
+} from "better-supabase/credentials";
+import {
+  createConnections,
+  rpcTransport,
+} from "better-supabase/blocks/connections";
+
+export const connectionsFor = (
+  supabase: SupabaseClient,
+  admin: SupabaseClient,
+) =>
+  createConnections({
+    transport: rpcTransport(supabase),
+    service: rpcTransport(admin),
+    credentials: vaultCredentials({ transport: rpcTransport(admin) }),
+  });
+```
+
+After the OAuth callback stored the token with the credential provider, the
+server records the connection:
+
+```ts
+const connection = await connections
+  .connect({
+    organizationId,
+    provider: "google",
+    accountId: "ana@example.com",
+    userId: user.id,
+    scopes: ["https://www.googleapis.com/auth/calendar"],
+    credentialRef: tenantCredentialRef(organizationId, {
+      provider: "vault",
+      name: `google:${user.id}`,
+    }),
+    tokenExpiresAt: Temporal.Now.instant().add({ hours: 1 }),
+  })
+  .orThrow();
+```
+
+`connect` updates the row of the same tenant, provider, account and member
+when there is one, and records `connection.created` or `connection.updated`.
+`disconnect(id)` deletes the connection with its sync state and mappings,
+records `connection.deleted` and revokes the credential through
+`credentials`. A member disconnects their own account; `connections.manage`
+disconnects any.
+
+## Token refresh
+
+`refresh` claims the connection's refresh for a lease (60 seconds by
+default), so two workers never refresh one token at once, then calls a
+`ConnectionRefresher` and stores the new expiry. `credentialRefresher(provider)`
+refreshes through the credential provider, which holds the refresh token:
+
+```ts title="workers/refresh.ts"
+import { credentialRefresher } from "better-supabase/blocks/connections";
+
+const refresher = credentialRefresher(credentials);
+
+for (const connection of await connections
+  .dueRefreshes({ withinSeconds: 300 })
+  .orThrow()) {
+  await connections.refresh({ connectionId: connection.id, refresher });
+}
+```
+
+`refresh` returns `{ status: "refreshed", expiresAt }`, or
+`{ status: "skipped" }` when another worker holds the lease. A refresher error
+of kind `unauthorized`, or one with the hint `CONNECTION_REAUTHORIZE`, sets the
+status to `reauthorize` and records `connection.updated`; any other error
+keeps the connection active for the next try.
+
+## Sync state
+
+A sync run works on one resource of a connection, such as one calendar:
+
+1. `claimSync({ connectionId, resource })` creates the state on first use and
+   leases the run (300 seconds by default). It returns nothing when another
+   worker holds the run, the sync is disabled, its backoff has not passed
+   (unless `force`) or the connection is not active.
+2. The run pages the provider from `cursor`. A new sync, and one whose
+   provider dropped the cursor, has `fullResync` set and lists everything.
+3. `completeSync({ sync, cursor })` stores the provider's new cursor and
+   clears the failures, or `failSync({ sync, error, fullResync })` records the
+   failure.
+
+A failed run waits `baseDelaySeconds` times two to the power of the failures
+so far, at most `maxDelaySeconds`, and `maxFailures` failures in a row disable
+the sync. Set them with `retry` (defaults 60, 21600 and 8):
+
+```ts
+createConnections({
+  transport,
+  service,
+  retry: { maxFailures: 5, baseDelaySeconds: 30, maxDelaySeconds: 3600 },
+});
+```
+
+`dueSyncs()` lists the syncs whose next attempt is due, for a cron or a
+[queue](/docs/blocks/queue) job. `resetSync({ syncId, fullResync })` starts a
+failing or disabled sync again; it needs `connections.manage`. `syncs(id)`
+returns a connection's sync state with `lastSuccessAt`, `lastError`,
+`failures` and `nextAttemptAt` for a health screen.
+
+## Mappings
+
+The mapping table links each external id to the local record it became, by
+`subjectType` and `subjectId`, with the provider's etag (or a content hash).
+A run sends what the provider listed to `changedMappings`, which returns only
+the items to apply: new ones, a changed etag, one deleted before or one
+without a local record. After applying them, `upsertMappings` records every
+listed item as seen and returns the mappings that changed, with `created` and
+`deleted` flags. `staleMappings({ seenBefore })` returns the live mappings a
+full listing did not see, so the run deletes what the provider no longer has.
+
+## Google Calendar
+
+`syncCalendar` syncs one Google calendar into a
+[calendar](/docs/blocks/calendar) of the calendar block through its own
+functions. `googleCalendarSource` lists changes with Google's `events.list`
+and sync tokens; the calendar client writes the events:
+
+```ts title="workers/calendar-sync.ts"
+import { createCalendar } from "better-supabase/blocks/calendar";
+import {
+  googleCalendarSource,
+  syncCalendar,
+} from "better-supabase/blocks/connections";
+
+const report = await syncCalendar({
+  connections,
+  calendar: createCalendar({ transport: rpcTransport(admin) }),
+  source: googleCalendarSource({
+    token: async () =>
+      (
+        await credentials
+          .getToken(connection.credentialRef, {
+            subject: { type: "user", id: connection.userId },
+          })
+          .orThrow()
+      ).token,
+  }),
+  connectionId: connection.id,
+  resource: "primary",
+  calendarId,
+}).orThrow();
+```
+
+A run applies only events whose etag changed. A cancelled event purges its
+local copy, a cancelled instance of a series cancels that occurrence, and a
+changed instance becomes an override of the local series. When Google
+answers 410 Gone for the sync token, the run lists everything again in the
+same run and deletes the local events the listing no longer has. A failure is
+recorded with backoff and returned. The report counts `created`, `updated`,
+`deleted` and `skipped` (instances of a series the calendar does not hold).
+
+Any provider works through a `CalendarSyncSource`: `listChanges({ resource,
+cursor, pageToken })` returns `{ items, nextPageToken, nextCursor }`, and an
+error with the hint `CONNECTION_SYNC_TOKEN_INVALID` asks for a full listing.
+
+## Your own columns
+
+Add columns to `connections` in your own schema files and pass a Standard
+Schema for them as `fields`. `connect` validates and writes them, and every
+read returns them parsed under `fields`. The block also takes `hooks` around
+its methods; see [extending blocks](/docs/extending/blocks).
+
+## Errors
+
+| Hint                            | When                                                                                                     |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `CONNECTION_NOT_FOUND`          | the connection does not exist or the caller can't see it                                                 |
+| `CONNECTION_FORBIDDEN`          | a member without `connections.manage` disconnects another member's or a tenant account, or resets a sync |
+| `CONNECTION_INVALID`            | a bad status, `credentialRef` or lease                                                                   |
+| `CONNECTION_SYNC_INVALID`       | a bad lease or retry policy                                                                              |
+| `CONNECTION_SYNC_TOKEN_INVALID` | the provider dropped the cursor                                                                          |
+| `CONNECTION_REAUTHORIZE`        | a refresher says the grant is gone                                                                       |

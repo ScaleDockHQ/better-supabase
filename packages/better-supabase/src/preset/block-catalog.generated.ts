@@ -6236,6 +6236,32 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "docs": "/docs/blocks/duplicates"
     },
     {
+      "name": "connections",
+      "title": "Connections",
+      "category": "Automation",
+      "description": "Accounts at external providers per tenant or member with the token behind a credential_ref and a refresh lease, sync state per resource with a cursor, full resync, health and backoff, and a map from external ids to local records; ships an inbound Google Calendar sync for the calendar block.",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "connection.created",
+        "connection.deleted",
+        "connection.updated"
+      ],
+      "subpath": "better-supabase/blocks/connections",
+      "react": null,
+      "docs": "/docs/blocks/connections"
+    },
+    {
       "name": "payments",
       "title": "Payments",
       "category": "Billing & commerce",
@@ -8541,6 +8567,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "time-rules",
         "project-budgets",
         "duplicates",
+        "connections",
         "payments"
       ]
     }

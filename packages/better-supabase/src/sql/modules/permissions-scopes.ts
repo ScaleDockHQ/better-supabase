@@ -392,6 +392,7 @@ export const MODULE_PERMISSION_SCOPES: {
   rentals: { read: "tenant", manage: "tenant" },
   financing: { read: "tenant", manage: "tenant" },
   payments: { read: "tenant", write: "tenant", manage: "tenant" },
+  connections: { read: "tenant", manage: "tenant" },
   subscriptions: { read: "tenant", manage: "tenant", collect: "tenant" },
   "stored-value": { read: "tenant", manage: "tenant", redeem: "tenant" },
   "document-lifecycle": {

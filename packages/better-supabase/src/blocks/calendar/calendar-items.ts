@@ -44,13 +44,19 @@ export function withNormalRule<
   }
 }
 
+/**
+ * The event an upsert updates (`id`), or the occurrence of a series a new event
+ * overrides (`recurrenceId` and `originalStart`).
+ */
+export interface CalendarEventTarget {
+  readonly id?: string;
+  readonly recurrenceId?: string;
+  readonly originalStart?: Temporal.Instant;
+}
+
 /** The jsonb `upsert_calendar_event` takes. */
 export function itemOf(
-  input: CalendarEventInput & {
-    readonly id?: string;
-    readonly recurrenceId?: string;
-    readonly originalStart?: Temporal.Instant;
-  },
+  input: CalendarEventInput & CalendarEventTarget,
 ): Record<string, unknown> {
   const item: Record<string, unknown> = {};
 
