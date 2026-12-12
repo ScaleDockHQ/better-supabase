@@ -1,5 +1,5 @@
-import type { DocumentVariableType } from "../../sql/modules/document-templates-values.ts";
 import type { BlockOptionsSchema } from "../options.ts";
+import type { DocumentVariableType } from "./option-types.ts";
 
 import { blockOptions, option } from "../options.ts";
 

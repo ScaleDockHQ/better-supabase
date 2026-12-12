@@ -2,6 +2,8 @@ import type { FinalRunState } from "../../core/run-state.ts";
 import type { AiRunState } from "./durable.ts";
 import type { AiMessage, AiMessageRole } from "./message.ts";
 
+export type { AiChatMessageStorage } from "./option-types.ts";
+
 /**
  * `private` is the owner's alone, `organization` every member with
  * `ai_chat.read`, and `shared` the owner, the participants, the members of
@@ -403,22 +405,6 @@ export interface AiUserMessageOptions {
   readonly native?: unknown;
   /** Values for the message table's extra columns, keyed by column name. */
   readonly fields?: Readonly<Record<string, unknown>>;
-}
-
-/** `blocks.ai-chat.options.messages`: how the message table is keyed and shaped. */
-export interface AiChatMessageStorage {
-  /**
-   * `uuid` keys messages by uuid; client ids must then be uuids. Default
-   * `text`.
-   */
-  readonly key?: "text" | "uuid";
-  /**
-   * `false` keeps one linear list per chat. Default: a tree when `parent_id`
-   * exists.
-   */
-  readonly tree?: boolean;
-  /** `native` stores the SDK's own parts. Default `canonical`. */
-  readonly parts?: "canonical" | "native";
 }
 
 /** Who a chat is shared with, as `chats.shareSummaries` returns it. */
