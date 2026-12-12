@@ -252,6 +252,16 @@ Three more line keys are base columns: `periods: null` is a subscription line wi
 
 The database spreads the document discount over the tax rates in proportion to each rate's amount, then computes the tax per rate. `quote.taxLines` holds the result, one line per tax rate and tax code, with its `net`, `tax`, `gross` and its share of the `discount`. These lines add up exactly to `subtotal`, `taxTotal` and `total`, so an invoice can show the tax breakdown a VAT invoice needs. `pricing.depositDue` is `depositBps` of the total.
 
+### Promotion codes and more discounts
+
+With the [promotions block](/docs/blocks/promotions) and
+`options.documents: ["quote"]` on it, a quote also takes labeled document
+discounts and promotion codes (`setDocumentDiscounts` and
+`applyDocumentCode` on the promotions client). They apply after
+`discountBps` and `discountAmount`, before tax, and count in
+`discountTotal`, the tax lines and `depositDue`. They change only while the
+quote's lines can.
+
 ### Totals your app keeps
 
 With `options.totals: "app"`, the block never counts or writes a quote's totals: your app does, for example with a fixed discount per line or a VAT regime such as reverse charge, exempt or a small-business scheme that keeps the line rates but counts no VAT. `setLines` returns the totals the quote holds after your triggers ran, and `depositDue` follows your `total`. The block still guards them: lines and pricing change only while the quote is open, a published version never changes, and a trigger refuses a change to `listTotal`, `discountTotal`, `subtotal`, `taxTotal` or `total` once the quote is accepted, rejected, expired or withdrawn (`QUOTE_TOTALS_FROZEN`). `quote_tax_lines` is then yours to fill. Your table may leave out `listTotal` and `discountTotal` (map them to `null`); reads then return the `subtotal` as the list total and a zero discount, as on invoices.

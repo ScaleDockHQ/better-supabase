@@ -59,7 +59,7 @@ Quotes with sections, optional lines, discounts, prices with or without tax, tax
 - Client: `quotesBlock` from `better-supabase/blocks/quotes`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`
-- Works with: `outbox`, `notifications`, `numbering`, `legal-entities`, `deals`, `relations`, `catalog`, `automations`, `orders`, `invoices`, `inventory`, `templates`, `imports`
+- Works with: `outbox`, `promotions`, `notifications`, `numbering`, `legal-entities`, `deals`, `relations`, `catalog`, `automations`, `orders`, `invoices`, `inventory`, `templates`, `imports`
 - Entities: `quote`
 - Tables: `quotes`
 - Permission keys: `quotes.read`, `quotes.write`, `quotes.manage`

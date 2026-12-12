@@ -21,10 +21,13 @@ import { AsyncResult, err, ok } from "../../core/result.ts";
 import { PROMOTION_KINDS } from "../orders/codecs.ts";
 import {
   applyTemporal,
+  bigintOf,
   blockCall,
   instantArg,
   isRecord,
+  nullableText,
   recordOf,
+  recordsOf,
   textOf,
 } from "../shared.ts";
 
@@ -140,6 +143,61 @@ export interface AppliedCode {
   readonly promotionId: string;
 }
 
+/**
+ * The line-items documents `blocks.promotions.options.documents` attaches
+ * discounts to.
+ */
+export const DISCOUNT_DOCUMENT_TYPES = ["quote", "invoice"] as const;
+
+export type DiscountDocumentType = (typeof DISCOUNT_DOCUMENT_TYPES)[number];
+
+/** A quote or an invoice, by type and id. */
+export interface DiscountDocument {
+  readonly type: DiscountDocumentType;
+  readonly id: string;
+}
+
+/** A discount on a whole document, as `setDocumentDiscounts` takes it. */
+export type DocumentDiscountInput =
+  | {
+      readonly kind: "percentage";
+      /** Basis points off: above 0 and at most 10000. */
+      readonly discountBps: number;
+      readonly label?: string;
+    }
+  | {
+      readonly kind: "fixed";
+      /** In the document's currency. */
+      readonly amount: Money;
+      readonly label?: string;
+    };
+
+/** A document discount, by hand or from a promotion code. */
+export interface DocumentDiscount {
+  readonly id: string;
+  readonly kind: "percentage" | "fixed";
+  readonly discountBps: number | null;
+  readonly amount: Money | null;
+  readonly label: string | null;
+  /** The promotion that gave it, or `null` for one set by hand. */
+  readonly promotionId: string | null;
+  readonly codeId: string | null;
+  /** The order it applies in, from 1. */
+  readonly sequence: number;
+}
+
+/** A promotion code applied to a document. */
+export interface AppliedDocumentCode {
+  readonly discountId: string;
+  readonly promotionId: string;
+  readonly codeId: string | null;
+  readonly code: string;
+  /** `false` when the document already held the promotion. */
+  readonly applied: boolean;
+  /** What the discount took off, in the document's currency's minor units. */
+  readonly amount: bigint;
+}
+
 export interface Promotions<F extends object = Record<never, never>> {
   /**
    * Refused with `PROMOTIONS_INVALID` when the discount, limits or targets
@@ -186,6 +244,39 @@ export interface Promotions<F extends object = Record<never, never>> {
   applyCode(input: { cartId: string; code: string }): AsyncResult<AppliedCode>;
   /** Resolves to `false` when the cart didn't hold the code. */
   removeCode(input: { cartId: string; code: string }): AsyncResult<boolean>;
+  /**
+   * The document's discounts in the order they apply. Needs
+   * `blocks.promotions.options.documents` to name the document type.
+   */
+  listDocumentDiscounts(
+    document: DiscountDocument,
+  ): AsyncResult<readonly DocumentDiscount[]>;
+  /**
+   * Replaces the discounts set by hand; a promotion's discounts stay and apply
+   * after them. Refused with `PROMOTIONS_DOCUMENT_LOCKED` once the document's
+   * lines are locked (a sent quote, an issued invoice).
+   */
+  setDocumentDiscounts(input: {
+    document: DiscountDocument;
+    discounts: readonly DocumentDiscountInput[];
+  }): AsyncResult<readonly DocumentDiscount[]>;
+  /**
+   * Applies a promotion code to a document and redeems it there; applying it
+   * again changes nothing. Refused with `PROMOTIONS_CODE_INVALID`,
+   * `PROMOTIONS_LIMIT_REACHED` or `PROMOTIONS_NOT_APPLICABLE`.
+   */
+  applyDocumentCode(input: {
+    document: DiscountDocument;
+    code: string;
+  }): AsyncResult<AppliedDocumentCode>;
+  /**
+   * Takes the code's discount off the document and releases its redemption.
+   * Resolves to `false` when the document didn't hold the code.
+   */
+  removeDocumentCode(input: {
+    document: DiscountDocument;
+    code: string;
+  }): AsyncResult<boolean>;
 }
 
 const isTrue = (value: unknown): boolean => value === true;
@@ -247,6 +338,43 @@ function codesOf(value: unknown): readonly PromotionCode[] {
   return value
     .filter(isRecord)
     .map((entry) => ({ id: textOf(entry["id"]), code: textOf(entry["code"]) }));
+}
+
+function documentDiscountsOf(value: unknown): readonly DocumentDiscount[] {
+  return recordsOf(value, "document discounts").map((row) => {
+    const currency = nullableText(row["currency"]);
+    const amount = row["amount"];
+
+    return {
+      id: textOf(row["id"]),
+      kind: row["kind"] === "fixed" ? "fixed" : "percentage",
+      discountBps:
+        typeof row["discountBps"] === "number" ? row["discountBps"] : null,
+      amount:
+        currency === null || amount === null || amount === undefined
+          ? null
+          : { amount: bigintOf(amount, "amount"), currency },
+      label: nullableText(row["label"]),
+      promotionId: nullableText(row["promotionId"]),
+      codeId: nullableText(row["codeId"]),
+      sequence: Number(row["sequence"]),
+    };
+  });
+}
+
+function discountArg(discount: DocumentDiscountInput): Record<string, unknown> {
+  return discount.kind === "percentage"
+    ? {
+        kind: "percentage",
+        discountBps: discount.discountBps,
+        label: discount.label ?? null,
+      }
+    : {
+        kind: "fixed",
+        amount: discount.amount.amount.toString(),
+        currency: discount.amount.currency,
+        label: discount.label ?? null,
+      };
 }
 
 /**
@@ -349,6 +477,45 @@ export function createPromotions<
       }),
     removeCode: ({ cartId, code }) =>
       call("remove_promotion_code", { cart: cartId, code }, isTrue),
+    listDocumentDiscounts: (document) =>
+      call(
+        "list_document_discounts",
+        { subject_type: document.type, subject_id: document.id },
+        documentDiscountsOf,
+      ),
+    setDocumentDiscounts: ({ document, discounts }) =>
+      call(
+        "set_document_discounts",
+        {
+          subject_type: document.type,
+          subject_id: document.id,
+          discounts: discounts.map(discountArg),
+        },
+        documentDiscountsOf,
+      ),
+    applyDocumentCode: ({ document, code }) =>
+      call(
+        "apply_document_promotion",
+        { subject_type: document.type, subject_id: document.id, code },
+        (value) => {
+          const row = recordOf(value, "apply_document_promotion");
+
+          return {
+            discountId: textOf(row["discountId"]),
+            promotionId: textOf(row["promotionId"]),
+            codeId: nullableText(row["codeId"]),
+            code: textOf(row["code"]),
+            applied: row["applied"] === true,
+            amount: bigintOf(row["amount"] ?? "0", "amount"),
+          };
+        },
+      ),
+    removeDocumentCode: ({ document, code }) =>
+      call(
+        "remove_document_promotion",
+        { subject_type: document.type, subject_id: document.id, code },
+        isTrue,
+      ),
   };
 
   // Helpers call the hooked client, so app hooks see each step.
