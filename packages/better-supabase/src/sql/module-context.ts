@@ -161,6 +161,9 @@ export function moduleContextSource(
     ...(layout.accessProvider?.fieldWrites
       ? { providerFieldWrites: layout.accessProvider.fieldWrites }
       : {}),
+    ...(layout.accessProvider?.fieldViews
+      ? { providerFieldViews: layout.accessProvider.fieldViews }
+      : {}),
     ...(layout.accessProvider?.functions.tenantsWithPlan === undefined
       ? {}
       : {

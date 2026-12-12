@@ -71,6 +71,9 @@ const NO_FIELDS: readonly string[] = [
   "billing",
   // Run records of the block's own bulk jobs.
   "bulk-actions",
+  // Recipients, suppressions and conversions are the block's delivery log;
+  // app data lives on the contact or subject a campaign reaches.
+  "campaigns",
   // A channel names a conversation; app data goes on its linked record or on messages.
   "channels",
   // Rules and alerts are fixed records; app data goes on the medication orders.
@@ -90,6 +93,10 @@ const NO_FIELDS: readonly string[] = [
   "data-lifecycle",
   // Deadlines are computed from facts by rule sets; app data goes on the subject.
   "deadlines",
+  // Lifecycle rows only track the state of the app's own document.
+  "document-lifecycle",
+  // Links and closures are fixed bookkeeping between the app's documents.
+  "document-links",
   // Templates, text blocks and snapshots are fixed records; per-template data
   // has no place, the variables come from the documents.
   "document-templates",
@@ -97,6 +104,9 @@ const NO_FIELDS: readonly string[] = [
   "documents",
   // A hostname row is routing state the proxy reads; the organization holds app data.
   "domains",
+  // Candidates and merge records are written by the block; the app's data
+  // lives on the records they point at.
+  "duplicates",
   "e-prescribing",
   // Results describe parties; app data lives on the companies and people.
   "enrichment",
@@ -166,6 +176,9 @@ const NO_FIELDS: readonly string[] = [
   "periods",
   // Role and catalog rows are the access model; the client reads permission keys.
   "permissions",
+  // Letterheads, formats and printed snapshots are fixed records of the print
+  // engine; the document body and its data stay with the app.
+  "print-formats",
   // Updates and initiatives are fixed records the module's functions write.
   // App data lives on the project.
   "projects",
@@ -181,6 +194,8 @@ const NO_FIELDS: readonly string[] = [
   // Requests, lines, invitations and quotes are fixed records; app data goes
   // on the linked contacts and purchase orders.
   "rfqs",
+  // Assignments are fixed records; the app data lives on the scoped tables.
+  "row-scopes",
   // Models hold rule trees and metrics; the app's data lives on the scored
   // subjects, which pass their fields to compute_score.
   "scores",
@@ -205,6 +220,9 @@ const NO_FIELDS: readonly string[] = [
   "subjects",
   // Tax codes, dated rates and returns are figures the block computes; a record keeps its own tax columns.
   "tax",
+  // Phone numbers and call records are the provider's log; app data lives
+  // on the contact or subject a call links to.
+  "telephony",
   // Sessions, movements, counts and deposits are fixed records; app data goes on the till.
   "tills",
   // Entries are written from the outbox by the activity sink; they record app events.

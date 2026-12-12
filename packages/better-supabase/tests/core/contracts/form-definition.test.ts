@@ -69,7 +69,54 @@ describe("fieldSchema", () => {
       },
       json: { title: "K" },
       nps: { type: "integer", minimum: 0, maximum: 10, title: "K" },
+      scale: { type: "integer", minimum: 1, maximum: 5, title: "K" },
+      matrix: {
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+        title: "K",
+      },
     });
+  });
+
+  it("bounds a scale by min and max", () => {
+    expect(
+      fieldSchema({ key: "k", label: "K", type: "scale", min: 0, max: 10 }),
+    ).toMatchObject({ type: "integer", minimum: 0, maximum: 10 });
+  });
+
+  it("answers a matrix field with one column per row, every row when required", () => {
+    const rows = [
+      { value: "food", label: "Food" },
+      { value: "staff", label: "Staff" },
+    ];
+
+    const options = [
+      { value: "good", label: "Good" },
+      { value: "bad", label: "Bad" },
+    ];
+
+    const columns = { type: "string", enum: ["good", "bad"] };
+
+    expect(
+      fieldSchema({ key: "k", label: "K", type: "matrix", rows, options }),
+    ).toEqual({
+      type: "object",
+      properties: { food: columns, staff: columns },
+      additionalProperties: false,
+      title: "K",
+    });
+
+    expect(
+      fieldSchema({
+        key: "k",
+        label: "K",
+        type: "matrix",
+        rows,
+        options,
+        required: true,
+      }),
+    ).toMatchObject({ required: ["food", "staff"] });
   });
 
   it("gives a required field a floor so an empty answer fails", () => {
@@ -305,6 +352,76 @@ describe("definition checks", () => {
       "field m: correct isn't an answer the field takes",
       "field m2: correct isn't an answer the field takes",
     ]);
+  });
+
+  it("scores a scale within its bounds and never a matrix", () => {
+    expect(
+      formDefinitionProblems({
+        scoring: {},
+        steps: [
+          {
+            key: "quiz",
+            fields: [
+              { key: "a", label: "A", type: "scale", correct: 4 },
+              { key: "b", label: "B", type: "scale", max: 10, correct: 7 },
+              { key: "c", label: "C", type: "scale", correct: 6 },
+              { key: "d", label: "D", type: "scale", correct: 2.5 },
+              { key: "e", label: "E", type: "scale", correct: "3" },
+              {
+                key: "m",
+                label: "M",
+                type: "matrix",
+                rows: [{ value: "r", label: "R" }],
+                options: [{ value: "c", label: "C" }],
+                correct: {},
+              },
+            ],
+          },
+        ],
+      }),
+    ).toEqual([
+      "field c: correct isn't an answer the field takes",
+      "field d: correct isn't an answer the field takes",
+      "field e: correct isn't an answer the field takes",
+      "field m: a matrix field can't have a correct answer",
+    ]);
+  });
+
+  it("needs rows and options for a matrix and a scale that spans a range", () => {
+    expect(
+      formDefinitionProblems({
+        steps: [
+          {
+            key: "a",
+            fields: [
+              { key: "m1", label: "M", type: "matrix" },
+              {
+                key: "m2",
+                label: "M",
+                type: "matrix",
+                rows: [{ value: "r", label: "R" }],
+              },
+              { key: "s1", label: "S", type: "scale", min: 5, max: 5 },
+              { key: "s2", label: "S", type: "scale", min: 7 },
+              { key: "s3", label: "S", type: "scale", min: 2, max: 4 },
+            ],
+          },
+        ],
+      }),
+    ).toEqual([
+      "field m1 needs rows and options",
+      "field m2 needs rows and options",
+      "field s1: min must be below max",
+      "field s2: min must be below max",
+    ]);
+  });
+
+  it("allows a time limit in the definition's shape only", () => {
+    expect(FORM_DEFINITION_SCHEMA).toMatchObject({
+      properties: {
+        timeLimit: { type: "integer", minimum: 10, maximum: 86_400 },
+      },
+    });
   });
 
   it("needs a correct answer for scoring", () => {

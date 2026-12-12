@@ -8,22 +8,22 @@ Each file lists the blocks of one category with their client, entities, permissi
 
 | Category | Blocks |
 | --- | --- |
-| [Identity & access](catalog-identity-and-access.md) | 10 |
+| [Identity & access](catalog-identity-and-access.md) | 12 |
 | [Tenancy & accounts](catalog-tenancy-and-accounts.md) | 12 |
 | [Collaboration](catalog-collaboration.md) | 12 |
 | [Notifications & messaging](catalog-notifications-and-messaging.md) | 4 |
 | [Growth & engagement](catalog-growth-and-engagement.md) | 5 |
-| [CRM & sales](catalog-crm-and-sales.md) | 12 |
+| [CRM & sales](catalog-crm-and-sales.md) | 14 |
 | [Work management](catalog-work-management.md) | 27 |
-| [People](catalog-people.md) | 13 |
-| [Billing & commerce](catalog-billing-and-commerce.md) | 29 |
+| [People](catalog-people.md) | 17 |
+| [Billing & commerce](catalog-billing-and-commerce.md), [part 2](catalog-billing-and-commerce-2.md) | 35 |
 | [Scheduling](catalog-scheduling.md) | 5 |
 | [Content & files](catalog-content-and-files.md) | 9 |
 | [AI](catalog-ai.md) | 12 |
 | [Automation](catalog-automation.md) | 12 |
 | [Developer platform](catalog-developer-platform.md) | 9 |
-| [Admin & compliance](catalog-admin-and-compliance.md) | 6 |
-| [Database primitives](catalog-database-primitives.md) | 13 |
+| [Admin & compliance](catalog-admin-and-compliance.md) | 8 |
+| [Database primitives](catalog-database-primitives.md) | 14 |
 
 ## Named presets
 

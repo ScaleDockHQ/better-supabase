@@ -4323,6 +4323,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "accounting_budget.updated",
         "accounting_entry.posted",
         "accounting_entry.reversed",
+        "accounting_interentity.posted",
         "accounting_period.closed",
         "accounting_period.locked",
         "accounting_period.reopened",
@@ -4802,6 +4803,7 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "time-entries",
         "leave",
         "shifts",
+        "time-rules",
         "employees",
         "outbox",
         "audit"
@@ -5718,6 +5720,517 @@ export const BLOCK_CATALOG: BlockCatalog = {
       "subpath": "better-supabase/blocks/financing",
       "react": null,
       "docs": "/docs/blocks/financing"
+    },
+    {
+      "name": "subscriptions",
+      "title": "Subscriptions",
+      "category": "Billing & commerce",
+      "description": "Subscriptions for a tenant's own customers: plans billed every N weeks, months or years, one invoice per period through the invoices block, saved methods and mandates charged through the payments provider with retries, proration for upsells, a dated termination with a prorated final period, pause and resume, index corrections, a pro forma run, a failed-charge exception with dunning hooks, and MRR and retention.",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects",
+        "state-machine",
+        "invoices"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "state-machine"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "subscription.activated",
+        "subscription.changed",
+        "subscription.charge_failed",
+        "subscription.charged",
+        "subscription.closed",
+        "subscription.created",
+        "subscription.end_scheduled",
+        "subscription.exception_cleared",
+        "subscription.expanded",
+        "subscription.invoiced",
+        "subscription.paused",
+        "subscription.renewed",
+        "subscription.resumed",
+        "subscription_plan.created",
+        "subscription_plan.updated"
+      ],
+      "subpath": "better-supabase/blocks/subscriptions",
+      "react": null,
+      "docs": "/docs/blocks/subscriptions"
+    },
+    {
+      "name": "stored-value",
+      "title": "Stored value",
+      "category": "Billing & commerce",
+      "description": "Stored value for a tenant's own customers: store credit, prepaid packs of units such as lessons or hours, and gift cards redeemed by code, as lots with an expiry that are spent earliest expiry first, with balances, refunds, restores, an expiry job, ledger postings for every movement and a deferred revenue liability that releases to revenue as paid value is used or expires.",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects",
+        "ledger"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "accounting"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "value_movement.consumed",
+        "value_movement.expired",
+        "value_movement.issued",
+        "value_movement.refunded",
+        "value_movement.restored",
+        "value_wallet.closed",
+        "value_wallet.opened"
+      ],
+      "subpath": "better-supabase/blocks/stored-value",
+      "react": null,
+      "docs": "/docs/blocks/stored-value"
+    },
+    {
+      "name": "document-lifecycle",
+      "title": "Document lifecycle",
+      "category": "Billing & commerce",
+      "description": "Submit, cancel and amend for any record type: a submitted record is read-only for every role, a cancelled record is final, and an amended copy is a new draft linked to the original and named with -1, -2 after it. Invoices, quotes, timesheets and payroll runs have presets; app tables name their own frozen columns. Cancel fails while a live document was copied from the record.",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "document-links",
+        "invoices",
+        "quotes",
+        "time-entries",
+        "payroll-export"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "lifecycle_document.amended",
+        "lifecycle_document.cancelled",
+        "lifecycle_document.submitted"
+      ],
+      "subpath": "better-supabase/blocks/document-lifecycle",
+      "react": null,
+      "docs": "/docs/blocks/document-lifecycle"
+    },
+    {
+      "name": "document-links",
+      "title": "Document links",
+      "category": "Billing & commerce",
+      "description": "Links between documents with the open quantity of every source line: copy a quote to an order, an order to a delivery or an invoice in parts, refuse a copy that takes more than a line has left, hand the quantity back when the copy is cancelled, refuse to cancel a document while a live copy of it exists, and close a document without a ledger or stock effect instead of cancelling it. A document pending approval can't be copied, closed or cancelled.",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "approvals",
+        "orders",
+        "invoices",
+        "quotes",
+        "document-lifecycle"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "document_closure.closed",
+        "document_closure.reopened",
+        "document_link.created",
+        "document_link.released"
+      ],
+      "subpath": "better-supabase/blocks/document-links",
+      "react": null,
+      "docs": "/docs/blocks/document-links"
+    },
+    {
+      "name": "print-formats",
+      "title": "Print formats",
+      "category": "Billing & commerce",
+      "description": "A letterhead per legal entity, a print format per document type, entity and locale with paper, margins and CSS, and a PDF print engine behind a renderer port (a headless browser, React PDF or a PDF service). Every PDF is recorded with the format and letterhead as they were and the SHA-256 of its HTML and file, so editing a letterhead never changes a document that was already issued.",
+      "requires": [
+        "memberships",
+        "permissions",
+        "legal-entities"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "document-templates"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "letterhead.created",
+        "letterhead.updated",
+        "print_format.created",
+        "print_format.updated",
+        "printed_document.created"
+      ],
+      "subpath": "better-supabase/blocks/print-formats",
+      "react": null,
+      "docs": "/docs/blocks/print-formats"
+    },
+    {
+      "name": "reports",
+      "title": "Reports",
+      "category": "Admin & compliance",
+      "description": "Report definitions as plain JSON over declared entities (filter tree, row and column groupings with date buckets, measures, sort, limit), compiled to SQL that runs with the caller's row level security, pivots, dashboards of number cards and charts, and exports through the queue that run as the requester.",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "queue",
+        "outbox",
+        "audit"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "report.created",
+        "report.deleted",
+        "report.updated",
+        "report_dashboard.created",
+        "report_dashboard.deleted",
+        "report_dashboard.updated",
+        "report_export.completed",
+        "report_export.failed",
+        "report_export.requested"
+      ],
+      "subpath": "better-supabase/blocks/reports",
+      "react": null,
+      "docs": "/docs/blocks/reports"
+    },
+    {
+      "name": "sync",
+      "title": "Sync",
+      "category": "Admin & compliance",
+      "description": "Outbound sync to outside systems such as accounting packages: connections with credentials held by reference, id maps between local and remote records, a status per record with leases, retries with backoff and rate limit holds, pull cursors and webhook de-duplication, behind a provider port.",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "queue",
+        "outbox",
+        "audit",
+        "credentials"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "sync_connection.created",
+        "sync_connection.deleted",
+        "sync_connection.updated",
+        "sync_state.conflicted",
+        "sync_state.failed",
+        "sync_state.synced"
+      ],
+      "subpath": "better-supabase/blocks/sync",
+      "react": null,
+      "docs": "/docs/blocks/sync"
+    },
+    {
+      "name": "campaigns",
+      "title": "Campaigns",
+      "category": "CRM & sales",
+      "description": "Marketing campaigns to a segment: per-channel consent checked at send time, a suppression list that holds an address back on one channel or every channel, throttled batches for your sender, bounce, complaint and one-click unsubscribe feedback, and conversions attributed to the campaign that reached the record.",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects",
+        "segments"
+      ],
+      "integrates": [
+        "consents",
+        "outbox",
+        "audit",
+        "data-lifecycle"
+      ],
+      "modes": [
+        "managed"
+      ],
+      "events": [
+        "campaign.cancelled",
+        "campaign.created",
+        "campaign.launched",
+        "campaign.sent",
+        "campaign.updated",
+        "campaign_conversion.recorded",
+        "campaign_recipient.bounced",
+        "campaign_recipient.complained",
+        "campaign_recipient.skipped",
+        "campaign_recipient.unsubscribed",
+        "campaign_suppression.created",
+        "campaign_suppression.deleted"
+      ],
+      "subpath": "better-supabase/blocks/campaigns",
+      "react": null,
+      "docs": "/docs/blocks/campaigns"
+    },
+    {
+      "name": "telephony",
+      "title": "Telephony",
+      "category": "CRM & sales",
+      "description": "Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "data-lifecycle"
+      ],
+      "modes": [
+        "managed"
+      ],
+      "events": [
+        "call.completed",
+        "call.linked",
+        "call.missed",
+        "call.started",
+        "phone_number.created",
+        "phone_number.deleted",
+        "phone_number.updated"
+      ],
+      "subpath": "better-supabase/blocks/telephony",
+      "react": null,
+      "docs": "/docs/blocks/telephony"
+    },
+    {
+      "name": "field-access",
+      "title": "Field access",
+      "category": "Identity & access",
+      "description": "Columns of a record type that only callers with a permission read or write: a masked read view with the caller's decisions per field, and a trigger that refuses a write to a guarded column.",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects"
+      ],
+      "integrates": [],
+      "modes": [
+        "managed"
+      ],
+      "events": [],
+      "subpath": "better-supabase/blocks/field-access",
+      "react": null,
+      "docs": "/docs/blocks/field-access"
+    },
+    {
+      "name": "row-scopes",
+      "title": "Row scopes",
+      "category": "Identity & access",
+      "description": "Limits what a user sees inside a tenant by a link value (a branch, a legal entity), by ownership or through a linked record, with a restrictive policy on each scoped record type.",
+      "requires": [
+        "memberships",
+        "permissions",
+        "subjects"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "data-lifecycle"
+      ],
+      "modes": [
+        "managed"
+      ],
+      "events": [
+        "row_scope.created",
+        "row_scope.deleted",
+        "row_scope.updated"
+      ],
+      "subpath": "better-supabase/blocks/row-scopes",
+      "react": null,
+      "docs": "/docs/blocks/row-scopes"
+    },
+    {
+      "name": "public-holidays",
+      "title": "Public holidays",
+      "category": "People",
+      "description": "Public holiday calendars per country and region, seeded from built-in days for 2026 to 2030 and edited by hand, with a lookup that attendance, sick leave and time rules use to tell a holiday from a working day.",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "holiday_calendar.created",
+        "holiday_calendar.seeded"
+      ],
+      "subpath": "better-supabase/blocks/public-holidays",
+      "react": null,
+      "docs": "/docs/blocks/public-holidays"
+    },
+    {
+      "name": "attendance",
+      "title": "Attendance",
+      "category": "People",
+      "description": "Clock in and clock out records per person with breaks, one open record at a time, corrections with a reason, and daily hours per person that mark public holidays.",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "public-holidays"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "attendance.corrected",
+        "attendance.ended",
+        "attendance.started"
+      ],
+      "subpath": "better-supabase/blocks/attendance",
+      "react": null,
+      "docs": "/docs/blocks/attendance"
+    },
+    {
+      "name": "sick-leave",
+      "title": "Sick leave",
+      "category": "People",
+      "description": "Sick leave cases per person with a partial-sickness share, an expected return, a history of changes and the working days a case covers net of public holidays. No diagnosis is stored.",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "public-holidays"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "sick_leave.recovered",
+        "sick_leave.reported",
+        "sick_leave.updated"
+      ],
+      "subpath": "better-supabase/blocks/sick-leave",
+      "react": null,
+      "docs": "/docs/blocks/sick-leave"
+    },
+    {
+      "name": "time-rules",
+      "title": "Time rules",
+      "category": "People",
+      "description": "Profiles of ordered rules that turn logged hours into hour types and wage components by weekday, time band, public holiday and weekly total, with a break rule, a dry run that shows which rule claimed each stretch and how it differs from the last run, reversal by run, and totals that feed payroll export.",
+      "requires": [
+        "memberships",
+        "permissions",
+        "time-entries"
+      ],
+      "integrates": [
+        "outbox",
+        "audit",
+        "public-holidays"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "time_rule_profile.deleted",
+        "time_rule_profile.updated",
+        "time_rule_run.applied",
+        "time_rule_run.reversed"
+      ],
+      "subpath": "better-supabase/blocks/time-rules",
+      "react": null,
+      "docs": "/docs/blocks/time-rules"
+    },
+    {
+      "name": "project-budgets",
+      "title": "Project budgets",
+      "category": "Billing & commerce",
+      "description": "Hours and money budgets per project with lines per work item or person, actuals from time entries at the rate card's cost and from invoiced time, warn and stop thresholds, a profitability view with margin, unbilled work ageing and a billing preview.",
+      "requires": [
+        "memberships",
+        "permissions",
+        "tasks",
+        "time-entries",
+        "billable-time"
+      ],
+      "integrates": [
+        "outbox",
+        "audit"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "project_budget.created",
+        "project_budget.deleted",
+        "project_budget.updated"
+      ],
+      "subpath": "better-supabase/blocks/project-budgets",
+      "react": null,
+      "docs": "/docs/blocks/project-budgets"
+    },
+    {
+      "name": "duplicates",
+      "title": "Duplicates",
+      "category": "Database primitives",
+      "description": "Duplicate detection and merge across record types: matching rules per type on normalized email, phone, identifier and name, a queue of candidate pairs, and a merge that moves every reference to the survivor, keeps an audit record and leaves a redirect from the merged id.",
+      "requires": [
+        "memberships",
+        "permissions"
+      ],
+      "integrates": [
+        "subjects",
+        "outbox",
+        "audit"
+      ],
+      "modes": [
+        "managed",
+        "custom"
+      ],
+      "events": [
+        "duplicate_candidate.rejected",
+        "duplicate_merge.created",
+        "subject.merged"
+      ],
+      "subpath": "better-supabase/blocks/duplicates",
+      "react": null,
+      "docs": "/docs/blocks/duplicates"
     }
   ],
   "presets": [
@@ -7966,7 +8479,24 @@ export const BLOCK_CATALOG: BlockCatalog = {
         "rls-guard",
         "record-shares",
         "rentals",
-        "financing"
+        "financing",
+        "subscriptions",
+        "stored-value",
+        "document-lifecycle",
+        "document-links",
+        "print-formats",
+        "reports",
+        "sync",
+        "campaigns",
+        "telephony",
+        "field-access",
+        "row-scopes",
+        "public-holidays",
+        "attendance",
+        "sick-leave",
+        "time-rules",
+        "project-budgets",
+        "duplicates"
       ]
     }
   ]

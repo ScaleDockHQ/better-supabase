@@ -4,6 +4,7 @@ import type { AppTablesConfig } from "../../src/config/types/app-tables.ts";
 
 import { APP_TABLES_MODULE } from "../../src/sql/modules/app-tables.ts";
 import { renderBlocks } from "../../src/sql/render.ts";
+import { moduleProvider } from "../fixtures/authorization-provider.ts";
 
 const BLOCKS = ["memberships", "organizations", "updated-at"];
 
@@ -57,5 +58,33 @@ describe("appTables columnGroups", () => {
     expect(() =>
       files({ projects: { ...PROJECTS["projects"]!, scope: "user" } }),
     ).toThrow("columnGroups needs a table scoped per tenant");
+  });
+});
+
+describe("appTables columnGroups under an authorization provider", () => {
+  const provided = (columns: readonly string[] | undefined) =>
+    renderBlocks(BLOCKS, {
+      appTables: PROJECTS,
+      accessProvider: {
+        ...moduleProvider,
+        fieldWrites: { projects: columns === undefined ? {} : { columns } },
+      },
+    }).filter((file) => file.module === APP_TABLES_MODULE);
+
+  const text = (columns: readonly string[] | undefined): string =>
+    provided(columns)
+      .map((file) => file.contents)
+      .join("\n");
+
+  it("leaves the trigger and its check to a provider that guards every column", () => {
+    expect(text(undefined)).not.toContain("projects_column_groups");
+    expect(text(["budget", "rate"])).not.toContain("projects_column_groups");
+    expect(
+      provided(undefined).find((file) => file.kind === "test")?.contents,
+    ).not.toContain("column_groups");
+  });
+
+  it("keeps the trigger when the provider guards only some of the columns", () => {
+    expect(text(["budget"])).toContain("projects_column_groups");
   });
 });

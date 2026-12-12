@@ -462,4 +462,119 @@ describe.skipIf(!live)("forms", () => {
       await s.close();
     }
   });
+
+  it("checks scale and matrix answers, enforces the time limit and summarizes results", async () => {
+    const s = await BlockSession.open(pool);
+
+    try {
+      const owner = await s.user("owner");
+      const member = await s.user("member");
+      await s.install(MODULES);
+      const tenant = await s.organization(owner, { member });
+      await s.asRole(owner);
+
+      const survey: FormDefinition = {
+        timeLimit: 600,
+        steps: [
+          {
+            key: "visit",
+            fields: [
+              {
+                key: "food",
+                label: "Food",
+                type: "scale",
+                required: true,
+                max: 7,
+              },
+              {
+                key: "service",
+                label: "Service",
+                type: "matrix",
+                required: true,
+                rows: [
+                  { value: "staff", label: "Staff" },
+                  { value: "speed", label: "Speed" },
+                ],
+                options: [
+                  { value: "good", label: "Good" },
+                  { value: "bad", label: "Bad" },
+                ],
+              },
+            ],
+          },
+        ],
+      };
+
+      const form = await s.value<{ id: string }>(
+        "better_supabase.create_form($1, 'visit', 'Visit')",
+        [tenant],
+      );
+
+      const version = await s.value<{ schema: unknown }>(
+        "better_supabase.publish_form_version($1, $2)",
+        [form.id, survey],
+      );
+
+      expect(version.schema).toEqual(formSchema(survey));
+
+      await s.asRole(member);
+
+      const answers = { food: 6, service: { staff: "good", speed: "bad" } };
+
+      expect(
+        await s.hint("better_supabase.submit_form($1, $2)", [form.id, answers]),
+      ).toBe("FORM_TIME_NOT_STARTED");
+
+      const draft = await s.value<{ id: string }>(
+        "better_supabase.submit_form($1, $2, null, null, null, true)",
+        [form.id, {}],
+      );
+
+      expect(
+        await s.hint("better_supabase.submit_form($1, $2, null, null, $3)", [
+          form.id,
+          { ...answers, food: 8 },
+          draft.id,
+        ]),
+      ).toBe("JSON_SCHEMA_INVALID");
+      expect(
+        await s.hint("better_supabase.submit_form($1, $2, null, null, $3)", [
+          form.id,
+          { food: 6, service: { staff: "good" } },
+          draft.id,
+        ]),
+      ).toBe("JSON_SCHEMA_INVALID");
+
+      const submitted = await s.value<{ status: string }>(
+        "better_supabase.submit_form($1, $2, null, null, $3)",
+        [form.id, answers, draft.id],
+      );
+
+      expect(submitted.status).toBe("submitted");
+
+      await s.asRole(owner);
+
+      const results = await s.value<{
+        submissions: number;
+        fields: { key: string; counts?: unknown; rows?: unknown }[];
+      }>("better_supabase.form_results($1)", [form.id]);
+
+      expect(results.submissions).toBe(1);
+      expect(results.fields[0]).toMatchObject({
+        key: "food",
+        counts: { "6": 1 },
+      });
+      expect(results.fields[1]).toMatchObject({
+        key: "service",
+        rows: { staff: { good: 1 }, speed: { bad: 1 } },
+      });
+
+      await s.asRole(member);
+      expect(await s.hint("better_supabase.form_results($1)", [form.id])).toBe(
+        "FORM_FORBIDDEN",
+      );
+    } finally {
+      await s.close();
+    }
+  });
 });
